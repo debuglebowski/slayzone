@@ -93,9 +93,9 @@ test.describe('SuperSlay Triage mode', () => {
     await mainWindow.keyboard.press('ControlOrMeta+Shift+S')
     await expect(superslay(mainWindow)).toBeVisible()
     await expect(mainWindow.getByTestId('superslay-all-slain')).toBeVisible()
-    await expect(mainWindow.getByTestId('superslay-triage-nudge')).toContainText(
-      '1 new task in the Inbox'
-    )
+    // Opened on an empty queue: shown settled, no celebration.
+    await expect(mainWindow.getByTestId('superslay-all-slain')).not.toHaveAttribute('data-play', '')
+    await expect(mainWindow.getByTestId('superslay-triage-nudge')).toContainText('Triage 1')
 
     await press(mainWindow, 'i')
     await expect(triage(mainWindow)).toBeVisible()

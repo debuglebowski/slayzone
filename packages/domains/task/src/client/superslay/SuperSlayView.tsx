@@ -18,9 +18,7 @@ import {
   LogOut,
   ScanEye,
   Settings,
-  Inbox,
-  Sword,
-  Swords
+  Sword
 } from 'lucide-react'
 import { PaneAutoFocusContext, ShowLatestContext } from '@slayzone/task-terminals'
 import { reportsOnlyRealTurns } from '@slayzone/terminal-contracts'
@@ -92,7 +90,7 @@ import { SuperSlayCorner } from './SuperSlayCorner'
 import { SuperSlayConfirmDialog, type SuperSlayConfirmRequest } from './SuperSlayConfirmDialog'
 import { SuperSlayGuide } from './SuperSlayGuide'
 import { Dot, PANEL_TOGGLES, panelToggleClass, Stat } from './SuperSlayHeaderParts'
-import { Key, SuperSlayKeysDialog } from './SuperSlayKeysDialog'
+import { SuperSlayKeysDialog } from './SuperSlayKeysDialog'
 import { SuperSlayTriage, type SuperSlayTriageActions } from './SuperSlayTriage'
 import { SuperSlayLayout } from './SuperSlayLayout'
 import { SuperSlayMessageBar } from './SuperSlayMessageBar'
@@ -111,6 +109,8 @@ import {
   type SuperSlaySlide
 } from './superSlaySlide'
 import { SuperSlayTaskActions } from './SuperSlayTaskActions'
+import { SuperSlayVictory } from './SuperSlayVictory'
+import { nextVictoryLook } from './superSlayVictoryRules'
 import { unblockTask, unsnoozeTask } from './taskWake'
 import type { TaskChange } from './taskChange'
 import { SuperSlayTip } from './SuperSlayTip'
@@ -262,6 +262,9 @@ export function SuperSlayView({
   const session = useSuperSlay((s) => s.session)
   const mode = useSuperSlay((s) => s.mode)
   const corner = useSuperSlay((s) => s.corner)
+  // All slain: the last victory and since when the queue is empty.
+  const victory = useSuperSlay((s) => s.victory)
+  const emptySince = useSuperSlay((s) => s.emptySince)
   const queueIds = data.queue.map((w) => w.task.id)
   const current = currentId ? (board.tasks.find((t) => t.id === currentId) ?? null) : null
   const nextId = nextInQueue(queueIds, currentId)
@@ -336,12 +339,18 @@ export function SuperSlayView({
   // `via`: how you got there, for the history (none: entering, an undo showing its task).
   const goTo = useStableCallback(
     (taskId: string | null, entering?: boolean, via?: SuperSlayShowVia): void => {
-      const { currentId: fromId } = getSuperSlayState()
+      const { currentId: fromId, victory } = getSuperSlayState()
       if (via && taskId && taskId !== fromId) logSuperSlayShow(taskId, via)
       setCountdown(null)
       if (taskId) requestTaskPage(taskId, PLACE.id)
+      const now = Date.now()
+      // None left: the queue is empty from now; the last one leaving is the victory.
+      const emptied = !taskId && (!!fromId || !!entering)
+      const won = !taskId && !!fromId && !entering
       setSuperSlayState({
         currentId: taskId,
+        ...(emptied ? { emptySince: now } : {}),
+        ...(won ? { victory: { at: now, look: nextVictoryLook(victory?.look ?? null) } } : {}),
         // Entering does not slide; a move with no way of its own (Z showing a task) is an undo.
         slide:
           entering || settings.slide === 'off' || prefersReducedMotion()
@@ -350,7 +359,7 @@ export function SuperSlayView({
         following: true,
         touchedId: null,
         queuedId: taskId && queueIds.includes(taskId) ? taskId : null,
-        shownAt: Date.now(),
+        shownAt: now,
         mode: 'control'
       })
       takeKeys(!!entering)
@@ -612,6 +621,14 @@ export function SuperSlayView({
     })
   })
 
+  // The break due (`rest.due`) and the one it offers; all slain's B takes it, or a
+  // plain break when none is due.
+  const restDue = rest.due
+  const offer = useBreakOffer(restDue)
+  const takeBreak = useStableCallback((): void =>
+    restDue ? rest.startBreak(offer.pick, restDue) : rest.startBreak(null, null)
+  )
+
   // Ahead of the task underneath and its tab: ⌘[ ⌘] ⌘O and Complete (⌘⇧D, on the task
   // shown) always; then the mode's keys.
   const onKey = useStableCallback((e: KeyboardEvent): void => {
@@ -714,6 +731,8 @@ export function SuperSlayView({
       Enter: () => current && setMode('task'),
       '?': () => setKeysOpen(true)
     }
+    // All slain: B is a break (a task's B blocks it; there is none).
+    if (!current) keys.b = takeBreak
     const act: (() => void) | null = Object.hasOwn(keys, k)
       ? keys[k]
       : k in ACTION_KEYS
@@ -733,8 +752,6 @@ export function SuperSlayView({
   const tally = session?.tally
 
   // A break due: a pill (nudge), the break screen once you move on from this task, or at once.
-  const restDue = rest.due
-  const offer = useBreakOffer(restDue)
   const show = rest.settings.show
   const startBreak = rest.startBreak
   const afterTaskOf = useRef<string | null | undefined>(undefined)
@@ -1019,9 +1036,23 @@ export function SuperSlayView({
               >
                 {!current && (
                   <div data-testid="superslay-task" className="absolute inset-0 flex flex-col">
-                    <AllSlain
-                      working={data.workingCount}
+                    <SuperSlayVictory
+                      victory={victory}
+                      emptySince={emptySince}
+                      runUntil={data.working.map((t) => t.run_until)}
+                      slain={tally?.slain ?? 0}
+                      done={tally?.done ?? 0}
+                      sessionStartedAt={session?.startedAt ?? null}
                       inbox={triage ? data.inbox.length : 0}
+                      breakDue={
+                        restDue
+                          ? {
+                              label: `${offer.pick?.break.name ?? 'Break'} ${offer.pick?.minutes ?? Math.max(1, Math.round(restDue.budget.targetMinutes))} min`,
+                              icon: offer.pick?.break.icon ?? null
+                            }
+                          : null
+                      }
+                      onBreak={takeBreak}
                       onTriage={() => setTriaging(true)}
                     />
                   </div>
@@ -1350,57 +1381,6 @@ function SuperSlayMenu({
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
-  )
-}
-
-/**
- * Nothing waits: the agents still at work, where new questions land and, with tasks in
- * the Inbox, the way to Triage mode (I).
- */
-function AllSlain({
-  working,
-  inbox,
-  onTriage
-}: {
-  working: number
-  /** Tasks in the Inbox (`SuperSlayData.inbox`); 0: no nudge. */
-  inbox: number
-  onTriage: () => void
-}): React.JSX.Element {
-  return (
-    <div
-      data-testid="superslay-all-slain"
-      className="flex flex-1 flex-col items-center justify-center gap-5 px-6 py-10 text-center"
-    >
-      <div className="relative flex size-24 items-center justify-center">
-        <div className="absolute inset-2 rounded-full bg-primary/10 blur-xl" />
-        <div className="absolute inset-0 rounded-full border border-dashed border-border" />
-        <div className="absolute inset-3 rounded-full border border-border/60" />
-        <div className="relative flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary ring-1 ring-primary/25">
-          <Swords className="size-5" />
-        </div>
-      </div>
-      <div className="flex max-w-sm flex-col gap-1.5">
-        <div className="text-base font-semibold text-foreground">All slain</div>
-        <div className="text-sm text-balance text-muted-foreground">
-          {working === 1 ? '1 agent working.' : `${working} agents working.`} New questions land
-          here.
-        </div>
-      </div>
-      {inbox > 0 && (
-        <button
-          type="button"
-          onClick={onTriage}
-          data-testid="superslay-triage-nudge"
-          className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-1 px-3 py-2 text-sm text-foreground transition-colors hover:bg-accent"
-        >
-          <Inbox className="size-4 text-muted-foreground" />
-          {inbox === 1 ? '1 new task in the Inbox' : `${inbox} new tasks in the Inbox`}
-          <span className="text-muted-foreground">· Triage</span>
-          <Key k="I" />
-        </button>
-      )}
-    </div>
   )
 }
 

@@ -7,6 +7,7 @@ import {
   type SuperSlayCorner
 } from '@slayzone/tabs-state'
 import type { SuperSlaySlide } from './superSlaySlide'
+import type { SuperSlayVictory } from './superSlayVictoryRules'
 
 /**
  * SuperSlay's state in this window (`@slayzone/tabs-state` `superslay.ts` has the rules):
@@ -68,6 +69,13 @@ export interface SuperSlayState {
   triaging: boolean
   /** The corner's look, a different one each time SuperSlay opens. */
   corner: SuperSlayCorner
+  /**
+   * Since when nothing is shown (epoch ms): set as the last task leaves, or entering
+   * finds none — all slain's "Queue empty for".
+   */
+  emptySince: number
+  /** The last time the last task in line was slain, and the look it played (`nextVictoryLook`). */
+  victory: SuperSlayVictory | null
 }
 
 export type SuperSlayMode = 'control' | 'task'
@@ -86,7 +94,9 @@ let state: SuperSlayState = {
   slide: null,
   mode: 'control',
   triaging: false,
-  corner: nextSuperSlayCorner(null)
+  corner: nextSuperSlayCorner(null),
+  emptySince: 0,
+  victory: null
 }
 const listeners = new Set<() => void>()
 const subscribe = (listener: () => void): (() => void) => {

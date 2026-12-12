@@ -1751,3 +1751,100 @@
   .ssc-blade::after { display: none; }
   .ssc-prompt-txt { width: 9ch; }
 }
+
+/* ───────────── SuperSlay: all slain, the victory ─────────────
+ * `SuperSlayVictory`: a celebration on top (three looks taking turns: burst, trophy
+ * ring, ember dawn; `data-look`), the countdown card and the ways on under it. The
+ * entrance plays only right after the last task was slain (`data-play`); else it shows
+ * settled. Particles (the burst, rising embers) are canvases the component draws.
+ * Reduced motion: no particles, travel or loops — a 150 ms fade only.
+ */
+[data-superslay-victory] { position: relative; isolation: isolate; overflow: hidden; }
+.ssv-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+.ssv-root { position: relative; z-index: 1; flex: 1; display: flex; flex-direction: column; align-items: center; padding: 0 24px 28px; text-align: center; }
+.ssv-hero { margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 28px; }
+.ssv-in { opacity: 0; transform: translateY(10px); }
+[data-play] .ssv-in { animation: ssv-rise 520ms cubic-bezier(.2,.8,.2,1) forwards; animation-delay: var(--ssv-d, 0ms); }
+[data-superslay-victory]:not([data-play]) .ssv-in { opacity: 1; transform: none; }
+@keyframes ssv-rise { to { opacity: 1; transform: none; } }
+.ssv-flash { position: absolute; inset: 0; z-index: 2; pointer-events: none; background: radial-gradient(circle at var(--ssv-fx) var(--ssv-fy), color-mix(in oklab, var(--warning) 55%, transparent), color-mix(in oklab, var(--ring) 18%, transparent) 30%, transparent 60%); mix-blend-mode: screen; animation: ssv-flash-out 900ms ease-out forwards; }
+@keyframes ssv-flash-out { 0% { opacity: 0 } 12% { opacity: 1 } 100% { opacity: 0 } }
+@keyframes ssv-spin { to { transform: rotate(360deg) } }
+
+/* Burst */
+.ssv-a-emblem { position: relative; width: 200px; height: 200px; display: grid; place-items: center; }
+.ssv-a-glow { position: absolute; inset: 10px; border-radius: 999px; background: radial-gradient(circle, color-mix(in oklab, var(--warning) 45%, transparent), color-mix(in oklab, var(--ring) 20%, transparent) 45%, transparent 70%); filter: blur(18px); animation: ssv-breathe 4.5s ease-in-out infinite; }
+@keyframes ssv-breathe { 0%,100% { opacity: .55; transform: scale(.94) } 50% { opacity: .9; transform: scale(1.04) } }
+.ssv-a-ring { position: absolute; inset: 0; border-radius: 999px; border: 1px solid color-mix(in oklab, var(--warning) 35%, transparent); }
+.ssv-a-ring.r2 { inset: 22px; border-style: dashed; border-color: color-mix(in oklab, var(--foreground) 18%, transparent); animation: ssv-spin 40s linear infinite; }
+.ssv-a-wave { position: absolute; inset: 40px; border-radius: 999px; border: 2px solid var(--warning); opacity: 0; }
+[data-play] .ssv-a-wave { animation: ssv-wave 1100ms cubic-bezier(.1,.7,.2,1) forwards; }
+[data-play] .ssv-a-wave.w2 { animation-delay: 160ms; border-color: var(--ring); }
+@keyframes ssv-wave { 0% { opacity: .9; transform: scale(.6) } 100% { opacity: 0; transform: scale(3.2) } }
+.ssv-a-core { position: relative; width: 104px; height: 104px; border-radius: 999px; display: grid; place-items: center; color: var(--warning); background: radial-gradient(circle at 50% 35%, color-mix(in oklab, var(--warning) 22%, var(--surface-2)), var(--surface-1)); box-shadow: 0 0 0 1px color-mix(in oklab, var(--warning) 40%, transparent), 0 0 40px color-mix(in oklab, var(--warning) 30%, transparent), inset 0 1px 0 color-mix(in oklab, var(--foreground) 15%, transparent); }
+[data-play] .ssv-a-core { animation: ssv-pop 900ms cubic-bezier(.2,1.4,.3,1) both; }
+@keyframes ssv-pop { 0% { transform: scale(.5) rotate(-25deg); filter: brightness(2.4) } 45% { transform: scale(1.18) rotate(4deg); filter: brightness(1.8) } 100% { transform: none; filter: none } }
+.ssv-a-title { font-size: 56px; line-height: 1; font-weight: 750; letter-spacing: -0.03em; background: linear-gradient(100deg, var(--foreground) 0%, var(--foreground) 40%, var(--warning) 50%, var(--foreground) 60%, var(--foreground) 100%); background-size: 300% 100%; background-position: 0 0; -webkit-background-clip: text; background-clip: text; color: transparent; }
+[data-play] .ssv-a-title { animation: ssv-shine 1600ms 250ms ease-out both; }
+@keyframes ssv-shine { from { background-position: 100% 0 } to { background-position: 0% 0 } }
+.ssv-a-sub { margin-top: 10px; font-size: 15px; color: var(--muted-foreground); }
+
+/* Trophy ring: one mark per task slain, lighting up one after the other */
+.ssv-b-orbit { position: relative; width: 300px; height: 300px; }
+.ssv-b-track { position: absolute; inset: 0; border-radius: 999px; border: 1px solid var(--border); }
+.ssv-b-track.t2 { inset: 34px; border-style: dashed; opacity: .6; }
+.ssv-b-marks { position: absolute; inset: 0; animation: ssv-spin 90s linear infinite; }
+.ssv-b-mark { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; display: grid; place-items: center; border-radius: 999px; color: var(--warning); background: color-mix(in oklab, var(--warning) 16%, var(--surface-1)); border: 1px solid color-mix(in oklab, var(--warning) 55%, transparent); box-shadow: 0 0 14px color-mix(in oklab, var(--warning) 40%, transparent); }
+.ssv-b-mark.done { color: var(--success); background: color-mix(in oklab, var(--success) 16%, var(--surface-1)); border-color: color-mix(in oklab, var(--success) 55%, transparent); box-shadow: 0 0 14px color-mix(in oklab, var(--success) 40%, transparent); }
+.ssv-b-mark > span { display: grid; place-items: center; }
+[data-play] .ssv-b-mark { animation: ssv-mark-on 260ms cubic-bezier(.2,1.4,.3,1) both; animation-delay: var(--ssv-d, 0ms); }
+@keyframes ssv-mark-on { from { color: var(--muted-foreground); background: var(--surface-2); border-color: var(--border); box-shadow: none; transform: scale(.8); } }
+.ssv-b-center { position: absolute; inset: 70px; border-radius: 999px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; background: radial-gradient(circle at 50% 30%, var(--surface-2), var(--surface-1)); box-shadow: 0 0 0 1px var(--border), 0 0 60px color-mix(in oklab, var(--ring) 18%, transparent); }
+.ssv-b-center b { font-size: 64px; font-weight: 750; line-height: 1; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; color: var(--foreground); }
+.ssv-b-center span { font-size: 12px; text-transform: uppercase; letter-spacing: .14em; color: var(--muted-foreground); }
+[data-play] .ssv-b-center { animation: ssv-pulse 700ms ease-out both; animation-delay: var(--ssv-d, 0ms); }
+@keyframes ssv-pulse { 0% { box-shadow: 0 0 0 1px var(--border), 0 0 0 0 color-mix(in oklab, var(--warning) 60%, transparent) } 100% { box-shadow: 0 0 0 1px var(--border), 0 0 0 40px transparent } }
+.ssv-b-title { font-size: 40px; font-weight: 750; letter-spacing: -0.03em; color: var(--foreground); line-height: 1; }
+
+/* Ember dawn */
+.ssv-c-sky { position: absolute; inset: 0; z-index: 0; pointer-events: none; background: radial-gradient(120% 70% at 50% 115%, color-mix(in oklab, var(--warning) 26%, transparent), color-mix(in oklab, var(--warning-emphasis) 10%, transparent) 40%, transparent 70%), radial-gradient(60% 40% at 50% 38%, color-mix(in oklab, var(--ring) 10%, transparent), transparent 70%); opacity: .85; }
+[data-play] .ssv-c-sky { animation: ssv-dawn 2200ms ease-out both; }
+@keyframes ssv-dawn { from { opacity: 0; transform: translateY(8%) } to { opacity: .85; transform: none } }
+.ssv-c-emblem { position: relative; width: 150px; height: 150px; display: grid; place-items: center; color: var(--warning); }
+.ssv-c-emblem > svg { filter: drop-shadow(0 0 18px color-mix(in oklab, var(--warning) 55%, transparent)); }
+.ssv-c-emblem > svg * { stroke-dasharray: 60; stroke-dashoffset: 0; }
+[data-play] .ssv-c-emblem > svg * { animation: ssv-draw 1100ms cubic-bezier(.6,0,.2,1) both; }
+@keyframes ssv-draw { from { stroke-dashoffset: 60 } to { stroke-dashoffset: 0 } }
+.ssv-c-shine { position: absolute; inset: 14px; border-radius: 999px; overflow: hidden; pointer-events: none; }
+.ssv-c-shine::after { content: ''; position: absolute; inset: 0; opacity: 0; background: linear-gradient(115deg, transparent 30%, color-mix(in oklab, var(--foreground) 45%, transparent) 50%, transparent 70%); mix-blend-mode: overlay; transform: translateX(-110%); }
+[data-play] .ssv-c-shine::after { animation: ssv-sheen 900ms 1050ms ease-in-out both; }
+@keyframes ssv-sheen { 0% { opacity: 1; transform: translateX(-110%) } 100% { opacity: 1; transform: translateX(110%) } }
+.ssv-c-title { font-size: 84px; line-height: .95; font-weight: 300; letter-spacing: -0.045em; color: var(--foreground); }
+.ssv-c-title em { font-style: normal; font-weight: 700; color: var(--warning); }
+
+/* The card: the countdown, the session's counts under a line */
+.ssv-card { display: flex; flex-direction: column; align-items: center; gap: 14px; width: min(520px, 100%); margin-top: 40px; padding: 28px 24px; border-radius: 16px; border: 1px solid var(--border); background: color-mix(in oklab, var(--surface-1) 85%, transparent); box-shadow: inset 0 1px 0 color-mix(in oklab, var(--foreground) 4%, transparent); }
+.ssv-card-k { font-size: 11px; text-transform: uppercase; letter-spacing: .14em; color: var(--muted-foreground); }
+.ssv-card-v { font-size: 72px; line-height: 1; font-weight: 300; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; color: var(--foreground); }
+.ssv-card-idle { display: grid; place-items: center; height: 72px; color: var(--muted-foreground); }
+.ssv-card-s { margin-top: -6px; font-size: 14px; color: var(--muted-foreground); }
+.ssv-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; align-self: stretch; margin-top: 6px; padding-top: 18px; border-top: 1px solid var(--border); font-size: 13px; color: var(--muted-foreground); }
+.ssv-meta > span { display: inline-flex; align-items: center; gap: 6px; }
+.ssv-meta b { color: var(--foreground); font-weight: 600; font-variant-numeric: tabular-nums; }
+.ssv-dot { position: relative; width: 8px; height: 8px; margin-right: 4px; border-radius: 999px; background: var(--info); }
+.ssv-dot::after { content: ''; position: absolute; inset: -4px; border-radius: 999px; border: 1px solid var(--info); opacity: 0; animation: ssv-ping 2.2s ease-out infinite; }
+@keyframes ssv-ping { 0% { transform: scale(.4); opacity: .8 } 80%, 100% { transform: scale(1.4); opacity: 0 } }
+
+/* The ways on: text buttons, right under the card */
+.ssv-foot { display: flex; justify-content: center; gap: 4px; padding-top: 14px; margin-bottom: auto; }
+.ssv-btn { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; border-radius: 10px; font-size: 14px; font-weight: 500; color: var(--muted-foreground); transition: background 120ms, color 120ms; }
+.ssv-btn:hover, .ssv-btn:focus-visible { background: var(--accent); color: var(--foreground); }
+.ssv-btn[data-primary] { color: var(--foreground); }
+
+@media (prefers-reduced-motion: reduce) {
+  [data-superslay-victory] .ssv-root { animation: ssv-fade 150ms ease-out both; }
+  [data-superslay-victory] *:not(.ssv-root), [data-superslay-victory] *::before, [data-superslay-victory] *::after { animation: none !important; }
+  [data-superslay-victory] .ssv-in { opacity: 1; transform: none; }
+  [data-superslay-victory] .ssv-a-wave, [data-superslay-victory] .ssv-c-shine { display: none; }
+}
+@keyframes ssv-fade { from { opacity: 0 } }

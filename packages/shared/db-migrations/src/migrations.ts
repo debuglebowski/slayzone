@@ -6703,6 +6703,16 @@ export const migrations: Migration[] = [
         ALTER TABLE tasks DROP COLUMN snooze_woke_by;
       `)
     }
+  },
+  {
+    // SuperSlay's "Next one likely back in": when the main agent's stated run ends
+    // (epoch ms). The agent says how long it works alone once you answer
+    // (`next_run_minutes`); as it starts that run the hub keeps `now + minutes` here
+    // (the minutes clear), and clears it as the turn ends. Null: no stated run going.
+    version: 260,
+    up: (db) => {
+      db.exec(`ALTER TABLE tasks ADD COLUMN run_until INTEGER DEFAULT NULL`)
+    }
   }
 ]
 

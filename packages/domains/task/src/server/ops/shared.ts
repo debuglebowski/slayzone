@@ -1481,6 +1481,10 @@ export async function updateTask(db: SlayzoneDb, data: UpdateTaskInput): Promise
     fields.push('next_run_minutes = ?')
     values.push(data.nextRunMinutes)
   }
+  if (data.runUntil !== undefined) {
+    fields.push('run_until = ?')
+    values.push(data.runUntil)
+  }
   if (data.progress !== undefined) {
     fields.push('progress = ?')
     values.push(Math.max(0, Math.min(100, Math.round(data.progress))))

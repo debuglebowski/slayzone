@@ -115,3 +115,44 @@ describe('Next run', () => {
     expect((await get(id)).next_run_minutes).toBe(30)
   })
 })
+
+describe('Run until (v260)', () => {
+  const gate = { hasUserInput: true }
+
+  test('the main agent starting the run its Next run was said for: run_until = now + minutes', async () => {
+    const id = await newTask()
+    await updateTask(h.slayDb, { id, nextRunMinutes: 20 })
+    const before = Date.now()
+    await handleAttentionTransition(h.slayDb, `${id}:${id}`, 'running', 'idle', gate)
+    const after = Date.now()
+    const t = await get(id)
+    expect(t.next_run_minutes).toBeNull()
+    expect(t.run_until).toBeGreaterThanOrEqual(before + 20 * 60_000)
+    expect(t.run_until).toBeLessThanOrEqual(after + 20 * 60_000)
+  })
+
+  test('no Next run said: none set', async () => {
+    const id = await newTask()
+    await handleAttentionTransition(h.slayDb, `${id}:${id}`, 'running', 'idle', gate)
+    expect((await get(id)).run_until).toBeNull()
+  })
+
+  test('cleared when the main agent’s turn ends; subagents left (background) keep it', async () => {
+    const id = await newTask()
+    await updateTask(h.slayDb, { id, nextRunMinutes: 30 })
+    await handleAttentionTransition(h.slayDb, `${id}:${id}`, 'running', 'idle', gate)
+    await handleAttentionTransition(h.slayDb, `${id}:${id}`, 'background', 'running', gate)
+    expect((await get(id)).run_until).not.toBeNull()
+    await handleAttentionTransition(h.slayDb, `${id}:${id}`, 'idle', 'background', gate)
+    expect((await get(id)).run_until).toBeNull()
+  })
+
+  test('another tab’s agent never touches it', async () => {
+    const id = await newTask()
+    await updateTask(h.slayDb, { id, nextRunMinutes: 30 })
+    await handleAttentionTransition(h.slayDb, `${id}:${id}`, 'running', 'idle', gate)
+    await handleAttentionTransition(h.slayDb, `${id}:other`, 'running', 'idle', gate)
+    await handleAttentionTransition(h.slayDb, `${id}:other`, 'idle', 'running', gate)
+    expect((await get(id)).run_until).not.toBeNull()
+  })
+})

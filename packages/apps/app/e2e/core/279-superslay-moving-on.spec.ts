@@ -3,7 +3,7 @@
  * whose shell agents stopped and wait on you (Needs you: stopped, not acknowledged).
  * Acknowledge and Snooze deal with the task shown; "Move on after you reply" then shows
  * the next after the countdown (Stay holds it), at once, or not at all; the last one
- * dealt with leaves none; the task alone fills the body. (Breaks: 291-superslay-rest.)
+ * dealt with leaves none (all slain, celebrated); the task alone fills the body. (Breaks: 291-superslay-rest.)
  */
 import type { Page } from '@playwright/test'
 import {
@@ -35,6 +35,14 @@ async function press(page: Page, key: string): Promise<void> {
   }
   await page.getByTestId('superslay-exit').focus()
   await page.keyboard.press(key)
+}
+
+/** A: SuperSlay asks before Acknowledge (294-superslay-confirm); ⏎ runs it. */
+async function acknowledge(page: Page): Promise<void> {
+  await press(page, 'a')
+  await expect(page.getByTestId('superslay-confirm-ok')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('superslay-confirm')).toHaveCount(0)
 }
 
 async function setAdvance(page: Page, advance: 'instant' | 'countdown' | 'manual') {
@@ -97,7 +105,7 @@ test.describe('SuperSlay moving on', () => {
     const first = await shownTaskId(mainWindow)
     expect(ids).toContain(first)
 
-    await press(mainWindow, 'a')
+    await acknowledge(mainWindow)
     await expect(value(mainWindow, 'slain')).toHaveText('1')
     await expect(value(mainWindow, 'waiting')).toHaveText('2')
     await expect(toast(mainWindow)).toBeVisible()
@@ -133,7 +141,7 @@ test.describe('SuperSlay moving on', () => {
   test('At once: the next shows as soon as the task is dealt with', async ({ mainWindow }) => {
     await setAdvance(mainWindow, 'instant')
     const shown = await shownTaskId(mainWindow)
-    await press(mainWindow, 'a')
+    await acknowledge(mainWindow)
     await expect(value(mainWindow, 'slain')).toHaveText('2')
     await expect.poll(() => shownTaskId(mainWindow)).not.toBe(shown)
     await expect(toast(mainWindow)).toBeHidden()
@@ -143,7 +151,7 @@ test.describe('SuperSlay moving on', () => {
   test('Manually: the task dealt with stays shown', async ({ mainWindow }) => {
     await setAdvance(mainWindow, 'manual')
     const shown = await shownTaskId(mainWindow)
-    await press(mainWindow, 'a')
+    await acknowledge(mainWindow)
     await expect(value(mainWindow, 'waiting')).toHaveText('0')
     await mainWindow.waitForTimeout(500)
     expect(await shownTaskId(mainWindow)).toBe(shown)
@@ -161,10 +169,18 @@ test.describe('SuperSlay moving on', () => {
     await press(mainWindow, 'j')
     await expect.poll(() => shownTaskId(mainWindow)).toBe(back)
 
-    await press(mainWindow, 'a')
-    await expect(mainWindow.getByTestId('superslay-all-slain')).toBeVisible()
+    await acknowledge(mainWindow)
+    const allSlain = mainWindow.getByTestId('superslay-all-slain')
+    await expect(allSlain).toBeVisible()
     await expect(toast(mainWindow)).toBeHidden()
     await expect(value(mainWindow, 'waiting')).toHaveText('0')
+    // The moment itself: its celebration plays (one of the three, taking turns); no
+    // agent runs, so the card says so.
+    await expect(allSlain).toHaveAttribute('data-play', '')
+    await expect(allSlain).toHaveAttribute('data-look', /^(burst|trophy|dawn)$/)
+    await expect(mainWindow.getByTestId('superslay-victory-card')).toContainText(
+      'No agents running'
+    )
   })
 
   test('the task alone fills the body', async ({ mainWindow }) => {

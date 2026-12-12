@@ -821,6 +821,13 @@ export interface Task {
    * Optional: an older hub has no column.
    */
   next_run_minutes?: number | null
+  /**
+   * When the main agent's stated run ends (epoch ms): set by the hub as the agent starts
+   * the run its `next_run_minutes` was said for, cleared as that turn ends (SuperSlay's
+   * "Next one likely back in"). Null: no stated run going. Optional: an older hub has
+   * no column.
+   */
+  run_until?: number | null
   progress: number // 0-100, default 0
   order: number
   due_date: string | null
@@ -1086,6 +1093,8 @@ export interface UpdateTaskInput {
   estimateBy?: EstimateSource
   /** `next_run_minutes` (1 – 1440); null clears. */
   nextRunMinutes?: number | null
+  /** `run_until` (epoch ms); null clears. The hub's own (attention rules), not an API field. */
+  runUntil?: number | null
   progress?: number
   dueDate?: string | null
   projectId?: string
