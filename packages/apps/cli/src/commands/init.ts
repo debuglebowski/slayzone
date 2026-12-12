@@ -27,11 +27,27 @@ Prefer native file-editing tools for ordinary source changes. Use scripts when b
 
 During a long turn you may post a progress line with \`slay report note "<text>"\` (optional, never required). When your turn ends, SlayZone shows the first line of your last message as the task's status.
 
-Keep your task's numbers honest: they show on its card and order the user's SuperSlay queue.
-- Task size estimate: once you know the work (after planning, or at the end of your first turn), \`slay tasks update --agent-task-size-estimate <XS|S|M|L|XL>\` (a person's estimate is kept). Re-size it if the scope changes.
-- Task progress: \`slay tasks progress <0-100>\`, the share of the whole task done (not of this turn). Update it when a milestone lands.
-- Current turn time estimate: when a turn will take more than ~5 min, say how long at its start: \`slay tasks update --current-turn-time-estimate 20m\`. Say it again if you slip.
-- Next turn time estimate: when you stop to wait on the user and their answer lets you work alone for a while, say how long first: \`slay tasks update --next-turn-time-estimate 45m\`.
+## Task estimates
+
+Keep these numbers set on your SlayZone task. They show on its card and order the user's queue. If unsure, give your best guess and correct it later. Never leave one unset because you are unsure.
+
+1. Task size: how big the whole task is, from XS to XL. A person's estimate is kept.
+   Set it when you understand the work (after planning, or by the end of your first turn). Set it again if the scope changes.
+   \`slay tasks update --agent-task-size-estimate M\`
+
+2. Task progress: how much of the whole task is done, from 0 to 100 (not of this turn).
+   Set it when a milestone lands.
+   \`slay tasks progress 40\`
+
+3. Current turn time: how long until this turn ends, counted from now.
+   Set it at the start of every turn that will take more than 5 minutes. Set it again if it will take longer than you said.
+   \`slay tasks update --current-turn-time-estimate 20m\`
+
+4. Next turn time: how long you will work alone after the user answers.
+   Set it just before you stop to wait for the user (a question, a plan to approve, a permission). Skip it if their answer only needs a short reply from you.
+   \`slay tasks update --next-turn-time-estimate 45m\`
+
+Write each time as minutes (\`20m\`) or hours (\`1.5h\`). It must be between 1 minute and 24 hours.
 `
 
 type SkillStats = { installed: number; updated: number; skipped: number }
