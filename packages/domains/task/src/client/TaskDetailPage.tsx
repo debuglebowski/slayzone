@@ -324,8 +324,9 @@ export interface TaskPageEmbed {
   titleAccessory?: ReactNode
 }
 
-/** 24px "Keep" split button after a temporary task's title. */
-const KEEP_BUTTON = 'h-6 shrink-0 text-xs'
+/** "Keep" split button after a temporary task's title: the parent/project chips' size
+ *  (22px = py-0.5 + leading-4 + 1px borders, 11px text). */
+const KEEP_BUTTON = 'h-[22px] shrink-0 text-[11px]'
 /** `#task-panels`' padding across (p-4 both sides) when not compact. */
 const PANELS_PADDING_X = 32
 
