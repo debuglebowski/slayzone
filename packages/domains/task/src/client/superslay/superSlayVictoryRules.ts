@@ -3,7 +3,7 @@
  * - The celebration: three looks taking turns (`nextVictoryLook`), played only right
  *   after the last task in line was slain (`playsVictory`) — opening SuperSlay on an
  *   empty queue shows it settled.
- * - The card: when the next one is likely back (an agent's stated run, `run_until`),
+ * - The card: when the next one is likely back (an agent's stated run, `current_turn_time_estimate_at`),
  *   else how long the queue has been empty, else that no agent runs (`victoryClock`).
  * - The ways on: a break, Triage (`victoryActions`).
  */
@@ -38,21 +38,21 @@ export type VictoryClock =
   | { kind: 'idle' }
 
 /**
- * What the card counts. `runUntil`: one entry per agent running (its task's
- * `run_until`); the soonest still ahead is when the next one is likely back. None
+ * What the card counts. `currentTurnEndsAt`: one entry per agent running (its task's
+ * `current_turn_time_estimate_at`); the soonest still ahead is when the next one is likely back. None
  * ahead: how long the queue has been empty (`emptySince`). No agent running: idle.
  */
 export function victoryClock({
-  runUntil,
+  currentTurnEndsAt,
   emptySince,
   now
 }: {
-  runUntil: readonly (number | null | undefined)[]
+  currentTurnEndsAt: readonly (number | null | undefined)[]
   emptySince: number
   now: number
 }): VictoryClock {
-  if (runUntil.length === 0) return { kind: 'idle' }
-  const ahead = runUntil.filter((t): t is number => t != null && t > now)
+  if (currentTurnEndsAt.length === 0) return { kind: 'idle' }
+  const ahead = currentTurnEndsAt.filter((t): t is number => t != null && t > now)
   if (ahead.length) return { kind: 'eta', ms: Math.min(...ahead) - now }
   return { kind: 'empty', ms: Math.max(0, now - emptySince) }
 }

@@ -785,8 +785,8 @@ export interface TaskCommitGraphConfig {
   breakOnMerges?: boolean
 }
 
-/** Who set a task's estimate: a person, or the task's agent. */
-export type EstimateSource = 'user' | 'agent'
+/** Who set a task's size estimate: a person, or the task's agent. */
+export type TaskSizeEstimateSource = 'user' | 'agent'
 
 export interface Task {
   id: string
@@ -804,31 +804,32 @@ export interface Task {
   status: TaskStatus
   priority: number // 1-5, default 3
   /**
-   * Points on the project's estimate scale (projects-contracts `estimates.ts`); null =
-   * not estimated. Optional: an older hub has no column.
+   * The whole task's size: points on the project's estimate scale (projects-contracts
+   * `estimates.ts`); null = not estimated. Optional: an older hub has no column.
    */
-  estimate?: number | null
+  task_size_estimate?: number | null
   /**
-   * Who set `estimate`: a person (`user`) or the task's agent (`agent`, sizing it for
-   * SuperSlay's Smart rule). An agent never overwrites a person's. Null: no estimate.
-   * Optional: an older hub has no column.
+   * Who set `task_size_estimate`: a person (`user`) or the task's agent (`agent`,
+   * sizing it for SuperSlay's Smart rule). An agent never overwrites a person's. Null:
+   * no estimate. Optional: an older hub has no column.
    */
-  estimate_source?: EstimateSource | null
+  task_size_estimate_source?: TaskSizeEstimateSource | null
   /**
-   * Minutes the task's agent says it works alone once you answer its current wait
-   * (SuperSlay's Smart rule: Unblocks). Set by the agent (`slay tasks update
-   * --next-run`), cleared by the hub when the main agent runs again. Null: unsaid.
-   * Optional: an older hub has no column.
+   * Minutes the agent's next turn takes once you answer its current wait (SuperSlay's
+   * Smart rule: Unblocks). Set by the agent (`slay tasks update
+   * --next-turn-time-estimate`); as that turn starts the hub moves it to
+   * `current_turn_time_estimate_at`. Null: unsaid. Optional: an older hub has no column.
    */
-  next_run_minutes?: number | null
+  next_turn_time_estimate_minutes?: number | null
   /**
-   * When the main agent's stated run ends (epoch ms): set by the hub as the agent starts
-   * the run its `next_run_minutes` was said for, cleared as that turn ends (SuperSlay's
-   * "Next one likely back in"). Null: no stated run going. Optional: an older hub has
-   * no column.
+   * When the main agent's current turn should end (epoch ms): set by the hub as the
+   * turn its `next_turn_time_estimate_minutes` was said for starts, or by the agent
+   * mid-turn (`--current-turn-time-estimate`); cleared as the turn ends. Null: none
+   * stated. Optional: an older hub has no column.
    */
-  run_until?: number | null
-  progress: number // 0-100, default 0
+  current_turn_time_estimate_at?: number | null
+  /** Share of the whole task done, 0-100 (default 0); 100 once the task is done. */
+  task_progress: number
   order: number
   due_date: string | null
   archived_at: string | null
@@ -1017,10 +1018,10 @@ export interface CreateTaskInput {
   assigneeUserId?: string | null
   status?: string
   priority?: number
-  /** Points on the project's estimate scale (`estimateSchema`). */
-  estimate?: number | null
-  /** Who sets `estimate`; absent: a person. */
-  estimateBy?: EstimateSource
+  /** The task's size: points on the project's scale (`taskSizeEstimateSchema`). */
+  taskSizeEstimate?: number | null
+  /** Who sets `taskSizeEstimate`; absent: a person. */
+  taskSizeEstimateBy?: TaskSizeEstimateSource
   dueDate?: string
   agentId?: AgentId
   claudeFlags?: string
@@ -1084,18 +1085,21 @@ export interface UpdateTaskInput {
   assigneeUserId?: string | null
   status?: string
   priority?: number
-  /** Points on the project's estimate scale (`estimateSchema`); null clears. */
-  estimate?: number | null
+  /** `task_size_estimate`: points on the project's scale (`taskSizeEstimateSchema`); null clears. */
+  taskSizeEstimate?: number | null
   /**
-   * Who sets `estimate`; absent: a person. An agent's (`agent`) is dropped while the
-   * task has a person's estimate.
+   * Who sets `taskSizeEstimate`; absent: a person. An agent's (`agent`) is dropped while
+   * the task has a person's estimate.
    */
-  estimateBy?: EstimateSource
-  /** `next_run_minutes` (1 – 1440); null clears. */
-  nextRunMinutes?: number | null
-  /** `run_until` (epoch ms); null clears. The hub's own (attention rules), not an API field. */
-  runUntil?: number | null
-  progress?: number
+  taskSizeEstimateBy?: TaskSizeEstimateSource
+  /** `next_turn_time_estimate_minutes` (1 – 1440); null clears. */
+  nextTurnTimeEstimateMinutes?: number | null
+  /** Minutes from now the current turn should end (1 – 1440): sets `current_turn_time_estimate_at`; null clears. */
+  currentTurnTimeEstimateMinutes?: number | null
+  /** `current_turn_time_estimate_at` (epoch ms); null clears. The hub's own (attention rules), not an API field. */
+  currentTurnTimeEstimateAt?: number | null
+  /** `task_progress`, 0-100. */
+  taskProgress?: number
   dueDate?: string | null
   projectId?: string
   // Terminal config

@@ -30,6 +30,7 @@ import { SessionBackgroundMarker, useTaskTerminalState } from '@slayzone/termina
 import type { CardProperties } from './FilterState'
 import { AssigneeBadge } from './AssigneeBadge'
 import { TaskEstimateChip, useShowsEstimate } from './TaskEstimate'
+import { TaskTurnTimeEstimateChip } from './TaskTurnTimeEstimate'
 import { TaskPrStateChip, showsPrStateChip } from './TaskPrStateChip'
 import { CardExtrasChips, CardNote, cardExtrasOf, useCardExtras } from './view-board/cardExtras'
 import type { TaskEdit } from './board-task-action'
@@ -192,20 +193,20 @@ export function KanbanCard({
                     const stateForBlob =
                       terminalOn && terminalState !== 'starting' ? terminalState : undefined
                     const stateStyle = getTerminalStateStyle(stateForBlob)
-                    const progress = task.progress ?? 0
+                    const progress = task.task_progress ?? 0
                     const isDone = isCompletedStatus(task.status, columns)
                     const showProgress = progress > 0 && !isDone
                     if (!stateStyle && !showProgress) return null
                     const tooltipText = [
                       stateStyle?.label,
-                      showProgress ? `${Math.round(progress)}%` : null
+                      showProgress ? `Task progress ${Math.round(progress)}%` : null
                     ]
                       .filter(Boolean)
                       .join(' · ')
                     return (
                       <TaskProgressPopover
                         value={progress}
-                        onCommit={(next) => onUpdateTask?.(task.id, { progress: next })}
+                        onCommit={(next) => onUpdateTask?.(task.id, { task_progress: next })}
                         tooltip={tooltipText}
                       >
                         <button
@@ -261,13 +262,14 @@ export function KanbanCard({
                 </div>
               </div>
               {extras?.note && <CardNote note={extras.note} className="mt-1.5 line-clamp-2" />}
-              {/* Bottom row: subtasks + tags + blocked + due date */}
+              {/* Bottom row: subtasks + tags + blocked + due date + estimates */}
               {(() => {
                 const showRow =
                   resolvedTags.length > 0 ||
                   (subTaskCount && subTaskCount.total > 0) ||
                   ((cp?.dueDate ?? true) && task.due_date) ||
                   ((cp?.estimate ?? true) && showsEstimate) ||
+                  ((cp?.terminal ?? true) && task.current_turn_time_estimate_at != null) ||
                   ((cp?.blocked ?? true) && isBlocked) ||
                   showsPrStateChip(task.pr_state) ||
                   assigneeUserId
@@ -425,6 +427,12 @@ export function KanbanCard({
                     )}
                     {(cp?.estimate ?? true) && (
                       <TaskEstimateChip
+                        task={task}
+                        className="h-5 rounded-full px-2 leading-none ring-1 ring-border"
+                      />
+                    )}
+                    {(cp?.terminal ?? true) && (
+                      <TaskTurnTimeEstimateChip
                         task={task}
                         className="h-5 rounded-full px-2 leading-none ring-1 ring-border"
                       />

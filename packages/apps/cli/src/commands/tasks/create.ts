@@ -6,9 +6,13 @@ export interface CreateOpts {
   description?: string
   status?: string
   priority?: string
-  /** On the project's scale: a number or a t-shirt size (the hub checks it). */
+  /** The whole task's size on the project's scale: a number or a t-shirt size (the hub checks it). */
+  taskSizeEstimate?: string
+  /** Like `taskSizeEstimate`, set as the task's agent (`taskSizeEstimateBy: 'agent'`). */
+  agentTaskSizeEstimate?: string
+  /** Old name of `taskSizeEstimate` (`--estimate`). */
   estimate?: string
-  /** Like `estimate`, set as the task's agent (`estimateBy: 'agent'`). */
+  /** Old name of `agentTaskSizeEstimate` (`--agent-estimate`). */
   agentEstimate?: string
   due?: string
   /** A hub user: `me`, an email or a user id (the hub resolves it). */
@@ -34,8 +38,10 @@ export async function createAction(title: string, opts: CreateOpts): Promise<voi
     }
   }
 
-  if (opts.estimate !== undefined && opts.agentEstimate !== undefined) {
-    console.error('Cannot use both --estimate and --agent-estimate.')
+  const sizeEstimate = opts.taskSizeEstimate ?? opts.estimate
+  const agentSizeEstimate = opts.agentTaskSizeEstimate ?? opts.agentEstimate
+  if (sizeEstimate !== undefined && agentSizeEstimate !== undefined) {
+    console.error('Cannot use both --task-size-estimate and --agent-task-size-estimate.')
     process.exit(1)
   }
 
@@ -63,8 +69,8 @@ export async function createAction(title: string, opts: CreateOpts): Promise<voi
     description: opts.description,
     status: opts.status,
     priority: opts.priority ? parseInt(opts.priority, 10) : undefined,
-    estimate: opts.estimate ?? opts.agentEstimate,
-    ...(opts.agentEstimate !== undefined ? { estimateBy: 'agent' } : {}),
+    taskSizeEstimate: sizeEstimate ?? agentSizeEstimate,
+    ...(agentSizeEstimate !== undefined ? { taskSizeEstimateBy: 'agent' } : {}),
     dueDate: opts.due,
     assigneeUser: opts.assignee,
     template: opts.template,

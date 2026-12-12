@@ -7,7 +7,8 @@ import {
   parseTriageExternal,
   projectToLegacy,
   serializeTaskLayout,
-  TRIAGE_EXTERNAL_SETTING
+  TRIAGE_EXTERNAL_SETTING,
+  withTaskInputKeysRenamed
 } from '@slayzone/task-contracts'
 import { isKnownStatus } from '@slayzone/projects-contracts'
 import {
@@ -45,10 +46,12 @@ export interface CreateActor {
 
 export async function createTaskOp(
   db: SlayzoneDb,
-  data: CreateTaskInput,
+  input: CreateTaskInput,
   deps: OpDeps,
   actor?: CreateActor
 ): Promise<Task | null> {
+  // An older CLI or app may still send `estimate`, `estimateBy` (`LEGACY_TASK_INPUT_KEYS`).
+  const data = withTaskInputKeysRenamed(input)
   const { ipcMain, onMutation } = deps
 
   // A task row is FK-bound to its project, and under multi-hub federation a
@@ -181,8 +184,8 @@ export async function createTaskOp(
     assigneeUserId: data.assigneeUserId ?? null,
     status: initialStatus,
     priority,
-    estimate: data.estimate ?? null,
-    estimateSource: data.estimateBy ?? null,
+    taskSizeEstimate: data.taskSizeEstimate ?? null,
+    taskSizeEstimateSource: data.taskSizeEstimateBy ?? null,
     dueDate: data.dueDate ?? null,
     agentId,
     providerConfig,

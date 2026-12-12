@@ -427,8 +427,8 @@ export function useTaskPaletteCommands(params: UseTaskPaletteCommandsParams): vo
               id: `progress:${pct}`,
               label: `${pct}%`,
               icon: Gauge,
-              checked: task.progress === pct,
-              run: () => update({ progress: pct })
+              checked: task.task_progress === pct,
+              run: () => update({ taskProgress: pct })
             }))
           ]
         }

@@ -185,7 +185,10 @@ export function cardModel(
       task.due_date && task.due_date < today && !isTerminalStatus(task.status, columns)
     ),
     estimate:
-      formatEstimate(parseEstimateScale(project?.estimate_scale), task.estimate ?? null) || null
+      formatEstimate(
+        parseEstimateScale(project?.estimate_scale),
+        task.task_size_estimate ?? null
+      ) || null
   }
 }
 

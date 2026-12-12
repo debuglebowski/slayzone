@@ -1,6 +1,6 @@
 import type { SlayzoneDb } from '@slayzone/platform'
 import { currentSecurityContext } from '@slayzone/platform/security-log'
-import type { EstimateSource, ProviderConfig, Task } from '@slayzone/task-contracts'
+import type { TaskSizeEstimateSource, ProviderConfig, Task } from '@slayzone/task-contracts'
 import { ensureMainTab } from '@slayzone/task-terminals/server'
 import { buildTaskCreatedEvents } from '../history.js'
 import { assertAssigneeInProject, parseTask } from './shared.js'
@@ -22,10 +22,10 @@ export interface TaskRowData {
   assigneeUserId?: string | null
   status: string
   priority: number
-  /** Estimate points (`estimateSchema`). Omitted: none. */
-  estimate?: number | null
-  /** Who set the estimate; omitted with one: a person. */
-  estimateSource?: EstimateSource | null
+  /** Task size estimate points (`taskSizeEstimateSchema`). Omitted: none. */
+  taskSizeEstimate?: number | null
+  /** Who set the task size estimate; omitted with one: a person. */
+  taskSizeEstimateSource?: TaskSizeEstimateSource | null
   dueDate: string | null
   agentId: string
   providerConfig: ProviderConfig
@@ -70,7 +70,7 @@ const INSERT_SQL = `
     is_temporary, repo_name,
     dangerously_skip_permissions, panel_visibility, panel_sizes, panel_layout, browser_tabs,
     web_panel_urls, external_id, external_provider,
-    updated_at, "order", created_by_user_id, estimate, estimate_source, acknowledged, untouched
+    updated_at, "order", created_by_user_id, task_size_estimate, task_size_estimate_source, acknowledged, untouched
   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
     COALESCE(?, datetime('now')), COALESCE(?, 0),
     COALESCE(?, (SELECT owner_user_id FROM projects WHERE id = ?)), ?, ?, ?, ?)
@@ -126,8 +126,8 @@ export async function insertTaskRow(db: SlayzoneDb, row: TaskRowData): Promise<T
     // hub itself (an automation, an import) acts for the project.
     row.createdByUserId ?? currentSecurityContext()?.actor ?? null,
     row.projectId,
-    row.estimate ?? null,
-    row.estimate == null ? null : (row.estimateSource ?? 'user'),
+    row.taskSizeEstimate ?? null,
+    row.taskSizeEstimate == null ? null : (row.taskSizeEstimateSource ?? 'user'),
     row.acknowledged ? 1 : 0,
     row.acknowledged ? 0 : 1
   ]

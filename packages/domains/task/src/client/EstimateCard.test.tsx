@@ -42,7 +42,8 @@ vi.mock('@slayzone/ui', () => {
 
 const { EstimateCard } = await import('./EstimateCard')
 
-const task = (estimate: number | null): Task => ({ id: 't1', estimate }) as unknown as Task
+const task = (estimate: number | null): Task =>
+  ({ id: 't1', task_size_estimate: estimate }) as unknown as Task
 
 afterEach(() => {
   cleanup()
@@ -70,13 +71,15 @@ describe('EstimateCard', () => {
 
   it('writes the picked estimate, and none clears it', async () => {
     const onUpdate = vi.fn()
-    updateSpy.mockResolvedValue({ id: 't1', estimate: 5 })
+    updateSpy.mockResolvedValue({ id: 't1', task_size_estimate: 5 })
     render(<EstimateCard task={task(null)} scale="fibonacci" onUpdate={onUpdate} />)
     expect(screen.getByTestId('estimate-select').dataset.value).toBe('none')
     fireEvent.change(screen.getByTestId('estimate-pick'), { target: { value: '5' } })
-    await waitFor(() => expect(onUpdate).toHaveBeenCalledWith({ id: 't1', estimate: 5 }))
-    expect(updateSpy).toHaveBeenCalledWith({ id: 't1', estimate: 5 })
+    await waitFor(() => expect(onUpdate).toHaveBeenCalledWith({ id: 't1', task_size_estimate: 5 }))
+    expect(updateSpy).toHaveBeenCalledWith({ id: 't1', taskSizeEstimate: 5 })
     fireEvent.change(screen.getByTestId('estimate-pick'), { target: { value: 'none' } })
-    await waitFor(() => expect(updateSpy).toHaveBeenLastCalledWith({ id: 't1', estimate: null }))
+    await waitFor(() =>
+      expect(updateSpy).toHaveBeenLastCalledWith({ id: 't1', taskSizeEstimate: null })
+    )
   })
 })

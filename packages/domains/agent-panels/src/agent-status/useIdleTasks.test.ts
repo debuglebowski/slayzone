@@ -25,7 +25,7 @@ function makeTask(id: string, projectId: string, title: string): Task {
     project_id: projectId,
     parent_id: null,
     priority: 2,
-    progress: 0,
+    task_progress: 0,
     order: 0,
     due_date: null,
     archived_at: null,

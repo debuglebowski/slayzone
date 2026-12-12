@@ -892,10 +892,10 @@ describe.skipIf(!HAS_SLAY_BIN)('CLI id-prefix addressing works without a local d
       const id = seed('PrefixEstimate')
       const est = () =>
         (
-          db.prepare('SELECT estimate FROM tasks WHERE id = ?').get(id) as {
-            estimate: number | null
+          db.prepare('SELECT task_size_estimate FROM tasks WHERE id = ?').get(id) as {
+            task_size_estimate: number | null
           }
-        ).estimate
+        ).task_size_estimate
       let r = await runCli(['tasks', 'update', id.slice(0, 8), '--estimate', 'L'], noDbEnv)
       expect(r.exitCode).toBe(0)
       expect(est()).toBe(5)
@@ -916,25 +916,29 @@ describe.skipIf(!HAS_SLAY_BIN)('CLI id-prefix addressing works without a local d
     try {
       const id = seed('AgentEstimate')
       const row = () =>
-        db.prepare('SELECT estimate, estimate_source FROM tasks WHERE id = ?').get(id) as {
-          estimate: number | null
-          estimate_source: string | null
+        db
+          .prepare('SELECT task_size_estimate, task_size_estimate_source FROM tasks WHERE id = ?')
+          .get(id) as {
+          task_size_estimate: number | null
+          task_size_estimate_source: string | null
         }
       let r = await runCli(['tasks', 'update', id.slice(0, 8), '--agent-estimate', 'L'], noDbEnv)
       expect(r.exitCode).toBe(0)
-      expect(row()).toEqual({ estimate: 5, estimate_source: 'agent' })
+      expect(row()).toEqual({ task_size_estimate: 5, task_size_estimate_source: 'agent' })
       r = await runCli(['tasks', 'update', id.slice(0, 8), '--estimate', 'S'], noDbEnv)
-      expect(row()).toEqual({ estimate: 2, estimate_source: 'user' })
+      expect(row()).toEqual({ task_size_estimate: 2, task_size_estimate_source: 'user' })
       r = await runCli(['tasks', 'update', id.slice(0, 8), '--agent-estimate', 'XL'], noDbEnv)
       expect(r.exitCode).toBe(0)
-      expect(r.stdout).toContain('Kept the estimate a person set')
-      expect(row()).toEqual({ estimate: 2, estimate_source: 'user' })
+      expect(r.stdout).toContain('Kept the task size estimate a person set')
+      expect(row()).toEqual({ task_size_estimate: 2, task_size_estimate_source: 'user' })
       r = await runCli(
         ['tasks', 'update', id.slice(0, 8), '--estimate', 'M', '--agent-estimate', 'L'],
         noDbEnv
       )
       expect(r.exitCode).toBe(1)
-      expect(r.stderr).toContain('Cannot use both --estimate and --agent-estimate.')
+      expect(r.stderr).toContain(
+        'Cannot use both --task-size-estimate and --agent-task-size-estimate.'
+      )
     } finally {
       db.prepare('UPDATE projects SET estimate_scale = NULL WHERE id = ?').run(projectId)
     }
@@ -944,10 +948,10 @@ describe.skipIf(!HAS_SLAY_BIN)('CLI id-prefix addressing works without a local d
     const id = seed('NextRun')
     const minutes = () =>
       (
-        db.prepare('SELECT next_run_minutes FROM tasks WHERE id = ?').get(id) as {
-          next_run_minutes: number | null
+        db.prepare('SELECT next_turn_time_estimate_minutes FROM tasks WHERE id = ?').get(id) as {
+          next_turn_time_estimate_minutes: number | null
         }
-      ).next_run_minutes
+      ).next_turn_time_estimate_minutes
     for (const [arg, want] of [
       ['60', 60],
       ['90m', 90],
@@ -960,11 +964,80 @@ describe.skipIf(!HAS_SLAY_BIN)('CLI id-prefix addressing works without a local d
     }
     let r = await runCli(['tasks', 'update', id.slice(0, 8), '--next-run', 'soon'], noDbEnv)
     expect(r.exitCode).toBe(1)
-    expect(r.stderr).toContain('--next-run takes minutes or hours: 45, 90m, 1.5h (up to 24h).')
+    expect(r.stderr).toContain(
+      '--next-turn-time-estimate takes minutes or hours: 45, 90m, 1.5h (up to 24h).'
+    )
     expect(minutes()).toBe(120)
     r = await runCli(['tasks', 'update', id.slice(0, 8), '--no-next-run'], noDbEnv)
     expect(r.exitCode).toBe(0)
     expect(minutes()).toBeNull()
+  })
+
+  test('tasks update: the new flag names for task size, progress and turn time estimates', async () => {
+    db.prepare("UPDATE projects SET estimate_scale = 'tshirt' WHERE id = ?").run(projectId)
+    try {
+      const id = seed('NewNames')
+      const row = () =>
+        db
+          .prepare(
+            'SELECT task_size_estimate, task_size_estimate_source, task_progress, current_turn_time_estimate_at, next_turn_time_estimate_minutes FROM tasks WHERE id = ?'
+          )
+          .get(id) as Record<string, number | string | null>
+      const before = Date.now()
+      let r = await runCli(
+        [
+          'tasks',
+          'update',
+          id.slice(0, 8),
+          '--agent-task-size-estimate',
+          'M',
+          '--task-progress',
+          '40',
+          '--current-turn-time-estimate',
+          '20m',
+          '--next-turn-time-estimate',
+          '1h'
+        ],
+        noDbEnv
+      )
+      expect(r.exitCode).toBe(0)
+      expect(row()).toMatchObject({
+        task_size_estimate: 3,
+        task_size_estimate_source: 'agent',
+        task_progress: 40,
+        next_turn_time_estimate_minutes: 60
+      })
+      expect(row().current_turn_time_estimate_at as number).toBeGreaterThanOrEqual(
+        before + 20 * 60_000
+      )
+      r = await runCli(
+        [
+          'tasks',
+          'update',
+          id.slice(0, 8),
+          '--task-size-estimate',
+          'L',
+          '--no-current-turn-time-estimate',
+          '--no-next-turn-time-estimate'
+        ],
+        noDbEnv
+      )
+      expect(r.exitCode).toBe(0)
+      expect(row()).toMatchObject({
+        task_size_estimate: 5,
+        task_size_estimate_source: 'user',
+        current_turn_time_estimate_at: null,
+        next_turn_time_estimate_minutes: null
+      })
+      r = await runCli(['tasks', 'update', id.slice(0, 8), '--task-progress', '101'], noDbEnv)
+      expect(r.exitCode).toBe(1)
+      expect(r.stderr).toContain('--task-progress must be an integer 0-100.')
+      r = await runCli(['tasks', 'view', id.slice(0, 8)], noDbEnv)
+      expect(r.stdout).toContain('Task size estimate')
+      expect(r.stdout).toContain('Task progress: 40%')
+    } finally {
+      db.prepare('UPDATE projects SET estimate_scale = NULL WHERE id = ?').run(projectId)
+    }
   })
 
   test('tasks update: unknown status exits 1 with the CLI wording', async () => {
@@ -1154,10 +1227,12 @@ describe.skipIf(!HAS_SLAY_BIN)('CLI tasks create works without a local database'
         noDbEnv
       )
       expect(r.exitCode).toBe(0)
-      const row = db.prepare('SELECT estimate FROM tasks WHERE title = ?').get('NoDbEst') as {
-        estimate: number
+      const row = db
+        .prepare('SELECT task_size_estimate FROM tasks WHERE title = ?')
+        .get('NoDbEst') as {
+        task_size_estimate: number
       }
-      expect(row.estimate).toBe(5)
+      expect(row.task_size_estimate).toBe(5)
     } finally {
       db.prepare('UPDATE projects SET estimate_scale = NULL WHERE id = ?').run(projectId)
     }

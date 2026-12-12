@@ -6713,6 +6713,27 @@ export const migrations: Migration[] = [
     up: (db) => {
       db.exec(`ALTER TABLE tasks ADD COLUMN run_until INTEGER DEFAULT NULL`)
     }
+  },
+  {
+    // A task's progress and estimates, named by what they are about and measure:
+    // - task_progress: share of the whole task done, 0-100 (was progress)
+    // - task_size_estimate (+ _source): the whole task's size on its project's scale
+    //   (was estimate, estimate_source)
+    // - next_turn_time_estimate_minutes: how long the agent's next turn takes, once you
+    //   answer (was next_run_minutes)
+    // - current_turn_time_estimate_at: when the agent's current turn should end, epoch
+    //   ms (was run_until)
+    // RENAME COLUMN rewrites indexes and triggers that name them.
+    version: 261,
+    up: (db) => {
+      db.exec(`
+        ALTER TABLE tasks RENAME COLUMN progress TO task_progress;
+        ALTER TABLE tasks RENAME COLUMN estimate TO task_size_estimate;
+        ALTER TABLE tasks RENAME COLUMN estimate_source TO task_size_estimate_source;
+        ALTER TABLE tasks RENAME COLUMN next_run_minutes TO next_turn_time_estimate_minutes;
+        ALTER TABLE tasks RENAME COLUMN run_until TO current_turn_time_estimate_at;
+      `)
+    }
   }
 ]
 

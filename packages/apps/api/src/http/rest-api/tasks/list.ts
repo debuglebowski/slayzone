@@ -38,8 +38,8 @@ interface TaskJsonRow extends Record<string, unknown> {
   parent_id: string | null
   created_at: string
   updated_at: string
-  estimate: number | null
-  /** The project's estimate scale, for `estimate_label`. */
+  task_size_estimate: number | null
+  /** The project's estimate scale, for `task_size_estimate_label`. */
   estimate_scale: string | null
   /** Read for the triage filter only; not part of the TaskJson answer. */
   snoozed_until: string | null
@@ -108,7 +108,7 @@ export function registerListTasksRoute(app: Express, deps: RestApiDeps): void {
 
       const limitClause = byCategory ? '' : 'LIMIT ?'
       const tasks = await db.all<TaskJsonRow>(
-        `SELECT ${TASK_JSON_COLUMNS}, t.snoozed_until, t.estimate, p.estimate_scale,
+        `SELECT ${TASK_JSON_COLUMNS}, t.snoozed_until, t.task_size_estimate, p.estimate_scale,
                 p.name AS project_name
          FROM tasks t
          JOIN projects p ON t.project_id = p.id
@@ -169,9 +169,10 @@ export function registerListTasksRoute(app: Express, deps: RestApiDeps): void {
         status: t.status,
         priority: t.priority,
         due_date: t.due_date,
-        estimate: t.estimate ?? null,
-        estimate_label:
-          formatEstimate(parseEstimateScale(t.estimate_scale), t.estimate ?? null) || null,
+        task_size_estimate: t.task_size_estimate ?? null,
+        task_size_estimate_label:
+          formatEstimate(parseEstimateScale(t.estimate_scale), t.task_size_estimate ?? null) ||
+          null,
         parent_id: t.parent_id,
         created_at: t.created_at,
         updated_at: t.updated_at,

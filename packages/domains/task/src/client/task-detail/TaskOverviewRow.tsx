@@ -89,7 +89,8 @@ export function TaskOverviewRow({
                   </PopoverTrigger>
                 </TooltipTrigger>
                 <TooltipContent>
-                  {statusStyle?.label ?? sub.status} — {Math.round(sub.progress ?? 0)}% complete
+                  {statusStyle?.label ?? sub.status} — {Math.round(sub.task_progress ?? 0)}%
+                  complete
                 </TooltipContent>
               </Tooltip>
               <PopoverContent
@@ -134,7 +135,7 @@ export function TaskOverviewRow({
             <div className="flex items-center gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
               <PtyProgressDot
                 sessionId={`${sub.id}:${sub.id}`}
-                progress={sub.progress}
+                progress={sub.task_progress}
                 alwaysShow
               />
             </div>

@@ -11,11 +11,24 @@ export interface UpdateOpts {
   appendDescription?: string
   status?: string
   priority?: string
-  /** On the project's scale (the hub checks it); false (`--no-estimate`) clears. */
+  /**
+   * The whole task's size on the project's scale (the hub checks it); false
+   * (`--no-task-size-estimate`) clears.
+   */
+  taskSizeEstimate?: string | false
+  /** Like `taskSizeEstimate`, set as the task's agent: dropped while a person's is set. */
+  agentTaskSizeEstimate?: string
+  /** Share of the whole task done, 0-100. */
+  taskProgress?: string
+  /** Until the current turn ends (`20`, `20m`, `1.5h`); false clears it. */
+  currentTurnTimeEstimate?: string | false
+  /** How long the next turn takes once answered (`45`, `90m`, `1.5h`); false clears it. */
+  nextTurnTimeEstimate?: string | false
+  /** Old name of `taskSizeEstimate` (`--estimate`, `--no-estimate`). */
   estimate?: string | false
-  /** Like `estimate`, set as the task's agent: dropped while a person's estimate is set. */
+  /** Old name of `agentTaskSizeEstimate` (`--agent-estimate`). */
   agentEstimate?: string
-  /** The next run (`45`, `90m`, `1.5h`); false (`--no-next-run`) clears it. */
+  /** Old name of `nextTurnTimeEstimate` (`--next-run`, `--no-next-run`). */
   nextRun?: string | false
   due?: string | false
   parent?: string | false
@@ -62,19 +75,29 @@ export async function updateAction(idPrefix: string | undefined, opts: UpdateOpt
     console.error('Cannot use both --description and --append-description.')
     process.exit(1)
   }
-  if (opts.estimate !== undefined && opts.agentEstimate !== undefined) {
-    console.error('Cannot use both --estimate and --agent-estimate.')
+  // The old flag names (`--estimate`, `--agent-estimate`, `--next-run`) still work.
+  opts = {
+    ...opts,
+    taskSizeEstimate: opts.taskSizeEstimate ?? opts.estimate,
+    agentTaskSizeEstimate: opts.agentTaskSizeEstimate ?? opts.agentEstimate,
+    nextTurnTimeEstimate: opts.nextTurnTimeEstimate ?? opts.nextRun,
+    estimate: undefined,
+    agentEstimate: undefined,
+    nextRun: undefined
+  }
+  if (opts.taskSizeEstimate !== undefined && opts.agentTaskSizeEstimate !== undefined) {
+    console.error('Cannot use both --task-size-estimate and --agent-task-size-estimate.')
     process.exit(1)
   }
-  const nextRun =
-    opts.nextRun === false
-      ? null
-      : opts.nextRun === undefined
-        ? undefined
-        : parseNextRun(opts.nextRun)
-  if (nextRun === 'invalid') {
-    console.error('--next-run takes minutes or hours: 45, 90m, 1.5h (up to 24h).')
-    process.exit(1)
+  const currentTurn = turnMinutesOpt(opts.currentTurnTimeEstimate, '--current-turn-time-estimate')
+  const nextTurn = turnMinutesOpt(opts.nextTurnTimeEstimate, '--next-turn-time-estimate')
+  let taskProgress: number | undefined
+  if (opts.taskProgress !== undefined) {
+    taskProgress = Number(opts.taskProgress)
+    if (!Number.isInteger(taskProgress) || taskProgress < 0 || taskProgress > 100) {
+      console.error('--task-progress must be an integer 0-100.')
+      process.exit(1)
+    }
   }
   if (
     opts.project === undefined &&
@@ -83,9 +106,11 @@ export async function updateAction(idPrefix: string | undefined, opts: UpdateOpt
     opts.appendDescription === undefined &&
     opts.status === undefined &&
     opts.priority === undefined &&
-    opts.estimate === undefined &&
-    opts.agentEstimate === undefined &&
-    opts.nextRun === undefined &&
+    opts.taskSizeEstimate === undefined &&
+    opts.agentTaskSizeEstimate === undefined &&
+    opts.taskProgress === undefined &&
+    opts.currentTurnTimeEstimate === undefined &&
+    opts.nextTurnTimeEstimate === undefined &&
     opts.due === undefined &&
     opts.parent === undefined &&
     opts.assignee === undefined &&
@@ -97,7 +122,7 @@ export async function updateAction(idPrefix: string | undefined, opts: UpdateOpt
     opts.needsAttention === undefined
   ) {
     console.error(
-      'Provide at least one of --title, --description, --append-description, --status, --priority, --estimate, --no-estimate, --agent-estimate, --next-run, --no-next-run, --due, --no-due, --parent, --no-parent, --assignee, --no-assignee, --permanent, --agent, --worktree-path, --no-worktree-path, --pr, --no-pr, --issue, --no-issue, --needs-attention, --no-needs-attention'
+      'Provide at least one of --title, --description, --append-description, --status, --priority, --task-size-estimate, --no-task-size-estimate, --agent-task-size-estimate, --task-progress, --current-turn-time-estimate, --no-current-turn-time-estimate, --next-turn-time-estimate, --no-next-turn-time-estimate, --due, --no-due, --parent, --no-parent, --assignee, --no-assignee, --permanent, --agent, --worktree-path, --no-worktree-path, --pr, --no-pr, --issue, --no-issue, --needs-attention, --no-needs-attention'
     )
     process.exit(1)
   }
@@ -124,13 +149,15 @@ export async function updateAction(idPrefix: string | undefined, opts: UpdateOpt
   if (opts.status !== undefined) body.status = opts.status
   if (opts.force) body.force = true
   if (opts.priority) body.priority = parseInt(opts.priority, 10)
-  if (typeof opts.estimate === 'string') body.estimate = opts.estimate
-  else if (opts.estimate === false) body.estimate = null
-  if (opts.agentEstimate !== undefined) {
-    body.estimate = opts.agentEstimate
-    body.estimateBy = 'agent'
+  if (typeof opts.taskSizeEstimate === 'string') body.taskSizeEstimate = opts.taskSizeEstimate
+  else if (opts.taskSizeEstimate === false) body.taskSizeEstimate = null
+  if (opts.agentTaskSizeEstimate !== undefined) {
+    body.taskSizeEstimate = opts.agentTaskSizeEstimate
+    body.taskSizeEstimateBy = 'agent'
   }
-  if (nextRun !== undefined) body.nextRunMinutes = nextRun
+  if (taskProgress !== undefined) body.taskProgress = taskProgress
+  if (currentTurn !== undefined) body.currentTurnTimeEstimateMinutes = currentTurn
+  if (nextTurn !== undefined) body.nextTurnTimeEstimateMinutes = nextTurn
   if (typeof opts.due === 'string') body.dueDate = opts.due
   else if (opts.due === false) body.dueDate = null
   if (opts.parent === false) body.parentId = null
@@ -205,18 +232,31 @@ export async function updateAction(idPrefix: string | undefined, opts: UpdateOpt
 
   const { data: updated } = await apiPatch<{
     ok: true
-    data: { id: string; title: string; estimate_source?: string | null }
+    data: { id: string; title: string; task_size_estimate_source?: string | null }
   }>(`/api/tasks/${encodeURIComponent(idPrefix)}`, body)
   console.log(`Updated: ${updated.id.slice(0, 8)}  ${updated.title}`)
-  if (opts.agentEstimate !== undefined && updated.estimate_source === 'user')
-    console.log('Kept the estimate a person set: an agent never overwrites it.')
+  if (opts.agentTaskSizeEstimate !== undefined && updated.task_size_estimate_source === 'user')
+    console.log('Kept the task size estimate a person set: an agent never overwrites it.')
+}
+
+/** A turn time estimate flag: minutes, null (`--no-…`) or undefined (absent); exits on junk. */
+function turnMinutesOpt(raw: string | false | undefined, flag: string): number | null | undefined {
+  if (raw === undefined) return undefined
+  if (raw === false) return null
+  const minutes = parseTurnDuration(raw)
+  if (minutes === 'invalid') {
+    console.error(`${flag} takes minutes or hours: 45, 90m, 1.5h (up to 24h).`)
+    process.exit(1)
+  }
+  return minutes
 }
 
 /**
- * `--next-run`: whole minutes (`45`, `90m`, `90 min`) or hours (`1.5h`), 1 min – 24 h;
- * 'invalid' otherwise.
+ * A turn time estimate (`--current-turn-time-estimate`, `--next-turn-time-estimate`):
+ * whole minutes (`45`, `90m`, `90 min`) or hours (`1.5h`), 1 min – 24 h; 'invalid'
+ * otherwise.
  */
-export function parseNextRun(raw: string): number | 'invalid' {
+export function parseTurnDuration(raw: string): number | 'invalid' {
   const m = /^\s*(\d+(?:\.\d+)?)\s*(m|min|mins|minutes?|h|hr|hrs|hours?)?\s*$/i.exec(raw)
   if (!m) return 'invalid'
   const n = Number(m[1]) * (m[2] && /^h/i.test(m[2]) ? 60 : 1)

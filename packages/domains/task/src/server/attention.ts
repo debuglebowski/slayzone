@@ -62,10 +62,11 @@ import { updateTask } from './ops/shared.js'
  * Untouched (MAIN session only): the first real turn — its start or, as above, its
  * end — clears it, for good.
  *
- * Next run (`next_run_minutes`, MAIN session only): `* → running` in a real turn clears
- * it — the wait the agent said it for is over — and starts the run it was said for:
- * `run_until` = now + those minutes (SuperSlay's "Next one likely back in"). The main
- * agent's turn ending clears `run_until` (only subagents left, `→ background`, keeps it).
+ * Turn time estimates (MAIN session only): `* → running` in a real turn moves the next
+ * turn's (`next_turn_time_estimate_minutes`, said for the wait now over) to the current
+ * turn's: `current_turn_time_estimate_at` = now + those minutes (SuperSlay's "Next one
+ * likely back in"). The main agent's turn ending clears `current_turn_time_estimate_at`
+ * (only subagents left, `→ background`, keeps it).
  *
  * Returns true if either value changed, false otherwise.
  */
@@ -97,15 +98,20 @@ export async function handleAttentionTransition(
     const clearUnread = !!row.needs_attention
     const clearAck = isMain && realTurn && !!row.acknowledged
     const clearUntouched = isMain && realTurn && !!row.untouched
-    // The wait its Next run was said for is over: the agent works again.
-    const nextRun = isMain && realTurn ? row.next_run_minutes : null
-    if (!clearUnread && !clearAck && !clearUntouched && nextRun == null) return false
+    // The wait its next turn estimate was said for is over: that turn starts now.
+    const nextTurn = isMain && realTurn ? row.next_turn_time_estimate_minutes : null
+    if (!clearUnread && !clearAck && !clearUntouched && nextTurn == null) return false
     await updateTask(db, {
       id: taskId,
       ...(clearUnread ? { needsAttention: false } : {}),
       ...(clearAck ? { acknowledged: false } : {}),
       ...(clearUntouched ? { untouched: false } : {}),
-      ...(nextRun != null ? { nextRunMinutes: null, runUntil: Date.now() + nextRun * 60_000 } : {})
+      ...(nextTurn != null
+        ? {
+            nextTurnTimeEstimateMinutes: null,
+            currentTurnTimeEstimateAt: Date.now() + nextTurn * 60_000
+          }
+        : {})
     })
     return true
   }
@@ -118,8 +124,8 @@ export async function handleAttentionTransition(
   const turnEnded = newState === 'idle' || newState === 'error'
   const clearAck = isMain && realTurn && turnEnded && !!row.acknowledged
   const clearUntouched = isMain && realTurn && turnEnded && !!row.untouched
-  // The run its Next run was said for is over.
-  const clearRunUntil = isMain && turnEnded && row.run_until != null
+  // The turn its time estimate was for is over.
+  const clearCurrentTurnEstimate = isMain && turnEnded && row.current_turn_time_estimate_at != null
   const acknowledged = !!row.acknowledged && !clearAck
   const untouched = !!row.untouched && !clearUntouched
   const stage = stageOf(row)
@@ -132,14 +138,14 @@ export async function handleAttentionTransition(
     )
   // Unread: the task entered Needs you (the rule), or any agent of it ended a real turn.
   const setUnread = !row.needs_attention && (entered || (turnEnded && realTurn))
-  if (!setUnread && !clearAck && !clearUntouched && !clearRunUntil) return false
+  if (!setUnread && !clearAck && !clearUntouched && !clearCurrentTurnEstimate) return false
 
   await updateTask(db, {
     id: taskId,
     ...(setUnread ? { needsAttention: true } : {}),
     ...(clearAck ? { acknowledged: false } : {}),
     ...(clearUntouched ? { untouched: false } : {}),
-    ...(clearRunUntil ? { runUntil: null } : {})
+    ...(clearCurrentTurnEstimate ? { currentTurnTimeEstimateAt: null } : {})
   })
   return true
 }
@@ -175,8 +181,8 @@ interface AttentionRow {
   needs_attention: number
   acknowledged: number
   untouched: number
-  next_run_minutes: number | null
-  run_until: number | null
+  next_turn_time_estimate_minutes: number | null
+  current_turn_time_estimate_at: number | null
   status: string
   columns_config: string | null
 }
@@ -184,7 +190,7 @@ interface AttentionRow {
 async function readAttentionRow(db: SlayzoneDb, taskId: string): Promise<AttentionRow | undefined> {
   return (await db
     .prepare(
-      `SELECT t.needs_attention, t.acknowledged, t.untouched, t.next_run_minutes, t.run_until, t.status,
+      `SELECT t.needs_attention, t.acknowledged, t.untouched, t.next_turn_time_estimate_minutes, t.current_turn_time_estimate_at, t.status,
               p.columns_config
        FROM tasks t LEFT JOIN projects p ON p.id = t.project_id WHERE t.id = ?`
     )

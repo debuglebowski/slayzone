@@ -56,7 +56,7 @@ export interface PrintableTask {
   title: string
   project_name?: string | null
   /** Shown in an ESTIMATE column when any listed task has one. */
-  estimate_label?: string | null
+  task_size_estimate_label?: string | null
 }
 
 export function printTasks(tasks: PrintableTask[], blockedIds?: Set<string>) {
@@ -66,8 +66,8 @@ export function printTasks(tasks: PrintableTask[], blockedIds?: Set<string>) {
   }
   const idW = 9
   const statusW = 12
-  // The estimate column only when some task has one: lists without estimates are unchanged.
-  const estW = tasks.some((t) => t.estimate_label) ? 8 : 0
+  // The task size estimate column only when some task has one: lists without estimates are unchanged.
+  const estW = tasks.some((t) => t.task_size_estimate_label) ? 8 : 0
   const est = (s: string) => (estW ? `${s.padEnd(estW)}  ` : '')
   console.log(
     `${'ID'.padEnd(idW)}  ${'STATUS'.padEnd(statusW)}  ${'PROJECT'.padEnd(16)}  ${est('ESTIMATE')}TITLE`
@@ -82,6 +82,8 @@ export function printTasks(tasks: PrintableTask[], blockedIds?: Set<string>) {
       .slice(0, 16)
       .padEnd(16)
     const prefix = blockedIds?.has(t.id) ? '[B] ' : ''
-    console.log(`${id}  ${status}  ${project}  ${est(t.estimate_label ?? '')}${prefix}${t.title}`)
+    console.log(
+      `${id}  ${status}  ${project}  ${est(t.task_size_estimate_label ?? '')}${prefix}${t.title}`
+    )
   }
 }

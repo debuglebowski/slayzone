@@ -25,7 +25,7 @@ export function EstimateCard({
   const updateTask = useMutation(trpc.task.update.mutationOptions())
 
   if (!scale) return null
-  const current = task.estimate ?? null
+  const current = task.task_size_estimate ?? null
   const options = estimateOptions(scale)
   // A value from another scale (the project switched) stays selectable as it is.
   if (current !== null && !options.some((o) => o.value === current)) {
@@ -36,15 +36,15 @@ export function EstimateCard({
   const handleChange = async (v: string): Promise<void> => {
     const estimate = v === NONE ? null : Number(v)
     trackTask(task.id, 'task_estimate_changed', { estimate: String(estimate) })
-    const updated = await updateTask.mutateAsync({ id: task.id, estimate })
+    const updated = await updateTask.mutateAsync({ id: task.id, taskSizeEstimate: estimate })
     onUpdate(updated)
   }
 
   return (
     <div data-testid="task-estimate-card">
-      <label className="mb-1 block text-sm text-muted-foreground">Estimate</label>
+      <label className="mb-1 block text-sm text-muted-foreground">Task size estimate</label>
       <Select value={current === null ? NONE : String(current)} onValueChange={handleChange}>
-        <SelectTrigger className="w-full" aria-label="Estimate">
+        <SelectTrigger className="w-full" aria-label="Task size estimate">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>

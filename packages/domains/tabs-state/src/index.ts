@@ -311,7 +311,7 @@ export {
 export {
   DEFAULT_SMART_WEIGHTS,
   handleMinutes,
-  nextRunMinutes,
+  nextTurnMinutes,
   smartPresetOf,
   smartSize,
   smartContextFromRest,

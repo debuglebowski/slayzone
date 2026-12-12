@@ -36,7 +36,7 @@ test.describe('Task estimates', () => {
     pickedId = (await s.createTask({ projectId, title: 'Estimate picked task', status: 'todo' })).id
     // Estimated before the project turns estimates on: hidden until then.
     const pre = await s.createTask({ projectId, title: 'Estimate seeded task', status: 'todo' })
-    await s.updateTask({ id: pre.id, estimate: 3 })
+    await s.updateTask({ id: pre.id, taskSizeEstimate: 3 })
     await s.refreshData()
   })
 
@@ -75,8 +75,11 @@ test.describe('Task estimates', () => {
     await page.getByRole('option', { name: 'L', exact: true }).click()
     await expect
       .poll(async () => {
-        const tasks = (await seed(page).getTasks()) as Array<{ id: string; estimate?: number }>
-        return tasks.find((t) => t.id === pickedId)?.estimate
+        const tasks = (await seed(page).getTasks()) as Array<{
+          id: string
+          task_size_estimate?: number
+        }>
+        return tasks.find((t) => t.id === pickedId)?.task_size_estimate
       })
       .toBe(5)
   })

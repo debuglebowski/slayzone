@@ -10,8 +10,14 @@ interface TaskDetail extends Record<string, unknown> {
   created_at: string
   description?: string | null
   due_date?: string | null
-  /** The estimate as the project's scale shows it; null without one. */
-  estimate_label?: string | null
+  /** The task size estimate as the project's scale shows it; null without one. */
+  task_size_estimate_label?: string | null
+  /** Share of the whole task done, 0-100. */
+  task_progress?: number
+  /** When the agent's current turn should end (epoch ms); null: none stated. */
+  current_turn_time_estimate_at?: number | null
+  /** Minutes the agent's next turn takes once answered; null: unsaid. */
+  next_turn_time_estimate_minutes?: number | null
   has_worktree?: boolean
   has_base_dir?: boolean
   is_blocked?: number | boolean
@@ -68,7 +74,14 @@ export async function viewAction(
   console.log(`Status:   ${t.status}`)
   console.log(`Priority: ${t.priority}`)
   console.log(`Project:  ${t.project_name}`)
-  if (t.estimate_label) console.log(`Estimate: ${t.estimate_label}`)
+  if (t.task_size_estimate_label) console.log(`Task size estimate: ${t.task_size_estimate_label}`)
+  if (t.task_progress) console.log(`Task progress: ${t.task_progress}%`)
+  if (t.current_turn_time_estimate_at != null) {
+    const min = Math.round((t.current_turn_time_estimate_at - Date.now()) / 60_000)
+    console.log(`Current turn time estimate: ${min >= 0 ? `~${min} min left` : `${-min} min over`}`)
+  }
+  if (t.next_turn_time_estimate_minutes != null)
+    console.log(`Next turn time estimate: ${t.next_turn_time_estimate_minutes} min`)
   if (t.due_date) console.log(`Due:      ${t.due_date}`)
   const away =
     paths?.state === 'unanswered'

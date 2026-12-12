@@ -54,14 +54,14 @@ test.describe('SuperSlay Smart order', () => {
     await openTaskById(mainWindow, idle.id)
     // Both finished their turn: a review each. XS takes ~2 min; XL ~60 min, and its
     // agent said it works alone 90 min once you answer.
-    await s.updateTask({ id: a.id, needsAttention: true, acknowledged: false, estimate: 1 })
+    await s.updateTask({ id: a.id, needsAttention: true, acknowledged: false, taskSizeEstimate: 1 })
     await s.updateTask({
       id: b.id,
       needsAttention: true,
       acknowledged: false,
-      estimate: 8,
-      estimateBy: 'agent',
-      nextRunMinutes: 90
+      taskSizeEstimate: 8,
+      taskSizeEstimateBy: 'agent',
+      nextTurnTimeEstimateMinutes: 90
     })
     // No sort rules: the Smart rule is added below.
     await s.setSetting('superslay', JSON.stringify({ sorts: [] }))
@@ -104,7 +104,9 @@ test.describe('SuperSlay Smart order', () => {
     await expect(rows.nth(0)).toHaveAttribute('data-task-id', big)
     await expect(rows.nth(0).getByTestId('superslay-chip-why')).toHaveText('unblocks ~90 min')
     await expect(rows.nth(0).getByTestId('superslay-chip-size')).toHaveAttribute('data-size', 'XL')
-    await expect(rows.nth(0).getByTestId('superslay-chip-next-run')).toHaveText('⏵ 90m')
+    await expect(rows.nth(0).getByTestId('superslay-chip-next-turn')).toHaveText(
+      'next turn ~1h 30m'
+    )
     await expect(rows.nth(1)).toHaveAttribute('data-task-id', small)
     await expect(rows.nth(1).getByTestId('superslay-chip-size')).toHaveAttribute('data-size', 'XS')
 

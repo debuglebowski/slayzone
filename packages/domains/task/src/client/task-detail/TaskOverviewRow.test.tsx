@@ -14,7 +14,13 @@ vi.mock('@slayzone/terminal', () => ({ PtyProgressDot: () => null }))
 
 const { TaskOverviewRow } = await import('./TaskOverviewRow')
 
-const sub = { id: 'sub-1', title: 'Write docs', status: 'todo', priority: 3, progress: 0 } as Task
+const sub = {
+  id: 'sub-1',
+  title: 'Write docs',
+  status: 'todo',
+  priority: 3,
+  task_progress: 0
+} as Task
 
 function setup(onDelete: (id: string) => Promise<void>) {
   const { wrapper: Wrapper } = createTrpcTest({ procedures: {} })

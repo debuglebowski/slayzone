@@ -48,8 +48,8 @@ export async function duplicateTaskOp(
       description: source.description ?? undefined,
       assignee: source.assignee,
       priority: source.priority,
-      estimate: source.estimate ?? null,
-      estimateBy: source.estimate_source ?? undefined,
+      taskSizeEstimate: source.task_size_estimate ?? null,
+      taskSizeEstimateBy: source.task_size_estimate_source ?? undefined,
       agentId: source.agent_id,
       repoName: sameProject ? source.repo_name : null
     },

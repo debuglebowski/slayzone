@@ -1,7 +1,7 @@
 /**
  * Task estimates (Linear-style). A project picks a scale (`projects.estimate_scale`;
  * null = estimates off; a new project starts on `DEFAULT_ESTIMATE_SCALE`); a task stores its estimate as points
- * (`tasks.estimate`, null = none). Points, not a scale index: sums stay meaningful
+ * (`tasks.task_size_estimate`, null = none). Points, not a scale index: sums stay meaningful
  * and a value survives a scale switch (shown on the new scale by its nearest step).
  */
 
@@ -98,8 +98,8 @@ export function parseEstimateInput(
 }
 
 /** Total points of `tasks` (unestimated ones count nothing). */
-export function sumEstimates(tasks: readonly { estimate?: number | null }[]): number {
+export function sumEstimates(tasks: readonly { task_size_estimate?: number | null }[]): number {
   let sum = 0
-  for (const t of tasks) sum += t.estimate ?? 0
+  for (const t of tasks) sum += t.task_size_estimate ?? 0
   return sum
 }

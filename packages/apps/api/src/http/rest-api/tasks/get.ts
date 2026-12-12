@@ -45,11 +45,12 @@ export function registerGetTaskRoute(app: Express, deps: RestApiDeps): void {
       }
       // The task's paths live on its computer (§9 Phase 7d): only whether they are set.
       const { project_estimate_scale, ...task } = row
-      // The estimate as the project's scale shows it (a t-shirt size); null without one.
-      task.estimate_label =
+      // The task size estimate as the project's scale shows it (a t-shirt size); null
+      // without one.
+      task.task_size_estimate_label =
         formatEstimate(
           parseEstimateScale(project_estimate_scale),
-          (row.estimate as number | null) ?? null
+          (row.task_size_estimate as number | null) ?? null
         ) || null
       task.has_worktree = Boolean(row.has_worktree)
       task.has_base_dir = Boolean(row.has_base_dir)

@@ -58,7 +58,7 @@ test.describe('Task progress', () => {
     cliTaskId = t2.id
     const t3 = await s.createTask({ projectId, title: 'Done progress task', status: 'done' })
     doneTaskId = t3.id
-    await s.updateTask({ id: doneTaskId, progress: 50 })
+    await s.updateTask({ id: doneTaskId, taskProgress: 50 })
     await s.refreshData()
 
     await goHome(mainWindow)
@@ -72,9 +72,12 @@ test.describe('Task progress', () => {
     })
 
   test('default progress is 0 on new tasks', async ({ mainWindow }) => {
-    const tasks = (await seed(mainWindow).getTasks()) as Array<{ id: string; progress: number }>
+    const tasks = (await seed(mainWindow).getTasks()) as Array<{
+      id: string
+      task_progress: number
+    }>
     const t = tasks.find((x) => x.id === openTaskId)
-    expect(t?.progress).toBe(0)
+    expect(t?.task_progress).toBe(0)
   })
 
   test('CLI sets progress and updates DB', async ({ mainWindow }) => {
@@ -82,9 +85,12 @@ test.describe('Task progress', () => {
     expect(r.status).toBe(0)
     expect(r.stdout).toContain('75%')
 
-    const tasks = (await seed(mainWindow).getTasks()) as Array<{ id: string; progress: number }>
+    const tasks = (await seed(mainWindow).getTasks()) as Array<{
+      id: string
+      task_progress: number
+    }>
     const t = tasks.find((x) => x.id === cliTaskId)
-    expect(t?.progress).toBe(75)
+    expect(t?.task_progress).toBe(75)
   })
 
   test('CLI rejects out-of-range values', () => {

@@ -1039,7 +1039,7 @@ export function SuperSlayView({
                     <SuperSlayVictory
                       victory={victory}
                       emptySince={emptySince}
-                      runUntil={data.working.map((t) => t.run_until)}
+                      currentTurnEndsAt={data.working.map((t) => t.current_turn_time_estimate_at)}
                       slain={tally?.slain ?? 0}
                       done={tally?.done ?? 0}
                       sessionStartedAt={session?.startedAt ?? null}

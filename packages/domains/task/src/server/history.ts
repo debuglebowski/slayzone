@@ -117,15 +117,15 @@ export function buildTaskUpdatedEvents(
     )
   }
 
-  const estimateBefore = before.estimate ?? null
-  const estimateAfter = after.estimate ?? null
+  const estimateBefore = before.task_size_estimate ?? null
+  const estimateAfter = after.task_size_estimate ?? null
   if (estimateBefore !== estimateAfter) {
     const summary =
       estimateAfter === null
-        ? 'Estimate cleared'
+        ? 'Task size estimate cleared'
         : estimateBefore === null
-          ? `Estimate set to ${estimateText(estimateScale, estimateAfter)}`
-          : `Estimate changed from ${estimateText(estimateScale, estimateBefore)} to ${estimateText(estimateScale, estimateAfter)}`
+          ? `Task size estimate set to ${estimateText(estimateScale, estimateAfter)}`
+          : `Task size estimate changed from ${estimateText(estimateScale, estimateBefore)} to ${estimateText(estimateScale, estimateAfter)}`
     events.push(
       buildTaskEvent(after, 'task.estimate_changed', summary, {
         from: estimateBefore,

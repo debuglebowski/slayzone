@@ -132,7 +132,7 @@ const SORT_LABELS: Record<SuperSlaySortField, { label: string; icon: SortField['
   priority: { label: 'Priority', icon: SignalHigh },
   waited: { label: 'Time waiting', icon: Hourglass },
   due: { label: 'Due date', icon: CalendarClock },
-  estimate: { label: 'Estimate', icon: Weight },
+  estimate: { label: 'Task size estimate', icon: Weight },
   activity: { label: 'Last activity', icon: Clock },
   created: { label: 'Created', icon: Sparkles },
   title: { label: 'Title', icon: Type },

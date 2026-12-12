@@ -496,8 +496,8 @@ function App(): React.JSX.Element {
     const unread = new Set<string>()
     const columnsByProject = new Map(projects.map((p) => [p.id, p.columns_config]))
     for (const task of tasks) {
-      if (typeof task.progress === 'number' && task.progress > 0)
-        progress.set(task.id, task.progress)
+      if (typeof task.task_progress === 'number' && task.task_progress > 0)
+        progress.set(task.id, task.task_progress)
       if (isCompletedStatus(task.status, columnsByProject.get(task.project_id))) done.add(task.id)
       if (isUnread(task)) unread.add(task.id)
     }

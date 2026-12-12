@@ -14,30 +14,38 @@ describe('victoryClock: what the all-slain card counts', () => {
 
   it('agents running, one with a stated run: the soonest one still ahead', () => {
     expect(
-      victoryClock({ runUntil: [now + 90_000, null, now + 30_000], emptySince: now - 5_000, now })
+      victoryClock({
+        currentTurnEndsAt: [now + 90_000, null, now + 30_000],
+        emptySince: now - 5_000,
+        now
+      })
     ).toEqual({ kind: 'eta', ms: 30_000 })
   })
 
   it('a stated run already over counts as none: queue empty since it emptied', () => {
-    expect(victoryClock({ runUntil: [now - 1, null], emptySince: now - 65_000, now })).toEqual({
+    expect(
+      victoryClock({ currentTurnEndsAt: [now - 1, null], emptySince: now - 65_000, now })
+    ).toEqual({
       kind: 'empty',
       ms: 65_000
     })
   })
 
   it('agents running, none with a stated run: queue empty for', () => {
-    expect(victoryClock({ runUntil: [null, undefined], emptySince: now - 1_000, now })).toEqual({
+    expect(
+      victoryClock({ currentTurnEndsAt: [null, undefined], emptySince: now - 1_000, now })
+    ).toEqual({
       kind: 'empty',
       ms: 1_000
     })
   })
 
   it('no agents running: idle', () => {
-    expect(victoryClock({ runUntil: [], emptySince: now, now })).toEqual({ kind: 'idle' })
+    expect(victoryClock({ currentTurnEndsAt: [], emptySince: now, now })).toEqual({ kind: 'idle' })
   })
 
   it('a clock never reads below zero (emptied a moment "after" now)', () => {
-    expect(victoryClock({ runUntil: [null], emptySince: now + 500, now })).toEqual({
+    expect(victoryClock({ currentTurnEndsAt: [null], emptySince: now + 500, now })).toEqual({
       kind: 'empty',
       ms: 0
     })

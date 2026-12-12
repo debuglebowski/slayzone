@@ -27,8 +27,8 @@ export interface SuperSlayVictoryProps {
   victory: Victory | null
   /** Since when the queue is empty (epoch ms). */
   emptySince: number
-  /** Each agent at work: its task's stated run end (`run_until`). */
-  runUntil: readonly (number | null | undefined)[]
+  /** Each agent at work: its task's stated run end (`current_turn_time_estimate_at`). */
+  currentTurnEndsAt: readonly (number | null | undefined)[]
   slain: number
   done: number
   /** When the session started (epoch ms). */
@@ -52,7 +52,7 @@ export interface SuperSlayVictoryProps {
 export function SuperSlayVictory({
   victory,
   emptySince,
-  runUntil,
+  currentTurnEndsAt,
   slain,
   done,
   sessionStartedAt,
@@ -66,8 +66,8 @@ export function SuperSlayVictory({
   // Decided once, as it shows: the moment itself plays; anything later shows settled.
   const [play] = useState(() => !reduced && playsVictory(victory, Date.now()))
   const now = useNow(1000)
-  const working = runUntil.length
-  const clock = victoryClock({ runUntil, emptySince, now })
+  const working = currentTurnEndsAt.length
+  const clock = victoryClock({ currentTurnEndsAt, emptySince, now })
   const actions = victoryActions({ breakDue: !!breakDue, working, inbox })
   const sessionMinutes =
     sessionStartedAt == null ? 0 : Math.max(0, Math.floor((now - sessionStartedAt) / 60_000))

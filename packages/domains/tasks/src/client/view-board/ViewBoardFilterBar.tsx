@@ -37,7 +37,7 @@ const GROUP_LABELS: { readonly [G in BoardGroupKey]: string } = {
 const CARD_PROPERTIES: { key: keyof BoardCardProperties; label: string }[] = [
   { key: 'priority', label: 'Priority' },
   { key: 'dueDate', label: 'Due date' },
-  { key: 'estimate', label: 'Estimate' },
+  { key: 'estimate', label: 'Task size estimate' },
   { key: 'terminal', label: 'Agent' },
   { key: 'blocked', label: 'Blocked' },
   { key: 'subtasks', label: 'Sub-tasks' },
@@ -46,7 +46,7 @@ const CARD_PROPERTIES: { key: keyof BoardCardProperties; label: string }[] = [
   { key: 'linear', label: 'Linear' },
   { key: 'project', label: 'Project' },
   { key: 'note', label: 'Latest note' },
-  { key: 'progress', label: 'Progress' },
+  { key: 'progress', label: 'Task progress' },
   { key: 'orchestrator', label: 'Orchestrator' }
 ]
 

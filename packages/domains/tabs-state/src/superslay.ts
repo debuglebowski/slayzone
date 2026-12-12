@@ -511,7 +511,7 @@ export type SuperSlayTask = Pick<
   | 'status'
   | 'priority'
   | 'due_date'
-  | 'estimate'
+  | 'task_size_estimate'
   | 'agent_id'
   | 'pinned'
   | 'is_blocked'
@@ -687,14 +687,14 @@ export interface SuperSlayFacts {
   openTabIds: ReadonlySet<string>
   /** A task's tag ids. */
   tagsOf: (taskId: string) => readonly string[]
-  /** What the Smart rule reads besides the clock; absent: no meeting, no meter, no Next run. */
+  /** What the Smart rule reads besides the clock; absent: no meeting, no meter, no next turn time estimate. */
   smart?: Omit<SmartContext, 'now'>
 }
 
 const NO_SMART_CONTEXT: Omit<SmartContext, 'now'> = {
   meetingInMinutes: null,
   restMeter: null,
-  nextRunOf: () => null
+  nextTurnTimeEstimateOf: () => null
 }
 
 /** The Smart rule's context from the facts. */
@@ -812,7 +812,7 @@ function valueKey<T extends SuperSlayTask>(
     case 'due':
       return t.due_date || null
     case 'estimate':
-      return t.estimate ?? null
+      return t.task_size_estimate ?? null
     case 'activity':
       return t.last_interaction_at ?? null
     case 'created': {

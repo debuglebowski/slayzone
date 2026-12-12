@@ -147,10 +147,10 @@ export function useSuperSlayData(
     openTabIds: new Set(tabs.flatMap((t) => (t.type === 'task' ? [t.taskId] : []))),
     tagsOf: (id) => board.taskTags?.get(id) ?? NO_TAGS,
     // The Smart rule: the next meeting and the rest meter, as the hub pushes them, and
-    // each wait's Next run, as its agent said.
+    // each wait's next turn time estimate, as its agent said.
     smart: {
       ...smartContextFromRest(want.rest ?? null, now),
-      nextRunOf: (id) => byId.get(id)?.next_run_minutes ?? null
+      nextTurnTimeEstimateOf: (id) => byId.get(id)?.next_turn_time_estimate_minutes ?? null
     }
   }
   const queue = superSlayQueue(waiting, settings, facts)

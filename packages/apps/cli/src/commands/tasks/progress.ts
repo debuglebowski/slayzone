@@ -12,7 +12,7 @@ export async function progressAction(idOrValue: string, value: string | undefine
   idPrefix = await resolveId(idPrefix)
   const n = Number.parseInt(value, 10)
   if (!Number.isFinite(n) || String(n) !== String(value).trim() || n < 0 || n > 100) {
-    console.error('progress must be integer 0-100')
+    console.error('Task progress must be an integer 0-100.')
     process.exit(1)
   }
 
@@ -22,6 +22,6 @@ export async function progressAction(idOrValue: string, value: string | undefine
     `/api/tasks/${encodeURIComponent(idPrefix)}`
   )
 
-  await apiPatch(`/api/tasks/${task.id}`, { progress: n })
-  console.log(`Progress ${n}%: ${task.id.slice(0, 8)}  ${task.title}`)
+  await apiPatch(`/api/tasks/${task.id}`, { taskProgress: n })
+  console.log(`Task progress ${n}%: ${task.id.slice(0, 8)}  ${task.title}`)
 }

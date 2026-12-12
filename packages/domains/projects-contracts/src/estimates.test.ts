@@ -52,7 +52,14 @@ describe('estimate scales', () => {
   })
 
   it('sums the estimated tasks', () => {
-    expect(sumEstimates([{ estimate: 3 }, { estimate: null }, {}, { estimate: 5 }])).toBe(8)
+    expect(
+      sumEstimates([
+        { task_size_estimate: 3 },
+        { task_size_estimate: null },
+        {},
+        { task_size_estimate: 5 }
+      ])
+    ).toBe(8)
     expect(sumEstimates([])).toBe(0)
   })
 })

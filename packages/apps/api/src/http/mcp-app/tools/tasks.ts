@@ -132,7 +132,7 @@ export const tasksGet = defineTool({
           tags: string[]
           blockers: { id: string; title: string }[]
           blocking: { id: string; title: string }[]
-          estimate_label?: string | null
+          task_size_estimate_label?: string | null
           archived_at?: string | null
           snoozed_until?: string | null
         }
@@ -167,7 +167,7 @@ export const tasksGet = defineTool({
       ...brief(detail),
       description: detail.description ?? null,
       tags: detail.tags,
-      estimate: detail.estimate_label ?? null,
+      taskSizeEstimate: detail.task_size_estimate_label ?? null,
       archived: Boolean(detail.archived_at),
       snoozedUntil: detail.snoozed_until ?? null,
       blockers: detail.blockers,

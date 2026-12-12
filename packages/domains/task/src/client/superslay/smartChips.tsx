@@ -1,5 +1,5 @@
 import {
-  nextRunMinutes,
+  nextTurnMinutes,
   SMART_INPUT_LABELS,
   smartContextOf,
   smartSize,
@@ -11,7 +11,7 @@ import {
   type SuperSlaySort,
   type WaitingTask
 } from '@slayzone/tabs-state'
-import type { Task } from '@slayzone/task-contracts'
+import { nextTurnTimeEstimateChip, type Task } from '@slayzone/task-contracts'
 import { cn } from '@slayzone/ui'
 
 /** What a queue row shows of the Smart rule: why it is where it is, its size, its Next run. */
@@ -22,7 +22,7 @@ export interface SmartChips {
   sizeAssumed: boolean
   /** An agent (not a person) set the estimate. */
   sizeByAgent: boolean
-  nextRun: { minutes: number; stated: boolean } | null
+  nextTurn: { minutes: number; stated: boolean } | null
 }
 
 /**
@@ -39,10 +39,10 @@ export function smartChipsOf(
   const ctx = smartContextOf(facts)
   return (w) => ({
     why: smartWhy(weights, w, ctx),
-    size: smartSize(w.task.estimate),
-    sizeAssumed: w.task.estimate == null,
-    sizeByAgent: w.task.estimate_source === 'agent',
-    nextRun: nextRunMinutes(w, ctx)
+    size: smartSize(w.task.task_size_estimate),
+    sizeAssumed: w.task.task_size_estimate == null,
+    sizeByAgent: w.task.task_size_estimate_source === 'agent',
+    nextTurn: nextTurnMinutes(w, ctx)
   })
 }
 
@@ -69,21 +69,26 @@ export function smartBreakdown(c: SmartChips): string {
     .join(' · ')
 }
 
-/** A row's Smart chips: Next run, size, and why it is here. */
+/** A row's Smart chips: next turn time estimate, size, and why it is here. */
 export function SmartChipRow({ chips }: { chips: SmartChips }): React.JSX.Element {
-  const { why, size, sizeAssumed, sizeByAgent, nextRun } = chips
+  const { why, size, sizeAssumed, sizeByAgent, nextTurn } = chips
+  const nextTurnChip = nextTurnTimeEstimateChip(nextTurn?.minutes)
   return (
     <>
-      {nextRun && (
+      {nextTurnChip && nextTurn && (
         <span
-          data-testid="superslay-chip-next-run"
+          data-testid="superslay-chip-next-turn"
+          title={
+            nextTurn.stated
+              ? `${nextTurnChip.title} (stated by its agent)`
+              : `${nextTurnChip.title} (guessed from its task size)`
+          }
           className={cn(
-            'shrink-0 text-[11px] tabular-nums text-info',
-            !nextRun.stated && 'opacity-60'
+            'shrink-0 text-[11px] tabular-nums whitespace-nowrap text-info',
+            !nextTurn.stated && 'opacity-60'
           )}
         >
-          ⏵ {nextRun.stated ? '' : '~'}
-          {nextRun.minutes}m
+          {nextTurnChip.text}
         </span>
       )}
       <span

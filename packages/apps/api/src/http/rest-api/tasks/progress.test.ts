@@ -16,7 +16,7 @@ h.db
   .run(projectId, 'Alpha', '#000', '/tmp/alpha')
 const taskId = `33333333-${crypto.randomUUID().slice(9)}`
 h.db
-  .prepare('INSERT INTO tasks (id, project_id, title, progress) VALUES (?, ?, ?, ?)')
+  .prepare('INSERT INTO tasks (id, project_id, title, task_progress) VALUES (?, ?, ?, ?)')
   .run(taskId, projectId, 'Task', 42)
 
 const app = express()
@@ -24,19 +24,19 @@ app.use(express.json())
 registerTaskProgressRoute(app, { db: h.slayDb, notifyRenderer: () => {} })
 const rest = await mountRestApp(app)
 
-type ProgressResponse = { ok: boolean; data: { id: string; progress: number } }
+type ProgressResponse = { ok: boolean; data: { id: string; task_progress: number } }
 
 describe('GET /api/tasks/:id/progress', () => {
   test('happy: returns progress by full id', async () => {
     const res = await rest.request<ProgressResponse>('GET', `/api/tasks/${taskId}/progress`)
     expect(res.status).toBe(200)
-    expect(res.body.data).toEqual({ id: taskId, progress: 42 })
+    expect(res.body.data).toEqual({ id: taskId, task_progress: 42 })
   })
 
   test('happy: id prefix resolves', async () => {
     const res = await rest.request<ProgressResponse>('GET', '/api/tasks/33333333/progress')
     expect(res.status).toBe(200)
-    expect(res.body.data.progress).toBe(42)
+    expect(res.body.data.task_progress).toBe(42)
   })
 
   test('404: unknown task', async () => {

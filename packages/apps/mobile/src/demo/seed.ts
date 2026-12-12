@@ -65,7 +65,7 @@ export function demoTask(
     description_format: 'markdown',
     assignee: null,
     priority: 3,
-    progress: 0,
+    task_progress: 0,
     order: 0,
     due_date: null,
     archived_at: null,
@@ -353,7 +353,7 @@ export function seedDemo(now: number): DemoSeed {
       status: 'in_progress',
       priority: 2,
       order: 0,
-      progress: 60,
+      task_progress: 60,
       description: SEARCH_DESCRIPTION,
       agent_id: 'codex',
       due_date: dayAfter(now, 3),
@@ -367,7 +367,7 @@ export function seedDemo(now: number): DemoSeed {
       title: 'Trigram index migration',
       status: 'done',
       order: 0,
-      progress: 100
+      task_progress: 100
     }),
     t({
       id: I.searchRanking,
@@ -455,7 +455,7 @@ export function seedDemo(now: number): DemoSeed {
       status: 'done',
       priority: 3,
       order: 0,
-      progress: 100,
+      task_progress: 100,
       updated_at: hubTime(now, 60 * 24 * 2)
     }),
     // Web dashboard
@@ -494,7 +494,7 @@ export function seedDemo(now: number): DemoSeed {
       status: 'done',
       priority: 2,
       order: 0,
-      progress: 100
+      task_progress: 100
     }),
     // Home cloud
     t({
@@ -513,7 +513,7 @@ export function seedDemo(now: number): DemoSeed {
       status: 'done',
       priority: 3,
       order: 0,
-      progress: 100
+      task_progress: 100
     })
   ]
 

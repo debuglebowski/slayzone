@@ -243,7 +243,7 @@ describe('cardModel estimate', () => {
     const tee = { ...projectOf('p'), estimate_scale: 'tshirt' as const }
     const data = boardOf({
       projects: [tee],
-      tasks: [taskOf('a', { estimate: 5 }), taskOf('b', { estimate: null })]
+      tasks: [taskOf('a', { task_size_estimate: 5 }), taskOf('b', { task_size_estimate: null })]
     })
     const feed = feedOf(homeHub, data)
     expect(cardModel(feed, data.tasks[0], tee).estimate).toBe('L')

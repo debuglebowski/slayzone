@@ -1,4 +1,5 @@
 import { TaskEstimateChip } from './TaskEstimate'
+import { TaskTurnTimeEstimateChip } from './TaskTurnTimeEstimate'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import type { Task } from '@slayzone/task-contracts'
@@ -188,6 +189,7 @@ function ListRowContent({
           <>
             <TerminalDot taskId={task.id} />
             <SessionBackgroundMarker sessionId={`${task.id}:${task.id}`} />
+            <TaskTurnTimeEstimateChip task={task} />
           </>
         )}
 

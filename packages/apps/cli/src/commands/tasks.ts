@@ -1,5 +1,5 @@
 import { registerTaskTransfers } from './transfers'
-import { Command } from 'commander'
+import { Command, Option } from 'commander'
 import { browserCommand } from './browser'
 import { listAction } from './tasks/list'
 import { createAction } from './tasks/create'
@@ -61,12 +61,16 @@ export function tasksCommand(): Command {
     )
     .option('--priority <n>', 'Priority 1-5 (1=highest)')
     .option(
-      '--estimate <value>',
-      "Estimate on the project's scale: a number, or XS-XL on a t-shirt scale"
+      '--task-size-estimate <value>',
+      "The whole task's size on the project's scale: a number, or XS-XL on a t-shirt scale"
     )
     .option(
-      '--agent-estimate <value>',
-      "Like --estimate, as the task's agent sizing it (for SuperSlay's Smart order)"
+      '--agent-task-size-estimate <value>',
+      "Like --task-size-estimate, as the task's agent sizing it (for SuperSlay's Smart order)"
+    )
+    .addOption(new Option('--estimate <value>', 'Old name of --task-size-estimate').hideHelp())
+    .addOption(
+      new Option('--agent-estimate <value>', 'Old name of --agent-task-size-estimate').hideHelp()
     )
     .option('--due <date>', 'Due date (YYYY-MM-DD or ISO 8601)')
     .option('--assignee <who>', 'Assign to a hub user in the project: me, an email, or a user id')
@@ -140,19 +144,34 @@ export function tasksCommand(): Command {
     .option('--status <status>', 'New status key')
     .option('--priority <n>', 'New priority 1-5')
     .option(
-      '--estimate <value>',
-      "Set the estimate on the project's scale: a number, or XS-XL on a t-shirt scale"
+      '--task-size-estimate <value>',
+      "Set the whole task's size on the project's scale: a number, or XS-XL on a t-shirt scale"
     )
-    .option('--no-estimate', 'Clear the estimate')
+    .option('--no-task-size-estimate', 'Clear the task size estimate')
     .option(
-      '--agent-estimate <value>',
-      "Size the task as its agent (same values as --estimate); a person's estimate is kept"
+      '--agent-task-size-estimate <value>',
+      "Size the task as its agent (same values as --task-size-estimate); a person's estimate is kept"
     )
+    .option('--task-progress <n>', 'Share of the whole task done, 0-100')
     .option(
-      '--next-run <duration>',
-      "How long you'll work alone once the user answers your current wait: 45, 90m, 1.5h (SuperSlay's Smart order); cleared when you run again"
+      '--current-turn-time-estimate <duration>',
+      'How long until your current turn ends: 20, 20m, 1.5h (shown as a countdown); cleared when the turn ends'
     )
-    .option('--no-next-run', 'Clear the next run')
+    .option('--no-current-turn-time-estimate', 'Clear the current turn time estimate')
+    .option(
+      '--next-turn-time-estimate <duration>',
+      "How long your next turn takes once the user answers your current wait: 45, 90m, 1.5h (SuperSlay's Smart order); becomes the current turn's countdown when it starts"
+    )
+    .option('--no-next-turn-time-estimate', 'Clear the next turn time estimate')
+    .addOption(new Option('--estimate <value>', 'Old name of --task-size-estimate').hideHelp())
+    .addOption(new Option('--no-estimate', 'Old name of --no-task-size-estimate').hideHelp())
+    .addOption(
+      new Option('--agent-estimate <value>', 'Old name of --agent-task-size-estimate').hideHelp()
+    )
+    .addOption(
+      new Option('--next-run <duration>', 'Old name of --next-turn-time-estimate').hideHelp()
+    )
+    .addOption(new Option('--no-next-run', 'Old name of --no-next-turn-time-estimate').hideHelp())
     .option('--due <date>', 'Set due date (YYYY-MM-DD or ISO 8601)')
     .option('--no-due', 'Clear due date')
     .option('--assignee <who>', 'Assign to a hub user in the project: me, an email, or a user id')
@@ -196,7 +215,7 @@ export function tasksCommand(): Command {
   cmd
     .command('progress <idOrValue> [value]')
     .description(
-      'Set task progress 0-100. Use `<id> <value>` or `<value>` (id defaults to $SLAYZONE_TASK_ID).'
+      'Set task progress (share of the whole task done) 0-100. Use `<id> <value>` or `<value>` (id defaults to $SLAYZONE_TASK_ID). Same as `update --task-progress`.'
     )
     .action(progressAction)
 

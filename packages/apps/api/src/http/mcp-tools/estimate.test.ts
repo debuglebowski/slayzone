@@ -41,8 +41,11 @@ const create = async (input: Record<string, unknown>) =>
 const update = async (input: Record<string, unknown>) =>
   (await stub.invoke('update_task', input)) as Res
 const estimateOf = (id: string) =>
-  (h.db.prepare('SELECT estimate FROM tasks WHERE id = ?').get(id) as { estimate: number | null })
-    .estimate
+  (
+    h.db.prepare('SELECT task_size_estimate FROM tasks WHERE id = ?').get(id) as {
+      task_size_estimate: number | null
+    }
+  ).task_size_estimate
 
 describe('mcp create_task estimate', () => {
   test('a size by name on a t-shirt project', async () => {
@@ -58,6 +61,34 @@ describe('mcp create_task estimate', () => {
     const offRes = await create({ projectId: off, estimate: 2 })
     expect(offRes.isError).toBe(true)
     expect(offRes.content[0].text).toMatch(/Estimates are off/)
+  })
+})
+
+describe('mcp task size estimate (new names)', () => {
+  test('create taskSizeEstimate; update task_size_estimate, task_progress, turn time estimates', async () => {
+    const res = await create({ projectId: tshirt, taskSizeEstimate: 'L' })
+    const id = JSON.parse(res.content[0].text).id as string
+    expect(estimateOf(id)).toBe(5)
+    const before = Date.now()
+    const up = await update({
+      task_id: id,
+      task_size_estimate: 'S',
+      task_progress: 60,
+      current_turn_time_estimate_minutes: 20,
+      next_turn_time_estimate_minutes: 45
+    })
+    expect(up.isError === true).toBe(false)
+    const row = h.db
+      .prepare(
+        'SELECT task_size_estimate, task_progress, current_turn_time_estimate_at, next_turn_time_estimate_minutes FROM tasks WHERE id = ?'
+      )
+      .get(id) as Record<string, number>
+    expect(row).toMatchObject({
+      task_size_estimate: 2,
+      task_progress: 60,
+      next_turn_time_estimate_minutes: 45
+    })
+    expect(row.current_turn_time_estimate_at).toBeGreaterThanOrEqual(before + 20 * 60_000)
   })
 })
 

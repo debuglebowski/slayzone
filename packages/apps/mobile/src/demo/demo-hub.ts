@@ -392,7 +392,7 @@ export function openDemoHub(options: DemoHubOptions = {}): DemoHub {
     if (input.description !== undefined) fields.description = input.description
     if (input.status !== undefined) fields.status = input.status
     if (input.priority !== undefined) fields.priority = input.priority
-    if (input.progress !== undefined) fields.progress = input.progress
+    if (input.taskProgress !== undefined) fields.task_progress = input.taskProgress
     if (input.dueDate !== undefined) fields.due_date = input.dueDate
     if (input.projectId !== undefined) fields.project_id = input.projectId
     if (input.parentId !== undefined) fields.parent_id = input.parentId

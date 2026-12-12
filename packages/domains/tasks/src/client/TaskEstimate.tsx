@@ -48,13 +48,13 @@ export function EstimateScalesProvider({
  * (the header shows no total, as for a board without estimates).
  */
 export function estimateTotalOf(
-  tasks: readonly Pick<Task, 'project_id' | 'estimate'>[],
+  tasks: readonly Pick<Task, 'project_id' | 'task_size_estimate'>[],
   scales: EstimateScales
 ): number | null {
   let total: number | null = null
   for (const t of tasks) {
     if (!scales.has(t.project_id)) continue
-    total = (total ?? 0) + (t.estimate ?? 0)
+    total = (total ?? 0) + (t.task_size_estimate ?? 0)
   }
   return total
 }
@@ -64,16 +64,16 @@ export function TaskEstimateChip({
   task,
   className
 }: {
-  task: Pick<Task, 'project_id' | 'estimate'>
+  task: Pick<Task, 'project_id' | 'task_size_estimate'>
   className?: string
 }): React.JSX.Element | null {
   const scales = useContext(EstimateScalesContext)
-  const label = formatEstimate(scales.get(task.project_id), task.estimate)
+  const label = formatEstimate(scales.get(task.project_id), task.task_size_estimate)
   if (!label) return null
   return (
     <span
       data-testid="task-estimate"
-      title={`Estimate: ${label}`}
+      title={`Task size estimate: ${label}`}
       className={cn(
         'flex shrink-0 items-center gap-0.5 text-[10px] font-medium text-muted-foreground',
         className
@@ -86,16 +86,16 @@ export function TaskEstimateChip({
 }
 
 /** Whether the card shows an estimate chip (its row is laid out only when needed). */
-export function useShowsEstimate(task: Pick<Task, 'project_id' | 'estimate'>): boolean {
+export function useShowsEstimate(task: Pick<Task, 'project_id' | 'task_size_estimate'>): boolean {
   const scales = useContext(EstimateScalesContext)
-  return formatEstimate(scales.get(task.project_id), task.estimate) !== ''
+  return formatEstimate(scales.get(task.project_id), task.task_size_estimate) !== ''
 }
 
 /** A column's / group's total points, beside its count; nothing without estimates. */
 export function EstimateTotal({
   tasks
 }: {
-  tasks: readonly Pick<Task, 'project_id' | 'estimate'>[]
+  tasks: readonly Pick<Task, 'project_id' | 'task_size_estimate'>[]
 }): React.JSX.Element | null {
   const scales = useContext(EstimateScalesContext)
   const total = estimateTotalOf(tasks, scales)
@@ -103,7 +103,7 @@ export function EstimateTotal({
   return (
     <span
       data-testid="estimate-total"
-      title={`Estimate total: ${total} points`}
+      title={`Task size estimate total: ${total} points`}
       className="flex items-center gap-0.5 text-xs text-muted-foreground"
     >
       <Triangle className="size-2.5" aria-hidden />

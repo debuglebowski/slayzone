@@ -190,7 +190,7 @@ function toUpdateTaskFields(updates: Partial<Task>) {
     title: updates.title,
     status: updates.status,
     priority: updates.priority,
-    progress: updates.progress,
+    taskProgress: updates.task_progress,
     snoozedUntil: updates.snoozed_until,
     isBlocked: updates.is_blocked,
     blockedComment: updates.blocked_comment,

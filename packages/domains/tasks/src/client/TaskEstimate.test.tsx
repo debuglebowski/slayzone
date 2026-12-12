@@ -16,7 +16,7 @@ afterEach(cleanup)
 const project = (id: string, estimate_scale: Project['estimate_scale']): Project =>
   ({ id, estimate_scale }) as Project
 const task = (project_id: string, estimate: number | null): Task =>
-  ({ id: `${project_id}-${estimate}`, project_id, estimate }) as Task
+  ({ id: `${project_id}-${estimate}`, project_id, task_size_estimate: estimate }) as Task
 
 const scales = estimateScalesOf([
   project('fib', 'fibonacci'),

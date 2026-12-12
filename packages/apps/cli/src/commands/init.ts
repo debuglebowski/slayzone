@@ -27,7 +27,11 @@ Prefer native file-editing tools for ordinary source changes. Use scripts when b
 
 During a long turn you may post a progress line with \`slay report note "<text>"\` (optional, never required). When your turn ends, SlayZone shows the first line of your last message as the task's status.
 
-Help SuperSlay order the user's queue: once you know the work (after planning, or at the end of your first turn), size your task with \`slay tasks update --agent-estimate <XS|S|M|L|XL>\` (a person's estimate is kept). When you stop to wait on the user and their answer lets you work alone for a while, say how long first: \`slay tasks update --next-run 45m\`.
+Keep your task's numbers honest: they show on its card and order the user's SuperSlay queue.
+- Task size estimate: once you know the work (after planning, or at the end of your first turn), \`slay tasks update --agent-task-size-estimate <XS|S|M|L|XL>\` (a person's estimate is kept). Re-size it if the scope changes.
+- Task progress: \`slay tasks progress <0-100>\`, the share of the whole task done (not of this turn). Update it when a milestone lands.
+- Current turn time estimate: when a turn will take more than ~5 min, say how long at its start: \`slay tasks update --current-turn-time-estimate 20m\`. Say it again if you slip.
+- Next turn time estimate: when you stop to wait on the user and their answer lets you work alone for a while, say how long first: \`slay tasks update --next-turn-time-estimate 45m\`.
 `
 
 type SkillStats = { installed: number; updated: number; skipped: number }

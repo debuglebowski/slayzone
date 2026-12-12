@@ -124,20 +124,27 @@ describe.skipIf(!HAS_SLAY_BIN)('CLI read commands → REST', () => {
 
   test('tasks view and list show the estimate on its project scale', async () => {
     db.prepare("UPDATE projects SET estimate_scale = 'tshirt' WHERE id = ?").run(projectId)
-    db.prepare('UPDATE tasks SET estimate = 3 WHERE id = ?').run(taskA)
+    db.prepare('UPDATE tasks SET task_size_estimate = 3 WHERE id = ?').run(taskA)
     try {
       const view = await runCli(['tasks', 'view', taskA.slice(0, 8)])
-      expect(view.stdout).toContain('Estimate: M')
+      expect(view.stdout).toContain('Task size estimate: M')
       const list = await runCli(['tasks', 'list', '--project', 'CLIREAD'])
       expect(list.stdout).toMatch(/ESTIMATE/)
       expect(list.stdout).toMatch(new RegExp(`${taskA.slice(0, 8)}.*  M  .*Alpha task`))
       const json = JSON.parse(
         (await runCli(['tasks', 'list', '--project', 'CLIREAD', '--json'])).stdout
-      ) as { id: string; estimate: number | null; estimate_label: string | null }[]
-      expect(json.find((t) => t.id === taskA)).toMatchObject({ estimate: 3, estimate_label: 'M' })
+      ) as {
+        id: string
+        task_size_estimate: number | null
+        task_size_estimate_label: string | null
+      }[]
+      expect(json.find((t) => t.id === taskA)).toMatchObject({
+        task_size_estimate: 3,
+        task_size_estimate_label: 'M'
+      })
     } finally {
       db.prepare('UPDATE projects SET estimate_scale = NULL WHERE id = ?').run(projectId)
-      db.prepare('UPDATE tasks SET estimate = NULL WHERE id = ?').run(taskA)
+      db.prepare('UPDATE tasks SET task_size_estimate = NULL WHERE id = ?').run(taskA)
     }
   })
 
@@ -192,10 +199,10 @@ describe.skipIf(!HAS_SLAY_BIN)('CLI read commands → REST', () => {
   test('tasks progress writes progress via REST', async () => {
     const r = await runCli(['tasks', 'progress', taskA.slice(0, 8), '42'])
     expect(r.exitCode).toBe(0)
-    const row = db.prepare('SELECT progress FROM tasks WHERE id = ?').get(taskA) as {
-      progress: number
+    const row = db.prepare('SELECT task_progress FROM tasks WHERE id = ?').get(taskA) as {
+      task_progress: number
     }
-    expect(row.progress).toBe(42)
+    expect(row.task_progress).toBe(42)
   })
 
   test('view error: unknown task → exit 1 with REST 404 message', async () => {

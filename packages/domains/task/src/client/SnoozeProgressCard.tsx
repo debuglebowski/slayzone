@@ -41,7 +41,7 @@ export function SnoozeProgressCard({
 
   const handleProgressChange = async (progress: number): Promise<void> => {
     trackTask(task.id, 'task_progress_changed', { value: String(progress) })
-    const updated = await updateTask.mutateAsync({ id: task.id, progress })
+    const updated = await updateTask.mutateAsync({ id: task.id, taskProgress: progress })
     onUpdate(updated)
   }
 
@@ -83,7 +83,7 @@ export function SnoozeProgressCard({
         )}
       </div>
       <div>
-        <label className="mb-1 block text-sm text-muted-foreground">Progress</label>
+        <label className="mb-1 block text-sm text-muted-foreground">Task progress</label>
         {isCompletedStatus(task.status, columnsConfig) ? (
           <div className="flex items-center gap-2 rounded-md border border-input bg-background px-3 py-2 text-sm text-muted-foreground">
             <span className="flex-1 truncate">Complete</span>
@@ -91,7 +91,7 @@ export function SnoozeProgressCard({
         ) : (
           <div className="flex items-stretch">
             <TaskProgressPopover
-              value={task.progress ?? 0}
+              value={task.task_progress ?? 0}
               onCommit={handleProgressChange}
               align="start"
             >
@@ -99,17 +99,17 @@ export function SnoozeProgressCard({
                 variant="outline"
                 className={cn(
                   'flex-1 justify-start min-w-0',
-                  (task.progress ?? 0) > 0 && 'rounded-r-none border-r-0',
-                  (task.progress ?? 0) === 0 && 'text-muted-foreground'
+                  (task.task_progress ?? 0) > 0 && 'rounded-r-none border-r-0',
+                  (task.task_progress ?? 0) === 0 && 'text-muted-foreground'
                 )}
               >
                 <Gauge className="mr-2 size-4 shrink-0" />
                 <span className="flex-1 text-left truncate">
-                  {(task.progress ?? 0) === 0 ? 'Not started' : `${task.progress}%`}
+                  {(task.task_progress ?? 0) === 0 ? 'Not started' : `${task.task_progress}%`}
                 </span>
               </Button>
             </TaskProgressPopover>
-            {(task.progress ?? 0) > 0 && (
+            {(task.task_progress ?? 0) > 0 && (
               <Button
                 variant="outline"
                 className="rounded-l-none px-2 text-muted-foreground hover:text-foreground shrink-0"

@@ -3,14 +3,14 @@
  * four inputs, each 0–1 per task:
  * - Importance: priority, and a due date coming up (or passed)
  * - Quick: how little of your time it takes (the wait reason × the task's size)
- * - Unblocks: how long its agent works alone once you answer (the agent-stated Next
- *   run, else a guess: a question or a new task, on an L / XL task)
+ * - Unblocks: how long its agent works alone once you answer (the agent's next turn
+ *   time estimate, else a guess: a question or a new task, on an L / XL task)
  * - Waited: how long it has waited on you, so nothing stays at the bottom for good
  * On top, the context: a meeting close by puts the tasks that fit before it first, and a
  * tired rest meter lifts quick ones and sinks big reviews.
  *
  * Pure. The app feeds in the clock, the next meeting, the rest meter and each wait's
- * Next run (`SmartContext`).
+ * next turn time estimate (`SmartContext`).
  */
 import { formatEstimate } from '@slayzone/projects-contracts'
 import type { SuperSlayReason, SuperSlayTask, WaitingTask } from './superslay'
@@ -93,7 +93,7 @@ export const QUICK_HANDLE_MINUTES = 1
 /** Minutes starting a new task takes you (read it, kick its agent off), whatever the size. */
 export const NEW_HANDLE_MINUTES = 5
 
-/** A task's estimate points as a T-shirt size (the nearest); no estimate: M. */
+/** A task's size estimate points as a T-shirt size (the nearest); no estimate: M. */
 export function smartSize(points: number | null | undefined): SmartSize {
   return points == null ? 'M' : (formatEstimate('tshirt', points) as SmartSize)
 }
@@ -114,8 +114,8 @@ export interface SmartContext {
   meetingInMinutes: number | null
   /** The rest meter, 0 (fresh) – 1 (full); null: no meter. */
   restMeter: number | null
-  /** The minutes the task's agent said it works alone after your answer; null: unsaid. */
-  nextRunOf: (taskId: string) => number | null
+  /** The task's next turn time estimate (minutes its agent works alone after your answer); null: unsaid. */
+  nextTurnTimeEstimateOf: (taskId: string) => number | null
 }
 
 /** A meeting further off than this doesn't change the order. */
@@ -132,13 +132,13 @@ const TIRED_BIG_MINUTES = 30
  * plan to approve) or a new task to start, on an L / XL task, runs about as long as its
  * review takes; null: none known.
  */
-export function nextRunMinutes(
+export function nextTurnMinutes(
   w: WaitingTask,
-  ctx: Pick<SmartContext, 'nextRunOf'>
+  ctx: Pick<SmartContext, 'nextTurnTimeEstimateOf'>
 ): { minutes: number; stated: boolean } | null {
-  const stated = ctx.nextRunOf(w.task.id)
+  const stated = ctx.nextTurnTimeEstimateOf(w.task.id)
   if (stated != null && stated > 0) return { minutes: stated, stated: true }
-  const size = smartSize(w.task.estimate)
+  const size = smartSize(w.task.task_size_estimate)
   if ((w.reason === 'asks' || w.reason === 'new') && (size === 'L' || size === 'XL'))
     return { minutes: REVIEW_MINUTES[size], stated: false }
   return null
@@ -174,7 +174,7 @@ export function smartContextFromRest(
 export function fitsBeforeMeeting(w: WaitingTask, ctx: SmartContext): boolean {
   const m = ctx.meetingInMinutes
   if (m == null || m <= 0 || m > SMART_MEETING_HORIZON_MINUTES) return false
-  return handleMinutes(w.reason, w.task.estimate) <= m
+  return handleMinutes(w.reason, w.task.task_size_estimate) <= m
 }
 
 const isTired = (ctx: SmartContext): boolean =>
@@ -202,10 +202,10 @@ const logShare = (minutes: number, cap: number): number =>
 export function smartInputs(w: WaitingTask, ctx: SmartContext): Record<SmartInput, number> {
   const t = w.task
   const prio = Math.min(5, Math.max(1, t.priority || 3))
-  const run = nextRunMinutes(w, ctx)
+  const run = nextTurnMinutes(w, ctx)
   return {
     importance: 0.6 * ((5 - prio) / 4) + 0.4 * dueness(t, ctx.now),
-    quick: 1 - logShare(handleMinutes(w.reason, t.estimate), 60),
+    quick: 1 - logShare(handleMinutes(w.reason, t.task_size_estimate), 60),
     unblocks: run ? logShare(run.minutes, 120) : 0,
     waited: w.since == null ? 0 : Math.min(Math.max(ctx.now - w.since, 0) / 3_600_000, 1)
   }
@@ -229,7 +229,7 @@ export function smartScore(weights: SmartWeights, w: WaitingTask, ctx: SmartCont
     parts[k] = weight * inputs[k]
     score += parts[k]
   }
-  if (tired && handleMinutes(w.reason, w.task.estimate) >= TIRED_BIG_MINUTES) score *= 0.5
+  if (tired && handleMinutes(w.reason, w.task.task_size_estimate) >= TIRED_BIG_MINUTES) score *= 0.5
   return { score, parts, fits: fitsBeforeMeeting(w, ctx), tired }
 }
 
@@ -277,7 +277,7 @@ export function smartWhy(weights: SmartWeights, w: WaitingTask, ctx: SmartContex
     input,
     share: total > 0 ? s.parts[input] / total : 0
   }))
-  const minutes = handleMinutes(w.reason, w.task.estimate)
+  const minutes = handleMinutes(w.reason, w.task.task_size_estimate)
   const base = { shares, tired: s.tired }
   if (s.fits) return { ...base, key: 'fits', label: `fits · ~${minutes} min` }
   let best: SmartInput = 'importance'
@@ -286,7 +286,7 @@ export function smartWhy(weights: SmartWeights, w: WaitingTask, ctx: SmartContex
     case 'quick':
       return { ...base, key: best, label: `quick · ~${minutes} min` }
     case 'unblocks':
-      return { ...base, key: best, label: `unblocks ~${nextRunMinutes(w, ctx)?.minutes ?? 0} min` }
+      return { ...base, key: best, label: `unblocks ~${nextTurnMinutes(w, ctx)?.minutes ?? 0} min` }
     case 'waited': {
       const min = w.since == null ? 0 : Math.round((ctx.now - w.since) / 60_000)
       return { ...base, key: best, label: `waited ${min} min` }

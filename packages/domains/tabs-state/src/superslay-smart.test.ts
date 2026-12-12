@@ -7,7 +7,7 @@ import {
   smartContextFromRest,
   DEFAULT_SMART_WEIGHTS,
   handleMinutes,
-  nextRunMinutes,
+  nextTurnMinutes,
   parseSmartWeights,
   smartCompare,
   smartPresetOf,
@@ -29,7 +29,7 @@ const task = (id: string, over: Partial<SuperSlayTask> = {}): SuperSlayTask => (
   status: 'in_progress',
   priority: 3,
   due_date: null,
-  estimate: null,
+  task_size_estimate: null,
   agent_id: 'claude-code',
   pinned: false,
   is_blocked: false,
@@ -54,7 +54,7 @@ const ctx = (over: Partial<SmartContext> = {}): SmartContext => ({
   now: NOW,
   meetingInMinutes: null,
   restMeter: null,
-  nextRunOf: () => null,
+  nextTurnTimeEstimateOf: () => null,
   ...over
 })
 
@@ -92,23 +92,25 @@ describe('size and your time', () => {
 
 describe('next run', () => {
   it('the agent-stated minutes win', () => {
-    expect(nextRunMinutes(w('a', 'permission'), ctx({ nextRunOf: () => 40 }))).toEqual({
+    expect(
+      nextTurnMinutes(w('a', 'permission'), ctx({ nextTurnTimeEstimateOf: () => 40 }))
+    ).toEqual({
       minutes: 40,
       stated: true
     })
   })
 
   it('else a question on an L / XL task is guessed at its review minutes', () => {
-    expect(nextRunMinutes(w('a', 'asks', { estimate: 5 }), ctx())).toEqual({
+    expect(nextTurnMinutes(w('a', 'asks', { task_size_estimate: 5 }), ctx())).toEqual({
       minutes: 30,
       stated: false
     })
-    expect(nextRunMinutes(w('a', 'new', { estimate: 8 }), ctx())).toEqual({
+    expect(nextTurnMinutes(w('a', 'new', { task_size_estimate: 8 }), ctx())).toEqual({
       minutes: 60,
       stated: false
     })
-    expect(nextRunMinutes(w('a', 'asks', { estimate: 3 }), ctx())).toBeNull()
-    expect(nextRunMinutes(w('a', 'finished', { estimate: 8 }), ctx())).toBeNull()
+    expect(nextTurnMinutes(w('a', 'asks', { task_size_estimate: 3 }), ctx())).toBeNull()
+    expect(nextTurnMinutes(w('a', 'finished', { task_size_estimate: 8 }), ctx())).toBeNull()
   })
 })
 
@@ -146,7 +148,7 @@ describe('order', () => {
 
   it('Quick alone: a permission before a big review', () => {
     const weights = { importance: 0, quick: 5, unblocks: 0, waited: 0 }
-    const list = [w('review', 'finished', { estimate: 8 }), w('perm', 'permission')]
+    const list = [w('review', 'finished', { task_size_estimate: 8 }), w('perm', 'permission')]
     expect(order(list, weights)).toEqual(['perm', 'review'])
   })
 
@@ -154,11 +156,9 @@ describe('order', () => {
     const weights = { importance: 0, quick: 0, unblocks: 5, waited: 0 }
     const runs: Record<string, number> = { short: 5, long: 90 }
     const list = [w('short', 'asks'), w('none', 'asks'), w('long', 'asks')]
-    expect(order(list, weights, ctx({ nextRunOf: (id) => runs[id] ?? null }))).toEqual([
-      'long',
-      'short',
-      'none'
-    ])
+    expect(order(list, weights, ctx({ nextTurnTimeEstimateOf: (id) => runs[id] ?? null }))).toEqual(
+      ['long', 'short', 'none']
+    )
   })
 
   it('Waited alone: the longest waiting first', () => {
@@ -168,7 +168,7 @@ describe('order', () => {
 
   it('a close meeting: tasks that fit before it go first', () => {
     const list = [
-      w('big', 'finished', { priority: 1, due_date: '2026-06-15', estimate: 8 }),
+      w('big', 'finished', { priority: 1, due_date: '2026-06-15', task_size_estimate: 8 }),
       w('quick', 'permission', { priority: 5 })
     ]
     expect(order(list)).toEqual(['big', 'quick'])
@@ -185,7 +185,7 @@ describe('order', () => {
 
   it('a tired rest meter: quick ones rise, big reviews sink', () => {
     const list = [
-      w('big', 'finished', { priority: 1, due_date: '2026-06-15', estimate: 5 }, 30),
+      w('big', 'finished', { priority: 1, due_date: '2026-06-15', task_size_estimate: 5 }, 30),
       w('quick', 'asks', { priority: 4 })
     ]
     expect(order(list)).toEqual(['big', 'quick'])
@@ -201,7 +201,7 @@ describe('why here', () => {
   })
 
   it('else the input that adds the most', () => {
-    const c = ctx({ nextRunOf: () => 90 })
+    const c = ctx({ nextTurnTimeEstimateOf: () => 90 })
     expect(smartWhy(DEFAULT_SMART_WEIGHTS, w('a', 'asks', { priority: 4 }), c)).toMatchObject({
       key: 'unblocks',
       label: 'unblocks ~90 min'

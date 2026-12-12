@@ -15,8 +15,10 @@ import {
   projectToLegacy,
   serializeTaskLayout,
   prioritySchema,
-  estimateSchema,
-  nextRunMinutesSchema,
+  taskProgressSchema,
+  taskSizeEstimateSchema,
+  turnTimeEstimateMinutesSchema,
+  withTaskInputKeysRenamed,
   validateReparent,
   reparentErrorMessage,
   wakesFromSnooze,
@@ -1155,21 +1157,27 @@ function assertValidTaskUpdate(data: UpdateTaskInput, target: UpdateTarget): voi
     )
   }
   if (
-    data.estimate !== undefined &&
-    data.estimate !== null &&
-    !estimateSchema.safeParse(data.estimate).success
+    data.taskSizeEstimate !== undefined &&
+    data.taskSizeEstimate !== null &&
+    !taskSizeEstimateSchema.safeParse(data.taskSizeEstimate).success
   ) {
     throw new InvalidTaskUpdateError(
-      `Invalid estimate ${JSON.stringify(data.estimate)}: must be an integer 1-16.`
+      `Invalid task size estimate ${JSON.stringify(data.taskSizeEstimate)}: must be an integer 1-16.`
     )
   }
-  if (
-    data.nextRunMinutes !== undefined &&
-    data.nextRunMinutes !== null &&
-    !nextRunMinutesSchema.safeParse(data.nextRunMinutes).success
-  ) {
+  for (const [key, label] of [
+    ['nextTurnTimeEstimateMinutes', 'next turn time estimate'],
+    ['currentTurnTimeEstimateMinutes', 'current turn time estimate']
+  ] as const) {
+    const minutes = data[key]
+    if (minutes != null && !turnTimeEstimateMinutesSchema.safeParse(minutes).success)
+      throw new InvalidTaskUpdateError(
+        `Invalid ${label} ${JSON.stringify(minutes)}: must be whole minutes 1-1440.`
+      )
+  }
+  if (data.taskProgress !== undefined && !taskProgressSchema.safeParse(data.taskProgress).success) {
     throw new InvalidTaskUpdateError(
-      `Invalid next run ${JSON.stringify(data.nextRunMinutes)}: must be whole minutes 1-1440.`
+      `Invalid task progress ${JSON.stringify(data.taskProgress)}: must be an integer 0-100.`
     )
   }
   if (target.assigneeOutsideProject) {
@@ -1178,7 +1186,8 @@ function assertValidTaskUpdate(data: UpdateTaskInput, target: UpdateTarget): voi
 }
 
 /** `updateTask`'s invariant check on its own, for validating a batch before writing any of it. */
-export async function validateTaskUpdate(db: SlayzoneDb, data: UpdateTaskInput): Promise<void> {
+export async function validateTaskUpdate(db: SlayzoneDb, input: UpdateTaskInput): Promise<void> {
+  const data = withTaskInputKeysRenamed(input)
   assertValidTaskUpdate(data, await readUpdateTarget(db, data))
 }
 
@@ -1370,7 +1379,9 @@ export async function blockedByLinks(db: SlayzoneDb, taskId: string): Promise<bo
   return (row?.n ?? 0) > 0
 }
 
-export async function updateTask(db: SlayzoneDb, data: UpdateTaskInput): Promise<Task | null> {
+export async function updateTask(db: SlayzoneDb, input: UpdateTaskInput): Promise<Task | null> {
+  // An older CLI or app may still send `progress`, `estimate`, … (`LEGACY_TASK_INPUT_KEYS`).
+  const data = withTaskInputKeysRenamed(input)
   const target = await readUpdateTarget(db, data)
   assertValidTaskUpdate(data, target)
   const { existing, targetProjectId, targetColumns, projectChanged } = target
@@ -1464,30 +1475,43 @@ export async function updateTask(db: SlayzoneDb, data: UpdateTaskInput): Promise
     fields.push('priority = ?')
     values.push(data.priority)
   }
-  if (data.estimate !== undefined) {
-    const source = data.estimate === null ? null : (data.estimateBy ?? 'user')
-    if (data.estimateBy === 'agent') {
+  if (data.taskSizeEstimate !== undefined) {
+    const source = data.taskSizeEstimate === null ? null : (data.taskSizeEstimateBy ?? 'user')
+    if (data.taskSizeEstimateBy === 'agent') {
       // An agent sizes a task, but never over a person's estimate (SET reads the row as
       // it was, so both columns test the old values).
-      const keep = "estimate_source = 'user' AND estimate IS NOT NULL"
+      const keep = "task_size_estimate_source = 'user' AND task_size_estimate IS NOT NULL"
       fields.push(
-        `estimate = CASE WHEN ${keep} THEN estimate ELSE ? END`,
-        `estimate_source = CASE WHEN ${keep} THEN estimate_source ELSE ? END`
+        `task_size_estimate = CASE WHEN ${keep} THEN task_size_estimate ELSE ? END`,
+        `task_size_estimate_source = CASE WHEN ${keep} THEN task_size_estimate_source ELSE ? END`
       )
-    } else fields.push('estimate = ?', 'estimate_source = ?')
-    values.push(data.estimate, source)
+    } else fields.push('task_size_estimate = ?', 'task_size_estimate_source = ?')
+    values.push(data.taskSizeEstimate, source)
   }
-  if (data.nextRunMinutes !== undefined) {
-    fields.push('next_run_minutes = ?')
-    values.push(data.nextRunMinutes)
+  if (data.nextTurnTimeEstimateMinutes !== undefined) {
+    fields.push('next_turn_time_estimate_minutes = ?')
+    values.push(data.nextTurnTimeEstimateMinutes)
   }
-  if (data.runUntil !== undefined) {
-    fields.push('run_until = ?')
-    values.push(data.runUntil)
+  // The agent's own countdown (`--current-turn-time-estimate 20m`) wins over the hub's.
+  const currentTurnEndsAt =
+    data.currentTurnTimeEstimateMinutes !== undefined
+      ? data.currentTurnTimeEstimateMinutes === null
+        ? null
+        : Date.now() + data.currentTurnTimeEstimateMinutes * 60_000
+      : data.currentTurnTimeEstimateAt
+  if (currentTurnEndsAt !== undefined) {
+    fields.push('current_turn_time_estimate_at = ?')
+    values.push(currentTurnEndsAt)
   }
-  if (data.progress !== undefined) {
-    fields.push('progress = ?')
-    values.push(Math.max(0, Math.min(100, Math.round(data.progress))))
+  // A task moving into a completed status is all done, unless this update says otherwise.
+  const becomesDone =
+    normalizedStatusForWrite !== undefined &&
+    normalizedStatusForWrite !== existing?.status &&
+    getColumnById(normalizedStatusForWrite, targetColumns)?.category === 'completed'
+  const taskProgress = data.taskProgress ?? (becomesDone ? 100 : undefined)
+  if (taskProgress !== undefined) {
+    fields.push('task_progress = ?')
+    values.push(Math.max(0, Math.min(100, Math.round(taskProgress))))
   }
   if (data.dueDate !== undefined) {
     fields.push('due_date = ?')
@@ -2006,11 +2030,11 @@ export async function updateTask(db: SlayzoneDb, data: UpdateTaskInput): Promise
   if (data.assigneeUserId !== undefined) eventOverrides.assignee_user_id = data.assigneeUserId
   if (data.priority !== undefined) eventOverrides.priority = data.priority
   if (data.dueDate !== undefined) eventOverrides.due_date = data.dueDate
-  if (data.estimate !== undefined) eventOverrides.estimate = data.estimate
+  if (data.taskSizeEstimate !== undefined) eventOverrides.task_size_estimate = data.taskSizeEstimate
   const afterTask = beforeRow ? parseTask({ ...beforeRow, ...eventOverrides }) : null
   // An estimate entry is worded on the scale of the project the task is in after this.
   const estimateScale =
-    data.estimate !== undefined && target.targetProjectId
+    data.taskSizeEstimate !== undefined && target.targetProjectId
       ? parseEstimateScale(
           (
             await db.get<{ estimate_scale: string | null }>(

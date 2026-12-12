@@ -19,7 +19,7 @@ import { respondComputerRefusal } from '../computer-refusal'
 import { completionDeps, refuseCompletionWhileMidReply } from './_agent-guard'
 import { respondFrameTooLarge } from '../computer-frame-limit'
 import { applyAssigneeRef } from './assignee-ref'
-import { applyEstimateRef } from './estimate-ref'
+import { applyTaskSizeEstimateRef } from './estimate-ref'
 
 /**
  * PATCH /api/tasks/:id — update a task (CLI `slay tasks update`, plus the
@@ -129,7 +129,7 @@ export function registerUpdateTaskRoute(app: Express, deps: RestApiDeps): void {
       }
 
       // With a project change the estimate is on the scale of the project it moves to.
-      const estimateFailure = await applyEstimateRef(
+      const estimateFailure = await applyTaskSizeEstimateRef(
         deps.db,
         body,
         typeof body.projectId === 'string' ? body.projectId : task.project_id

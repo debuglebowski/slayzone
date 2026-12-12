@@ -96,17 +96,21 @@ describe('GET /api/tasks', () => {
 
   test("each row carries its estimate, as its project's scale shows it", async () => {
     h.db.prepare("UPDATE projects SET estimate_scale = 'tshirt' WHERE id = ?").run(p1)
-    h.db.prepare('UPDATE tasks SET estimate = 5 WHERE id = ?').run(t1)
+    h.db.prepare('UPDATE tasks SET task_size_estimate = 5 WHERE id = ?').run(t1)
     try {
       const res = await rest.request<{
-        data: { id: string; estimate: number | null; estimate_label: string | null }[]
+        data: {
+          id: string
+          task_size_estimate: number | null
+          task_size_estimate_label: string | null
+        }[]
       }>('GET', '/api/tasks')
       const row = (id: string) => res.body.data.find((t) => t.id === id)!
-      expect(row(t1)).toMatchObject({ estimate: 5, estimate_label: 'L' })
-      expect(row(t3)).toMatchObject({ estimate: null, estimate_label: null })
+      expect(row(t1)).toMatchObject({ task_size_estimate: 5, task_size_estimate_label: 'L' })
+      expect(row(t3)).toMatchObject({ task_size_estimate: null, task_size_estimate_label: null })
     } finally {
       h.db.prepare('UPDATE projects SET estimate_scale = NULL WHERE id = ?').run(p1)
-      h.db.prepare('UPDATE tasks SET estimate = NULL WHERE id = ?').run(t1)
+      h.db.prepare('UPDATE tasks SET task_size_estimate = NULL WHERE id = ?').run(t1)
     }
   })
 

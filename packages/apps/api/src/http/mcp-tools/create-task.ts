@@ -5,19 +5,30 @@ import { CreateTaskInputSchema } from '@slayzone/task-contracts'
 import { resolveAgentIdAlias } from '../agent-id-alias'
 import { NOOP_TASK_BUS } from '../rest-api/types'
 import type { McpToolsDeps } from './types'
-import { applyEstimateRef } from '../rest-api/tasks/estimate-ref'
+import { applyTaskSizeEstimateRef } from '../rest-api/tasks/estimate-ref'
 
 export function registerCreateTaskTool(server: McpServer, deps: McpToolsDeps): void {
   server.tool(
     'create_task',
-    "Create a task in a project. Requires projectId + title. Optional: description, status, priority, estimate (on the project's scale: a number, or XS-XL on a t-shirt scale), dueDate, assignee (external name), assigneeUserId (a hub user in the project), agentId, parentId, *Flags, templateId, isTemporary, repoName, externalId, externalProvider, intake ('triage' to land in triage; default 'external': triage only when the project triages external tasks). Returns the created task.",
+    "Create a task in a project. Requires projectId + title. Optional: description, status, priority, taskSizeEstimate (the whole task's size on the project's scale: a number, or XS-XL on a t-shirt scale), taskSizeEstimateBy ('agent' when you size it; a person's estimate is kept), dueDate, assignee (external name), assigneeUserId (a hub user in the project), agentId, parentId, *Flags, templateId, isTemporary, repoName, externalId, externalProvider, intake ('triage' to land in triage; default 'external': triage only when the project triages external tasks). Returns the created task.",
     {
       ...CreateTaskInputSchema.shape,
+      taskSizeEstimate: z
+        .union([z.number(), z.string()])
+        .nullable()
+        .optional()
+        .describe(
+          "The whole task's size, on the project's estimate scale: a number, or XS-XL on a t-shirt scale"
+        ),
       estimate: z
         .union([z.number(), z.string()])
         .nullable()
         .optional()
-        .describe("On the project's estimate scale: a number, or XS-XL on a t-shirt scale"),
+        .describe('Deprecated old name of taskSizeEstimate; prefer taskSizeEstimate'),
+      estimateBy: z
+        .enum(['user', 'agent'])
+        .optional()
+        .describe('Deprecated old name of taskSizeEstimateBy; prefer taskSizeEstimateBy'),
       terminalMode: z
         .string()
         .min(1)
@@ -40,7 +51,7 @@ export function registerCreateTaskTool(server: McpServer, deps: McpToolsDeps): v
         return { content: [{ type: 'text' as const, text: alias.error }], isError: true }
       }
       if (typeof body.projectId === 'string') {
-        const estimateFailure = await applyEstimateRef(deps.db, body, body.projectId)
+        const estimateFailure = await applyTaskSizeEstimateRef(deps.db, body, body.projectId)
         if (estimateFailure) {
           return {
             content: [{ type: 'text' as const, text: estimateFailure.error }],

@@ -54,7 +54,7 @@ const task = (id: string, over: Partial<SuperSlayTask> = {}): SuperSlayTask => (
   status: 'in_progress',
   priority: 3,
   due_date: null,
-  estimate: null,
+  task_size_estimate: null,
   agent_id: 'claude-code',
   pinned: false,
   is_blocked: false,
@@ -579,8 +579,8 @@ describe('superSlayQueue', () => {
 
     it('title A → Z, created newest first, estimate smallest first', () => {
       const list = [
-        w('a', 1, { title: 'beta', created_at: '2026-01-01', estimate: 5 }),
-        w('b', 2, { title: 'Alpha', created_at: '2026-03-01', estimate: 1 })
+        w('a', 1, { title: 'beta', created_at: '2026-01-01', task_size_estimate: 5 }),
+        w('b', 2, { title: 'Alpha', created_at: '2026-03-01', task_size_estimate: 1 })
       ]
       expect(ids(superSlayQueue(list, rules([], [sortRule('title')]), facts()))).toEqual(['b', 'a'])
       expect(ids(superSlayQueue(list, rules([], [sortRule('created')]), facts()))).toEqual([
@@ -612,7 +612,7 @@ describe('superSlayQueue', () => {
 
     describe('Smart', () => {
       const list = [
-        w('review', NOW - 60_000, { estimate: 8 }, 'finished'),
+        w('review', NOW - 60_000, { task_size_estimate: 8 }, 'finished'),
         w('perm', NOW - 60_000, {}, 'permission'),
         w('plan', NOW - 60_000, { pinned: true }, 'asks')
       ]
@@ -634,7 +634,7 @@ describe('superSlayQueue', () => {
         const smart = {
           meetingInMinutes: null,
           restMeter: null,
-          nextRunOf: (id: string) => (id === 'review' ? 90 : null)
+          nextTurnTimeEstimateOf: (id: string) => (id === 'review' ? 90 : null)
         }
         expect(ids(superSlayQueue(list, rules([], [busy]), facts({ smart })))[0]).toBe('review')
       })
