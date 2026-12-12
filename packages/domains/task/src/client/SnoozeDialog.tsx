@@ -14,7 +14,7 @@ import {
 } from '@slayzone/ui'
 import { isTaskSnoozed } from '@slayzone/task-contracts'
 import { parseSnoozeText } from './snooze-text'
-import { formatSnoozeAt, getSnoozePresets, SNOOZE_WAKE_HOUR } from './snooze-time'
+import { formatSnoozeAt, formatSnoozeWhen, getSnoozePresets, SNOOZE_WAKE_HOUR } from './snooze-time'
 
 export interface SnoozeDialogProps {
   open: boolean
@@ -33,14 +33,27 @@ type SnoozeOption =
   | { id: 'unsnooze'; label: string; kind: 'unsnooze'; was: string }
   | { id: 'calendar'; label: string; kind: 'calendar' }
 
+/** What typing can say, shown when the text says no time. */
+const TYPED_EXAMPLES = [
+  'in 20 min',
+  '14:30',
+  'tomorrow morning',
+  'fri 9',
+  'dec 20',
+  'next week',
+  'eod',
+  'imorgon kl 9'
+]
+
 /** One row: lowercase label left, the wake moment right in small caps; full-bleed highlight. */
 const ROW = 'flex w-full items-center gap-4 px-9 py-3.5 text-left font-mono text-[15px]'
 const ROW_HINT = 'shrink-0 text-xs uppercase tracking-wide'
 
 /**
  * The one snooze dialog, opened from every snooze entry point (task menus, the header
- * button, ⌘K, Triage), after Superhuman's "Remind me": type a time ("tue 3pm", "in 2
- * days", "fri 15.30") or pick a preset, ↑/↓ and Enter, or pick a date on a calendar.
+ * button, ⌘K, Triage), after Superhuman's "Remind me": type a time in English or Swedish
+ * ("tue 3pm", "in 2 days", "eod", "imorgon kl 9"; `parseSnoozeText`), its moment shown as
+ * it is typed, or pick a preset, ↑/↓ and Enter, or pick a date on a calendar.
  * Waiting on other tasks is blocking, not snoozing (`BlockedDialog`).
  */
 export function SnoozeDialog({
@@ -118,11 +131,10 @@ export function SnoozeDialog({
     }
   }
 
-  const hint = typedIsPast
-    ? 'that time has passed'
-    : query && options.length === 0
-      ? `no time in “${text.trim()}”`
-      : null
+  // What the typed text means, as it is typed; else why it means nothing.
+  const preview = typed && !typedIsPast ? formatSnoozeWhen(typed) : null
+  const noTime = !!query && !typed && options.length === 0
+  const hint = typedIsPast ? 'that time has passed' : noTime ? `no time in “${text.trim()}”` : null
 
   return (
     <Dialog open={open} onOpenChange={close}>
@@ -163,6 +175,14 @@ export function SnoozeDialog({
                 onKeyDown={onKeyDown}
                 className="min-w-0 flex-1 bg-transparent font-mono text-xl text-foreground outline-none placeholder:text-muted-foreground/60"
               />
+              {preview && (
+                <span
+                  data-testid="snooze-preview"
+                  className="shrink-0 font-mono text-xs text-foreground"
+                >
+                  {preview}
+                </span>
+              )}
               {hint && (
                 <span
                   data-testid="snooze-hint"
@@ -172,6 +192,14 @@ export function SnoozeDialog({
                 </span>
               )}
             </div>
+            {noTime && (
+              <p
+                data-testid="snooze-examples"
+                className="px-9 py-3.5 font-mono text-xs text-muted-foreground"
+              >
+                Try: {TYPED_EXAMPLES.join(' · ')}
+              </p>
+            )}
             <div role="listbox" aria-label="Snooze times" className="pb-2">
               {options.map((option, i) => (
                 <button

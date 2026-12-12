@@ -56,6 +56,32 @@ export function formatSnoozeAt(date: Date, now: Date): string {
 /** The hour a day-anchored snooze ("next 08:00", "next week") wakes at. */
 export const SNOOZE_WAKE_HOUR = 8
 
+/**
+ * The hours a vague time means: "morning" is the workday start (the wake hour), "after
+ * lunch" and "afternoon" the hour after lunch, "end of day" the workday end. Typed
+ * times take these unless the caller gives its own (`parseSnoozeText`).
+ */
+export interface SnoozeWorkday {
+  /** Workday start: a day alone, "morning". */
+  start: number
+  /** "lunch"; "before lunch" is the hour before, "after lunch" / "afternoon" the hour after. */
+  lunch: number
+  /** Workday end: "end of day", "EOD", "after work". */
+  end: number
+  /** "evening", "tonight". */
+  evening: number
+  /** "night". */
+  night: number
+}
+
+export const SNOOZE_WORKDAY: SnoozeWorkday = {
+  start: SNOOZE_WAKE_HOUR,
+  lunch: 12,
+  end: 17,
+  evening: 18,
+  night: 22
+}
+
 /** `day` at the wake hour, on the minute (no stray seconds). */
 export function snoozeWakeOn(day: Date): Date {
   return setHours(startOfDay(day), SNOOZE_WAKE_HOUR)

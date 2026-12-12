@@ -50,9 +50,11 @@ export {
   snoozeWakeOn,
   nextSnoozeMorning,
   formatSnoozeAt,
-  type SnoozePreset
+  SNOOZE_WORKDAY,
+  type SnoozePreset,
+  type SnoozeWorkday
 } from './snooze-time'
-export { parseSnoozeText } from './snooze-text'
+export { parseSnoozeText, type SnoozeParseOptions } from './snooze-text'
 export { TaskProgressPopover } from './TaskProgressPopover'
 export { usePanelOwnership } from './usePanelOwnership'
 export { PanelOwnerStub } from './PanelOwnerStub'

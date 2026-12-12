@@ -203,6 +203,29 @@ describe('BlockedDialog', () => {
     expect(new Date(h.onBlock.mock.calls[0][0].until!).getDate()).toBe(14)
   })
 
+  it('a typed time shows when it means, in English or Swedish', () => {
+    const h = setup()
+    toReason()
+    const until = screen.getByTestId('blocked-until')
+    fireEvent.change(until, { target: { value: 'imorgon kl 14' } })
+    expect(screen.getByTestId('blocked-until-at').textContent).toMatch(/^Thu, (14:00|2:00\sPM)$/)
+    expect(screen.queryByTestId('blocked-hint')).toBeNull()
+    fireEvent.change(screen.getByTestId('blocked-comment'), { target: { value: 'legal' } })
+    fireEvent.click(screen.getByTestId('blocked-submit'))
+    expect(new Date(h.onBlock.mock.calls[0][0].until!)).toEqual(new Date(2026, 11, 10, 14))
+  })
+
+  it('a typed time that is no time, or gone, says which', () => {
+    setup()
+    toReason()
+    const until = screen.getByTestId('blocked-until')
+    fireEvent.change(until, { target: { value: 'banana' } })
+    expect(screen.getByTestId('blocked-hint').textContent).toBe('no time in “banana”')
+    fireEvent.change(until, { target: { value: 'yesterday' } })
+    expect(screen.getByTestId('blocked-hint').textContent).toBe('that time has passed')
+    expect(screen.getByTestId('blocked-submit').hasAttribute('disabled')).toBe(true)
+  })
+
   it('its current time can be cleared', () => {
     const h = setup({
       blocked: true,

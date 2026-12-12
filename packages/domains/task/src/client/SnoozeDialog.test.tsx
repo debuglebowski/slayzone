@@ -76,11 +76,34 @@ describe('SnoozeDialog', () => {
     expect(options()).not.toContain('typed')
   })
 
-  it('text with no time says so', () => {
+  it('a typed time shows the moment it means as it is typed, in English or Swedish', () => {
+    const h = setup()
+    fireEvent.change(h.input, { target: { value: 'imorgon kl 14' } })
+    expect(screen.getByTestId('snooze-preview').textContent).toMatch(
+      /^Thu, Dec 10 · (14:00|2:00\sPM)$/
+    )
+    fireEvent.change(h.input, { target: { value: 'eod' } })
+    expect(screen.getByTestId('snooze-preview').textContent).toMatch(
+      /^Wed, Dec 9 · (17:00|5:00\sPM)$/
+    )
+    fireEvent.keyDown(h.input, { key: 'Enter' })
+    expect(snoozedTo(h)).toEqual(new Date(2026, 11, 9, 17, 0))
+  })
+
+  it('no preview while the text is no time', () => {
+    const h = setup()
+    fireEvent.change(h.input, { target: { value: 'week' } })
+    expect(screen.queryByTestId('snooze-preview')).toBeNull()
+    expect(screen.queryByTestId('snooze-hint')).toBeNull()
+  })
+
+  it('text with no time says so, with what can be typed', () => {
     const h = setup()
     fireEvent.change(h.input, { target: { value: 'banana' } })
     expect(options()).toEqual([])
+    expect(screen.queryByTestId('snooze-preview')).toBeNull()
     expect(screen.getByTestId('snooze-hint').textContent).toBe('no time in “banana”')
+    expect(screen.getByTestId('snooze-examples').textContent).toContain('tomorrow morning')
     fireEvent.keyDown(h.input, { key: 'Enter' })
     expect(h.onSnooze).not.toHaveBeenCalled()
   })

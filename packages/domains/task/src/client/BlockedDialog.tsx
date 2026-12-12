@@ -209,7 +209,9 @@ function BlockedDialogBody({
     watches.length > 0 &&
     (firstThere ? alreadyMet.length > 0 : alreadyMet.length === watches.length)
   const hint = untilBad
-    ? 'no time in “at the latest”'
+    ? typedUntil
+      ? 'that time has passed'
+      : `no time in “${untilText.trim()}”`
     : metAtOnce
       ? `${(firstThere ? alreadyMet.slice(0, 1) : alreadyMet).join(', ')} already`
       : error
