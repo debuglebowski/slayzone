@@ -28,6 +28,7 @@ const respawnSub = {
 }
 type MoveAnswer = { status: 'none' } | { status: 'ready' | 'pending'; from: string; to: string }
 let moveAnswer: MoveAnswer = { status: 'none' }
+let hubMoves = true
 // The folder-move subscription's onData (`pty.onMoveReady`).
 let moveReady: ((data: { sessionId: string; to: string }) => void) | null = null
 const moveReadySub = {
@@ -71,6 +72,8 @@ vi.mock('../trpc', async () => await import('@slayzone/transport/client'))
 vi.mock('@slayzone/transport/client', () => ({
   useTRPC: () => trpc,
   useTRPCClient: () => trpcClient,
+  // 'agent-folder-move' (pty.requestMove / onMoveReady): false = an older hub.
+  useHubHasFeature: () => hubMoves,
   useSubscription: (opts: { respawn?: typeof respawnSuggested; moveReady?: typeof moveReady }) => {
     if (opts.respawn) respawnSuggested = opts.respawn
     if (opts.moveReady) moveReady = opts.moveReady
@@ -100,6 +103,7 @@ afterEach(() => {
   updateFn.mockReset()
   recordFn.mockReset()
   currentId = null
+  hubMoves = true
   answerCurrent = async () => currentId
   respawnSuggested = null
   moveAnswer = { status: 'none' }
@@ -123,7 +127,7 @@ function setup(initial: Task) {
     return () => {}
   }
   const hook = renderHook(
-    ({ t }: { t: Task }) =>
+    ({ t, cwd = '/tmp/repo' }: { t: Task; cwd?: string }) =>
       useTaskTerminalSession({
         task: t,
         onTaskUpdated,
@@ -132,9 +136,9 @@ function setup(initial: Task) {
         resetTaskState,
         subscribeSessionDetected,
         setTerminalKey,
-        agentCwd: '/tmp/repo'
+        agentCwd: cwd
       }),
-    { initialProps: { t: initial }, wrapper }
+    { initialProps: { t: initial } as { t: Task; cwd?: string }, wrapper }
   )
   return {
     ...hook,
@@ -376,6 +380,19 @@ describe('useTaskTerminalSession — folder move (worktree linked under a runnin
       now: true
     })
     expect(trpcClient.pty.kill.mutate).toHaveBeenCalledWith({ sessionId: 't1:main' })
+  })
+
+  it('an older hub (no agent-folder-move): restarts at once on a folder change, as before', async () => {
+    hubMoves = false
+    const { rerender, setTerminalKey } = setup(task())
+    await settle()
+    // Mounting in the folder it runs in is no move.
+    expect(trpcClient.pty.kill.mutate).not.toHaveBeenCalled()
+    rerender({ t: task(), cwd: '/tmp/wt' })
+    await settle()
+    expect(trpcClient.pty.requestMove.mutate).not.toHaveBeenCalled()
+    expect(trpcClient.pty.kill.mutate).toHaveBeenCalledWith({ sessionId: 't1:main' })
+    expect(setTerminalKey).toHaveBeenCalled()
   })
 
   it('a chat main agent is left to the chat (it moves itself)', async () => {

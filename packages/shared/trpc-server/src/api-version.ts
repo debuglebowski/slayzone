@@ -142,7 +142,11 @@ export const HUB_FEATURES = [
   /** `task.acknowledge` / `task.setBlocked` / `task.snooze`: the named task actions, one
    *  op each, single or bulk (ops/task-actions.ts). An older hub has none: the app writes
    *  the same fields with `task.updateMany` there. */
-  'task-actions'
+  'task-actions',
+  /** A running agent moves to its task's new folder once its work ended: `pty.requestMove`
+   *  / `pty.onMoveReady` (terminal), `chat.moveNow` and the chat's `session-move` events.
+   *  An older hub has none: the app restarts a terminal agent there at once, as before. */
+  'agent-folder-move'
 ] as const
 export type HubFeature = (typeof HUB_FEATURES)[number]
 
