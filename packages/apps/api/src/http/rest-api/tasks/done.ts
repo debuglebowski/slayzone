@@ -72,6 +72,7 @@ export function registerDoneTaskRoute(app: Express, deps: RestApiDeps): void {
           }
         )
       } catch (err) {
+        if (respondFrameTooLarge(res, err)) return
         if (err instanceof CompletionRefusedError) {
           res.status(409).json({
             ok: false,
