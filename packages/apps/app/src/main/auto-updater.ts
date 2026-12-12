@@ -101,7 +101,6 @@ function setUpMac(updater: typeof electronUpdater.autoUpdater): void {
       recordDiagnosticEvent({ level: 'info', source: 'main', event, payload })
     }
   })
-  app.on('will-quit', () => macFlow?.onWillQuit())
 }
 
 function getAutoUpdater() {
@@ -173,6 +172,14 @@ function checkInBackground(label: 'boot' | 'periodic' | 'resume'): void {
     return
   }
   check.catch(failed)
+}
+
+/**
+ * The app is quitting for sure (main's before-quit, past the quit guard). Starts a
+ * staged bundle-id move, which then runs once this process has exited.
+ */
+export function onQuitCommitted(): void {
+  macFlow?.onQuitCommitted()
 }
 
 export function initAutoUpdater(): void {

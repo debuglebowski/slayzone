@@ -88,8 +88,13 @@ export class MacUpdateFlow {
     this.deps.quitAndInstall()
   }
 
-  /** App quitting without Restart: install the move like Squirrel installs on quit. */
-  onWillQuit(): void {
+  /**
+   * App quitting without Restart: install the move like Squirrel installs on quit.
+   * Called once the quit is decided (before-quit past the quit guard), not from
+   * will-quit: the quit watchdog's app.exit skips will-quit. The swap script waits
+   * for this process to exit, however it exits.
+   */
+  onQuitCommitted(): void {
     const d = this.settled
     if (this.swapStarted || d?.kind !== 'move' || !this.deps.canReplaceApp()) return
     this.swapStarted = true

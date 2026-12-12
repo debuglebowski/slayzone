@@ -46,7 +46,7 @@ describe('MacUpdateFlow', () => {
     flow.onDownloaded('/c/u.zip')
     await flow.restart()
     expect(calls).toEqual(['swap:/tmp/slz-bundle-move-a:true', 'quit'])
-    flow.onWillQuit()
+    flow.onQuitCommitted()
     expect(calls).toHaveLength(2)
   })
 
@@ -54,8 +54,8 @@ describe('MacUpdateFlow', () => {
     const { flow, calls } = harness(async () => MOVE)
     flow.onDownloaded('/c/u.zip')
     await settle()
-    flow.onWillQuit()
-    flow.onWillQuit()
+    flow.onQuitCommitted()
+    flow.onQuitCommitted()
     expect(calls).toEqual(['swap:/tmp/slz-bundle-move-a:false'])
   })
 
@@ -63,7 +63,7 @@ describe('MacUpdateFlow', () => {
     let release: (d: MacUpdateDecision) => void = () => {}
     const { flow, calls } = harness(() => new Promise((r) => (release = r)))
     flow.onDownloaded('/c/u.zip')
-    flow.onWillQuit()
+    flow.onQuitCommitted()
     expect(calls).toEqual([])
     release(MOVE)
   })
@@ -72,7 +72,7 @@ describe('MacUpdateFlow', () => {
     const { flow, calls } = harness(async () => MOVE, false)
     flow.onDownloaded('/c/u.zip')
     await flow.restart()
-    flow.onWillQuit()
+    flow.onQuitCommitted()
     expect(calls).toEqual(['manual'])
   })
 
@@ -81,7 +81,7 @@ describe('MacUpdateFlow', () => {
     flow.onDownloaded('/c/u.zip')
     await settle()
     await flow.restart()
-    flow.onWillQuit()
+    flow.onQuitCommitted()
     expect(calls).toEqual(['error:bad', 'error:bad'])
   })
 

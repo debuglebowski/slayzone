@@ -686,7 +686,7 @@ import { telemetryEvents } from './telemetry-events'
 import { agentLifecycleEvents } from './agent-lifecycle-events'
 import { startDesktopBridgeServer } from './desktop-bridge-server'
 import { shellOpenExternal, shellOpenPath } from './shell-open'
-import { initAutoUpdater, checkForUpdates, restartForUpdate } from './auto-updater'
+import { initAutoUpdater, checkForUpdates, restartForUpdate, onQuitCommitted } from './auto-updater'
 import { WEBVIEW_DESKTOP_HANDOFF_SCRIPT } from '../shared/webview-desktop-handoff-script'
 
 setDocumentShortcutKeysResolver(() => documentPreviewShortcutKeys(currentOverrides))
@@ -5282,6 +5282,8 @@ app.on('before-quit', (event) => {
   // drain below can take seconds, and a respawn in that window outlives a quit
   // that stalls (see QUIT_WATCHDOG_MS).
   quitRequested = true
+  // A staged bundle-id move starts now: the watchdog's app.exit below skips will-quit.
+  onQuitCommitted()
   sidecarServerHandle?.suspendRestarts()
   localComputerHandle?.suspendRestarts()
   if (!quitWatchdog) {
