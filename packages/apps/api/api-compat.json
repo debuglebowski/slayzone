@@ -171,6 +171,9 @@
     "task.complete added": "No app client calls it: the app marks a task done with task.update (the hub's completeTasksOp); the CLI goes through REST.",
     "pty.requestMove added": "Gated: useMainAgentFolderMove asks only when the hub has 'agent-folder-move'; on an older hub a terminal agent restarts in its task's new folder at once, as before.",
     "pty.onMoveReady added": "Gated: subscribed only when the hub has 'agent-folder-move' (useMainAgentFolderMove).",
-    "chat.moveNow added": "Called only from the chat's folder-move banner, which shows for a pending 'session-move' event; an older hub never sends one, so the banner never shows there."
+    "chat.moveNow added": "Called only from the chat's folder-move banner, which shows for a pending 'session-move' event; an older hub never sends one, so the banner never shows there.",
+    "agentSessions.forTab added": "The agent tab menu loads conversation history only on hubs with the shared-agent-tabs feature.",
+    "chat.conversationPreview added": "The agent tab menu opens saved conversation previews only on hubs with the shared-agent-tabs feature.",
+    "task.promoteMainAgent added": "The agent tab menu offers Set as main agent only on hubs with the shared-agent-tabs feature."
   }
 }

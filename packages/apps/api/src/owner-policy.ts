@@ -1584,10 +1584,6 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
   'task.switchConversation': checked(taskOwner('id'), tab('tabId')),
   'task.deleteConversation': checked(taskOwner('id')),
   'task.updateMany': checked(task('ids[]'), project('updates.projectId'), task('updates.parentId')),
-  'task.acknowledge': checked(task('ids[]')),
-  'task.complete': checked(task('ids[]')),
-  'task.setBlocked': checked(task('ids[]')),
-  'task.snooze': checked(task('ids[]')),
   'task.moveToProject': checked(task('taskIds[]'), project('targetProjectId')),
   'task.duplicate': checked(task('taskId'), project('targetProjectId')),
   // ── moving tasks to another hub (this hub's journal) ──

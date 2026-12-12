@@ -796,8 +796,11 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   // initial legacy visibility comes from initialData (a secondary window lifts it
   // via its parent, through onPanelVisibilityChange). `panelVisibility` is its
   // legacy projection, what the toggles, shortcuts and palette read.
+  const supportsSharedSessionTabs = task?.main_agent_tab_id !== undefined
   const terminalRows = useTaskTerminalRows(
-    !compact && !embedded && !isSecondaryWindow ? (task?.id ?? null) : null
+    supportsSharedSessionTabs && !compact && !embedded && !isSecondaryWindow
+      ? (task?.id ?? null)
+      : null
   )
   const taskLayout = useTaskLayout({
     terminalTabs: terminalRows,
@@ -1656,8 +1659,9 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
         const { provider: _provider, ...rest } = settings ?? {}
         const id = addInstance(kind, placement, {
           ...rest,
-          terminalGroupIds: [mainTab?.groupId ?? mainTabId],
-          terminalTabId: mainTabId
+          ...(supportsSharedSessionTabs
+            ? { terminalGroupIds: [mainTab?.groupId ?? mainTabId], terminalTabId: mainTabId }
+            : {})
         })
         join(id)
         show(id)
@@ -1672,7 +1676,11 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
             const id = addInstance(
               kind,
               placement,
-              { ...settings, terminalGroupIds: [tab.groupId], terminalTabId: tab.id },
+              {
+                ...settings,
+                terminalGroupIds: [tab.groupId],
+                ...(supportsSharedSessionTabs ? { terminalTabId: tab.id } : {})
+              },
               { secondary: true }
             )
             join(id)
@@ -1743,7 +1751,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
         const tab = await terminalGroups.createGroup(task.id, mode)
         updateInstanceSettings(instanceId, {
           terminalGroupIds: [tab.groupId],
-          terminalTabId: tab.id
+          ...(supportsSharedSessionTabs ? { terminalTabId: tab.id } : {})
         })
         return
       }
@@ -1933,7 +1941,10 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
         terminalGroups
           .createGroup(task.id, mode)
           .then((tab) =>
-            updateInstanceSettings(id, { terminalGroupIds: [tab.groupId], terminalTabId: tab.id })
+            updateInstanceSettings(id, {
+              terminalGroupIds: [tab.groupId],
+              ...(supportsSharedSessionTabs ? { terminalTabId: tab.id } : {})
+            })
           )
           .catch((error: unknown) =>
             console.warn('[task] starting a terminal for a layout panel failed:', error)

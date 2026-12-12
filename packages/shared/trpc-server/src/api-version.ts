@@ -146,7 +146,9 @@ export const HUB_FEATURES = [
   /** A running agent moves to its task's new folder once its work ended: `pty.requestMove`
    *  / `pty.onMoveReady` (terminal), `chat.moveNow` and the chat's `session-move` events.
    *  An older hub has none: the app restarts a terminal agent there at once, as before. */
-  'agent-folder-move'
+  'agent-folder-move',
+  /** The shared agent tabs can set the task's main agent and browse prior conversations. */
+  'shared-agent-tabs'
 ] as const
 export type HubFeature = (typeof HUB_FEATURES)[number]
 

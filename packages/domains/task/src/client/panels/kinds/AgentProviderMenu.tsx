@@ -10,7 +10,7 @@ import {
   Terminal as TerminalIcon,
   X
 } from 'lucide-react'
-import { useSubscription } from '@slayzone/transport/client'
+import { useHubHasFeature, useSubscription } from '@slayzone/transport/client'
 import {
   mainAgentTabId,
   terminalGroupIdsOf,
@@ -189,6 +189,7 @@ export function AgentProviderMenu({
   const tabId =
     terminalTabIdOf(instance) ?? (instance.id === 'terminal' ? mainAgentTabId(task) : undefined)
   const main = tabId === mainAgentTabId(task)
+  const supportsSharedActions = useHubHasFeature('shared-agent-tabs') === true
   const [preview, setPreview] = useState<SessionPreview | null>(null)
   if (!canEdit) return main && variant === 'tab' ? <MainAgentStar /> : null
   const currentDef = modes.find((mode) => mode.id === current)
@@ -275,13 +276,13 @@ export function AgentProviderMenu({
                   Edit flags
                 </DropdownMenuItem>
               )}
-              {tabId && agent.runsAgentsHere && !main && task.main_agent_tab_id !== undefined && (
+              {tabId && agent.runsAgentsHere && !main && supportsSharedActions && (
                 <DropdownMenuItem onSelect={() => void setPanelMain(tabId)}>
                   <Star />
                   Set as main agent
                 </DropdownMenuItem>
               )}
-              {tabId && current && (
+              {tabId && current && supportsSharedActions && (
                 <>
                   <DropdownMenuSeparator />
                   <ConversationHistory taskId={task.id} tabId={tabId} onPick={setPreview} />
