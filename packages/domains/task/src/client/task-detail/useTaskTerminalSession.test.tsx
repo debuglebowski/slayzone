@@ -26,11 +26,23 @@ const respawnSub = {
     respawn: opts.onData
   })
 }
+type MoveAnswer = { status: 'none' } | { status: 'ready' | 'pending'; from: string; to: string }
+let moveAnswer: MoveAnswer = { status: 'none' }
+// The folder-move subscription's onData (`pty.onMoveReady`).
+let moveReady: ((data: { sessionId: string; to: string }) => void) | null = null
+const moveReadySub = {
+  subscriptionOptions: (_: unknown, opts: { onData: NonNullable<typeof moveReady> }) => ({
+    moveReady: opts.onData
+  })
+}
 const trpcClient = {
   chat: { restart: { mutate: vi.fn(async () => undefined) } },
   pty: {
     exists: { query: vi.fn(async () => false) },
-    kill: { mutate: vi.fn(async () => undefined) }
+    kill: { mutate: vi.fn(async () => undefined) },
+    requestMove: {
+      mutate: vi.fn(async (_: { sessionId: string; cwd: string; now?: boolean }) => moveAnswer)
+    }
   },
   task: { resetConversation: { mutate: vi.fn(async () => ({}) as Task) } }
 }
@@ -52,15 +64,16 @@ const trpc = {
     onChanged: sub
   },
   menu: { onSyncSessionId: sub },
-  pty: { onRespawnSuggested: respawnSub, onEnsureAlive: sub }
+  pty: { onRespawnSuggested: respawnSub, onEnsureAlive: sub, onMoveReady: moveReadySub }
 }
 // The domain's typed view (`../trpc`) re-exports the runtime; point it at this mock.
 vi.mock('../trpc', async () => await import('@slayzone/transport/client'))
 vi.mock('@slayzone/transport/client', () => ({
   useTRPC: () => trpc,
   useTRPCClient: () => trpcClient,
-  useSubscription: (opts: { respawn?: typeof respawnSuggested }) => {
+  useSubscription: (opts: { respawn?: typeof respawnSuggested; moveReady?: typeof moveReady }) => {
     if (opts.respawn) respawnSuggested = opts.respawn
+    if (opts.moveReady) moveReady = opts.moveReady
   },
   // This device's client host (the sync-session-id menu event): inert here.
   useClientHostEvent: () => undefined
@@ -89,6 +102,8 @@ afterEach(() => {
   currentId = null
   answerCurrent = async () => currentId
   respawnSuggested = null
+  moveAnswer = { status: 'none' }
+  moveReady = null
   vi.clearAllMocks()
 })
 
@@ -307,5 +322,66 @@ describe('useTaskTerminalSession — S8: an unknown current session is not "no s
       agentId: 'codex',
       conversationId: 'sess-new'
     })
+  })
+})
+
+describe('useTaskTerminalSession — folder move (worktree linked under a running agent)', () => {
+  const MOVE = { from: '/tmp/old', to: '/tmp/repo' }
+
+  it('asks the hub to run the main agent in the task folder', async () => {
+    setup(task())
+    await settle()
+    expect(trpcClient.pty.requestMove.mutate).toHaveBeenCalledWith({
+      sessionId: 't1:main',
+      cwd: '/tmp/repo'
+    })
+    expect(trpcClient.pty.kill.mutate).not.toHaveBeenCalled()
+  })
+
+  it('a quiet agent restarts in the new folder at once', async () => {
+    moveAnswer = { status: 'ready', ...MOVE }
+    const { setTerminalKey } = setup(task())
+    await settle()
+    expect(trpcClient.pty.kill.mutate).toHaveBeenCalledWith({ sessionId: 't1:main' })
+    expect(setTerminalKey).toHaveBeenCalled()
+  })
+
+  it('a busy agent keeps working: the move waits, then restarts on move-ready', async () => {
+    moveAnswer = { status: 'pending', ...MOVE }
+    const { result, setTerminalKey } = setup(task())
+    await settle()
+    expect(result.current.folderMove.move).toEqual(MOVE)
+    expect(trpcClient.pty.kill.mutate).not.toHaveBeenCalled()
+    // Another session's move is not this one's.
+    act(() => moveReady?.({ sessionId: 'other:main', to: '/x' }))
+    await settle()
+    expect(trpcClient.pty.kill.mutate).not.toHaveBeenCalled()
+    act(() => moveReady?.({ sessionId: 't1:main', to: '/tmp/repo' }))
+    await settle()
+    expect(trpcClient.pty.kill.mutate).toHaveBeenCalledWith({ sessionId: 't1:main' })
+    expect(setTerminalKey).toHaveBeenCalled()
+    expect(result.current.folderMove.move).toBeNull()
+  })
+
+  it('Move now restarts at once', async () => {
+    moveAnswer = { status: 'pending', ...MOVE }
+    const { result } = setup(task())
+    await settle()
+    moveAnswer = { status: 'ready', ...MOVE }
+    await act(() => result.current.folderMove.moveNow())
+    await settle()
+    expect(trpcClient.pty.requestMove.mutate).toHaveBeenLastCalledWith({
+      sessionId: 't1:main',
+      cwd: '/tmp/repo',
+      now: true
+    })
+    expect(trpcClient.pty.kill.mutate).toHaveBeenCalledWith({ sessionId: 't1:main' })
+  })
+
+  it('a chat main agent is left to the chat (it moves itself)', async () => {
+    moveAnswer = { status: 'ready', ...MOVE }
+    setup({ ...task(), agent_id: 'claude-chat' } as Task)
+    await settle()
+    expect(trpcClient.pty.requestMove.mutate).not.toHaveBeenCalled()
   })
 })

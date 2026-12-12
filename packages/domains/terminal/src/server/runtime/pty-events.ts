@@ -72,6 +72,9 @@ export type PtyEventMap = {
   'hibernate-warn': [sessionId: string, graceSecs: number]
   'hibernate-cancelled': [sessionId: string]
   hibernated: [sessionId: string]
+  /** A folder move that waited (`requestPtyMove` → pending) may go now: the pane
+   *  restarts the agent in `to`. */
+  'move-ready': [sessionId: string, to: string]
   // Per-process CPU/RSS sampler snapshot, keyed by sessionId. Dual-emitted
   // alongside the legacy `pty:stats` webContents.send (host poller).
   stats: [stats: Record<string, { cpu: number; rss: number }>]

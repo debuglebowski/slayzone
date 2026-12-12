@@ -27,10 +27,17 @@ import {
   isLoopActive,
   LoopModeBanner,
   SlayNudgeBanner,
-  useSessionStateRaw
+  useSessionBackgroundWork,
+  useSessionStateRaw,
+  useSessionWaiting
 } from '@slayzone/terminal'
 import { isAliveTerminalState } from '@slayzone/terminal-contracts'
-import { TerminalContainer, MODE_ICONS, type AgentHeaderItem } from '@slayzone/task-terminals'
+import {
+  ComposerFolderMove,
+  TerminalContainer,
+  MODE_ICONS,
+  type AgentHeaderItem
+} from '@slayzone/task-terminals'
 import {
   Button,
   ContextMenuItem,
@@ -162,6 +169,9 @@ export function AgentKind({ panelId }: PanelKindProps): React.JSX.Element {
   // Pause only while the main agent runs (a 💤 or stopped one has nothing to pause).
   const mainAgentState = useSessionStateRaw(`${task.id}:${task.id}`)
   const mainAgentAlive = mainAgentState !== undefined && isAliveTerminalState(mainAgentState)
+  // What a waiting folder move waits for (the banner says it).
+  const mainAgentWork = useSessionBackgroundWork(`${task.id}:${task.id}`)
+  const mainAgentWaiting = useSessionWaiting(`${task.id}:${task.id}`)
   // Undefined on a hub without 'agent-pause' (no `pty.pauseTask`): no Pause button.
   const pauseAgent = useAgentPause()
   const {
@@ -182,7 +192,8 @@ export function AgentKind({ panelId }: PanelKindProps): React.JSX.Element {
     handleTabSessionSwitch,
     handleReattachTerminal,
     handoffMode,
-    handleHandoff
+    handleHandoff,
+    folderMove
   } = session
   const {
     status: loopStatus,
@@ -545,6 +556,25 @@ export function AgentKind({ panelId }: PanelKindProps): React.JSX.Element {
             }
           </DialogContent>
         </Dialog>
+        {folderMove.move && (
+          // The task's folder changed while the agent worked: it moves after.
+          <div className="shrink-0 px-2 pt-2" data-testid="terminal-folder-move">
+            <ComposerFolderMove
+              move={folderMove.move}
+              turn={mainAgentState === 'running'}
+              question={!!mainAgentWaiting?.awaitingUser}
+              subAgents={mainAgentWork?.subagents ?? 0}
+              jobs={mainAgentWork?.jobs ?? 0}
+              onMoveNow={() =>
+                folderMove.moveNow().catch((error: unknown) => {
+                  toast.error(
+                    `Could not move the agent: ${error instanceof Error ? error.message : String(error)}`
+                  )
+                })
+              }
+            />
+          </div>
+        )}
         {/* Terminal + mode bar wrapper */}
         <div className="relative flex-1 min-h-0 overflow-hidden">
           {taskPathPending ? (

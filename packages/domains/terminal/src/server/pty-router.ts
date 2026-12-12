@@ -135,6 +135,11 @@ export const ptyRouter = router({
   prioritize: publicProcedure
     .input(z.object({ sessionId: z.string() }))
     .mutation(({ input }) => ops().ptyPrioritize(input.sessionId)),
+  // The pane runs the session in `cwd` (its task's folder now): `ready` = restart it
+  // there now; `pending` = work runs, `onMoveReady` says when. `now`: Move now.
+  requestMove: publicProcedure
+    .input(z.object({ sessionId: z.string(), cwd: z.string(), now: z.boolean().optional() }))
+    .mutation(({ input }) => ops().ptyRequestMove(input.sessionId, input.cwd, input.now)),
   // Renderer→main ensure-alive ACK — resolves the pending requestEnsureAlive
   // waiter by reqId. Mirrors the legacy `pty:ensure-alive:ack` IPC.
   ackEnsureAlive: publicProcedure
@@ -476,6 +481,14 @@ export const ptyRouter = router({
       const ev = getPtyDeps().events
       ev.on('hibernate-cancelled', handler)
       return () => ev.off('hibernate-cancelled', handler)
+    })
+  ),
+  onMoveReady: publicProcedure.subscription(() =>
+    observable<{ sessionId: string; to: string }>((emit) => {
+      const handler = (sessionId: string, to: string): void => emit.next({ sessionId, to })
+      const ev = getPtyDeps().events
+      ev.on('move-ready', handler)
+      return () => ev.off('move-ready', handler)
     })
   ),
   onHibernated: publicProcedure.subscription(() =>

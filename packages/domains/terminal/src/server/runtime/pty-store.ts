@@ -13,6 +13,7 @@ import {
   touchPty,
   interruptPty,
   prioritizePty,
+  requestPtyMove,
   ackEnsureAlive,
   hasLivePty,
   getBuffer,
@@ -553,6 +554,8 @@ export function createPtyOps(db: SlayzoneDb, taskStore: TaskSessionStore) {
   const ptyTouch = (sessionId: string) => touchPty(sessionId)
   const ptyInterrupt = (sessionId: string) => interruptPty(sessionId)
   const ptyPrioritize = (sessionId: string) => prioritizePty(sessionId)
+  const ptyRequestMove = (sessionId: string, cwd: string, now?: boolean) =>
+    requestPtyMove(sessionId, cwd, { now })
   const ptyAckEnsureAlive = (reqId: number, result: 'ok' | 'already-alive' | 'error') =>
     ackEnsureAlive(reqId, result)
   // Live, not merely registered: an exited session lingers ~100ms to drain its
@@ -640,6 +643,7 @@ export function createPtyOps(db: SlayzoneDb, taskStore: TaskSessionStore) {
     ptyTouch,
     ptyInterrupt,
     ptyPrioritize,
+    ptyRequestMove,
     ptyAckEnsureAlive,
     ptyExists,
     ptyGetBuffer,

@@ -808,6 +808,7 @@ export const SCOPE_POLICY: Record<string, ProcedureScope> = {
   'pty.onHibernateCancelled': 'agent',
   'pty.onHibernateWarn': 'agent',
   'pty.onHibernated': 'agent',
+  'pty.onMoveReady': 'agent',
   'pty.onPrompt': 'agent',
   'pty.onResizeNeeded': 'agent',
   'pty.onRespawnSuggested': 'agent',
@@ -817,6 +818,8 @@ export const SCOPE_POLICY: Record<string, ProcedureScope> = {
   'pty.onStats': 'agent',
   'pty.onTitleChange': 'agent',
   'pty.prioritize': 'agent',
+  // Only answers/records where the pane wants the session; the restart is pty.kill's.
+  'pty.requestMove': 'agent',
   'pty.resize': 'agent',
   'pty.sessionGetState': 'agent',
   'pty.sessionList': 'agent',

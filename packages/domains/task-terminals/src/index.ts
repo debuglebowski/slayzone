@@ -11,6 +11,7 @@ export {
   chatsLoadingCount,
   subscribeChatsLoading,
   resolveIdRef,
+  ComposerFolderMove,
   ChatArtifactHostContext,
   useTerminalGroupsApi,
   useTerminalGroupMode,

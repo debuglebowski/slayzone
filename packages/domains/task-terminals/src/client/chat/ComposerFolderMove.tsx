@@ -4,8 +4,10 @@ import { FolderInput } from 'lucide-react'
 interface ComposerFolderMoveProps {
   /** The move that waits (`ChatTimelineState.pendingMove`); null: none. */
   move: { from: string; to: string } | null
-  /** What still runs, so the move waits: the turn, background sub-agents, commands. */
+  /** What still runs, so the move waits: the turn, background sub-agents, commands,
+   *  a question to the user (a terminal agent's; a chat's prompt ends its turn). */
   turn: boolean
+  question?: boolean
   subAgents: number
   jobs: number
   /** Move now, stopping what runs. */
@@ -22,6 +24,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 export function ComposerFolderMove({
   move,
   turn,
+  question = false,
   subAgents,
   jobs,
   onMoveNow
@@ -30,6 +33,7 @@ export function ComposerFolderMove({
   if (!move) return null
   const waitsFor = [
     ...(turn ? ['the turn'] : []),
+    ...(question ? ['your answer'] : []),
     ...(subAgents ? [plural(subAgents, 'sub-agent')] : []),
     ...(jobs ? [plural(jobs, 'background job')] : [])
   ]

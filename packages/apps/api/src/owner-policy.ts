@@ -1462,6 +1462,7 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
   'pty.touch': checked(session('sessionId')),
   'pty.interrupt': checked(session('sessionId')),
   'pty.prioritize': checked(session('sessionId')),
+  'pty.requestMove': checked(session('sessionId')),
   'pty.ackEnsureAlive': none(
     'a correlation number for an ensure-alive request the caller was sent (onEnsureAlive is filtered)'
   ),
@@ -1507,6 +1508,7 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
   'pty.onHibernateWarn': streamed(on('sessionId', 'session')),
   'pty.onHibernateCancelled': streamed(on('sessionId', 'session')),
   'pty.onHibernated': streamed(on('sessionId', 'session')),
+  'pty.onMoveReady': streamed(on('sessionId', 'session')),
   'pty.onStats': streamed(onKeys('session')),
   'pty.onResizeNeeded': streamed(on('sessionId', 'session')),
 

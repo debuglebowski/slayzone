@@ -418,6 +418,13 @@ interface PtySession {
    * start of the tab binds to it instead of replacing it (review H2).
    */
   adoptedAt?: number
+  /** The folder this process was started in, as its caller asked (`createPty`'s cwd). */
+  cwd?: string
+  /**
+   * The task's folder changed (worktree linked/unlinked) while something ran that
+   * a restart would kill: where to move once it all ended (`requestPtyMove`).
+   */
+  pendingMoveTo?: string
   createdAt: number
   state: TerminalState
   // CLI state tracking
@@ -973,6 +980,7 @@ function emitStateChange(
   // Leaving `starting` by any road (first output, exit, kill) ends the start.
   if (newState !== 'starting') agentStarts.clear(sessionId)
   ptyEvents.emit('state-change', sessionId, newState, oldState)
+  checkPendingMove(session)
   if (session.win && !session.win.isDestroyed()) {
     try {
       session.win.webContents.send('pty:state-change', sessionId, newState, oldState)
@@ -1264,6 +1272,7 @@ function noteAwaitingUser(session: PtySession, awaiting: boolean): void {
   }
   session.awaitingUser = awaiting
   ptyEvents.emit('waiting-on', session.sessionId, session.waitingOn, awaiting)
+  checkPendingMove(session)
 }
 
 /** Claude background-job count + which of those jobs listen on TCP, from the
@@ -1299,6 +1308,112 @@ export function setSessionBackgroundJobs(
     ...(session.backgroundMonitors ? { monitors: session.backgroundMonitors } : {}),
     ...(session.backgroundSubagents ? { subagents: session.backgroundSubagents } : {})
   })
+  checkPendingMove(session)
+}
+
+// ---- Folder moves (the task's worktree linked or unlinked) ----
+
+/** What `requestPtyMove` answers: `ready` = restart it in `to` now; `pending` = it
+ *  waits, and `move-ready` fires once it may; `none` = nothing to move. */
+export type PtyMoveAnswer =
+  | { status: 'none' }
+  | { status: 'ready' | 'pending'; from: string; to: string }
+
+const sameFolder = (a: string, b: string): boolean =>
+  a.replace(/[\\/]+$/, '') === b.replace(/[\\/]+$/, '')
+
+/**
+ * Nothing runs that a restart would kill: no turn, no question to the user, no
+ * background job, no background sub-agent — what idle-close waits for too. An
+ * exited or never-started agent has nothing to lose.
+ */
+function quietForMove(session: PtySession): boolean {
+  if (session.exited || session.killRequested) return true
+  return (
+    session.state !== 'running' &&
+    session.state !== 'background' &&
+    session.state !== 'starting' &&
+    !session.awaitingUser &&
+    (session.backgroundJobs ?? 0) === 0 &&
+    (session.backgroundSubagents ?? 0) === 0
+  )
+}
+
+/**
+ * The pane showing a session asks to run it in `cwd` (the task's folder now). The
+ * process cannot change folder, so a move is a restart there (on the task's
+ * session for the new folder: a folder change resets its sessions) — which the PANE does, on `ready` or on `move-ready`. Never under
+ * running work unasked: that waits; `now` (the user's "Move now") does not.
+ * Asking with the session's own folder again cancels a waiting move.
+ */
+export function requestPtyMove(
+  sessionId: string,
+  cwd: string,
+  opts: { now?: boolean } = {}
+): PtyMoveAnswer {
+  const session = sessions.get(sessionId)
+  if (!session || !session.cwd || !cwd) return { status: 'none' }
+  const from = session.cwd
+  if (sameFolder(from, cwd)) {
+    if (session.pendingMoveTo !== undefined) {
+      session.pendingMoveTo = undefined
+      recordMoveDiagnostic(
+        session,
+        'pty.move_cancelled',
+        'folder move cancelled: back in its folder'
+      )
+    }
+    return { status: 'none' }
+  }
+  if (opts.now || quietForMove(session)) {
+    if (!quietForMove(session)) {
+      recordMoveDiagnostic(
+        session,
+        'pty.move_stopped_work',
+        'folder move stops running work',
+        'warn'
+      )
+    }
+    session.pendingMoveTo = undefined
+    return { status: 'ready', from, to: cwd }
+  }
+  if (session.pendingMoveTo !== cwd) {
+    session.pendingMoveTo = cwd
+    recordMoveDiagnostic(session, 'pty.move_deferred', 'folder move waits for running work')
+  }
+  return { status: 'pending', from, to: cwd }
+}
+
+function recordMoveDiagnostic(
+  session: PtySession,
+  event: string,
+  message: string,
+  level: 'info' | 'warn' = 'info'
+): void {
+  recordDiagnosticEvent({
+    level,
+    source: 'pty',
+    event,
+    sessionId: session.sessionId,
+    taskId: session.taskId,
+    message,
+    payload: {
+      from: session.cwd,
+      to: session.pendingMoveTo,
+      state: session.state,
+      awaitingUser: !!session.awaitingUser,
+      backgroundJobs: session.backgroundJobs ?? 0,
+      backgroundSubagents: session.backgroundSubagents ?? 0
+    }
+  })
+}
+
+/** A move waits and the session went quiet: tell the pane to move it now. */
+function checkPendingMove(session: PtySession): void {
+  const to = session.pendingMoveTo
+  if (to === undefined || session.exited || !quietForMove(session)) return
+  session.pendingMoveTo = undefined
+  ptyEvents.emit('move-ready', session.sessionId, to)
 }
 
 function copyBackgroundServer(s: BackgroundServer): BackgroundServer {
@@ -2613,6 +2728,7 @@ async function createPtyImpl(
         }),
         lastEmittedTitle: '',
         relayed: spawnRelay,
+        ...(cwd ? { cwd } : {}),
         // Taken over, not started: marked at once (its confirmation settles a tick later).
         ...(attaching ? { adoptedAt: Date.now() } : {})
       })

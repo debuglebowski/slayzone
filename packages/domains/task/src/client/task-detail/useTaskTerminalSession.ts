@@ -17,6 +17,7 @@ import { markForceStart, requestAgentStart } from '@slayzone/task-terminals'
 import { useStableCallback } from '@slayzone/ui'
 import { takeTaskPaneEvents } from '../taskPaneEvents'
 import { invalidateSoon } from '../coalesced-invalidate'
+import { useMainAgentFolderMove, type UseMainAgentFolderMoveResult } from './useMainAgentFolderMove'
 
 export interface UseTaskTerminalSessionParams {
   task: Task | null
@@ -67,6 +68,8 @@ export interface UseTaskTerminalSessionResult {
   handoffMode: string | null
   /** Move the main agent's conversation to `handoffMode` (the other side stops first). */
   handleHandoff: () => Promise<void>
+  /** The terminal agent's move to the task's new folder, waiting for running work. */
+  folderMove: UseMainAgentFolderMoveResult
 }
 
 /**
@@ -263,6 +266,15 @@ export function useTaskTerminalSession({
     markSkipCache(mainSessionId)
     setTerminalKey((k) => k + 1)
   }, [task, agentCwd, resetTaskState, getMainSessionId, trpcClient, setTerminalKey])
+
+  // The task's folder changed under a running terminal agent: restart it there once
+  // its work ended (a chat moves itself: chat-transport-manager).
+  const folderMove = useMainAgentFolderMove({
+    sessionId: task ? getMainSessionId(task.id) : '',
+    cwd: agentCwd,
+    enabled: listen && !!task && !isChatSupported(task.agent_id),
+    restart: handleRestartTerminal
+  })
 
   // Power-off agent (kill PTY only — no remount; user clicks Retry to resume)
   // A chat agent is the task's main chat tab (tabId === task id), not a PTY:
@@ -581,6 +593,7 @@ export function useTaskTerminalSession({
     handleTabSessionSwitch,
     handleReattachTerminal,
     handoffMode,
-    handleHandoff
+    handleHandoff,
+    folderMove
   }
 }

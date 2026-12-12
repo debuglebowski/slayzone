@@ -2240,32 +2240,12 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     browserUrl?: string | null
     status?: Task['status']
   }): Promise<Task> => {
-    // Only reset PTY when the effective working directory actually changes
-    const oldEffective = worktreePath ?? baseDir ?? resolvedRepo.path
-    const newWorktree = data.worktreePath !== undefined ? data.worktreePath : worktreePath
-    const newBaseDir = data.baseDir !== undefined ? data.baseDir : baseDir
-    const newEffective = newWorktree ?? newBaseDir ?? resolvedRepo.path
-    const cwdChanged = oldEffective !== newEffective
-
-    // The update goes first: the task's computer judges a new folder before anything
-    // is written (B3), so a refused folder throws here and the running terminal keeps
-    // running in the old one. Only an accepted change stops it.
+    // The task's computer judges a new folder before anything is written (B3): a
+    // refused folder throws here. An accepted one moves the running agent there —
+    // not now: once its work ended (useMainAgentFolderMove; a chat moves itself).
+    // The pane remounts on its own (its key carries the folder).
     const updated = await updateTaskAsync(data)
-
-    if (cwdChanged) {
-      const mainSessionId = `${data.id}:${data.id}`
-      resetTaskState(mainSessionId)
-      await trpcClient.pty.kill.mutate({ sessionId: mainSessionId })
-      markSkipCache(mainSessionId)
-    }
-
     handleTaskUpdate(updated)
-
-    // Force terminal remount if effective cwd changed
-    if (cwdChanged) {
-      setTerminalKey((k) => k + 1)
-    }
-
     return updated
   }
 
