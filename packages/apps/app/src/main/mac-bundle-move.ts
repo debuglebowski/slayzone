@@ -13,7 +13,7 @@
  * `mac-bundle-move.json` is the one source for the ids, shared with the release script
  * (scripts/release/mac-update-feeds.mjs).
  */
-import { execFile, spawn } from 'node:child_process'
+import { execFile, spawn, spawnSync } from 'node:child_process'
 import {
   accessSync,
   constants,
@@ -208,6 +208,41 @@ function plistBundleId(plist: Buffer): Promise<string> {
 }
 
 /** The running app's host, from its executable path. */
+/**
+ * The keychain item Electron safeStorage keeps its key in trusts only the app that made
+ * it, by bundle id: the moved app would get a macOS password prompt, and Deny loses
+ * every saved login. Handed over = re-made to trust the old AND the new app.
+ */
+export type KeychainHandover = 'done' | 'absent' | 'failed'
+
+/**
+ * Re-make Electron safeStorage's keychain item so the moved app reads it without a
+ * macOS password prompt (build/keychain-handover/handover.swift has the why). Item
+ * names are Chromium's: `<app name> Safe Storage` / `<app name> Key`. Synchronous: the
+ * quit path runs it in before-quit. Never throws; a helper that hangs (a prompt it was
+ * not expected to get) is killed after `timeoutMs`.
+ */
+export function handOverKeychain(
+  helper: string,
+  appName: string,
+  apps: string[],
+  log: (line: string) => void,
+  timeoutMs = 10_000
+): KeychainHandover {
+  const res = spawnSync(helper, [`${appName} Safe Storage`, `${appName} Key`, ...apps], {
+    encoding: 'utf8',
+    timeout: timeoutMs
+  })
+  if (res.stderr?.trim()) log(res.stderr.trim())
+  if (res.error) {
+    log(`[keychain-handover] ${res.error.message}`)
+    return 'failed'
+  }
+  if (res.status === 0) return 'done'
+  if (res.status === 3) return 'absent'
+  return 'failed'
+}
+
 export function realMoveHost(execPath: string): MoveHost {
   const appPath = path.resolve(execPath, '../../..')
   return {

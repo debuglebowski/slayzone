@@ -5,6 +5,7 @@ import path from 'node:path'
 import { afterEach, describe, expect, test } from 'vitest'
 import {
   decideMacUpdate,
+  handOverKeychain,
   MAC_BUNDLE_MOVE,
   type MoveHost,
   realMoveHost,
@@ -262,5 +263,63 @@ describe.runIf(process.platform === 'darwin')('realMoveHost (real tools)', () =>
   test('same id → Squirrel, nothing unpacked', async () => {
     const { zip, host } = zipApp('com.slayzone.app')
     expect(await decideMacUpdate(zip, CFG, host)).toEqual({ kind: 'same-id' })
+  })
+})
+
+describe('handOverKeychain', () => {
+  const dirs: string[] = []
+  afterEach(() => {
+    for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
+  })
+  /** A stand-in helper: records its argv, exits with `code` (handover.swift's codes). */
+  function fakeHelper(code: number, sleep = 0) {
+    const dir = mkdtempSync(path.join(tmpdir(), 'kc-helper-'))
+    dirs.push(dir)
+    const helper = path.join(dir, 'keychain-handover')
+    writeFileSync(
+      helper,
+      `#!/bin/sh\nprintf '%s\\n' "$@" > '${dir}/argv'\necho "[keychain-handover] msg" >&2\nsleep ${sleep}\nexit ${code}\n`,
+      { mode: 0o755 }
+    )
+    return { helper, argv: () => readFileSync(path.join(dir, 'argv'), 'utf8').trim().split('\n') }
+  }
+
+  test("passes Electron safeStorage's item names and the apps to trust, old app first", () => {
+    const { helper, argv } = fakeHelper(0)
+    const logs: string[] = []
+    const result = handOverKeychain(
+      helper,
+      'slayzone',
+      ['/Applications/SlayZone.app', '/tmp/s/SlayZone.app'],
+      (l) => logs.push(l)
+    )
+    expect(result).toBe('done')
+    expect(argv()).toEqual([
+      'slayzone Safe Storage',
+      'slayzone Key',
+      '/Applications/SlayZone.app',
+      '/tmp/s/SlayZone.app'
+    ])
+    expect(logs.join('\n')).toContain('[keychain-handover] msg')
+  })
+
+  test('exit codes: 3 = no item, anything else = failed', () => {
+    expect(handOverKeychain(fakeHelper(3).helper, 'slayzone', ['/a'], () => {})).toBe('absent')
+    expect(handOverKeychain(fakeHelper(1).helper, 'slayzone', ['/a'], () => {})).toBe('failed')
+    expect(handOverKeychain(fakeHelper(4).helper, 'slayzone', ['/a'], () => {})).toBe('failed')
+  })
+
+  test('missing helper (unpackaged / older build): failed, never throws', () => {
+    expect(handOverKeychain('/nonexistent/keychain-handover', 'slayzone', ['/a'], () => {})).toBe(
+      'failed'
+    )
+  })
+
+  test('a helper stuck on a prompt is killed after the timeout: failed', () => {
+    const started = Date.now()
+    expect(handOverKeychain(fakeHelper(0, 5).helper, 'slayzone', ['/a'], () => {}, 300)).toBe(
+      'failed'
+    )
+    expect(Date.now() - started).toBeLessThan(3000)
   })
 })

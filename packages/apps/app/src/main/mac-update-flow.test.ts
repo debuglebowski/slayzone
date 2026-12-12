@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { MacUpdateDecision } from './mac-bundle-move'
-import { MacUpdateFlow, type MacUpdateFlowDeps } from './mac-update-flow'
+import { type KeychainHandover, MacUpdateFlow, type MacUpdateFlowDeps } from './mac-update-flow'
 
 const MOVE: MacUpdateDecision = {
   kind: 'move',
@@ -9,10 +9,19 @@ const MOVE: MacUpdateDecision = {
   bundleId: 'zone.slay.app'
 }
 
-function harness(decide: (zip: string) => Promise<MacUpdateDecision>, writable = true) {
+function harness(
+  decide: (zip: string) => Promise<MacUpdateDecision>,
+  writable = true,
+  handover: KeychainHandover = 'done'
+) {
   const calls: string[] = []
+  const records: Array<Record<string, unknown>> = []
   const deps: MacUpdateFlowDeps = {
     decide,
+    handOverKeychain: (move) => {
+      calls.push(`keychain:${move.stagedApp}`)
+      return handover
+    },
     stageWithSquirrel: () => calls.push('squirrel'),
     squirrelStaged: async () => {
       calls.push('wait-squirrel')
@@ -24,9 +33,11 @@ function harness(decide: (zip: string) => Promise<MacUpdateDecision>, writable =
     askManualReinstall: () => calls.push('manual'),
     discard: (move) => calls.push(`discard:${move.stageDir}`),
     error: (m) => calls.push(`error:${m}`),
-    record: () => {}
+    record: (_event, payload) => {
+      records.push(payload)
+    }
   }
-  return { flow: new MacUpdateFlow(deps), calls }
+  return { flow: new MacUpdateFlow(deps), calls, records }
 }
 
 const settle = () => new Promise((r) => setImmediate(r))
@@ -45,9 +56,13 @@ describe('MacUpdateFlow', () => {
     const { flow, calls } = harness(async () => MOVE)
     flow.onDownloaded('/c/u.zip')
     await flow.restart()
-    expect(calls).toEqual(['swap:/tmp/slz-bundle-move-a:true', 'quit'])
+    expect(calls).toEqual([
+      'keychain:/tmp/slz-bundle-move-a/SlayZone.app',
+      'swap:/tmp/slz-bundle-move-a:true',
+      'quit'
+    ])
     flow.onQuitCommitted()
-    expect(calls).toHaveLength(2)
+    expect(calls).toHaveLength(3)
   })
 
   test('new bundle id + plain quit: swaps without relaunch, once', async () => {
@@ -56,7 +71,22 @@ describe('MacUpdateFlow', () => {
     await settle()
     flow.onQuitCommitted()
     flow.onQuitCommitted()
-    expect(calls).toEqual(['swap:/tmp/slz-bundle-move-a:false'])
+    expect(calls).toEqual([
+      'keychain:/tmp/slz-bundle-move-a/SlayZone.app',
+      'swap:/tmp/slz-bundle-move-a:false'
+    ])
+  })
+
+  test('keychain hand-over fails: still swaps (the user then sees one prompt), recorded', async () => {
+    const { flow, calls, records } = harness(async () => MOVE, true, 'failed')
+    flow.onDownloaded('/c/u.zip')
+    await settle()
+    flow.onQuitCommitted()
+    expect(calls).toEqual([
+      'keychain:/tmp/slz-bundle-move-a/SlayZone.app',
+      'swap:/tmp/slz-bundle-move-a:false'
+    ])
+    expect(records).toContainEqual({ result: 'swap-on-quit', keychain: 'failed' })
   })
 
   test('quit before the zip is checked: nothing half-done', async () => {
@@ -93,7 +123,11 @@ describe('MacUpdateFlow', () => {
   })
 
   test('a newer download replaces a staged move (old stage removed)', async () => {
-    const second = { ...MOVE, stageDir: '/tmp/slz-bundle-move-b' }
+    const second = {
+      ...MOVE,
+      stageDir: '/tmp/slz-bundle-move-b',
+      stagedApp: '/tmp/slz-bundle-move-b/SlayZone.app'
+    }
     let n = 0
     const { flow, calls } = harness(async () => (n++ === 0 ? MOVE : second))
     flow.onDownloaded('/c/u1.zip')
@@ -105,6 +139,7 @@ describe('MacUpdateFlow', () => {
     await flow.restart()
     expect(calls).toEqual([
       'discard:/tmp/slz-bundle-move-a',
+      'keychain:/tmp/slz-bundle-move-b/SlayZone.app',
       'swap:/tmp/slz-bundle-move-b:true',
       'quit'
     ])

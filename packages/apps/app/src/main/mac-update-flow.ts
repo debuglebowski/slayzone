@@ -7,9 +7,11 @@
  * hands every download to Squirrel itself: this flow does, after looking at the zip.
  * Squirrel still installs a staged update on quit, as before.
  */
-import type { MacUpdateDecision } from './mac-bundle-move'
+import type { KeychainHandover, MacUpdateDecision } from './mac-bundle-move'
 
 type Move = Extract<MacUpdateDecision, { kind: 'move' }>
+
+export type { KeychainHandover }
 
 export interface MacUpdateFlowDeps {
   decide(zip: string): Promise<MacUpdateDecision>
@@ -19,6 +21,8 @@ export interface MacUpdateFlowDeps {
   squirrelStaged(): Promise<void>
   quitAndInstall(): void
   canReplaceApp(): boolean
+  /** Runs synchronously: the quit path can't wait. A failure must not stop the move. */
+  handOverKeychain(move: Move): KeychainHandover
   startSwap(move: Move, relaunch: boolean): void
   quit(): void
   /** The app can't replace itself where it is: point the user at a manual download. */
@@ -75,7 +79,8 @@ export class MacUpdateFlow {
         return
       }
       this.swapStarted = true
-      this.deps.record('app.update.bundle-move', { result: 'swap-on-restart' })
+      const keychain = this.deps.handOverKeychain(d)
+      this.deps.record('app.update.bundle-move', { result: 'swap-on-restart', keychain })
       this.deps.startSwap(d, true)
       this.deps.quit()
       return
@@ -98,7 +103,8 @@ export class MacUpdateFlow {
     const d = this.settled
     if (this.swapStarted || d?.kind !== 'move' || !this.deps.canReplaceApp()) return
     this.swapStarted = true
-    this.deps.record('app.update.bundle-move', { result: 'swap-on-quit' })
+    const keychain = this.deps.handOverKeychain(d)
+    this.deps.record('app.update.bundle-move', { result: 'swap-on-quit', keychain })
     this.deps.startSwap(d, false)
   }
 }

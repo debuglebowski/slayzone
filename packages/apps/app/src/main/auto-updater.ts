@@ -17,6 +17,7 @@ import { clientEvents } from './client-events'
 import {
   canReplaceApp,
   decideMacUpdate,
+  handOverKeychain,
   MAC_BUNDLE_MOVE,
   realMoveHost,
   removeStaleStages,
@@ -70,6 +71,14 @@ function setUpMac(updater: typeof electronUpdater.autoUpdater): void {
         : new Promise((resolve, reject) => squirrelWaiters.push({ resolve, reject })),
     quitAndInstall: () => updater.quitAndInstall(false, true),
     canReplaceApp: () => canReplaceApp(host.appPath),
+    // Old app first: if the swap fails and the old app stays, it still reads its key.
+    handOverKeychain: (move) =>
+      handOverKeychain(
+        path.join(process.resourcesPath, 'bin', 'keychain-handover'),
+        app.getName(),
+        [host.appPath, move.stagedApp],
+        (line) => console.log(line)
+      ),
     startSwap: (move, relaunch) =>
       startSwap({
         pid: process.pid,
