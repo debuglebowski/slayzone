@@ -138,20 +138,35 @@ export function createLocalChatData(
     return capturedTimelineRecords(store, owner(tabId))
   }
 
-  function taskTab(taskId: string, mode?: string) {
-    const choices = store
+  function taskTabs(taskId: string, mode?: string) {
+    return store
       .listForTask(taskId)
       .filter(
-        (r) =>
-          r.state === 'active' &&
-          !store.getRecord(r.identity.id, 'settings', 'inbox') &&
-          (!mode || r.identity.mode === chatStorageMode(mode))
+        (row) =>
+          row.state === 'active' &&
+          !store.getRecord(row.identity.id, 'settings', 'inbox') &&
+          (!mode || row.identity.mode === chatStorageMode(mode))
       )
+  }
+  function taskTab(taskId: string, mode?: string) {
+    const choices = taskTabs(taskId, mode)
     const root =
-      choices.find((r) => !store.getRecord(r.identity.id, 'settings', 'thread-parent')) ??
+      choices.find((row) => !store.getRecord(row.identity.id, 'settings', 'thread-parent')) ??
       choices[0]
     if (!root) throw new Error('Task has no computer-owned conversation')
     return root.identity.tabId
+  }
+  /** Older chat ids were stored per task and mode. Attribute them only when the root is unambiguous. */
+  function legacyChatTab(taskId: string, mode: string): string | undefined {
+    const roots = taskTabs(taskId, mode).filter(
+      (row) => !store.getRecord(row.identity.id, 'settings', 'thread-parent')
+    )
+    if (roots.length > 0 && chatStorageMode(mode) === mode) {
+      const bound = provider(taskId, mode).chatConversationTabId
+      if (bound) return roots.some((row) => row.identity.tabId === bound) ? bound : undefined
+    }
+    if (roots.some((row) => row.identity.tabId === taskId)) return taskId
+    return roots.length === 1 ? roots[0].identity.tabId : undefined
   }
   function metadata(tabId: string, kind: ChatMetadataUpdate['kind'], value: unknown) {
     return store.transaction(() => {
@@ -262,11 +277,21 @@ export function createLocalChatData(
         .run(JSON.stringify(next), current.revision + 1, value.identity.taskId, mode)
     )
   }
-  function patchSync(taskId: string, mode: string, key: keyof ProviderConfigEntry, value: unknown) {
+  function patchSync(
+    taskId: string,
+    mode: string,
+    key: keyof ProviderConfigEntry,
+    value: unknown,
+    chatConversationTabId?: string
+  ) {
     store.transaction(() => {
       const tabId = taskTab(taskId, mode),
         current = providerState(taskId, mode),
-        next = { ...current.value, [key]: value },
+        next = {
+          ...current.value,
+          [key]: value,
+          ...(chatConversationTabId && { chatConversationTabId })
+        },
         revision = current.revision + 1
       store.compose((db) =>
         db
@@ -991,7 +1016,7 @@ export function createLocalChatData(
     writeChatCollaboration: (t, m, v) => patch(t, m, 'chatCollaboration', v),
     writeChatFastMode: (t, m, v) => patch(t, m, 'chatFastMode', v),
     clearChatConversationId: async (t, m, tabId) => {
-      if (!tabId || tabId === t) await patch(t, m, 'chatConversationId', null)
+      if (!tabId || tabId === legacyChatTab(t, m)) await patch(t, m, 'chatConversationId', null)
     },
     readSetting: async (key) =>
       store.getRecord<string | null>('__slz_settings__', 'settings', key) || null,
@@ -1004,7 +1029,10 @@ export function createLocalChatData(
       return (tab?.value as ChatBootstrap | undefined)?.defaultFlags ?? null
     },
     recordConversation: async (input) => {
+      const legacyTab = legacyChatTab(input.taskId, input.mode)
       const tabId = input.tabId ?? taskTab(input.taskId, input.mode)
+      const ledgerTab =
+        input.tabId ?? (chatStorageMode(input.mode) === input.mode ? legacyTab : undefined)
       const createdAt = input.createdAt ?? Date.now()
       // The session ledger first: it is the authority (one per computer, shared by
       // the chat and the terminal agents of every task here).
@@ -1013,7 +1041,7 @@ export function createLocalChatData(
         createdAt,
         taskId: input.taskId,
         mode: input.mode,
-        tabId,
+        tabId: ledgerTab,
         conversationId: input.conversationId,
         origin: input.origin,
         ...(input.pendingMeta ? { pendingMeta: input.pendingMeta } : {})
@@ -1023,13 +1051,16 @@ export function createLocalChatData(
         set(tabId, 'settings', sessionRecordKey(input.mode, input.conversationId), value)
         if (input.conversationId)
           set(tabId, 'settings', `session-proof:${input.mode}:${input.conversationId}`, true)
-        if (!input.tabId || input.tabId === input.taskId)
+        if ((!input.tabId || input.tabId === legacyTab) && input.origin !== 'foreign-observed') {
+          const field = input.legacyJsonField ?? 'conversationId'
           patchSync(
             input.taskId,
             input.mode,
-            input.legacyJsonField ?? 'conversationId',
-            input.conversationId
+            field,
+            input.conversationId,
+            field === 'chatConversationId' ? tabId : undefined
           )
+        }
       })
       // The hub keeps no copy (robustness plan §9): its sessions list only refreshes.
       onSessionsChanged(tabId)
@@ -1048,12 +1079,20 @@ export function createLocalChatData(
       )
     },
     getCurrentConversationId: async (t, m, tabId) => {
-      const current = await ledger.getCurrentConversationId(t, m, tabId)
-      const id =
-        current ??
-        ((!tabId || tabId === t) && chatStorageMode(m) === m
-          ? (provider(t, m).chatConversationId ?? null)
-          : null)
+      const chat = chatStorageMode(m) === m
+      const legacyTab = legacyChatTab(t, m)
+      const current = await ledger.getCurrentConversationId(
+        t,
+        m,
+        tabId ?? (chat ? legacyTab : undefined)
+      )
+      if (current) return deleted(t, m, current) ? null : current
+      if (tabId && tabId !== legacyTab) return null
+      const id = chat
+        ? (provider(t, m).chatConversationId ?? null)
+        : tabId && tabId !== t
+          ? await ledger.getCurrentConversationId(t, m)
+          : null
       return deleted(t, m, id) ? null : id
     },
     bumpLastInteraction: async (taskId, now) => {

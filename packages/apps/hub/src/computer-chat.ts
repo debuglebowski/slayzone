@@ -913,13 +913,21 @@ export function createComputerChatServices(opts: {
   const computerProviderConfig = async (
     owner: HubChatOwnership,
     mode: string
-  ): Promise<{ conversationId?: string | null; chatConversationId?: string | null }> => {
+  ): Promise<{
+    conversationId?: string | null
+    chatConversationId?: string | null
+    chatConversationTabId?: string
+  }> => {
     if (!owner.computerId) return {}
     return ((await request(owner.computerId, {
       kind: 'taskData',
       taskId: owner.taskId,
       request: { kind: 'providerConfig', mode }
-    })) ?? {}) as { conversationId?: string | null; chatConversationId?: string | null }
+    })) ?? {}) as {
+      conversationId?: string | null
+      chatConversationId?: string | null
+      chatConversationTabId?: string
+    }
   }
   /**
    * The chat holding a provider session, as the computers answer (robustness plan
@@ -991,20 +999,51 @@ export function createComputerChatServices(opts: {
     if (removed) throw new ChatUnavailableError('computer-removed')
     return null
   }
+  /** Before per-tab chat ids, a task's original or sole tab owned the provider entry. */
+  const ownsLegacyProviderEntry = async (owner: HubChatOwnership): Promise<boolean> => {
+    const tabs = await opts.db.all<{ id: string }>(
+      `SELECT id FROM terminal_tabs WHERE task_id = ? AND mode = ?
+       AND id NOT IN (SELECT id FROM chat_threads)
+       ORDER BY (id = ?) DESC, position LIMIT 2`,
+      [owner.taskId, owner.mode, owner.taskId]
+    )
+    return tabs[0]?.id === owner.tabId && (owner.tabId === owner.taskId || tabs.length === 1)
+  }
+
   /** The provider conversation of this tab on the chat's computer. */
   const computerTabSession = async (
     owner: HubChatOwnership,
-    mode: string
+    mode: string,
+    tabId = owner.tabId
   ): Promise<string | null> => {
     if (!owner.computerId) return null
     return ((await request(owner.computerId, {
       kind: 'ledger',
       value: {
         op: 'getCurrentConversationId',
-        args: { taskId: owner.taskId, mode, tabId: owner.tabId }
+        args: { taskId: owner.taskId, mode, tabId }
       }
     })) ?? null) as string | null
   }
+
+  const computerChatConversation = async (owner: HubChatOwnership): Promise<string | null> => {
+    const session = await computerTabSession(owner, owner.mode)
+    if (session || !(await ownsLegacyProviderEntry(owner))) return session
+    const config = await computerProviderConfig(owner, owner.mode)
+    if (config.chatConversationTabId && config.chatConversationTabId !== owner.tabId) return null
+    return config.chatConversationId ?? null
+  }
+
+  const computerHandoffConversation = async (
+    owner: HubChatOwnership,
+    mode: string
+  ): Promise<string | null> => {
+    const session = await computerTabSession(owner, mode)
+    if (session || owner.tabId === owner.taskId || !(await ownsLegacyProviderEntry(owner)))
+      return session
+    return computerTabSession(owner, mode, owner.taskId)
+  }
+
   const relay = createHubChatRelay({
     ...opts,
     controlSignal: opts.controlSignal ?? currentRequestAbort,
@@ -1036,7 +1075,7 @@ export function createComputerChatServices(opts: {
     quiesceProvider: async (owner) => {
       // Every session id lives only on the chat's computer (robustness plan §9):
       // the chat's in its configuration, the terminal's in its session ledger.
-      const chat = await computerTabSession(owner, owner.mode)
+      const chat = await computerChatConversation(owner)
       const terminal = await computerTabSession(owner, terminalStorageAgentId(owner.mode))
       for (const session of [chat, terminal])
         if (
@@ -1073,9 +1112,9 @@ export function createComputerChatServices(opts: {
           : (native ??
             (['continueInChat', 'takeOver'].includes(method)
               ? terminalAgentId
-                ? await computerTabSession(owner, terminalAgentId)
+                ? await computerHandoffConversation(owner, terminalAgentId)
                 : null
-              : await computerTabSession(owner, owner.mode)))
+              : await computerChatConversation(owner)))
       if (session) {
         if (defaultConversationRegistry.isConversationLive('terminal', owner.taskId, session)) {
           if (['continueInChat', 'takeOver', 'switchConversation'].includes(method))

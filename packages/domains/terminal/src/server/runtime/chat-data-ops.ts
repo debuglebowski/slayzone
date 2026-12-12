@@ -71,6 +71,8 @@ export interface ProviderConfigEntry {
    * chat-a check R1), which is what the chat ↔ terminal hand-off relies on.
    */
   chatConversationId?: string | null
+  /** Owner of a conversation cached in the legacy per-provider entry. */
+  chatConversationTabId?: string
   flags?: string | null
   /** Chat permission/runtime mode (Claude `ChatMode` / Codex runtime mode). */
   chatMode?: string | null

@@ -103,6 +103,32 @@ test('reset preserves a read-only conversation preview for the cleared tab only'
   }
 })
 
+test('a later main tab never adopts a sole legacy tab’s cached conversation', async () => {
+  const f = fixture()
+  const r = f.runtime
+  const main = { ...f.first, id: 'main', tabId: f.first.taskId }
+  const conversationId = 'c7d1d249-680c-40ea-8203-ead5dba06971'
+  try {
+    await r.local.data.recordConversation({
+      taskId: f.first.taskId,
+      tabId: f.first.tabId,
+      mode: f.first.mode,
+      conversationId,
+      origin: 'user-selected',
+      legacyJsonField: 'chatConversationId'
+    })
+    f.bootstrap(main)
+    expect(
+      await r.local.data.getCurrentConversationId(main.taskId, main.mode, main.tabId)
+    ).toBeNull()
+    expect(await r.local.data.getCurrentConversationId(main.taskId, main.mode, f.first.tabId)).toBe(
+      conversationId
+    )
+  } finally {
+    await f.close()
+  }
+})
+
 test('scoped empty tab state exposes current ownership without changing legacy null reads', async () => {
   const f = fixture(),
     r = f.runtime
