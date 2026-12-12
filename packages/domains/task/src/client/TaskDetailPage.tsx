@@ -324,9 +324,10 @@ export interface TaskPageEmbed {
   titleAccessory?: ReactNode
 }
 
-/** "Keep" split button after a temporary task's title: the parent/project chips' size
- *  (22px = py-0.5 + leading-4 + 1px borders, 11px text). */
-const KEEP_BUTTON = 'h-[22px] shrink-0 text-[11px]'
+/** "Keep" split button after a temporary task's title: looks like the parent/project
+ *  chips — 22px (py-0.5 + leading-4 + 1px borders), 11px text, pill, chip border, no fill. */
+const KEEP_BUTTON =
+  'h-[22px] shrink-0 text-[11px] border-border bg-transparent shadow-none dark:border-border dark:bg-transparent dark:hover:bg-accent'
 /** `#task-panels`' padding across (p-4 both sides) when not compact. */
 const PANELS_PADDING_X = 32
 
@@ -3410,8 +3411,8 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
                 <>
                   {templates.length > 0 ? (
                     <SplitButton
-                      className={cn(KEEP_BUTTON, 'px-2')}
-                      triggerClassName={cn(KEEP_BUTTON, 'has-[>svg]:px-1')}
+                      className={cn(KEEP_BUTTON, 'rounded-l-full pl-2.5 pr-2')}
+                      triggerClassName={cn(KEEP_BUTTON, 'rounded-r-full has-[>svg]:px-1')}
                       menuAlign="start"
                       onClick={keepTemporaryTask}
                       menu={(close) => (
@@ -3444,7 +3445,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
                     <Button
                       variant="outline"
                       size="sm"
-                      className={cn(KEEP_BUTTON, 'px-2')}
+                      className={cn(KEEP_BUTTON, 'rounded-full px-2.5')}
                       onClick={keepTemporaryTask}
                     >
                       Keep
