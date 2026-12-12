@@ -1,5 +1,6 @@
 import { blockerWaitsUnmet, type BlockerMatch, type Task } from '@slayzone/task-contracts'
 import { getClientForTask, type TaskTrpcClient } from '../trpc'
+import { setTasksBlocked, snoozeTasks } from '../taskActions'
 import type { TaskWatch } from '../TaskWatchPicker'
 import { landedPatches, type TaskChange, type TaskChangePatch } from './taskChange'
 
@@ -52,14 +53,16 @@ type WakeFields = Pick<
   | 'status'
 >
 
+/** `action`'s write of `after`, as a change: with what the hub changed along with it
+ *  (a wake or an unblock asks for you again). Rejects when it fails, or the task is gone. */
 async function write(
-  client: TaskTrpcClient,
   kind: TaskChange['kind'],
   task: WakeFields,
-  after: TaskChangePatch
+  after: TaskChangePatch,
+  action: () => Promise<Task[]>
 ): Promise<TaskChange> {
-  const updated = await client.task.update.mutate({ id: task.id, ...after })
-  // With what the hub changed along with it (a wake asks for you again).
+  const [updated] = await action()
+  if (!updated) throw new Error('Task not found')
   return { kind, taskId: task.id, ...landedPatches(task, after, updated) }
 }
 
@@ -68,13 +71,14 @@ async function write(
  * SuperSlay's history can undo. Rejects when the write fails.
  */
 export function unsnoozeTask(task: WakeFields): Promise<TaskChange> {
-  return write(getClientForTask(task.id), 'unsnooze', task, { snoozedUntil: null })
+  return write('unsnooze', task, { snoozedUntil: null }, () => snoozeTasks([task.id], null))
 }
 
 /**
  * Unblocks the task on its own hub and brings it back, as the hub does when its block
- * clears (`blocker-wake.ts`): its links still blocking dropped, the flag, note and time
- * to lift cleared, unread and not acknowledged — a change SuperSlay's history can undo,
+ * clears (`blocker-wake.ts`): its links still blocking dropped, then the Blocked action
+ * (`setTasksBlocked`) clears the flag, note and time to lift, and — no link blocking any
+ * more — makes it unread and not acknowledged: a change SuperSlay's history can undo,
  * links with it. Rejects when a write fails.
  */
 export async function unblockTask(task: WakeFields): Promise<TaskChange> {
@@ -83,12 +87,11 @@ export async function unblockTask(task: WakeFields): Promise<TaskChange> {
   const waits = await client.task.getBlockerWaits.query({ taskId: task.id }).catch(() => [])
   const before = blockerWaitsUnmet(waits).map((w) => ({ taskId: w.blockerTaskId, state: w.state }))
   if (before.length > 0) await writeBlockerLinks(client, task.id, [])
-  const change = await write(client, 'unblock', task, {
-    isBlocked: false,
-    blockedComment: null,
-    blockedUntil: null,
-    acknowledged: false,
-    needsAttention: true
-  })
+  const change = await write(
+    'unblock',
+    task,
+    { isBlocked: false, blockedComment: null, blockedUntil: null },
+    () => setTasksBlocked([task.id], { blocked: false }, { client })
+  )
   return { ...change, extra: blockerLinksExtra(client, task.id, before, []) }
 }

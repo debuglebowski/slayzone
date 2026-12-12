@@ -22,6 +22,7 @@ import { useActiveTaskIds } from '@slayzone/terminal'
 import { useDialogStore } from '@slayzone/dialogs'
 import { GroupSection } from './KanbanGroupSection'
 import { computeSubTaskCounts, splitActiveInactiveColumns } from './KanbanListView.utils'
+import type { TaskEdit } from './board-task-action'
 
 // ── Types ──
 
@@ -35,7 +36,7 @@ interface KanbanListViewProps {
   cardProperties?: CardProperties
   blockedTaskIds?: Set<string>
   allProjects?: Project[]
-  onUpdateTask?: (taskId: string, updates: Partial<Task>) => void
+  onUpdateTask?: (taskId: string, edit: TaskEdit) => void
   onArchiveTask?: (taskId: string) => void
   onDeleteTask?: (taskId: string) => Promise<void>
   tags?: Tag[]

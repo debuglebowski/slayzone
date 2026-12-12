@@ -43,6 +43,7 @@ import {
 } from 'lucide-react'
 import { MoveTaskDialog, SnoozeDialog, useProjectsOnTaskHub } from '@slayzone/task/client'
 import { useCrossHubMoveTargets } from './useCrossHubMoveTargets'
+import type { BoardTaskAction, TaskEdit } from './board-task-action'
 
 interface BulkTaskContextMenuProps {
   taskIds: string[]
@@ -50,7 +51,8 @@ interface BulkTaskContextMenuProps {
   projects: Project[]
   tags?: Tag[]
   taskTagsMap?: Map<string, string[]>
-  onBulkUpdate: (taskIds: string[], updates: Partial<Task>) => void
+  /** Plain fields, or a named action (Blocked, Snooze: `board-task-action`). */
+  onBulkUpdate: (taskIds: string[], edit: TaskEdit) => void
   onBulkArchive?: (taskIds: string[]) => void
   onBulkDelete?: (taskIds: string[]) => void
   onTaskTagsChange?: (taskId: string, tagIds: string[]) => void
@@ -139,21 +141,14 @@ export function BulkTaskContextMenu({
     setMoveTargetId(projectId)
   }
 
-  const handleToggleBlocked = (): void => {
-    if (allBlocked) {
-      onBulkUpdate(taskIds, { is_blocked: false, blocked_comment: null } as Partial<Task>)
-    } else {
-      onBulkUpdate(taskIds, { is_blocked: true } as Partial<Task>)
-    }
-  }
+  // Blocked and Snooze run through their shared client functions (`board-task-action`).
+  const runAction = (action: BoardTaskAction): void => onBulkUpdate(taskIds, { action })
 
-  const handleSnooze = (until: string): void => {
-    onBulkUpdate(taskIds, { snoozed_until: until } as Partial<Task>)
-  }
+  const handleToggleBlocked = (): void => runAction({ kind: 'blocked', blocked: !allBlocked })
 
-  const handleUnsnooze = (): void => {
-    onBulkUpdate(taskIds, { snoozed_until: null } as Partial<Task>)
-  }
+  const handleSnooze = (until: string): void => runAction({ kind: 'snooze', until })
+
+  const handleUnsnooze = (): void => runAction({ kind: 'snooze', until: null })
 
   const handleTagToggle = (tagId: string, checked: boolean): void => {
     if (!onTaskTagsChange || !taskTagsMap) return

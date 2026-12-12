@@ -33,6 +33,7 @@ import { useTrack } from '@slayzone/telemetry/client'
 import { noteMarkedUnread } from '@slayzone/tabs-state'
 import { useIsTaskViewOnly } from '@slayzone/projects/client'
 import { useCrossHubMoveTargets } from './useCrossHubMoveTargets'
+import type { BoardTaskAction, TaskEdit } from './board-task-action'
 import {
   BlockedCommentDialog,
   SnoozeDialog,
@@ -51,7 +52,8 @@ interface TaskContextMenuProps {
   tags?: Tag[]
   taskTagIds?: string[]
   isBlocked?: boolean
-  onUpdateTask: (taskId: string, updates: Partial<Task>) => void
+  /** Plain fields, or a named action (Acknowledge, Blocked, Snooze: `board-task-action`). */
+  onUpdateTask: (taskId: string, edit: TaskEdit) => void
   onArchiveTask: (taskId: string) => void
   /** Reports its own outcome; rejects when the task was not deleted. */
   onDeleteTask: (taskId: string) => Promise<void>
@@ -137,10 +139,11 @@ export function TaskContextMenu({
     setMoveTargetId(projectId)
   }
 
-  const handleUnsnooze = (): void => {
-    trackTask(task.id, 'task_unsnoozed')
-    onUpdateTask(task.id, { snoozed_until: null } as Partial<Task>)
-  }
+  // Acknowledge, Blocked and Snooze run through their shared client functions, which
+  // record their own telemetry (`taskActions` of @slayzone/task/client).
+  const runAction = (action: BoardTaskAction): void => onUpdateTask(task.id, { action })
+
+  const handleUnsnooze = (): void => runAction({ kind: 'snooze', until: null })
 
   const handleCopyTitle = async (): Promise<void> => {
     trackTask(task.id, 'copy_title')
@@ -166,24 +169,9 @@ export function TaskContextMenu({
   }
 
   // Blocked handlers
-  const handleToggleBlocked = (): void => {
-    if (task.is_blocked) {
-      trackTask(task.id, 'task_unblocked')
-      onUpdateTask(task.id, { is_blocked: false, blocked_comment: null } as Partial<Task>)
-    } else {
-      trackTask(task.id, 'task_blocked', {})
-      onUpdateTask(task.id, { is_blocked: true } as Partial<Task>)
-    }
-  }
+  const handleToggleBlocked = (): void => runAction({ kind: 'blocked', blocked: !task.is_blocked })
 
-  const handleAcknowledge = (): void => {
-    trackTask(task.id, 'task_acknowledged')
-    onUpdateTask(task.id, {
-      acknowledged: true,
-      needs_attention: false,
-      needs_attention_at: null
-    } as Partial<Task>)
-  }
+  const handleAcknowledge = (): void => runAction({ kind: 'acknowledge' })
 
   const handleMarkUnread = (): void => {
     trackTask(task.id, 'task_marked_unread')
@@ -194,10 +182,8 @@ export function TaskContextMenu({
     } as Partial<Task>)
   }
 
-  const handleSetBlockedWithComment = (comment: string | null): void => {
-    trackTask(task.id, 'task_blocked', { hasComment: 'true' })
-    onUpdateTask(task.id, { is_blocked: true, blocked_comment: comment } as Partial<Task>)
-  }
+  const handleSetBlockedWithComment = (comment: string | null): void =>
+    runAction({ kind: 'blocked', blocked: true, comment })
 
   const items = (
     <TaskActionsMenuItems
@@ -305,10 +291,7 @@ export function TaskContextMenu({
           onOpenChange={setSnoozeOpen}
           description={task.title}
           snoozedUntil={task.snoozed_until}
-          onSnooze={(until) => {
-            trackTask(task.id, 'task_snoozed')
-            onUpdateTask(task.id, { snoozed_until: until } as Partial<Task>)
-          }}
+          onSnooze={(until) => runAction({ kind: 'snooze', until })}
           onUnsnooze={handleUnsnooze}
         />
       </MountWhenOpened>

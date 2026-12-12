@@ -15,6 +15,7 @@ import { KanbanCard } from './KanbanCard'
 import { GroupMark } from './KanbanGroupMark'
 import { TaskContextMenu } from './TaskContextMenu'
 import { BulkTaskContextMenu } from './BulkTaskContextMenu'
+import type { TaskEdit } from './board-task-action'
 import { IconButton } from '@slayzone/ui'
 import {
   DropdownMenu,
@@ -47,8 +48,8 @@ interface SortableKanbanCardProps {
   onTaskTagsChange?: (taskId: string, tagIds: string[]) => void
   // Context menu props
   allProjects?: Project[]
-  onUpdateTask?: (taskId: string, updates: Partial<Task>) => void
-  onBulkUpdateTasks?: (taskIds: string[], updates: Partial<Task>) => void
+  onUpdateTask?: (taskId: string, edit: TaskEdit) => void
+  onBulkUpdateTasks?: (taskIds: string[], edit: TaskEdit) => void
   onArchiveTask?: (taskId: string) => void
   onArchiveAllTasks?: (taskIds: string[]) => void
   onDeleteTask?: (taskId: string) => Promise<void>
@@ -218,8 +219,8 @@ interface KanbanColumnProps {
   cardRefs?: React.MutableRefObject<Map<string, HTMLDivElement>>
   // Context menu props
   allProjects?: Project[]
-  onUpdateTask?: (taskId: string, updates: Partial<Task>) => void
-  onBulkUpdateTasks?: (taskIds: string[], updates: Partial<Task>) => void
+  onUpdateTask?: (taskId: string, edit: TaskEdit) => void
+  onBulkUpdateTasks?: (taskIds: string[], edit: TaskEdit) => void
   onArchiveTask?: (taskId: string) => void
   onDeleteTask?: (taskId: string) => Promise<void>
   onBulkDeleteTasks?: (taskIds: string[]) => void

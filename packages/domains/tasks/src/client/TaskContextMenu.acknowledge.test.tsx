@@ -38,11 +38,8 @@ afterEach(cleanup)
 it('a stopped agent not yet acknowledged: Acknowledge sets it and clears unread', () => {
   const onUpdateTask = open({ acknowledged: false, needs_attention: false }, 'idle')
   fireEvent.click(screen.getByTestId('task-actions-acknowledge'))
-  expect(onUpdateTask).toHaveBeenCalledWith('t1', {
-    acknowledged: true,
-    needs_attention: false,
-    needs_attention_at: null
-  })
+  // The named action: its shared client function writes what Acknowledge means.
+  expect(onUpdateTask).toHaveBeenCalledWith('t1', { action: { kind: 'acknowledge' } })
 })
 
 it('acknowledged and read: no Acknowledge; Mark as unread sets the dot only', () => {

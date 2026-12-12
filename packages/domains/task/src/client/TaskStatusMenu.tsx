@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { useTRPC, useTRPCClient } from './trpc'
 import { confirmTaskCompletion } from './completeOpenSubtasks'
+import { setTasksBlocked, type BlockedChange } from './taskActions'
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -20,13 +21,13 @@ import {
   Textarea,
   getColumnStatusStyle,
   cn,
+  toast,
   type StatusOption
 } from '@slayzone/ui'
 import { Circle, ShieldAlert, AlarmClock, Check, ListChecks, MessageSquare } from 'lucide-react'
 import { isTaskSnoozed, type Task, type UpdateTaskInput } from '@slayzone/task-contracts'
 import type { Project } from '@slayzone/projects-contracts'
 import { useTrack } from '@slayzone/telemetry/client'
-import { SnoozeDialog } from './SnoozeDialog'
 import { BlockerDialog } from './BlockerDialog'
 
 interface TaskStatusMenuProps {
@@ -34,6 +35,8 @@ interface TaskStatusMenuProps {
   project?: Project | null
   statusOptions: StatusOption[]
   onTaskUpdate: (task: Task) => void
+  /** Opens the task page's snooze dialog. */
+  onOpenSnooze: () => void
 }
 
 /**
@@ -45,7 +48,8 @@ export function TaskStatusMenu({
   task,
   project,
   statusOptions,
-  onTaskUpdate
+  onTaskUpdate,
+  onOpenSnooze
 }: TaskStatusMenuProps): React.JSX.Element | null {
   const { trackTask } = useTrack()
   const trpc = useTRPC()
@@ -53,7 +57,6 @@ export function TaskStatusMenu({
   const updateTask = useMutation(trpc.task.update.mutationOptions())
   const [blockerOpen, setBlockerOpen] = useState(false)
   const [commentOpen, setCommentOpen] = useState(false)
-  const [snoozeOpen, setSnoozeOpen] = useState(false)
   const [blockedComment, setBlockedComment] = useState('')
 
   const statusStyle = getColumnStatusStyle(task.status, project?.columns_config)
@@ -86,21 +89,27 @@ export function TaskStatusMenu({
     void gate.afterComplete()
   }
 
-  const handleToggleBlocked = async (): Promise<void> => {
-    if (task.is_blocked) {
-      trackTask(task.id, 'task_unblocked')
-      await update({ isBlocked: false, blockedComment: null })
-    } else {
-      trackTask(task.id, 'task_blocked', {})
-      await update({ isBlocked: true })
-    }
-  }
+  /** Blocked by hand, or not (`setTasksBlocked`): true once it landed. */
+  const setBlocked = (change: BlockedChange): Promise<boolean> =>
+    setTasksBlocked([task.id], change, { client: trpcClient }).then(
+      ([updated]) => {
+        if (updated) onTaskUpdate(updated)
+        return true
+      },
+      () => {
+        toast.error("Couldn't update the task")
+        return false
+      }
+    )
 
-  const handleSetBlockedWithComment = async (): Promise<void> => {
-    trackTask(task.id, 'task_blocked', { hasComment: 'true' })
-    await update({ isBlocked: true, blockedComment: blockedComment.trim() || null })
-    setCommentOpen(false)
-    setBlockedComment('')
+  const handleToggleBlocked = (): void => void setBlocked({ blocked: !task.is_blocked })
+
+  const handleSetBlockedWithComment = (): void => {
+    void setBlocked({ blocked: true, comment: blockedComment.trim() || null }).then((ok) => {
+      if (!ok) return
+      setCommentOpen(false)
+      setBlockedComment('')
+    })
   }
 
   return (
@@ -167,7 +176,7 @@ export function TaskStatusMenu({
             </DropdownMenuSubContent>
           </DropdownMenuSub>
 
-          <DropdownMenuItem onSelect={() => setSnoozeOpen(true)}>
+          <DropdownMenuItem onSelect={onOpenSnooze}>
             <AlarmClock className="size-4 text-orange-500" />
             <span>{isSnoozed ? 'Snoozed' : 'Snooze'}</span>
           </DropdownMenuItem>
@@ -181,24 +190,6 @@ export function TaskStatusMenu({
           taskId={blockerOpen ? task.id : null}
           projects={project ? [project] : undefined}
           onClose={() => setBlockerOpen(false)}
-        />
-      </MountWhenOpened>
-
-      {/* Snooze dialog */}
-      <MountWhenOpened open={snoozeOpen}>
-        <SnoozeDialog
-          open={snoozeOpen}
-          onOpenChange={setSnoozeOpen}
-          description={task.title}
-          snoozedUntil={task.snoozed_until}
-          onSnooze={(until) => {
-            trackTask(task.id, 'task_snoozed')
-            update({ snoozedUntil: until })
-          }}
-          onUnsnooze={() => {
-            trackTask(task.id, 'task_unsnoozed')
-            update({ snoozedUntil: null })
-          }}
         />
       </MountWhenOpened>
 

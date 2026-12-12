@@ -31,6 +31,7 @@ import { makeStyles as editStyles } from '../task-edit/ui'
 import type { TaskWrites } from '../task-edit/use-task-writes'
 import { type ChromeColors, useTheme } from '../theme'
 import { useTRPCClient } from '../trpc'
+import { acknowledgeTasks } from './task-actions'
 import { BottomSheet } from '../ui-kit/Chrome'
 import { PriorityIcon, StatusIcon, TagPills } from '../ui-kit/TaskGlyphs'
 
@@ -305,10 +306,7 @@ export function useTaskMenuItems(
   if (unread || canAcknowledge(task, mainState, statusStage(task.status, columns)))
     items.push({
       label: 'Acknowledge',
-      onPress: () =>
-        void writes.run(() =>
-          client.task.update.mutate({ id: task.id, acknowledged: true, needsAttention: false })
-        )
+      onPress: () => void writes.run(() => acknowledgeTasks(client, [task.id]))
     })
   if (!unread && !isTaskSnoozed(task))
     items.push({

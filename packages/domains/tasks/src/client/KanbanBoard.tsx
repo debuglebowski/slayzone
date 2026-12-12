@@ -26,11 +26,18 @@ import { KanbanCard } from './KanbanCard'
 import { KanbanPicker } from './KanbanPicker'
 import { useKanbanKeyboard } from './useKanbanKeyboard'
 import { useKanbanSelection } from './useKanbanSelection'
+import type { TaskEdit } from './board-task-action'
 import { BlockerDialog } from '@slayzone/task/client'
 import { useAppearance } from '@slayzone/ui'
 import { useDialogStore } from '@slayzone/dialogs'
 import { useTrack } from '@slayzone/telemetry/client'
 import { useStableCallback } from '@slayzone/ui'
+
+/** The board's drags' named actions (`board-task-action`). */
+const BLOCK: TaskEdit = { action: { kind: 'blocked', blocked: true } }
+/** Unblocking drops the note and the time with the block (the hub's rules). */
+const UNBLOCK: TaskEdit = { action: { kind: 'blocked', blocked: false } }
+const UNSNOOZE: TaskEdit = { action: { kind: 'snooze', until: null } }
 
 interface KanbanBoardProps {
   tasks: Task[]
@@ -48,8 +55,8 @@ interface KanbanBoardProps {
   blockedTaskIds?: Set<string>
   // Context menu props
   allProjects?: Project[]
-  onUpdateTask?: (taskId: string, updates: Partial<Task>) => void
-  onBulkUpdateTasks?: (taskIds: string[], updates: Partial<Task>) => void
+  onUpdateTask?: (taskId: string, edit: TaskEdit) => void
+  onBulkUpdateTasks?: (taskIds: string[], edit: TaskEdit) => void
   onClearBlockers?: (taskId: string) => void
   onArchiveTask?: (taskId: string) => void
   onDeleteTask?: (taskId: string) => Promise<void>
@@ -270,15 +277,16 @@ export function KanbanBoard({
     const dragSet = dragSetRef.current.length > 0 ? dragSetRef.current : [taskId]
     const isMulti = dragSet.length > 1
 
-    // Drop into virtual __blocked__ col → set is_blocked flag (don't move/reorder)
+    // Drop into virtual __blocked__ col → block (don't move/reorder). Blocked and
+    // Snooze run through their shared client functions (`board-task-action`), which
+    // record their own telemetry.
     if (targetColumn.id === '__blocked__') {
       if (currentColumn.id === '__blocked__') return
       trackTask(taskId, 'kanban_drag_drop')
-      trackTask(taskId, 'task_blocked', {})
       if (isMulti && onBulkUpdateTasks) {
-        onBulkUpdateTasks(dragSet, { is_blocked: true } as Partial<Task>)
+        onBulkUpdateTasks(dragSet, BLOCK)
       } else {
-        onUpdateTask?.(taskId, { is_blocked: true } as Partial<Task>)
+        onUpdateTask?.(taskId, BLOCK)
       }
       return
     }
@@ -320,29 +328,21 @@ export function KanbanBoard({
       if (isMulti && onTaskBulkMove) {
         onTaskBulkMove(dragSet, targetColumn.id, targetIndex)
         if (currentColumn.id === '__snoozed__' && onBulkUpdateTasks) {
-          onBulkUpdateTasks(dragSet, { snoozed_until: null } as Partial<Task>)
+          onBulkUpdateTasks(dragSet, UNSNOOZE)
         }
         if (currentColumn.id === '__blocked__') {
-          trackTask(taskId, 'task_unblocked')
-          onBulkUpdateTasks?.(dragSet, {
-            is_blocked: false,
-            blocked_comment: null
-          } as Partial<Task>)
+          onBulkUpdateTasks?.(dragSet, UNBLOCK)
           for (const id of dragSet) onClearBlockers?.(id)
         }
       } else {
         onTaskMove(taskId, targetColumn.id, targetIndex)
         // Clear snooze when dragging out of snoozed column
         if (currentColumn.id === '__snoozed__' && onUpdateTask) {
-          onUpdateTask(taskId, { snoozed_until: null } as Partial<Task>)
+          onUpdateTask(taskId, UNSNOOZE)
         }
         // Clear blocked flag + dependency blockers when dragging out of blocked column
         if (currentColumn.id === '__blocked__') {
-          trackTask(taskId, 'task_unblocked')
-          onUpdateTask?.(taskId, {
-            is_blocked: false,
-            blocked_comment: null
-          } as Partial<Task>)
+          onUpdateTask?.(taskId, UNBLOCK)
           onClearBlockers?.(taskId)
         }
       }

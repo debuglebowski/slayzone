@@ -3,6 +3,7 @@ import { useGuardedHotkeys } from '@slayzone/ui'
 import type { Task } from '@slayzone/task-contracts'
 import type { Column } from './kanban'
 import type { KanbanSelectionAPI } from './useKanbanSelection'
+import type { TaskEdit } from './board-task-action'
 
 export type PickerType = 'status' | 'priority'
 
@@ -16,7 +17,7 @@ interface UseKanbanKeyboardOptions {
   isActive: boolean
   isDragging?: boolean
   onTaskClick?: (task: Task, e: { metaKey: boolean; shiftKey?: boolean }) => void
-  onUpdateTask?: (taskId: string, updates: Partial<Task>) => void
+  onUpdateTask?: (taskId: string, edit: TaskEdit) => void
   selection?: KanbanSelectionAPI
 }
 
@@ -273,11 +274,9 @@ export function useKanbanKeyboard({
       if (!focusedTaskId || !onUpdateTask) return
       e.preventDefault()
       const task = findTask(focusedTaskId)
+      // Blocked or not: its shared client function (`board-task-action`).
       if (task) {
-        onUpdateTask(focusedTaskId, {
-          is_blocked: !task.is_blocked,
-          ...(task.is_blocked ? { blocked_comment: null } : {})
-        } as Partial<Task>)
+        onUpdateTask(focusedTaskId, { action: { kind: 'blocked', blocked: !task.is_blocked } })
       }
     },
     { enabled }

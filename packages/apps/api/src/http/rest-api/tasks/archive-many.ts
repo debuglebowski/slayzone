@@ -6,6 +6,7 @@ import type { RestApiDeps } from '../types'
 import { NOOP_TASK_BUS } from '../types'
 import { respondUnsafePath } from '../unsafe-path'
 import { respondFrameTooLarge } from '../computer-frame-limit'
+import { completionDeps } from './_agent-guard'
 
 export function registerArchiveManyTaskRoute(app: Express, deps: RestApiDeps): void {
   app.post('/api/tasks/archive-many', async (req, res) => {
@@ -26,7 +27,9 @@ export function registerArchiveManyTaskRoute(app: Express, deps: RestApiDeps): v
     try {
       await archiveManyTasksOp(deps.db, input.ids, {
         ipcMain: deps.taskBus ?? NOOP_TASK_BUS,
-        onMutation: deps.notifyRenderer
+        onMutation: deps.notifyRenderer,
+        // Archiving closes the task's tab (`archiveTasksOp`).
+        closeTaskTab: completionDeps(deps).closeTaskTab
       })
       res.json({ ok: true, data: null })
     } catch (err) {

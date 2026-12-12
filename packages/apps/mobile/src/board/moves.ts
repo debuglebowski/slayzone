@@ -1,7 +1,7 @@
 /**
  * What moving a task on the board writes, as plain data: a status change (swipe) or a
- * drop (drag) becomes a `MovePlan` — the `task.update` and the `task.reorder` the owning
- * hub gets — and `applyMovePlan` is the same change applied to the board the app shows
+ * drop (drag) becomes a `MovePlan` — the `task.update`, the `task.reorder` and the
+ * blocked flag (`task.setBlocked`, the hub's Blocked action) the owning hub gets — and `applyMovePlan` is the same change applied to the board the app shows
  * (optimistic, until the hub's own reload replaces it).
  *
  * The hub's `task.reorder` sets `order = index` for each id it is given and touches no
@@ -27,10 +27,7 @@ import type { BoardData, BoardTask } from '../hub-board'
 /** The board's virtual column of blocked tasks (desktop's `__blocked__`). */
 export const BLOCKED_COLUMN = '__blocked__'
 
-export type MoveUpdate = Pick<
-  UpdateTaskInput,
-  'id' | 'status' | 'priority' | 'isBlocked' | 'blockedComment'
->
+export type MoveUpdate = Pick<UpdateTaskInput, 'id' | 'status' | 'priority'>
 
 /** How the board is grouped and sorted (its Display options). */
 export interface Grouping {
@@ -80,6 +77,11 @@ export interface MovePlan {
   update: MoveUpdate | null
   /** `task.reorder`: the full ordered list; null = none. */
   reorder: string[] | null
+  /**
+   * Into the Blocked column (true) or out of it (false): the hub's Blocked action
+   * (`setTasksBlocked`: blocking acknowledges, unblocking drops the note). Absent = none.
+   */
+  blocked?: boolean
   /** Out of the Blocked column: its dependency blockers go too (`task.setBlockers` []). */
   clearBlockers: boolean
 }
@@ -119,7 +121,7 @@ export function planDrop(
   // Blocked is a column of the status grouping only.
   if (toColumn === BLOCKED_COLUMN) {
     if (fromColumn === BLOCKED_COLUMN) return null
-    return { taskId, update: { id: taskId, isBlocked: true }, reorder: null, clearBlockers: false }
+    return { taskId, update: null, reorder: null, blocked: true, clearBlockers: false }
   }
   if (isVirtual(toColumn)) return null
   const sameColumn = fromColumn === toColumn
@@ -157,9 +159,13 @@ export function planDrop(
   if (moved && grouping.groupBy === 'status') update = { id: taskId, status: toColumn }
   if (moved && grouping.groupBy === 'priority')
     update = { id: taskId, priority: priorityOf(toColumn) ?? task.priority }
-  if (fromBlocked)
-    update = { ...(update ?? { id: taskId }), isBlocked: false, blockedComment: null }
-  return { taskId, update, reorder, clearBlockers: fromBlocked }
+  return {
+    taskId,
+    update,
+    reorder,
+    ...(fromBlocked ? { blocked: false } : {}),
+    clearBlockers: fromBlocked
+  }
 }
 
 const sameOrder = (a: readonly string[], b: readonly string[]): boolean =>
@@ -167,7 +173,7 @@ const sameOrder = (a: readonly string[], b: readonly string[]): boolean =>
 
 /** The board after the plan: a new object (the input is the snapshot a failed write restores). */
 export function applyMovePlan(data: BoardData, plan: MovePlan): BoardData {
-  const { update, reorder } = plan
+  const { update, reorder, blocked } = plan
   const orderOf = new Map(reorder?.map((id, i) => [id, i]) ?? [])
   const tasks: BoardTask[] = data.tasks.map((t) => {
     const order = orderOf.get(t.id)
@@ -177,8 +183,11 @@ export function applyMovePlan(data: BoardData, plan: MovePlan): BoardData {
     if (t.id === plan.taskId && update) {
       if (update.status !== undefined) next.status = update.status
       if (update.priority !== undefined) next.priority = update.priority
-      if (update.isBlocked !== undefined) next.is_blocked = update.isBlocked
-      if (update.blockedComment !== undefined) next.blocked_comment = update.blockedComment
+    }
+    if (t.id === plan.taskId && blocked !== undefined) {
+      next.is_blocked = blocked
+      // Unblocking drops the block's note (the hub's rule).
+      if (!blocked) next.blocked_comment = null
     }
     return next
   })
@@ -186,9 +195,9 @@ export function applyMovePlan(data: BoardData, plan: MovePlan): BoardData {
   if (reorder) tasks.sort((a, b) => a.order - b.order)
 
   let blockedTaskIds = data.blockedTaskIds
-  if (update?.isBlocked === true && !blockedTaskIds.includes(plan.taskId)) {
+  if (blocked === true && !blockedTaskIds.includes(plan.taskId)) {
     blockedTaskIds = [...blockedTaskIds, plan.taskId]
-  } else if (update?.isBlocked === false) {
+  } else if (blocked === false) {
     blockedTaskIds = blockedTaskIds.filter((id) => id !== plan.taskId)
   }
   return { ...data, tasks, blockedTaskIds }

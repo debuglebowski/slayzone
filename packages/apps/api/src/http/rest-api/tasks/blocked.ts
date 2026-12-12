@@ -1,6 +1,7 @@
 import type { Express } from 'express'
-import { isTaskBlocked, settleBlockAttention } from '@slayzone/task/server'
+import { setTasksBlockedOp, updateTaskOp } from '@slayzone/task/server'
 import type { RestApiDeps } from '../types'
+import { NOOP_TASK_BUS } from '../types'
 import { isResolveFailure, resolveByIdPrefix } from '../resolve'
 
 /**
@@ -109,64 +110,40 @@ export function registerTaskBlockedRoutes(app: Express, deps: RestApiDeps): void
         return
       }
       const task = resolved.row
-      const now = new Date().toISOString()
-      const wasBlocked = await isTaskBlocked(db, task.id)
-
-      if (body.on === true) {
-        await db.run(`UPDATE tasks SET is_blocked = 1, updated_at = ? WHERE id = ?`, [now, task.id])
-      } else if (body.off === true) {
-        await db.run(
-          `UPDATE tasks SET is_blocked = 0, blocked_comment = NULL, blocked_until = NULL, updated_at = ?
-            WHERE id = ?`,
-          [now, task.id]
+      const opDeps = { ipcMain: deps.taskBus ?? NOOP_TASK_BUS, onMutation: deps.notifyRenderer }
+      const ids = [task.id]
+      // The one Blocked path (`setTasksBlockedOp`): blocking acknowledges, unblocking asks
+      // for you again and drops the note and the time (`updateTask`'s rules).
+      const until = hasUntil
+        ? body.until === null
+          ? null
+          : new Date(untilMs).toISOString()
+        : undefined
+      const unblock = body.off === true || (body.toggle === true && Boolean(task.is_blocked))
+      const block =
+        !unblock &&
+        (body.on === true ||
+          body.toggle === true ||
+          typeof body.comment === 'string' ||
+          (hasUntil && body.until !== null))
+      if (unblock) await setTasksBlockedOp(db, { ids, blocked: false }, opDeps)
+      else if (block)
+        await setTasksBlockedOp(
+          db,
+          {
+            ids,
+            blocked: true,
+            ...(typeof body.comment === 'string' ? { comment: body.comment } : {}),
+            ...(until ? { until } : {})
+          },
+          opDeps
         )
-      } else if (body.toggle === true) {
-        if (task.is_blocked) {
-          await db.run(
-            `UPDATE tasks SET is_blocked = 0, blocked_comment = NULL, blocked_until = NULL, updated_at = ?
-            WHERE id = ?`,
-            [now, task.id]
-          )
-        } else {
-          await db.run(`UPDATE tasks SET is_blocked = 1, updated_at = ? WHERE id = ?`, [
-            now,
-            task.id
-          ])
-        }
-      } else if (typeof body.comment === 'string') {
-        await db.run(
-          `UPDATE tasks SET is_blocked = 1, blocked_comment = ?, updated_at = ? WHERE id = ?`,
-          [body.comment, now, task.id]
-        )
-      } else if (hasComment && body.comment === null) {
-        // --no-comment: clear the comment only, leaving is_blocked as-is.
-        await db.run(`UPDATE tasks SET blocked_comment = NULL, updated_at = ? WHERE id = ?`, [
-          now,
-          task.id
-        ])
+      // Not a block: only the note (--no-comment) or the time (--no-until) goes.
+      const clear = {
+        ...(!unblock && hasComment && body.comment === null ? { blockedComment: null } : {}),
+        ...(!unblock && until === null ? { blockedUntil: null } : {})
       }
-
-      // A time to lift the block marks it blocked by hand; null drops the time only.
-      if (hasUntil && body.off !== true && !(body.toggle === true && task.is_blocked))
-        await db.run(
-          body.until === null
-            ? `UPDATE tasks SET blocked_until = NULL, updated_at = ? WHERE id = ?`
-            : `UPDATE tasks SET is_blocked = 1, blocked_until = ?, updated_at = ? WHERE id = ?`,
-          body.until === null ? [now, task.id] : [new Date(untilMs).toISOString(), now, task.id]
-        )
-
-      const isWrite =
-        body.on === true ||
-        body.off === true ||
-        body.toggle === true ||
-        typeof body.comment === 'string' ||
-        (hasComment && body.comment === null) ||
-        hasUntil
-      // Blocked: acknowledged; unblocked: asks for you again (`block-attention.ts`).
-      if (isWrite) {
-        await settleBlockAttention(db, task.id, wasBlocked)
-        deps.notifyRenderer({ taskIds: [task.id] })
-      }
+      if (Object.keys(clear).length > 0) await updateTaskOp(db, { id: task.id, ...clear }, opDeps)
 
       res.json({ ok: true, data: await readState(db, task.id) })
     } catch (err) {

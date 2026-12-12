@@ -11,6 +11,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native'
 import type { BoardData, BoardTask, TaskRow } from '../hub-board'
+import { setTasksBlocked } from '../task/task-actions'
 import { useTheme } from '../theme'
 import { useTRPC, useTRPCClient } from '../trpc'
 import {
@@ -327,9 +328,8 @@ export function BlockersSection({
         <Pressable
           accessibilityRole="button"
           onPress={() =>
-            void writes.update(
-              { is_blocked: false, blocked_comment: null },
-              { isBlocked: false, blockedComment: null }
+            void writes.updateWith({ is_blocked: false, blocked_comment: null }, () =>
+              setTasksBlocked(client, [taskId], { blocked: false })
             )
           }
         >
@@ -348,10 +348,9 @@ export function BlockersSection({
           submitLabel="Block"
           inputTestID="blocked-comment"
           onSubmit={(text) => {
-            const blockedComment = text.trim() || null
-            void writes.update(
-              { is_blocked: true, blocked_comment: blockedComment },
-              { isBlocked: true, blockedComment }
+            const comment = text.trim() || null
+            void writes.updateWith({ is_blocked: true, blocked_comment: comment }, () =>
+              setTasksBlocked(client, [taskId], { blocked: true, comment })
             )
           }}
           onClose={() => setCommenting(false)}

@@ -123,6 +123,12 @@ export { artifactsDirOf, artifactTaskDir, artifactFilePathIn } from './artifact-
 export {
   archiveTaskOp,
   archiveManyTasksOp,
+  archiveTasksOp,
+  acknowledgeTasksOp,
+  setTasksBlockedOp,
+  snoozeTasksOp,
+  type SetTasksBlockedInput,
+  type ArchiveTasksDeps,
   createTaskOp,
   type CreateActor,
   triageTaskOp,

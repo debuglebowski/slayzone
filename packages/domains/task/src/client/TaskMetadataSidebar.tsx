@@ -26,6 +26,8 @@ interface TaskMetadataSidebarProps {
   onUpdate: (task: Task) => void
   onTagsChange: (tagIds: string[]) => void
   onTagCreated?: (tag: Tag) => void
+  /** Opens the task page's snooze dialog. */
+  onOpenSnooze: () => void
 }
 
 export function TaskMetadataSidebar({
@@ -34,7 +36,8 @@ export function TaskMetadataSidebar({
   taskTagIds,
   onUpdate,
   onTagsChange,
-  onTagCreated
+  onTagCreated,
+  onOpenSnooze
 }: TaskMetadataSidebarProps): React.JSX.Element {
   const trpc = useTRPC()
   const [blockers, setBlockers] = useState<Task[]>([])
@@ -85,7 +88,12 @@ export function TaskMetadataSidebar({
       <PriorityDueDateCard task={task} onUpdate={onUpdate} />
       <EstimateCard task={task} scale={selectedProject?.estimate_scale} onUpdate={onUpdate} />
       <AssigneeCard task={task} onUpdate={onUpdate} />
-      <SnoozeProgressCard task={task} onUpdate={onUpdate} columnsConfig={columnsConfig} />
+      <SnoozeProgressCard
+        task={task}
+        onUpdate={onUpdate}
+        columnsConfig={columnsConfig}
+        onOpenSnooze={onOpenSnooze}
+      />
       <TagsCard
         taskId={task.id}
         projectId={task.project_id}

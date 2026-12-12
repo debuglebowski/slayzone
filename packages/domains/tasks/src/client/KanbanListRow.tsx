@@ -24,6 +24,7 @@ import { SessionBackgroundMarker, useSessionState } from '@slayzone/terminal'
 import { useIsTaskViewOnly } from '@slayzone/projects/client'
 import { AssigneeBadge } from './AssigneeBadge'
 import { CardExtrasChips, CardNote, cardExtrasOf, useCardExtras } from './view-board/cardExtras'
+import type { TaskEdit } from './board-task-action'
 
 function PriorityBar({ priority }: { priority: number }): React.JSX.Element {
   return (
@@ -61,7 +62,7 @@ export interface ListRowProps {
   subTaskCount?: { done: number; total: number }
   disableDrag?: boolean
   allProjects?: Project[]
-  onUpdateTask?: (taskId: string, updates: Partial<Task>) => void
+  onUpdateTask?: (taskId: string, edit: TaskEdit) => void
   onArchiveTask?: (taskId: string) => void
   onDeleteTask?: (taskId: string) => Promise<void>
   tags?: Tag[]

@@ -5,6 +5,7 @@
  * refuses to delete a task linked to an integration (`linked_to_provider`).
  */
 import { Alert } from 'react-native'
+import { archiveTask, unarchiveTask } from '../task/task-actions'
 import { useTRPCClient } from '../trpc'
 import type { TaskWrites } from './use-task-writes'
 
@@ -38,9 +39,7 @@ export function useTaskActions(
           text: word,
           onPress: () =>
             void writes.run(() =>
-              archived
-                ? client.task.unarchive.mutate({ id: task.id })
-                : client.task.archive.mutate({ id: task.id })
+              archived ? unarchiveTask(client, task.id) : archiveTask(client, task.id)
             )
         }
       ]

@@ -114,8 +114,18 @@ vi.mock('@slayzone/projects/client', () => ({ TaskSharingCard: () => null }))
 vi.mock('./AssigneeCard', () => ({ AssigneeCard: () => null }))
 vi.mock('./DuplicateLinksCard', () => ({ DuplicateLinksCard: () => null }))
 vi.mock('./MentionedInCard', () => ({ MentionedInCard: () => null }))
-vi.mock('./SnoozeDialog', () => ({ SnoozeDialog: () => null }))
 vi.mock('./SnoozeMark', () => ({ useSnoozeDescription: () => null }))
+// The named task actions (Blocked, Snooze): each answers the tasks as written.
+const taskActions = vi.hoisted(() => ({
+  setTasksBlocked: vi.fn(async (): Promise<unknown[]> => []),
+  snoozeTasks: vi.fn(async (): Promise<unknown[]> => [])
+}))
+vi.mock('./taskActions', () => taskActions)
+// The status card's completion gate reads which agents are mid-reply (no session here).
+vi.mock('@slayzone/terminal/client', () => ({
+  useTerminalStateStore: { getState: () => ({ byId: {} }) },
+  midReplyTaskIds: () => new Set<string>()
+}))
 // ComputerCard -> ChangeComputerDialog -> WorkspaceDirPicker, whose module binds the
 // file-editor typed client (typedTrpc) at import. The picker is out of scope here.
 vi.mock('@slayzone/file-editor/client/WorkspaceDirPicker', () => ({
@@ -428,6 +438,7 @@ function renderSidebar(taskOverrides?: Partial<Task>) {
       taskTagIds={[]}
       onUpdate={vi.fn()}
       onTagsChange={vi.fn()}
+      onOpenSnooze={vi.fn()}
     />
   )
 }
@@ -605,25 +616,29 @@ describe('TaskMetadataSidebar', () => {
     expect(screen.getByRole('button', { name: 'Unblock' })).toBeDefined()
   })
 
-  it('clicking "Set blocked" calls updateTask with isBlocked: true', async () => {
+  it('clicking "Set blocked" runs the Blocked action', async () => {
     renderSidebar({ is_blocked: false })
     await screen.findByText('Fix API')
     fireEvent.click(screen.getAllByRole('button', { name: 'Set blocked' })[0])
     await waitFor(() => {
-      expect(mutationMocks['task.update']).toHaveBeenCalledWith({ id: 'task-1', isBlocked: true })
+      expect(taskActions.setTasksBlocked).toHaveBeenCalledWith(
+        ['task-1'],
+        { blocked: true },
+        expect.objectContaining({ client: expect.anything() })
+      )
     })
   })
 
-  it('clicking "Unblock" calls updateTask with isBlocked: false', async () => {
+  it('clicking "Unblock" runs the Blocked action, unblocking', async () => {
     renderSidebar({ is_blocked: true })
     await screen.findByText('Fix API')
     fireEvent.click(screen.getByRole('button', { name: 'Unblock' }))
     await waitFor(() => {
-      expect(mutationMocks['task.update']).toHaveBeenCalledWith({
-        id: 'task-1',
-        isBlocked: false,
-        blockedComment: null
-      })
+      expect(taskActions.setTasksBlocked).toHaveBeenCalledWith(
+        ['task-1'],
+        { blocked: false },
+        expect.objectContaining({ client: expect.anything() })
+      )
     })
   })
 
@@ -650,6 +665,7 @@ describe('TaskMetadataSidebar', () => {
           taskTagIds={[]}
           onUpdate={vi.fn()}
           onTagsChange={vi.fn()}
+          onOpenSnooze={vi.fn()}
         />
       )
     rerender(makeTask({ title: 'Renamed' }))
@@ -688,6 +704,7 @@ describe('TaskMetadataSidebar blockers across a tab switch', () => {
           taskTagIds={[]}
           onUpdate={vi.fn()}
           onTagsChange={vi.fn()}
+          onOpenSnooze={vi.fn()}
         />
       </Activity>
     )

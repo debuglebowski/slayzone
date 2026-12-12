@@ -108,6 +108,9 @@ run_vitest_files 'task delete confirmation + result handling' \
 # Task context menu: Acknowledge (Needs you → Idle) and Mark as unread (dot only).
 run_vitest_files 'task context menu: acknowledge + mark unread' \
   packages/domains/tasks/src/client/TaskContextMenu.acknowledge.test.tsx
+# Board undo restores what the hub wrote for a named action (block acknowledges...).
+run_vitest_files 'board undo: named task actions' \
+  packages/domains/tasks/src/client/useUndoableTaskActions.actions.test.tsx
 run_harness packages/domains/task/src/server/artifact-watcher.test.ts
 run_harness packages/domains/task/src/server/artifact-watcher.linux.test.ts
 run_harness packages/domains/task/src/client/views/viewPanelCommands.test.ts
@@ -1594,6 +1597,7 @@ run_harness packages/domains/task/src/server/ops/triage.test.ts
 run_harness packages/domains/task/src/server/snooze-wake.test.ts
 run_harness packages/domains/task/src/server/close-acknowledges.test.ts
 run_harness packages/domains/task/src/server/complete-tasks.test.ts
+run_harness packages/domains/task/src/server/task-actions.test.ts
 run_harness packages/domains/task/src/server/ops/chat-flag-seeding.test.ts
 run_harness packages/domains/task/src/server/ops/chat-starting-values.test.ts
 run_harness packages/domains/task/src/server/ops/task-paths-delegate.test.ts

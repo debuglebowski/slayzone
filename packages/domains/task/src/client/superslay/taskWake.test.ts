@@ -6,13 +6,18 @@ import type { BlockerWait, Task } from '@slayzone/task-contracts'
 
 const client = {
   task: {
-    update: { mutate: vi.fn(async () => ({})) },
     getBlockerWaits: { query: vi.fn(async (): Promise<BlockerWait[]> => []) },
     setBlockerWaits: { mutate: vi.fn(async () => undefined) }
   }
 }
 const getClientForTask = vi.fn(() => client)
 vi.mock('../trpc', () => ({ getClientForTask }))
+// The named actions (`taskActions.ts`): each answers the task as the hub wrote it.
+const snoozeTasks = vi.fn(async (_ids: string[], _until: string | null): Promise<Task[]> => [])
+const setTasksBlocked = vi.fn(
+  async (_ids: string[], _change: unknown, _opts?: unknown): Promise<Task[]> => []
+)
+vi.mock('../taskActions', () => ({ snoozeTasks, setTasksBlocked }))
 
 const { unblockTask, unsnoozeTask } = await import('./taskWake')
 
@@ -34,16 +39,23 @@ const task = (over: Partial<Task>): Task =>
 const done = { kind: 'category', category: 'completed' } as const
 
 describe('unsnoozeTask', () => {
-  it("ends the snooze on the task's hub; undo puts its time back", async () => {
+  it('ends the snooze (the Snooze action, on its own hub); undo puts its time back with the wake', async () => {
+    // The hub wakes it: unread, unacknowledged.
+    snoozeTasks.mockResolvedValueOnce([
+      task({ snoozed_until: null, acknowledged: false, needs_attention: true })
+    ])
     const change = await unsnoozeTask(task({ snoozed_until: '2099-01-01T00:00:00Z' }))
-    expect(getClientForTask).toHaveBeenCalledWith('t1')
-    expect(client.task.update.mutate).toHaveBeenCalledWith({ id: 't1', snoozedUntil: null })
+    expect(snoozeTasks).toHaveBeenCalledWith(['t1'], null)
     expect(change).toMatchObject({
       kind: 'unsnooze',
       taskId: 't1',
-      after: { snoozedUntil: null },
-      before: { snoozedUntil: '2099-01-01T00:00:00Z' }
+      after: { snoozedUntil: null, acknowledged: false, needsAttention: true },
+      before: { snoozedUntil: '2099-01-01T00:00:00Z', acknowledged: true, needsAttention: false }
     })
+  })
+
+  it('rejects when the task is gone', async () => {
+    await expect(unsnoozeTask(task({ snoozed_until: '2099-01-01T00:00:00Z' }))).rejects.toThrow()
   })
 })
 
@@ -53,6 +65,10 @@ describe('unblockTask', () => {
       { blockerTaskId: 'a', state: done, metAt: null },
       { blockerTaskId: 'b', state: done, metAt: 5 }
     ])
+    // The hub's unblock rule: note and time go with the flag; it asks for you again.
+    setTasksBlocked.mockResolvedValueOnce([
+      task({ is_blocked: false, acknowledged: false, needs_attention: true })
+    ])
     const change = await unblockTask(
       task({ is_blocked: true, blocked_comment: 'why', blocked_until: '2099-01-01T00:00:00Z' })
     )
@@ -61,8 +77,8 @@ describe('unblockTask', () => {
       blockers: [],
       refuseMet: false
     })
-    expect(client.task.update.mutate).toHaveBeenCalledWith({
-      id: 't1',
+    expect(setTasksBlocked).toHaveBeenCalledWith(['t1'], { blocked: false }, { client })
+    expect(change.after).toEqual({
       isBlocked: false,
       blockedComment: null,
       blockedUntil: null,
@@ -85,6 +101,7 @@ describe('unblockTask', () => {
   })
 
   it('blocked by hand only: no link writes, no extra', async () => {
+    setTasksBlocked.mockResolvedValueOnce([task({ is_blocked: false })])
     const change = await unblockTask(task({ is_blocked: true }))
     expect(client.task.setBlockerWaits.mutate).not.toHaveBeenCalled()
     expect(change.extra).toBeUndefined()

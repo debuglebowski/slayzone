@@ -22,6 +22,7 @@ import { noteMarkedUnread, useTabStore } from '@slayzone/tabs-state'
 import { useLiveSessionTaskIds, useSessionStateRaw } from '@slayzone/terminal/client'
 import { useTRPC, useTRPCClient } from './trpc'
 import { confirmTaskCompletion } from './completeOpenSubtasks'
+import { acknowledgeTasks, setTasksBlocked, snoozeTasks } from './taskActions'
 import { landedPatches, type TaskChange, type TaskChangePatch } from './superslay/taskChange'
 import { blockerLinksExtra, writeBlockerLinks } from './superslay/taskWake'
 import type { TaskActionOptions } from './superslay/superSlayPage'
@@ -81,10 +82,10 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
   markDone: (options?: TaskActionOptions) => Promise<TaskChange | null>
   /**
    * Marks the task blocked or not (unblocking drops its blocked comment). With
-   * `acknowledge`, blocking also acknowledges it when it can be (`acknowledgeable`):
-   * blocked, it no longer waits on you. What it changed, once it landed (null: failed).
+   * blocked, it no longer waits on you: the hub acknowledges it (`setTasksBlocked`).
+   * What it changed, once it landed (null: failed).
    */
-  setBlocked: (blocked: boolean, opts?: { acknowledge?: boolean }) => Promise<TaskChange | null>
+  setBlocked: (blocked: boolean) => Promise<TaskChange | null>
   /**
    * The Blocked dialog (SuperSlay's B): what the task is blocked on — tasks, each until
    * a state, and/or a note; blocked by hand, when to look again. Blocking acknowledges
@@ -154,10 +155,12 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
   const change = (
     kind: TaskChange['kind'],
     after: TaskChangePatch,
-    payload?: Record<string, unknown>
+    payload?: Record<string, unknown>,
+    // The write: `task.update` of `after`, or the named action that writes it.
+    write?: () => Promise<Task>
   ): Promise<TaskChange | null> => {
     return new Promise((resolve) => {
-      updateTask({ id: task.id, ...after })
+      ;(write ? write() : updateTask({ id: task.id, ...after }))
         .then((updated) => {
           input.onTaskUpdated(updated)
           // With what the hub changed along with it (Done acknowledges): undo restores it.
@@ -171,15 +174,25 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
     })
   }
 
+  const actionOpts = { client: trpcClient }
+  /** The one task an action wrote (none: it is gone). */
+  const first = (tasks: Task[]): Task => {
+    const [written] = tasks
+    if (!written) throw new Error('Task not found')
+    return written
+  }
+
   const unsnooze = (): void => {
-    trackTask(task.id, 'task_unsnoozed')
-    update({ snoozedUntil: null })
+    snoozeTasks([task.id], null, actionOpts)
+      .then((tasks) => input.onTaskUpdated(first(tasks)))
+      .catch(() => toast.error("Couldn't update the task"))
   }
 
   const acknowledge = async (options?: TaskActionOptions): Promise<TaskChange | null> => {
     if (options?.confirm && !(await options.confirm())) return null
-    trackTask(task.id, 'task_acknowledged')
-    return change('acknowledge', { acknowledged: true, needsAttention: false })
+    return change('acknowledge', { acknowledged: true, needsAttention: false }, undefined, () =>
+      acknowledgeTasks([task.id], actionOpts).then(first)
+    )
   }
 
   const setStatus = (status: string, options?: TaskActionOptions): Promise<TaskChange | null> =>
@@ -229,22 +242,12 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
   const markDone = (options?: TaskActionOptions): Promise<TaskChange | null> =>
     setStatus(getFirstCompletedStatus(input.columns) ?? 'done', options)
 
-  const setBlocked = (
-    blocked: boolean,
-    opts?: { acknowledge?: boolean }
-  ): Promise<TaskChange | null> => {
-    if (!blocked) {
-      trackTask(task.id, 'task_unblocked')
-      return change('unblock', { isBlocked: false, blockedComment: null })
-    }
-    trackTask(task.id, 'task_blocked', {})
-    const ack = !!opts?.acknowledge && acknowledgeable
-    if (ack) trackTask(task.id, 'task_acknowledged')
-    return change('block', {
-      isBlocked: true,
-      ...(ack ? { acknowledged: true, needsAttention: false } : {})
-    })
-  }
+  // Blocking acknowledges the task and unblocking drops its note and time: the hub's
+  // rules (`setTasksBlockedOp`), so undo restores what it changed with it.
+  const setBlocked = (blocked: boolean): Promise<TaskChange | null> =>
+    change(blocked ? 'block' : 'unblock', { isBlocked: blocked }, undefined, () =>
+      setTasksBlocked([task.id], { blocked }, actionOpts).then(first)
+    )
 
   /**
    * Who hears the Blocked dialog's outcome, taken once: by Mark blocked or Unblock as it
@@ -274,7 +277,7 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
     blockerLinksExtra(trpcClient, task.id, from, to)
 
   const openBlocked = async (): Promise<TaskChange | null> => {
-    if (!hubBlockedUntil) return setBlocked(!task.is_blocked, { acknowledge: true })
+    if (!hubBlockedUntil) return setBlocked(!task.is_blocked)
     settleBlocked(null)
     const waits = await trpcClient.task.getBlockerWaits.query({ taskId: task.id }).catch(() => null)
     if (!waits) {
@@ -306,28 +309,39 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
     )
     const settle = takeBlockedOutcome()
     const byHand = input.watches.length === 0
-    const ack = acknowledgeable
-    trackTask(task.id, 'task_blocked', { hasComment: String(!!input.comment) })
-    if (ack) trackTask(task.id, 'task_acknowledged')
-    const done = await change(
-      'block',
-      {
-        isBlocked: byHand,
-        blockedComment: input.comment,
-        // At the latest: lifts the reason, or ends the waits on tasks.
-        blockedUntil: input.until,
-        ...(ack ? { acknowledged: true, needsAttention: false } : {})
-      },
-      { blockers: input.watches.length, until: input.until }
-    )
+    const after = {
+      isBlocked: byHand,
+      blockedComment: input.comment,
+      // At the latest: lifts the reason, or ends the waits on tasks.
+      blockedUntil: input.until
+    }
+    const payload = { blockers: input.watches.length, until: input.until }
+    // By hand: the Blocked action. On tasks: the links block it (the hub acknowledges it
+    // as they land); the note and time go with them.
+    const done = byHand
+      ? await change('block', after, payload, () =>
+          setTasksBlocked(
+            [task.id],
+            { blocked: true, comment: input.comment, until: input.until },
+            actionOpts
+          ).then(first)
+        )
+      : await change('block', after, payload)
+    if (!byHand) trackTask(task.id, 'task_blocked', { hasComment: String(!!input.comment) })
     settle(done ? { ...done, extra: linksExtra(before, input.watches) } : null)
   }
 
   const unblock = (before: readonly TaskWatch[]): void => {
-    trackTask(task.id, 'task_unblocked')
     const settle = takeBlockedOutcome()
     void (before.length > 0 ? writeLinks([]) : Promise.resolve())
-      .then(() => change('unblock', { isBlocked: false, blockedComment: null, blockedUntil: null }))
+      .then(() =>
+        change(
+          'unblock',
+          { isBlocked: false, blockedComment: null, blockedUntil: null },
+          undefined,
+          () => setTasksBlocked([task.id], { blocked: false }, actionOpts).then(first)
+        )
+      )
       .then(
         (done) => settle(done ? { ...done, extra: linksExtra(before, []) } : null),
         () => {
@@ -427,8 +441,9 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
           onOpenChange={setCommentDialogOpen}
           initialComment={task.blocked_comment}
           onSubmit={(comment) => {
-            trackTask(task.id, 'task_blocked', { hasComment: 'true' })
-            update({ isBlocked: true, blockedComment: comment })
+            setTasksBlocked([task.id], { blocked: true, comment }, actionOpts)
+              .then((tasks) => input.onTaskUpdated(first(tasks)))
+              .catch(() => toast.error("Couldn't update the task"))
           }}
         />
       )}

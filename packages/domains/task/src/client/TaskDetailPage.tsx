@@ -30,6 +30,7 @@ import {
 import { terminalOnThisDevice } from './terminal-on-this-device'
 import { useTRPC, useTRPCClient } from './trpc'
 import { confirmTaskCompletion } from './completeOpenSubtasks'
+import { archiveTasks, snoozeTasks, unarchiveTasks } from './taskActions'
 import { useArtifactUpload } from '@slayzone/editor/hooks'
 import type { Task, PanelVisibility, UpdateTaskInput, GitTabId } from '@slayzone/task-contracts'
 import type { TaskTemplate } from '@slayzone/task-contracts'
@@ -393,7 +394,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   // the page in this window instead of the tab, so it does what the tab does.
   const embedded = !!embed && embed.shows !== 'page'
   const compact = compactProp || embedded
-  const { track, trackTask } = useTrack()
+  const { track } = useTrack()
   // The live board row (patched on every change, where optimistic edits land) for the
   // fields it carries; the task's own full row for the rest — the board may carry only
   // what a card shows. Before either, the suspense-loaded row (subtask race window).
@@ -682,8 +683,10 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   const [moveTargetId, setMoveTargetId] = useState<string | null>(null)
   const [duplicateDialogOpen, setDuplicateDialogOpen] = useState(false)
   const [archiveDialogOpen, setArchiveDialogOpen] = useState(false)
-  // The snooze dialog: the header's Snooze, the ⋮ menu's Snooze… and Cmd+K's Snooze….
+  // The task's one snooze dialog: the header's Snooze, the ⋮ menu's Snooze…, Cmd+K's
+  // Snooze…, the status menu's Snooze, the Details' Snooze card and SuperSlay's H.
   const [snoozeDialogOpen, setSnoozeDialogOpen] = useState(false)
+  const openSnooze = (): void => setSnoozeDialogOpen(true)
 
   // Templates for temporary tasks
   const { templates } = useTaskTemplates(task)
@@ -2526,8 +2529,8 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
 
   const handleUnarchive = async (): Promise<void> => {
     if (!task) return
-    const restored = await trpcClient.task.unarchive.mutate({ id: task.id })
-    handleTaskUpdate(restored)
+    const [restored] = await unarchiveTasks([task.id], { client: trpcClient })
+    if (restored) handleTaskUpdate(restored)
   }
 
   const handleArchive = async (): Promise<void> => {
@@ -2535,7 +2538,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     if (onArchiveTask) {
       await onArchiveTask(task.id)
     } else {
-      await trpcClient.task.archive.mutate({ id: task.id })
+      await archiveTasks([task.id], { client: trpcClient })
     }
     handleTaskUpdate({ ...task, archived_at: new Date().toISOString() })
     setArchiveDialogOpen(false)
@@ -2612,7 +2615,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     onInjectTitle: handleInjectTitle,
     onInjectDescription: handleInjectDescription,
     onCopyConversationId: handleCopyConversationId,
-    onOpenSnooze: () => setSnoozeDialogOpen(true),
+    onOpenSnooze: openSnooze,
     parentTask,
     templates,
     windowAction: isSecondaryWindow ? 'reattach' : hasOpenSecondary ? null : 'detach',
@@ -2672,7 +2675,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
       setMoveTargetId(id)
     },
     onDuplicate: () => setDuplicateDialogOpen(true),
-    onOpenSnooze: () => setSnoozeDialogOpen(true),
+    onOpenSnooze: openSnooze,
     onArchive: () => setArchiveDialogOpen(true),
     onUnarchive: () => void handleUnarchive(),
     onDelete: () => setDeleteDialogOpen(true),
@@ -2707,6 +2710,22 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
       ...landedPatches(from, { snoozedUntil: updated.snoozed_until }, updated),
       payload: kind === 'snooze' ? { until: updated.snoozed_until } : undefined
     })
+  }
+  /** The snooze dialog's Snooze (a time) or Unsnooze (null): `snoozeTasks`. */
+  const writeSnooze = (until: string | null): void => {
+    if (!task) return
+    if (snoozeOutcome.current) snoozeOutcome.current.chosen = true
+    const from = task
+    snoozeTasks([task.id], until, { client: trpcClient }).then(
+      ([updated]) => {
+        if (updated) handleTaskUpdate(updated)
+        snoozed(until === null ? 'unsnooze' : 'snooze', from, updated ?? null)
+      },
+      () => {
+        toast.error(until === null ? "Couldn't unsnooze the task" : "Couldn't snooze the task")
+        settleSnooze(null)
+      }
+    )
   }
 
   // Acknowledge: while the stopped agent still needs you (Needs you → Idle). Opening
@@ -2837,9 +2856,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     ) : null
   // Snooze, beside Acknowledge (shown with it): the other way to deal with the task for now.
   const snoozeButton =
-    showAcknowledge && !inSuperSlay ? (
-      <SnoozeButton snooze={task} onOpen={() => setSnoozeDialogOpen(true)} />
-    ) : null
+    showAcknowledge && !inSuperSlay ? <SnoozeButton snooze={task} onOpen={openSnooze} /> : null
   const titleRowPanels = (
     <div className="flex items-center gap-1 min-w-0">
       <GroupToggles
@@ -3073,6 +3090,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
       handleUnarchive,
       setArchiveDialogOpen,
       setDeleteDialogOpen,
+      openSnooze,
       settingsCardsGridRef,
       settingsCols,
       descFullHeight,
@@ -3322,6 +3340,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
                     project={project}
                     statusOptions={statusOptions}
                     onTaskUpdate={handleTaskUpdate}
+                    onOpenSnooze={openSnooze}
                   />
                 </fieldset>
               )}
@@ -3723,53 +3742,21 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
           }}
           description={task.title}
           snoozedUntil={task.snoozed_until}
-          onSnooze={(until) => {
-            trackTask(task.id, 'task_snoozed')
-            if (snoozeOutcome.current) snoozeOutcome.current.chosen = true
-            const from = task
-            updateTaskAsync({ id: task.id, snoozedUntil: until }).then(
-              (updated) => {
-                handleTaskUpdate(updated)
-                snoozed('snooze', from, updated)
-              },
-              () => {
-                toast.error("Couldn't snooze the task")
-                settleSnooze(null)
-              }
-            )
-          }}
-          onUnsnooze={() => {
-            trackTask(task.id, 'task_unsnoozed')
-            if (snoozeOutcome.current) snoozeOutcome.current.chosen = true
-            const from = task
-            updateTaskAsync({ id: task.id, snoozedUntil: null }).then(
-              (updated) => {
-                handleTaskUpdate(updated)
-                snoozed('unsnooze', from, updated)
-              },
-              () => {
-                toast.error("Couldn't unsnooze the task")
-                settleSnooze(null)
-              }
-            )
-          }}
+          onSnooze={writeSnooze}
+          onUnsnooze={() => writeSnooze(null)}
         />
       </MountWhenOpened>
       <AlertDialog open={archiveDialogOpen} onOpenChange={setArchiveDialogOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{isArchived ? 'Unarchive' : 'Archive'} Task</AlertDialogTitle>
+            <AlertDialogTitle>Archive Task</AlertDialogTitle>
             <AlertDialogDescription>
-              {isArchived
-                ? `Restore "${task?.title}" from the archive?`
-                : `Archive "${task?.title}"? You can restore it later from the archive.`}
+              {`Archive "${task?.title}"? You can restore it later from the archive.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={handleArchive}>
-              {isArchived ? 'Unarchive' : 'Archive'}
-            </AlertDialogAction>
+            <AlertDialogAction onClick={handleArchive}>Archive</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

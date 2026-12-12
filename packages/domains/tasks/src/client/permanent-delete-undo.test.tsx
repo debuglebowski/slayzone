@@ -7,6 +7,12 @@ vi.mock('@slayzone/transport/client', () => ({
   getHubIdForTask: () => undefined,
   useHubOwnershipStore: { getState: () => ({}) }
 }))
+vi.mock('@slayzone/task/client', () => ({
+  acknowledgeTasks: vi.fn(),
+  setTasksBlocked: vi.fn(),
+  snoozeTasks: vi.fn(),
+  unarchiveTasks: vi.fn()
+}))
 const { useUndoableTaskActions } = await import('./useUndoableTaskActions')
 
 test('permanent deletion never adds a restore action to Undo', async () => {

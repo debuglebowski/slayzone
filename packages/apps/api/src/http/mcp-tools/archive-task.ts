@@ -3,6 +3,7 @@ import { archiveTaskOp } from '@slayzone/task/server'
 import { ArchiveTaskInput } from '@slayzone/task-contracts'
 import { NOOP_TASK_BUS } from '../rest-api/types'
 import type { McpToolsDeps } from './types'
+import { completionDeps } from '../task-completion-guard'
 
 export function registerArchiveTaskTool(server: McpServer, deps: McpToolsDeps): void {
   server.tool(
@@ -37,7 +38,9 @@ export function registerArchiveTaskTool(server: McpServer, deps: McpToolsDeps): 
       try {
         archived = await archiveTaskOp(deps.db, id, {
           ipcMain: deps.taskBus ?? NOOP_TASK_BUS,
-          onMutation: deps.notifyRenderer
+          onMutation: deps.notifyRenderer,
+          // Archiving closes the task's tab (`archiveTasksOp`).
+          closeTaskTab: completionDeps(deps).closeTaskTab
         })
       } catch (err) {
         return {

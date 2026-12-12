@@ -204,13 +204,18 @@ export function openDemoHub(options: DemoHubOptions = {}): DemoHub {
     tasksChanged([task.id])
     return next
   }
-  const blockedTaskIds = (): string[] => {
+  /** Tasks a blocker link still holds (an open task they wait on). */
+  const linkBlockedIds = (): Set<string> => {
     const ids = new Set<string>()
     for (const [blocker, blocked] of blocks) {
       const b = tasks.get(blocker)
       if (!b || b.deleted_at || b.status === 'done') continue
       for (const id of blocked) ids.add(id)
     }
+    return ids
+  }
+  const blockedTaskIds = (): string[] => {
+    const ids = linkBlockedIds()
     for (const t of tasks.values()) if (t.is_blocked && !t.deleted_at) ids.add(t.id)
     return [...ids]
   }
@@ -379,54 +384,81 @@ export function openDemoHub(options: DemoHubOptions = {}): DemoHub {
     throw new Error(DEMO_UNAVAILABLE)
   }
 
+  /** A task's own fields, as the hub's `updateTask` writes them. */
+  const updateTask = (input: UpdateTaskInput): Task => {
+    const task = taskOrThrow(input.id)
+    const fields: Partial<Task> = {}
+    if (input.title !== undefined) fields.title = input.title
+    if (input.description !== undefined) fields.description = input.description
+    if (input.status !== undefined) fields.status = input.status
+    if (input.priority !== undefined) fields.priority = input.priority
+    if (input.progress !== undefined) fields.progress = input.progress
+    if (input.dueDate !== undefined) fields.due_date = input.dueDate
+    if (input.projectId !== undefined) fields.project_id = input.projectId
+    if (input.parentId !== undefined) fields.parent_id = input.parentId
+    if (input.agentId !== undefined) fields.agent_id = input.agentId
+    if (input.providerConfig !== undefined) fields.provider_config = input.providerConfig
+    if (input.needsAttention !== undefined) {
+      fields.needs_attention = input.needsAttention
+      fields.needs_attention_at = needsAttentionAtAfter(task, input.needsAttention, Date.now())
+    }
+    if (input.acknowledged !== undefined) fields.acknowledged = input.acknowledged
+    if (input.isBlocked !== undefined) fields.is_blocked = input.isBlocked
+    if (input.blockedComment !== undefined) fields.blocked_comment = input.blockedComment
+    // A snooze write replaces the whole snooze, as the hub's updateTask does.
+    const snooze = snoozeOfWrite(input)
+    if (snooze) fields.snoozed_until = snooze.until
+    // Unsnoozing wakes the task, as the hub's updateTask does (snooze.ts).
+    if (wakesFromSnooze(task, input)) {
+      const wake = snoozeWakePatch(Date.now())
+      if (input.needsAttention === undefined) {
+        fields.needs_attention = wake.needs_attention
+        fields.needs_attention_at = wake.needs_attention_at
+      }
+      if (input.acknowledged === undefined) fields.acknowledged = wake.acknowledged
+    }
+    if (input.assignee !== undefined) fields.assignee = input.assignee
+    if (input.pinned !== undefined) fields.pinned = input.pinned
+    if (input.agentId !== undefined) {
+      const main = tabs.find((t) => t.taskId === task.id && t.isMain)
+      if (main) {
+        main.mode = input.agentId
+        emit('taskTerminals.onChanged', { taskId: task.id })
+      }
+    }
+    return touch(task, fields)
+  }
+
+  /** Still blocked by another task (a link): blocking by hand flips no attention then. */
+  const blockedByLinks = (id: string): boolean => linkBlockedIds().has(id)
+
   const procs = procedures({
     // Board + tasks
     'task.loadBoardData': () => boardData(),
     'task.get': ({ id }) => tasks.get(id) ?? null,
-    'task.update': (raw) => {
-      const input = raw as UpdateTaskInput
-      const task = taskOrThrow(input.id)
-      const fields: Partial<Task> = {}
-      if (input.title !== undefined) fields.title = input.title
-      if (input.description !== undefined) fields.description = input.description
-      if (input.status !== undefined) fields.status = input.status
-      if (input.priority !== undefined) fields.priority = input.priority
-      if (input.progress !== undefined) fields.progress = input.progress
-      if (input.dueDate !== undefined) fields.due_date = input.dueDate
-      if (input.projectId !== undefined) fields.project_id = input.projectId
-      if (input.parentId !== undefined) fields.parent_id = input.parentId
-      if (input.agentId !== undefined) fields.agent_id = input.agentId
-      if (input.providerConfig !== undefined) fields.provider_config = input.providerConfig
-      if (input.needsAttention !== undefined) {
-        fields.needs_attention = input.needsAttention
-        fields.needs_attention_at = needsAttentionAtAfter(task, input.needsAttention, Date.now())
-      }
-      if (input.acknowledged !== undefined) fields.acknowledged = input.acknowledged
-      if (input.isBlocked !== undefined) fields.is_blocked = input.isBlocked
-      if (input.blockedComment !== undefined) fields.blocked_comment = input.blockedComment
-      // A snooze write replaces the whole snooze, as the hub's updateTask does.
-      const snooze = snoozeOfWrite(input)
-      if (snooze) fields.snoozed_until = snooze.until
-      // Unsnoozing wakes the task, as the hub's updateTask does (snooze.ts).
-      if (wakesFromSnooze(task, input)) {
-        const wake = snoozeWakePatch(Date.now())
-        if (input.needsAttention === undefined) {
-          fields.needs_attention = wake.needs_attention
-          fields.needs_attention_at = wake.needs_attention_at
-        }
-        if (input.acknowledged === undefined) fields.acknowledged = wake.acknowledged
-      }
-      if (input.assignee !== undefined) fields.assignee = input.assignee
-      if (input.pinned !== undefined) fields.pinned = input.pinned
-      if (input.agentId !== undefined) {
-        const main = tabs.find((t) => t.taskId === task.id && t.isMain)
-        if (main) {
-          main.mode = input.agentId
-          emit('taskTerminals.onChanged', { taskId: task.id })
-        }
-      }
-      return touch(task, fields)
-    },
+    'task.update': (raw) => updateTask(raw as UpdateTaskInput),
+    // The named task actions ('task-actions'), as the hub's ops (ops/task-actions.ts).
+    'task.acknowledge': ({ ids }) =>
+      [...new Set(ids)].map((id) => updateTask({ id, acknowledged: true, needsAttention: false })),
+    'task.setBlocked': ({ ids, blocked, comment }) =>
+      [...new Set(ids)].map((id) => {
+        const task = taskOrThrow(id)
+        // Blocking acknowledges the task; unblocking asks for you again (`updateTask`).
+        const flips = !!task.is_blocked !== blocked && !blockedByLinks(id)
+        return updateTask({
+          id,
+          isBlocked: blocked,
+          // Unblocking drops the block's note with it.
+          ...(blocked
+            ? comment !== undefined
+              ? { blockedComment: comment }
+              : {}
+            : { blockedComment: null }),
+          ...(flips ? { needsAttention: !blocked, acknowledged: blocked } : {})
+        })
+      }),
+    'task.snooze': ({ ids, until }) =>
+      [...new Set(ids)].map((id) => updateTask({ id, snoozedUntil: until })),
     'task.create': (raw) => {
       const input = raw as CreateTaskInput
       if (!projects.some((p) => p.id === input.projectId)) throw new Error('No such project')

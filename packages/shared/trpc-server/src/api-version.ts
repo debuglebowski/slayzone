@@ -138,7 +138,11 @@ export const HUB_FEATURES = [
   'rest',
   /** `rest.calendar.*`: Google Calendar (read only) for SuperSlay's rest. An older hub has
    *  none: Settings › Rest shows no Calendar section there. */
-  'rest-calendar'
+  'rest-calendar',
+  /** `task.acknowledge` / `task.setBlocked` / `task.snooze`: the named task actions, one
+   *  op each, single or bulk (ops/task-actions.ts). An older hub has none: the app writes
+   *  the same fields with `task.updateMany` there. */
+  'task-actions'
 ] as const
 export type HubFeature = (typeof HUB_FEATURES)[number]
 

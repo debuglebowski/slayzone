@@ -26,7 +26,8 @@ import {
   acrossHubsTasksChanged,
   withBoardDecoding,
   refreshTaskScopedQueries,
-  settleDeleteTaskResult
+  settleDeleteTaskResult,
+  archiveTasks as archiveTasksOnHub
 } from '@slayzone/task/client'
 import type { Project, ProjectGroup } from '@slayzone/projects-contracts'
 import type { Tag } from '@slayzone/tags/shared'
@@ -48,6 +49,13 @@ import {
   type RowEdits
 } from './optimistic-rows'
 import { reportBoardLoad, type BoardLoadReason } from './board-load-report'
+import {
+  optimisticPatchOf,
+  runBoardTaskAction,
+  taskActionOf,
+  type BoardTaskAction,
+  type TaskEdit
+} from './board-task-action'
 import { ArchivedRows, liveRowsOf } from './archived-rows'
 import { useBoardRoles, useSharingLiveUpdates } from '@slayzone/projects/client'
 import {
@@ -186,6 +194,7 @@ function toUpdateTaskFields(updates: Partial<Task>) {
     snoozedUntil: updates.snoozed_until,
     isBlocked: updates.is_blocked,
     blockedComment: updates.blocked_comment,
+    blockedUntil: updates.blocked_until,
     needsAttention: updates.needs_attention,
     acknowledged: updates.acknowledged
   }
@@ -198,6 +207,17 @@ export interface TaskUpdateOptions {
    * dialog (`confirmTaskCompletion`).
    */
   replay?: boolean
+  /**
+   * A named action's edit: handed the tasks as the hub wrote them (with what it
+   * changed along), once it took them — what an undo restores from.
+   */
+  onWritten?: (tasks: Task[]) => void
+}
+
+/** A named action run on the board, per owning hub. */
+interface BoardActionOutcome extends PerHubOutcome {
+  /** The tasks as their hubs wrote them. */
+  written: Task[]
 }
 
 /** What a row put into the board's mirror (`updateTask`) is. */
@@ -261,15 +281,15 @@ export interface UseTasksDataReturn {
   archiveTasks: (taskIds: string[]) => Promise<string[]>
   deleteTask: (taskId: string) => Promise<void>
   bulkDelete: (taskIds: string[]) => Promise<string[]>
-  /** Answers whether the hub took the update (on failure: rolled back, toasted). */
-  contextMenuUpdate: (
-    taskId: string,
-    updates: Partial<Task>,
-    opts?: TaskUpdateOptions
-  ) => Promise<boolean>
+  /**
+   * Answers whether the hub took the update (on failure: rolled back, toasted). A
+   * named action (`{ action }`) runs through its shared client function
+   * (`board-task-action.ts`); plain fields through `task.update`.
+   */
+  contextMenuUpdate: (taskId: string, edit: TaskEdit, opts?: TaskUpdateOptions) => Promise<boolean>
   bulkContextMenuUpdate: (
     taskIds: string[],
-    updates: Partial<Task>,
+    edit: TaskEdit,
     opts?: TaskUpdateOptions
   ) => Promise<string[]>
   setTaskPinned: (taskId: string, pinned: boolean) => void
@@ -1200,15 +1220,25 @@ export function useTasksData(): UseTasksDataReturn {
     }
   )
 
-  // Archive single task
-  const archiveTask = useCallback(
-    async (taskId: string) => {
-      const now = new Date().toISOString()
-      setTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, archived_at: now } : t)))
-      await clientForTask(taskId).task.archive.mutate({ id: taskId })
-    },
-    [clientForTask]
-  )
+  // Archive single task (`archiveTasks` of @slayzone/task/client: the hub stops its
+  // agents, closes its tab, archives its subtasks). A failure snaps it back, and throws.
+  const archiveTask = useCallback(async (taskId: string) => {
+    const now = new Date().toISOString()
+    let archivedAtBefore: string | null = null
+    setTasks((prev) =>
+      prev.map((t) => {
+        if (t.id !== taskId) return t
+        archivedAtBefore = t.archived_at
+        return { ...t, archived_at: now }
+      })
+    )
+    await archiveTasksOnHub([taskId]).catch((error: unknown) => {
+      setTasks((prev) =>
+        prev.map((t) => (t.id === taskId ? { ...t, archived_at: archivedAtBefore } : t))
+      )
+      throw error
+    })
+  }, [])
 
   // Archive multiple tasks — per owning hub; a failed hub's tasks un-archive again.
   const archiveTasks = useCallback(
@@ -1224,8 +1254,13 @@ export function useTasksData(): UseTasksDataReturn {
           return { ...t, archived_at: now }
         })
       )
-      const outcome = await runPerHub(taskIds, ownedTasks(), defaultHubId, clientForHub, (c, ids) =>
-        c.task.archiveMany.mutate({ ids })
+      // Per hub, so one hub's failure snaps back only its own tasks.
+      const outcome = await runPerHub(
+        taskIds,
+        ownedTasks(),
+        defaultHubId,
+        clientForHub,
+        (_c, ids) => archiveTasksOnHub(ids)
       )
       if (outcome.failedIds.size > 0) {
         setTasks((prev) =>
@@ -1298,6 +1333,52 @@ export function useTasksData(): UseTasksDataReturn {
     [clientForHub, defaultHubId]
   )
 
+  /**
+   * A named action (Acknowledge, Blocked, Snooze) on `ids`, through its one shared
+   * client function, per owning hub: the board's guess first, then the rows as each
+   * hub wrote them; a failed hub's tasks snap back.
+   */
+  const runTaskAction = useCallback(
+    async (ids: string[], action: BoardTaskAction): Promise<BoardActionOutcome> => {
+      const idSet = new Set(ids)
+      const patch = optimisticPatchOf(action)
+      const before = new Map<string, Task>()
+      setTasks((prev) =>
+        prev.map((t) => {
+          if (!idSet.has(t.id)) return t
+          before.set(t.id, t)
+          return { ...t, ...patch }
+        })
+      )
+      const markBlocked = (taskIds: Iterable<string>, blocked: boolean): void =>
+        setBlockedTaskIds((prev) => {
+          const next = new Set(prev)
+          for (const id of taskIds) {
+            if (blocked) next.add(id)
+            else next.delete(id)
+          }
+          return next
+        })
+      const blocked = action.kind === 'blocked' ? action.blocked : null
+      if (blocked !== null) markBlocked(ids, blocked)
+
+      const written: Task[] = []
+      const outcome = await runPerHub(ids, ownedTasks(), defaultHubId, clientForHub, (_c, hubIds) =>
+        runBoardTaskAction(hubIds, action).then((tasks) => {
+          written.push(...tasks)
+        })
+      )
+      for (const task of written) updateTask(task)
+      const { failedIds } = outcome
+      if (failedIds.size > 0) {
+        setTasks((prev) => prev.map((t) => (failedIds.has(t.id) ? (before.get(t.id) ?? t) : t)))
+        if (blocked !== null) markBlocked(failedIds, !blocked)
+      }
+      return { ...outcome, written }
+    },
+    [clientForHub, defaultHubId, updateTask]
+  )
+
   // Context menu update (status, priority, project, blocked).
   // Snapshot pattern keeps deps empty so the callback ref stays stable across
   // renders — prevents fanout re-renders in consumers (e.g. useUndoableTaskActions).
@@ -1306,7 +1387,21 @@ export function useTasksData(): UseTasksDataReturn {
   // Complete dialog); a cancel changes nothing and returns false. Undo/redo replay a
   // decision already made: `replay` skips the dialog.
   const contextMenuUpdate = useCallback(
-    async (taskId: string, updates: Partial<Task>, opts?: TaskUpdateOptions): Promise<boolean> => {
+    async (taskId: string, edit: TaskEdit, opts?: TaskUpdateOptions): Promise<boolean> => {
+      const action = taskActionOf(edit)
+      if (action) {
+        const outcome = await runTaskAction([taskId], action)
+        if (outcome.failedIds.size > 0) {
+          const { error } = outcome
+          toast.error(
+            `Couldn't update the task: ${error instanceof Error ? error.message : String(error)}`
+          )
+          return false
+        }
+        opts?.onWritten?.(outcome.written)
+        return true
+      }
+      const updates = edit as Partial<Task>
       const gate =
         updates.status && !opts?.replay ? await gateCompletion([taskId], updates.status) : null
       if (gate && !gate.proceed) return false
@@ -1351,19 +1446,23 @@ export function useTasksData(): UseTasksDataReturn {
         return false
       }
     },
-    [clientForTask, gateCompletion]
+    [clientForTask, gateCompletion, runTaskAction]
   )
 
   // Bulk context-menu update (status, priority, project, blocked, ...) — per owning
   // hub. Each hub's batch is all-or-nothing server-side; a failed hub's tasks snap
   // back and the toast says why.
   const bulkContextMenuUpdate = useCallback(
-    async (
-      taskIds: string[],
-      updates: Partial<Task>,
-      opts?: TaskUpdateOptions
-    ): Promise<string[]> => {
+    async (taskIds: string[], edit: TaskEdit, opts?: TaskUpdateOptions): Promise<string[]> => {
       if (taskIds.length === 0) return []
+      const action = taskActionOf(edit)
+      if (action) {
+        const outcome = await runTaskAction(taskIds, action)
+        toastBulkFailure('update', taskIds.length, outcome)
+        opts?.onWritten?.(outcome.written)
+        return taskIds.filter((id) => !outcome.failedIds.has(id))
+      }
+      const updates = edit as Partial<Task>
       const gate =
         updates.status && !opts?.replay ? await gateCompletion(taskIds, updates.status) : null
       if (gate && !gate.proceed) return []
@@ -1407,7 +1506,7 @@ export function useTasksData(): UseTasksDataReturn {
       if (failedIds.size === 0) void gate?.afterComplete()
       return taskIds.filter((id) => !failedIds.has(id))
     },
-    [clientForHub, defaultHubId, gateCompletion]
+    [clientForHub, defaultHubId, gateCompletion, runTaskAction]
   )
 
   // Reorder the pinned group — writes `pin_order = index` for the ordered ids

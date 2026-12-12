@@ -13,6 +13,7 @@ import type { AgentRow } from '../agents/hub-agents'
 import type { HubFeed } from '../hub-board'
 import { useHubFeeds } from '../hub-connections'
 import type { ProjectRef } from '../projects/hub-projects'
+import { acknowledgeTasks } from '../task/task-actions'
 import { type ChromeColors, useTheme } from '../theme'
 import { BottomSheet, Pill } from '../ui-kit/Chrome'
 import { AgentDot, UnreadDiamond } from '../ui-kit/TaskGlyphs'
@@ -56,11 +57,9 @@ export function AttentionSheet({
   const severalHubs = feeds.length > 1
 
   const acknowledge = (row: AgentRow) => {
-    clientFor(row.hubId)
-      .task.update.mutate({ id: row.task.id, acknowledged: true, needsAttention: false })
-      .catch((error: unknown) =>
-        Alert.alert("Couldn't acknowledge", error instanceof Error ? error.message : String(error))
-      )
+    acknowledgeTasks(clientFor(row.hubId), [row.task.id]).catch((error: unknown) =>
+      Alert.alert("Couldn't acknowledge", error instanceof Error ? error.message : String(error))
+    )
   }
 
   return (

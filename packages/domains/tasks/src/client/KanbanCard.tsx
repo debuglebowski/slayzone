@@ -32,6 +32,7 @@ import { AssigneeBadge } from './AssigneeBadge'
 import { TaskEstimateChip, useShowsEstimate } from './TaskEstimate'
 import { TaskPrStateChip, showsPrStateChip } from './TaskPrStateChip'
 import { CardExtrasChips, CardNote, cardExtrasOf, useCardExtras } from './view-board/cardExtras'
+import type { TaskEdit } from './board-task-action'
 
 interface KanbanCardProps {
   task: Task
@@ -46,7 +47,7 @@ interface KanbanCardProps {
   cardProperties?: CardProperties
   taskTagIds?: string[]
   tags?: Tag[]
-  onUpdateTask?: (taskId: string, updates: Partial<Task>) => void
+  onUpdateTask?: (taskId: string, edit: TaskEdit) => void
   onTaskTagsChange?: (taskId: string, tagIds: string[]) => void
 }
 

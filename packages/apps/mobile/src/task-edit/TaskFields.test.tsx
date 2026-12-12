@@ -7,6 +7,7 @@ it('retains a local title edit when another client renames the same task', async
   const writes = (title: string): TaskWrites => ({
     task: taskOf('same-id', { title }),
     update: jest.fn(async () => true),
+    updateWith: jest.fn(async () => true),
     error: null,
     setError: jest.fn(),
     run: async (work) => work(),

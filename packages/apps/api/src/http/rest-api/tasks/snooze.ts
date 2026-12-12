@@ -1,6 +1,6 @@
 import type { Express } from 'express'
 import { z } from 'zod'
-import { InvalidTaskUpdateError, updateTaskOp } from '@slayzone/task/server'
+import { InvalidTaskUpdateError, snoozeTasksOp } from '@slayzone/task/server'
 import type { RestApiDeps } from '../types'
 import { NOOP_TASK_BUS } from '../types'
 import { isResolveFailure, resolveByIdPrefix } from '../resolve'
@@ -70,13 +70,15 @@ export function registerSnoozeTaskRoutes(app: Express, deps: RestApiDeps): void 
       res.status(target.status).json({ ok: false, error: target.error })
       return
     }
-    await respond(res, () =>
-      updateTaskOp(
+    // The one Snooze path (`snoozeTasksOp`).
+    await respond(res, async () => {
+      const [task] = await snoozeTasksOp(
         deps.db,
-        { id: target.row.id, snoozedUntil: new Date(at).toISOString() },
+        { ids: [target.row.id], until: new Date(at).toISOString() },
         opDeps()
       )
-    )
+      return task
+    })
   })
 
   app.delete('/api/tasks/:id/snooze', async (req, res) => {
@@ -85,8 +87,9 @@ export function registerSnoozeTaskRoutes(app: Express, deps: RestApiDeps): void 
       res.status(target.status).json({ ok: false, error: target.error })
       return
     }
-    await respond(res, () =>
-      updateTaskOp(deps.db, { id: target.row.id, snoozedUntil: null }, opDeps())
-    )
+    await respond(res, async () => {
+      const [task] = await snoozeTasksOp(deps.db, { ids: [target.row.id], until: null }, opDeps())
+      return task
+    })
   })
 }

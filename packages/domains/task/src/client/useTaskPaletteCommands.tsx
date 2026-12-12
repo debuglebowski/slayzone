@@ -57,7 +57,8 @@ import {
   type PaletteCommand,
   type PaletteIcon,
   type PaletteScope,
-  type StatusOption
+  type StatusOption,
+  toast
 } from '@slayzone/ui'
 import { useDialogStore } from '@slayzone/dialogs'
 import { useTrack } from '@slayzone/telemetry/client'
@@ -71,6 +72,12 @@ import {
   type TaskTemplate
 } from '@slayzone/task-contracts'
 import { useBoardTasks } from './useBoardTasks'
+import {
+  setTasksBlocked,
+  snoozeTasks,
+  type BlockedChange,
+  type TaskActionOptions
+} from './taskActions'
 
 // Module-level so each priority keeps one component identity across rebuilds.
 const PRIORITY_ICONS = new Map<number, PaletteIcon>(
@@ -234,6 +241,25 @@ export function useTaskPaletteCommands(params: UseTaskPaletteCommandsParams): vo
   const update = useStableCallback(async (patch: Omit<Parameters<typeof updateTask>[0], 'id'>) => {
     if (!task) return
     onTaskUpdated(await updateTask({ id: task.id, ...patch }))
+  })
+  /** A named task action (Blocked, Snooze) on this task, through its page's hub. */
+  const act = useStableCallback(
+    (write: (opts: TaskActionOptions) => Promise<Task[]>): Promise<void> =>
+      write({ client: trpcClient })
+        .then(([written]) => {
+          if (written) onTaskUpdated(written)
+        })
+        .catch(() => {
+          toast.error("Couldn't update the task")
+        })
+  )
+  const setBlocked = useStableCallback((change: BlockedChange): Promise<void> => {
+    if (!task) return Promise.resolve()
+    return act((opts) => setTasksBlocked([task.id], change, opts))
+  })
+  const unsnooze = useStableCallback((): Promise<void> => {
+    if (!task) return Promise.resolve()
+    return act((opts) => snoozeTasks([task.id], null, opts))
   })
   const toggleBlocker = useStableCallback(async (blockerTaskId: string) => {
     if (!task) return
@@ -431,7 +457,7 @@ export function useTaskPaletteCommands(params: UseTaskPaletteCommandsParams): vo
           label: 'Unsnooze',
           keywords: 'wake snooze',
           icon: AlarmClockOff,
-          run: () => update({ snoozedUntil: null })
+          run: unsnooze
         })
       }
 
@@ -442,20 +468,14 @@ export function useTaskPaletteCommands(params: UseTaskPaletteCommandsParams): vo
               label: 'Unblock',
               keywords: 'blocked',
               icon: ShieldCheck,
-              run: () => {
-                trackTask(task.id, 'task_unblocked')
-                return update({ isBlocked: false, blockedComment: null })
-              }
+              run: () => setBlocked({ blocked: false })
             }
           : {
               id: 'block',
               label: 'Mark blocked',
               keywords: 'blocked',
               icon: ShieldAlert,
-              run: () => {
-                trackTask(task.id, 'task_blocked', {})
-                return update({ isBlocked: true })
-              }
+              run: () => setBlocked({ blocked: true })
             }
       )
       commands.push({
@@ -468,10 +488,7 @@ export function useTaskPaletteCommands(params: UseTaskPaletteCommandsParams): vo
           title: 'Blocked comment',
           placeholder: 'Why is this task blocked? Enter to save',
           initialValue: task.blocked_comment ?? '',
-          onSubmit: (comment) => {
-            trackTask(task.id, 'task_blocked', { hasComment: 'true' })
-            return update({ isBlocked: true, blockedComment: comment })
-          }
+          onSubmit: (comment) => setBlocked({ blocked: true, comment })
         }
       })
       if (task.blocked_comment) {

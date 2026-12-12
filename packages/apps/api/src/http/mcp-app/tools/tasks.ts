@@ -356,22 +356,10 @@ export const tasksSnooze = defineTool({
   name: 'tasks_snooze',
   title: 'Snooze a task',
   description:
-    'Snooze a task until a time, or until other tasks reach a state (e.g. done, or their agent stopped). Or wake it now.',
+    'Snooze a task until a time, or wake it now. To wait on other tasks, block on them (tasks_blockers).',
   input: {
     task: taskRef,
     until: z.string().optional().describe('Wake at this time, ISO'),
-    wait_for: z
-      .array(
-        z.object({
-          task: taskRef,
-          state: z
-            .string()
-            .describe('e.g. "done", a column name, "stopped" (agent idle), "needs-you"')
-        })
-      )
-      .optional()
-      .describe('Wake when these tasks reach their state'),
-    any: z.boolean().optional().describe('Wake when ANY of them gets there (default: all)'),
     wake_now: z.boolean().optional().describe('Unsnooze: wake it now')
   },
   hints: { readOnly: false, destructive: false, idempotent: true },
@@ -381,22 +369,11 @@ export const tasksSnooze = defineTool({
       await ctx.api({ method: 'DELETE', path: `/api/tasks/${ref.id}/snooze` })
       return reply(`"${ref.title}" is awake.`, { id: ref.id })
     }
-    const wait = args.wait_for?.length
-      ? await Promise.all(
-          args.wait_for.map(async (w) => ({
-            task: (await resolveTask(ctx, w.task)).id,
-            state: w.state
-          }))
-        )
-      : undefined
-    if (!args.until && !wait) throw new ToolFailure('Say until when, or which tasks to wait for.')
+    if (!args.until) throw new ToolFailure('Say until when.')
     await ctx.api({
       method: 'POST',
       path: `/api/tasks/${ref.id}/snooze`,
-      body: {
-        ...(args.until ? { until: args.until } : {}),
-        ...(wait ? { wait, match: args.any ? 'any' : 'all' } : {})
-      }
+      body: { until: args.until }
     })
     return reply(`Snoozed "${ref.title}".`, { id: ref.id })
   }

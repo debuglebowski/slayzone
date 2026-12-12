@@ -184,6 +184,35 @@ describe('demo hub: tRPC', () => {
     hub.dispose()
   })
 
+  it('runs the named task actions (the feature it advertises): acknowledge, blocked, snooze', async () => {
+    const client = clientOf(demo())
+    const id = DEMO_IDS.darkMode
+    const [acked] = await client.task.acknowledge.mutate({ ids: [id] })
+    expect([acked.acknowledged, acked.needs_attention]).toEqual([true, false])
+
+    const [blocked] = await client.task.setBlocked.mutate({
+      ids: [id],
+      blocked: true,
+      comment: 'Waiting on legal'
+    })
+    expect([blocked.is_blocked, blocked.blocked_comment, blocked.acknowledged]).toEqual([
+      true,
+      'Waiting on legal',
+      true
+    ])
+    // Unblocking drops the note and asks for you again.
+    const [unblocked] = await client.task.setBlocked.mutate({ ids: [id], blocked: false })
+    expect([unblocked.is_blocked, unblocked.blocked_comment, unblocked.needs_attention]).toEqual([
+      false,
+      null,
+      true
+    ])
+
+    const until = new Date(Date.now() + 3_600_000).toISOString()
+    const [snoozed] = await client.task.snooze.mutate({ ids: [id], until })
+    expect(snoozed.snoozed_until).toBe(until)
+  })
+
   it('serves the blockers push (the demo’s agents never block)', () => {
     expect(demo().backend.subscriptions?.['pty.onWaitingOn']).toBeInstanceOf(Function)
   })

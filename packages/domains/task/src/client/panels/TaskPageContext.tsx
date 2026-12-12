@@ -229,6 +229,8 @@ export interface SettingsPanelContext {
   handleUnarchive: () => Promise<void>
   setArchiveDialogOpen: SetState<boolean>
   setDeleteDialogOpen: SetState<boolean>
+  /** Opens the task's one snooze dialog (the page's). */
+  openSnooze: () => void
   // Cards
   settingsCardsGridRef: RefObject<HTMLDivElement | null>
   settingsCols: number

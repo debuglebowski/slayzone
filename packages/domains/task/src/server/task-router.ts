@@ -29,6 +29,7 @@ import {
   snoozeWatchStateSchema,
   SNOOZE_WATCH_LIMIT,
   type CreateTaskInput,
+  type Task,
   type TaskLayoutChangedEvent,
   type UpdateTaskInput
 } from '@slayzone/task-contracts'
@@ -38,6 +39,12 @@ import { findTaskMentions } from './mentions'
 
 /** The acting user: tasks they read carry their own workspace (T-100). */
 const me = (ctx: Pick<TrpcContext, 'principal'>): string | null => ctx.principal?.userId ?? null
+
+/** Tasks as the caller sees them: their own workspace (worktree, branch) laid over. */
+const withWorkspaces = async (
+  ctx: Pick<TrpcContext, 'principal' | 'db'>,
+  tasks: Task[]
+): Promise<Task[]> => (me(ctx) ? overlayWorkspaces(ctx.db, tasks, me(ctx)) : tasks)
 import {
   conversationInOtherTabMessage,
   liveConversationSession,
@@ -315,6 +322,33 @@ export const taskRouter = router({
       }
     }),
 
+  // The task actions taken by name — one op each, single or bulk (ops/task-actions.ts).
+  // Each answers the tasks as written: undo restores what the hub changed with it.
+  acknowledge: publicProcedure
+    .input(z.object({ ids: z.array(z.string()).min(1) }))
+    .mutation(async ({ ctx, input }) =>
+      withWorkspaces(ctx, await asBadRequest(() => ops().acknowledgeTasksOp(ctx.db, input, deps())))
+    ),
+
+  setBlocked: publicProcedure
+    .input(
+      z.object({
+        ids: z.array(z.string()).min(1),
+        blocked: z.boolean(),
+        comment: z.string().nullable().optional(),
+        until: z.string().nullable().optional()
+      })
+    )
+    .mutation(async ({ ctx, input }) =>
+      withWorkspaces(ctx, await asBadRequest(() => ops().setTasksBlockedOp(ctx.db, input, deps())))
+    ),
+
+  snooze: publicProcedure
+    .input(z.object({ ids: z.array(z.string()).min(1), until: z.string().nullable() }))
+    .mutation(async ({ ctx, input }) =>
+      withWorkspaces(ctx, await asBadRequest(() => ops().snoozeTasksOp(ctx.db, input, deps())))
+    ),
+
   // "Start fresh" / reset conversation: a reset intent (`session_resets`) the hub
   // delivers to the task's computers, whose session ledger then resolves no earlier
   // session for the tab (robustness plan §9). Works with the computer offline.
@@ -502,8 +536,12 @@ export const taskRouter = router({
     return r
   }),
 
+  // Archiving closes the tasks' tabs (`archiveTasksOp`).
   archive: publicProcedure.input(z.object({ id: z.string() })).mutation(async ({ ctx, input }) => {
-    const r = await ops().archiveTaskOp(ctx.db, input.id, deps())
+    const r = await ops().archiveTaskOp(ctx.db, input.id, {
+      ...deps(),
+      closeTaskTab: getTaskCompletionDeps().closeTaskTab
+    })
     if (!r) throw new TRPCError({ code: 'NOT_FOUND', message: 'Task not found' })
     if (me(ctx)) return (await overlayWorkspace(ctx.db, r, me(ctx))) ?? r
     return r
@@ -511,7 +549,12 @@ export const taskRouter = router({
 
   archiveMany: publicProcedure
     .input(z.object({ ids: z.array(z.string()) }))
-    .mutation(({ ctx, input }) => ops().archiveManyTasksOp(ctx.db, input.ids, deps())),
+    .mutation(({ ctx, input }) =>
+      ops().archiveManyTasksOp(ctx.db, input.ids, {
+        ...deps(),
+        closeTaskTab: getTaskCompletionDeps().closeTaskTab
+      })
+    ),
 
   unarchive: publicProcedure
     .input(z.object({ id: z.string() }))

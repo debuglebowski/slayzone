@@ -1,16 +1,14 @@
-import { useState } from 'react'
 import { AlarmClock, Gauge, X } from 'lucide-react'
 import { useMutation } from '@tanstack/react-query'
-import { useTRPC } from './trpc'
+import { useTRPC, useTRPCClient } from './trpc'
+import { snoozeTasks } from './taskActions'
 import type { Task } from '@slayzone/task-contracts'
 import type { Project } from '@slayzone/projects-contracts'
 import { isCompletedStatus } from '@slayzone/projects-contracts'
-import { MountWhenOpened } from '@slayzone/ui'
-import { Button } from '@slayzone/ui'
+import { Button, toast } from '@slayzone/ui'
 import { cn } from '@slayzone/ui'
 import { useTrack } from '@slayzone/telemetry/client'
 import { TaskProgressPopover } from './TaskProgressPopover'
-import { SnoozeDialog } from './SnoozeDialog'
 import { useSnoozeDescription } from './SnoozeMark'
 import { formatSnoozeWhen } from '@slayzone/task-contracts/snooze-time'
 
@@ -18,28 +16,27 @@ interface SnoozeProgressCardProps {
   task: Task
   onUpdate: (task: Task) => void
   columnsConfig: Project['columns_config'] | undefined
+  /** Opens the task page's snooze dialog. */
+  onOpenSnooze: () => void
 }
 
 export function SnoozeProgressCard({
   task,
   onUpdate,
-  columnsConfig
+  columnsConfig,
+  onOpenSnooze
 }: SnoozeProgressCardProps): React.JSX.Element {
   const { trackTask } = useTrack()
   const trpc = useTRPC()
+  const trpcClient = useTRPCClient()
   const updateTask = useMutation(trpc.task.update.mutationOptions())
-  const [snoozeOpen, setSnoozeOpen] = useState(false)
 
-  const handleSnooze = async (until: string): Promise<void> => {
-    trackTask(task.id, 'task_snoozed')
-    const updated = await updateTask.mutateAsync({ id: task.id, snoozedUntil: until })
-    onUpdate(updated)
-  }
-
-  const handleUnsnooze = async (): Promise<void> => {
-    trackTask(task.id, 'task_unsnoozed')
-    const updated = await updateTask.mutateAsync({ id: task.id, snoozedUntil: null })
-    onUpdate(updated)
+  const handleUnsnooze = (): void => {
+    snoozeTasks([task.id], null, { client: trpcClient })
+      .then(([updated]) => {
+        if (updated) onUpdate(updated)
+      })
+      .catch(() => toast.error("Couldn't unsnooze the task"))
   }
 
   const handleProgressChange = async (progress: number): Promise<void> => {
@@ -60,7 +57,7 @@ export function SnoozeProgressCard({
             <button
               type="button"
               title={snooze.long}
-              onClick={() => setSnoozeOpen(true)}
+              onClick={onOpenSnooze}
               className="min-w-0 flex-1 truncate text-left"
             >
               {formatSnoozeWhen(new Date(task.snoozed_until as string))}
@@ -78,22 +75,12 @@ export function SnoozeProgressCard({
           <Button
             variant="outline"
             className="w-full justify-start text-muted-foreground"
-            onClick={() => setSnoozeOpen(true)}
+            onClick={onOpenSnooze}
           >
             <AlarmClock className="mr-2 size-4" />
             Not snoozed
           </Button>
         )}
-        <MountWhenOpened open={snoozeOpen}>
-          <SnoozeDialog
-            open={snoozeOpen}
-            onOpenChange={setSnoozeOpen}
-            description={task.title}
-            snoozedUntil={task.snoozed_until}
-            onSnooze={handleSnooze}
-            onUnsnooze={handleUnsnooze}
-          />
-        </MountWhenOpened>
       </div>
       <div>
         <label className="mb-1 block text-sm text-muted-foreground">Progress</label>

@@ -1803,9 +1803,13 @@ export async function updateTask(db: SlayzoneDb, data: UpdateTaskInput): Promise
     fields.push('is_blocked = ?')
     values.push(data.isBlocked ? 1 : 0)
   }
+  // Unblocking drops the block's note, as it drops its time (below); a note sent with it wins.
   if (data.blockedComment !== undefined) {
     fields.push('blocked_comment = ?')
     values.push(data.blockedComment)
+  } else if (data.isBlocked === false) {
+    fields.push('blocked_comment = ?')
+    values.push(null)
   }
   // When a block by hand lifts (`blocked_until`; the waker, `blocker-wake.ts`): set with
   // it, and gone with the block.

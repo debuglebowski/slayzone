@@ -33,6 +33,8 @@ export interface TaskWrites {
   setError: (error: string | null) => void
   /** Shows `shown` at once and sends `input`; resolves once the hub has answered. */
   update: (shown: ShownFields, input: Omit<UpdateTaskInput, 'id'>) => Promise<boolean>
+  /** Like `update`, with another write of the task (a named action: `setTasksBlocked`). */
+  updateWith: (shown: ShownFields, write: () => Promise<unknown>) => Promise<boolean>
   /** Any other write of this task (archive, delete, tags…): its failure becomes `error`. */
   run: <T>(write: () => Promise<T>) => Promise<T | undefined>
   /** Loads the hub's board again (what every task screen shows). */
@@ -77,7 +79,7 @@ export function useTaskWrites(hubTask: BoardTask): TaskWrites {
       return { taskId, fields }
     })
 
-  const update: TaskWrites['update'] = (shown, input) => {
+  const updateWith: TaskWrites['updateWith'] = (shown, write) => {
     const taskId = hubTask.id
     const keys = Object.keys(shown) as FieldKey[]
     setError(null)
@@ -86,8 +88,7 @@ export function useTaskWrites(hubTask: BoardTask): TaskWrites {
       for (const k of keys) fields[k] = { value: shown[k], base: hubTask[k] }
       return { taskId, fields }
     })
-    return client.task.update
-      .mutate({ id: taskId, ...input })
+    return write()
       .then(() => {
         refresh()
         return true
@@ -99,6 +100,9 @@ export function useTaskWrites(hubTask: BoardTask): TaskWrites {
         return false
       })
   }
+
+  const update: TaskWrites['update'] = (shown, input) =>
+    updateWith(shown, () => client.task.update.mutate({ id: hubTask.id, ...input }))
 
   const run: TaskWrites['run'] = (write) => {
     setError(null)
@@ -113,5 +117,5 @@ export function useTaskWrites(hubTask: BoardTask): TaskWrites {
       })
   }
 
-  return { task, error, setError, update, run, refresh }
+  return { task, error, setError, update, updateWith, run, refresh }
 }

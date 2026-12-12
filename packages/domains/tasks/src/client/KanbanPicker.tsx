@@ -11,11 +11,12 @@ import {
 } from '@slayzone/ui'
 import type { PickerState } from './useKanbanKeyboard'
 import { PRIORITY_LABELS } from './kanban'
+import type { TaskEdit } from './board-task-action'
 
 interface KanbanPickerProps {
   pickerState: PickerState | null
   onClose: () => void
-  onUpdateTask: (taskId: string, updates: Partial<Task>) => void
+  onUpdateTask: (taskId: string, edit: TaskEdit) => void
   tasks: Task[]
   columns?: ColumnConfig[] | null
   cardRefs: React.MutableRefObject<Map<string, HTMLDivElement>>

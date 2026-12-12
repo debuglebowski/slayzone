@@ -4,6 +4,7 @@ import type { RestApiDeps } from '../types'
 import { NOOP_TASK_BUS } from '../types'
 import { isResolveFailure, resolveByIdPrefix } from '../resolve'
 import { respondFrameTooLarge } from '../computer-frame-limit'
+import { completionDeps } from './_agent-guard'
 
 /**
  * POST /api/tasks/:id/archive — archive a task (CLI `slay tasks archive`).
@@ -35,7 +36,9 @@ export function registerArchiveTaskRoute(app: Express, deps: RestApiDeps): void 
       }
       const task = await archiveTaskOp(deps.db, resolved.row.id, {
         ipcMain: deps.taskBus ?? NOOP_TASK_BUS,
-        onMutation: deps.notifyRenderer
+        onMutation: deps.notifyRenderer,
+        // Archiving closes the task's tab (`archiveTasksOp`).
+        closeTaskTab: completionDeps(deps).closeTaskTab
       })
       if (!task) {
         res.status(404).json({ ok: false, error: `Task not found: ${req.params.id}` })

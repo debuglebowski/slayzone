@@ -1,15 +1,15 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useTRPC } from './trpc'
+import { useTRPC, useTRPCClient } from './trpc'
+import { setTasksBlocked, type BlockedChange } from './taskActions'
 import { Check, ListChecks, MessageSquare, SearchIcon, X } from 'lucide-react'
 import type { BlockerMatch, SnoozeWatchState, Task } from '@slayzone/task-contracts'
 import type { Project } from '@slayzone/projects-contracts'
 import { isTerminalStatus } from '@slayzone/projects-contracts'
 import { SegmentedControl, SplitButton, SplitButtonItem } from '@slayzone/ui'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@slayzone/ui'
-import { Button } from '@slayzone/ui'
+import { Button, toast } from '@slayzone/ui'
 import { Input, Textarea } from '@slayzone/ui'
-import { useTrack } from '@slayzone/telemetry/client'
 import { BlockerStatusIcon } from './BlockerStatusIcon'
 import { useBoardTasks } from './useBoardTasks'
 import { useHubHasFeature } from './useHubHasFeature'
@@ -40,8 +40,8 @@ export function BlockedBySection({
   addBlockerSearch,
   setAddBlockerSearch
 }: BlockedBySectionProps): React.JSX.Element {
-  const { trackTask } = useTrack()
   const trpc = useTRPC()
+  const trpcClient = useTRPCClient()
   const updateTask = useMutation(trpc.task.update.mutationOptions())
   const addBlocker = useMutation(trpc.task.addBlocker.mutationOptions())
   const removeBlocker = useMutation(trpc.task.removeBlocker.mutationOptions())
@@ -94,32 +94,29 @@ export function BlockedBySection({
     })
   }
 
-  const handleSetBlocked = async (): Promise<void> => {
-    trackTask(task.id, 'task_blocked', {})
-    const updated = await updateTask.mutateAsync({ id: task.id, isBlocked: true })
-    onUpdate(updated)
-  }
+  /** Blocked by hand, or not (`setTasksBlocked`): true once it landed. */
+  const setBlocked = (change: BlockedChange): Promise<boolean> =>
+    setTasksBlocked([task.id], change, { client: trpcClient }).then(
+      ([updated]) => {
+        if (updated) onUpdate(updated)
+        return true
+      },
+      () => {
+        toast.error("Couldn't update the task")
+        return false
+      }
+    )
 
-  const handleUnblock = async (): Promise<void> => {
-    trackTask(task.id, 'task_unblocked')
-    const updated = await updateTask.mutateAsync({
-      id: task.id,
-      isBlocked: false,
-      blockedComment: null
-    })
-    onUpdate(updated)
-  }
+  const handleSetBlocked = (): void => void setBlocked({ blocked: true })
 
-  const handleSetBlockedWithComment = async (): Promise<void> => {
-    trackTask(task.id, 'task_blocked', { hasComment: 'true' })
-    const updated = await updateTask.mutateAsync({
-      id: task.id,
-      isBlocked: true,
-      blockedComment: blockedComment.trim() || null
+  const handleUnblock = (): void => void setBlocked({ blocked: false })
+
+  const handleSetBlockedWithComment = (): void => {
+    void setBlocked({ blocked: true, comment: blockedComment.trim() || null }).then((ok) => {
+      if (!ok) return
+      setCommentDialogOpen(false)
+      setBlockedComment('')
     })
-    onUpdate(updated)
-    setCommentDialogOpen(false)
-    setBlockedComment('')
   }
 
   return (

@@ -194,7 +194,8 @@ export function DetailsBody(): React.JSX.Element {
     isArchived,
     handleUnarchive,
     setArchiveDialogOpen,
-    setDeleteDialogOpen
+    setDeleteDialogOpen,
+    openSnooze
   } = settings
   // Each Details shows its own picker (Settings and a Details panel may both be open).
   const [baseDirPickerOpen, setBaseDirPickerOpen] = useState(false)
@@ -207,6 +208,7 @@ export function DetailsBody(): React.JSX.Element {
         onUpdate={handleTaskUpdate}
         onTagsChange={handleTagsChange}
         onTagCreated={(tag) => setTags((prev) => [...prev, tag])}
+        onOpenSnooze={openSnooze}
       />
 
       <div className="flex flex-col gap-3 mt-5">

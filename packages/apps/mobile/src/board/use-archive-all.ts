@@ -1,11 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Alert } from 'react-native'
 import type { BoardData } from '../hub-board'
+import { archiveTasks } from '../task/task-actions'
 import { useTRPC, useTRPCClient } from '../trpc'
 
 /**
  * Archives tasks on the hub of the nearest `HubScope` (the board's project's hub, which
- * owns them) in one `task.archiveMany` — desktop's "Archive all" of a completed column.
+ * owns them) in one `task.archiveMany` (`archiveTasks`) — desktop's "Archive all" of a completed column.
  * Optimistic like desktop: the tasks leave the board at once; a failure puts them back,
  * reloads the board, and says why.
  */
@@ -28,7 +29,7 @@ export function useArchiveAll(): (taskIds: readonly string[]) => Promise<void> {
         tasks: data.tasks.map((t) => (ids.has(t.id) ? { ...t, archived_at: now } : t))
       })
     }
-    await client.task.archiveMany.mutate({ ids: [...taskIds] }).catch((error: unknown) => {
+    await archiveTasks(client, taskIds).catch((error: unknown) => {
       for (const [key, data] of snapshot) queryClient.setQueryData(key, data)
       void queryClient.invalidateQueries(filter)
       Alert.alert(

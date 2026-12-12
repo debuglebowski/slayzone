@@ -11,6 +11,7 @@ import { cn, getColumnStatusStyle, IconButton } from '@slayzone/ui'
 import { ChevronDown, Plus } from 'lucide-react'
 import { SortableListRow } from './KanbanListRow'
 import { GroupMark } from './KanbanGroupMark'
+import type { TaskEdit } from './board-task-action'
 
 // ── Droppable group wrapper ──
 
@@ -41,7 +42,7 @@ interface GroupSectionProps {
   subTaskCounts: Map<string, { done: number; total: number }>
   isDragging?: boolean
   allProjects?: Project[]
-  onUpdateTask?: (taskId: string, updates: Partial<Task>) => void
+  onUpdateTask?: (taskId: string, edit: TaskEdit) => void
   onArchiveTask?: (taskId: string) => void
   onDeleteTask?: (taskId: string) => Promise<void>
   tags?: Tag[]

@@ -179,3 +179,12 @@ export {
   useSuperSlay,
   useSuperSlayButton
 } from './superslay/superSlayStore'
+export {
+  acknowledgeTasks,
+  setTasksBlocked,
+  snoozeTasks,
+  archiveTasks,
+  unarchiveTasks,
+  type BlockedChange,
+  type TaskActionOptions as TaskActionCallOptions
+} from './taskActions'

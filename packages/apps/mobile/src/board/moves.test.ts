@@ -105,8 +105,9 @@ describe('planDrop', () => {
       })
     ).toEqual({
       taskId: 'a',
-      update: { id: 'a', isBlocked: true },
+      update: null,
       reorder: null,
+      blocked: true,
       clearBlockers: false
     })
 
@@ -118,8 +119,9 @@ describe('planDrop', () => {
     })
     expect(out).toEqual({
       taskId: 'a',
-      update: { id: 'a', status: 'in_progress', isBlocked: false, blockedComment: null },
+      update: { id: 'a', status: 'in_progress' },
       reorder: ['d', 'e', 'a'],
+      blocked: false,
       clearBlockers: true
     })
   })
