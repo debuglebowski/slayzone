@@ -26,7 +26,13 @@ import {
 // electron entry here would drag the whole pty/chat cluster into the
 // standalone server bundle and crash it on the `electron` npm shim.
 import { onTaskReachedTerminal } from '@slayzone/terminal/hub'
-import { createImportedTaskOp } from '@slayzone/task/server'
+import {
+  archiveTaskIfIdleOp,
+  createImportedTaskOp,
+  getTaskCompletionDeps,
+  getTaskOnMutation,
+  unarchiveTaskOp
+} from '@slayzone/task/server'
 import { getAdapter, getRegisteredProviders } from './adapters'
 import type { NormalizedIssue, ProviderAdapter } from './adapters'
 
@@ -343,6 +349,50 @@ function localPriorityToExtras(priority: number): number {
 
 // --- Unified sync ---
 
+/**
+ * A change that came from the provider leaves the task as in sync with it as it was:
+ * its `updated_at` stays pinned to the issue's (as a pull leaves it), or the next sync
+ * would push the change back as a local edit.
+ */
+async function keepingSyncPin<T>(
+  db: SlayzoneDb,
+  taskId: string,
+  apply: () => Promise<T>
+): Promise<T> {
+  const before = await db.get<{ updated_at: string }>('SELECT updated_at FROM tasks WHERE id = ?', [
+    taskId
+  ])
+  const out = await apply()
+  if (before)
+    await db.run('UPDATE tasks SET updated_at = ? WHERE id = ?', [before.updated_at, taskId])
+  return out
+}
+
+/**
+ * The issue was archived, closed or deleted on the provider: archive the task as every
+ * archive does (`archiveTasksOp`: subtasks, agents stopped, checkouts removed, tabs
+ * closed, history). While an agent of it is mid-reply it is left as it is: the next
+ * sync tries again. No completion bus — that would push the archive back to the
+ * provider it came from.
+ */
+async function archiveFromRemote(db: SlayzoneDb, taskId: string): Promise<void> {
+  const { midReplySessionIds, closeTaskTab } = getTaskCompletionDeps()
+  await keepingSyncPin(db, taskId, () =>
+    archiveTaskIfIdleOp(db, taskId, {
+      onMutation: getTaskOnMutation(),
+      midReplySessionIds,
+      closeTaskTab
+    })
+  )
+}
+
+/** The issue is open again on the provider: unarchive the task (no push back). */
+async function unarchiveFromRemote(db: SlayzoneDb, taskId: string): Promise<void> {
+  await keepingSyncPin(db, taskId, () =>
+    unarchiveTaskOp(db, taskId, { onMutation: getTaskOnMutation() })
+  )
+}
+
 export async function runProviderSync(
   db: SlayzoneDb,
   provider: IntegrationProvider,
@@ -454,11 +504,8 @@ export async function runProviderSync(
 
         if (!remoteIssue) {
           // Issue gone — archive local task
-          await db
-            .prepare(
-              "UPDATE tasks SET archived_at = datetime('now') WHERE id = ? AND archived_at IS NULL"
-            )
-            .run(link.task_id)
+          const gone = await loadTask(db, link.task_id)
+          if (gone && !gone.archived_at) await archiveFromRemote(db, gone.id)
           await markLinkSynced(db, link)
           result.pulled += 1
           continue
@@ -536,11 +583,9 @@ export async function runProviderSync(
 
         // Archive sync
         if (remoteIssue.isArchived && !task.archived_at) {
-          await db
-            .prepare("UPDATE tasks SET archived_at = datetime('now') WHERE id = ?")
-            .run(task.id)
+          await archiveFromRemote(db, task.id)
         } else if (!remoteIssue.isArchived && task.archived_at) {
-          await db.prepare('UPDATE tasks SET archived_at = NULL WHERE id = ?').run(task.id)
+          await unarchiveFromRemote(db, task.id)
         }
 
         await markLinkSynced(db, link)

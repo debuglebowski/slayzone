@@ -7,7 +7,7 @@
 import crypto from 'node:crypto'
 import { afterAll, describe, expect, test } from 'vitest'
 import { createTestHarness } from '../../../../shared/test-utils/ipc-harness.js'
-import { archiveTasksOp } from './ops/archive-many.js'
+import { archiveTaskIfIdleOp, archiveTasksOp } from './ops/archive-many.js'
 import { archiveTaskOp } from './ops/archive.js'
 import { createTaskOp } from './ops/create.js'
 import { configureTaskRuntimeAdapters, InvalidTaskUpdateError } from './ops/shared.js'
@@ -189,5 +189,35 @@ describe('archiveTasksOp', () => {
     expect(task?.id).toBe(id)
     expect(task?.archived_at).not.toBeNull()
     expect(closed).toEqual([id])
+  })
+})
+
+describe('archiveTaskIfIdleOp (an issue closed on its provider)', () => {
+  test('archives when no agent is mid-reply', async () => {
+    const id = await newTask(project())
+    const closed: string[] = []
+    const out = await archiveTaskIfIdleOp(h.slayDb, id, {
+      ...NOOP_DEPS,
+      midReplySessionIds: async () => [],
+      closeTaskTab: (t) => closed.push(t)
+    })
+    expect(out).toBe('archived')
+    expect(row(id).archived_at).not.toBeNull()
+    expect(closed).toEqual([id])
+  })
+
+  test("leaves the task while its agent, or a subtask's, is mid-reply", async () => {
+    const pid = project()
+    const parent = await newTask(pid)
+    const child = await newTask(pid, parent)
+    for (const busy of [parent, child]) {
+      const out = await archiveTaskIfIdleOp(h.slayDb, parent, {
+        ...NOOP_DEPS,
+        midReplySessionIds: async (taskId) => (taskId === busy ? [`${busy}:${busy}`] : [])
+      })
+      expect(out).toBe('busy')
+      expect(row(parent).archived_at).toBeNull()
+      expect(row(child).archived_at).toBeNull()
+    }
   })
 })

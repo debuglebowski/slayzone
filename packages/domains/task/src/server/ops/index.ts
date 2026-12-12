@@ -52,7 +52,12 @@ export {
 export { deleteTaskOp, type DeleteTaskResult } from './delete.js'
 export { restoreTaskOp } from './restore.js'
 export { archiveTaskOp } from './archive.js'
-export { archiveManyTasksOp, archiveTasksOp, type ArchiveTasksDeps } from './archive-many.js'
+export {
+  archiveManyTasksOp,
+  archiveTaskIfIdleOp,
+  archiveTasksOp,
+  type ArchiveTasksDeps
+} from './archive-many.js'
 export {
   acknowledgeTasksOp,
   setTasksBlockedOp,

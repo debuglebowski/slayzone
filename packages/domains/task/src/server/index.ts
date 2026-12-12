@@ -69,7 +69,9 @@ export {
   setTaskDeps,
   getTaskOps,
   setTaskSearchScope,
-  setTaskCompletionDeps
+  setTaskCompletionDeps,
+  getTaskCompletionDeps,
+  getTaskOnMutation
 } from './task-router-deps'
 // `task.startMainAgent`'s repo-discovery seam (api wires worktrees' `detectChildRepos`).
 export {
@@ -123,6 +125,7 @@ export { artifactsDirOf, artifactTaskDir, artifactFilePathIn } from './artifact-
 export {
   archiveTaskOp,
   archiveManyTasksOp,
+  archiveTaskIfIdleOp,
   archiveTasksOp,
   acknowledgeTasksOp,
   setTasksBlockedOp,

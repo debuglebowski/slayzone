@@ -1558,6 +1558,7 @@ run_harness packages/domains/integrations/src/server/credentials.test.ts
 run_harness packages/domains/integrations/src/server/credential-migration.test.ts
 run_harness packages/domains/integrations/src/server/hub-cipher.test.ts
 run_harness packages/domains/integrations/src/server/sync.test.ts
+run_harness packages/domains/integrations/src/server/sync-remote-archive.test.ts
 run_harness packages/domains/projects/src/client/useProjectLockGuard.test.ts
 run_harness packages/domains/projects-contracts/src/columns.test.ts
 run_harness packages/domains/projects-contracts/src/resolve-repo.test.ts

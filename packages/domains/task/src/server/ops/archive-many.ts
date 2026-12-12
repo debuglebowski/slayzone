@@ -84,3 +84,29 @@ export async function archiveManyTasksOp(
 ): Promise<void> {
   await archiveTasksOp(db, { ids }, deps)
 }
+
+/**
+ * Archive a task unless one of its agents (or an open subtask's) is mid-reply — for
+ * archives nobody asked for in the moment (an issue closed on its provider): a reply is
+ * never cut off, and the caller tries again later. 'busy': left as it is.
+ */
+export async function archiveTaskIfIdleOp(
+  db: SlayzoneDb,
+  taskId: string,
+  deps: ArchiveTasksDeps & {
+    /** Session ids of the task's agents mid-reply. Absent: no agents run here. */
+    midReplySessionIds?: (taskId: string) => Promise<string[]>
+  }
+): Promise<'archived' | 'busy'> {
+  if (deps.midReplySessionIds) {
+    const children = await db.all<{ id: string }>(
+      'SELECT id FROM tasks WHERE parent_id = ? AND archived_at IS NULL',
+      [taskId]
+    )
+    for (const id of [taskId, ...children.map((c) => c.id)]) {
+      if ((await deps.midReplySessionIds(id)).length > 0) return 'busy'
+    }
+  }
+  await archiveTasksOp(db, { ids: [taskId] }, deps)
+  return 'archived'
+}
