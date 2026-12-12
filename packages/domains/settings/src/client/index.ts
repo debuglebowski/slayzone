@@ -6,6 +6,7 @@ export { ThemeProvider, useTheme } from './ThemeContext'
 export { applyTheme } from './apply-theme'
 export { readThemeCache, resolveThemeCache } from './theme-cache'
 export { AppearanceProvider } from './AppearanceContext'
+export { primeDateLocale, getSystemDateLocale } from './date-locale'
 export { requestSettingsReopen } from './settings-reopen'
 export { useSettingsReopenTab } from './useSettingsReopenTab'
 export {

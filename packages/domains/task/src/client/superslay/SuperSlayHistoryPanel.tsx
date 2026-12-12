@@ -1,3 +1,4 @@
+import { formatMonthDay, formatTime, formatWeekday } from '@slayzone/date-format'
 import { useState, type ReactNode } from 'react'
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query'
 import {
@@ -706,16 +707,9 @@ function InlineAction({
   )
 }
 
-/** "6:41 PM" (`withPeriod`), or "6:41": the clock in the user's locale. */
+/** "6:41 PM" (`withPeriod`), or "6:41": the clock in the user's region ("18:41"). */
 function clockOf(at: number, withPeriod = true): string {
-  const parts = new Intl.DateTimeFormat([], { hour: 'numeric', minute: '2-digit' }).formatToParts(
-    new Date(at)
-  )
-  return parts
-    .filter((p) => withPeriod || p.type !== 'dayPeriod')
-    .map((p) => p.value)
-    .join('')
-    .trim()
+  return formatTime(at, { period: withPeriod })
 }
 
 /** "35s", "1m 12s", "2h 5m". */
@@ -739,11 +733,7 @@ function dayLabel(at: number, now: number = Date.now()): string {
   const day = (t: number) => new Date(t).toDateString()
   if (day(at) === day(now)) return 'Today'
   if (day(at) === day(now - 86_400_000)) return 'Yesterday'
-  return new Date(at)
-    .toLocaleDateString([], { weekday: 'long' })
-    .concat(
-      now - at > 6 * 86_400_000
-        ? `, ${new Date(at).toLocaleDateString([], { month: 'short', day: 'numeric' })}`
-        : ''
-    )
+  return formatWeekday(at, 'long').concat(
+    now - at > 6 * 86_400_000 ? `, ${formatMonthDay(at)}` : ''
+  )
 }

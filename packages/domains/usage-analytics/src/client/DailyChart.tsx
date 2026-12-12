@@ -1,3 +1,4 @@
+import { formatMonthDay } from '@slayzone/date-format'
 import { useState, useMemo } from 'react'
 import {
   AreaChart,
@@ -41,6 +42,12 @@ function toDateKey(d: Date): string {
   return `${y}-${m}-${day}`
 }
 
+/** A `YYYY-MM-DD` key as "Dec 10" / "10 Dec" (the user's region); the key if unreadable. */
+function dayLabel(key: string): string {
+  const [y, m, d] = key.split('-').map(Number)
+  return formatMonthDay(new Date(y, m - 1, d)) || key
+}
+
 interface Props {
   data: DailySummary[]
   range: DateRange
@@ -82,7 +89,7 @@ export function DailyChart({ data, range }: Props) {
           }
         }
         return {
-          date: date.slice(5),
+          date,
           ...Object.fromEntries(providers.map((p) => [p, runningTotal[p] ?? 0]))
         }
       })
@@ -90,7 +97,7 @@ export function DailyChart({ data, range }: Props) {
       chartData = allDates.map((date) => {
         const values = byDate.get(date) ?? {}
         return {
-          date: date.slice(5),
+          date,
           ...Object.fromEntries(providers.map((p) => [p, values[p] ?? 0]))
         }
       })
@@ -155,27 +162,12 @@ export function DailyChart({ data, range }: Props) {
       <ResponsiveContainer width="100%" height={240}>
         <AreaChart data={chartData} margin={{ top: 4, right: 4, left: -12, bottom: 0 }}>
           <CartesianGrid strokeDasharray="3 3" {...GRID_STYLE} />
-          <XAxis dataKey="date" tick={TICK_STYLE} />
+          <XAxis dataKey="date" tick={TICK_STYLE} tickFormatter={dayLabel} />
           <YAxis tick={TICK_STYLE} tickFormatter={(v) => formatTokens(v)} domain={[0, 'auto']} />
           <Tooltip
             content={({ active, payload, label }) => {
               if (!active || !payload?.length) return null
-              const [mm, dd] = (label as string).split('-')
-              const monthNames = [
-                'Jan',
-                'Feb',
-                'Mar',
-                'Apr',
-                'May',
-                'Jun',
-                'Jul',
-                'Aug',
-                'Sep',
-                'Oct',
-                'Nov',
-                'Dec'
-              ]
-              const dateLabel = `${monthNames[parseInt(mm, 10) - 1]} ${parseInt(dd, 10)}`
+              const dateLabel = dayLabel(label as string)
               return (
                 <div style={TOOLTIP_STYLE}>
                   <p style={{ marginBottom: 4, fontWeight: 500 }}>{dateLabel}</p>

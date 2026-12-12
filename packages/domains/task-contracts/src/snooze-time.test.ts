@@ -2,8 +2,13 @@
  * Snooze presets: "next 08:00" wakes at the next 08:00 — this morning when snoozed
  * after midnight, else tomorrow; the dialog's right column says when, short.
  */
-import { describe, expect, it } from 'vitest'
-import { formatSnoozeAt, formatSnoozeTime, getSnoozePresets } from './snooze-time'
+import { setDateLocale } from '@slayzone/date-format'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { formatSnoozeAt, formatSnoozeTime, formatSnoozeWhen, getSnoozePresets } from './snooze-time'
+
+// The app-wide formatting locale (`@slayzone/date-format`); each test picks its region.
+beforeEach(() => setDateLocale('en-US'))
+afterEach(() => setDateLocale(undefined))
 
 const preset = (now: Date, id: string) => getSnoozePresets(now).find((p) => p.id === id)!
 
@@ -71,5 +76,27 @@ describe('formatSnoozeAt', () => {
   it('further out: the date and time', () => {
     const at = new Date(2027, 0, 9, 8, 0)
     expect(formatSnoozeAt(at, now)).toBe(`Jan 9, ${formatSnoozeTime(at)}`)
+  })
+})
+
+describe('the user region, not the runtime default', () => {
+  const now = new Date(2026, 11, 9, 11, 30) // Wed
+  const twoPm = new Date(2026, 11, 9, 14, 0)
+  it.each([
+    ['en-US', '2:00 PM', 'Sat, 8:00 AM', 'Jan 9, 8:00 AM', 'Thu, Dec 10 · 2:00 PM'],
+    ['en-SE', '14:00', 'Sat, 08:00', '9 Jan, 08:00', 'Thu, 10 Dec · 14:00'],
+    ['en-GB', '14:00', 'Sat, 08:00', '9 Jan, 08:00', 'Thu 10 Dec · 14:00'],
+    ['sv-SE', '14:00', 'lör, 08:00', '9 jan., 08:00', 'tors 10 dec. · 14:00']
+  ])('%s', (locale, today, week, later, when) => {
+    setDateLocale(locale)
+    expect(formatSnoozeAt(twoPm, now)).toBe(today)
+    expect(formatSnoozeAt(new Date(2026, 11, 12, 8, 0), now)).toBe(week)
+    expect(formatSnoozeAt(new Date(2027, 0, 9, 8, 0), now)).toBe(later)
+    expect(formatSnoozeWhen(new Date(2026, 11, 10, 14, 0))).toBe(when)
+  })
+
+  it('the next-morning preset reads 08:00 under en-SE', () => {
+    setDateLocale('en-SE')
+    expect(preset(new Date(2026, 11, 8, 23, 30), 'next-morning').label).toBe('next 08:00')
   })
 })

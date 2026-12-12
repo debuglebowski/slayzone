@@ -37,6 +37,7 @@
     "@radix-ui/react-switch": "^1.4.1",
     "@radix-ui/react-tabs": "^1.2.1",
     "@radix-ui/react-tooltip": "^1.4.1",
+    "@slayzone/date-format": "workspace:*",
     "@slayzone/shortcuts": "workspace:*",
     "@slayzone/theme-tokens": "workspace:*",
     "class-variance-authority": "^0.7.1",

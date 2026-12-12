@@ -1,5 +1,6 @@
+import { toLocalIsoDate } from '@slayzone/date-format'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { addDays, format, nextMonday } from 'date-fns'
+import { addDays, nextMonday } from 'date-fns'
 import {
   AppWindow,
   ArrowUpLeft,
@@ -544,10 +545,10 @@ export function useTaskPaletteCommands(params: UseTaskPaletteCommandsParams): vo
         id: `due:${id}`,
         label,
         icon: CalendarDays,
-        checked: task.due_date === format(date, 'yyyy-MM-dd'),
+        checked: task.due_date === toLocalIsoDate(date),
         run: () => {
           trackTask(task.id, 'due_date_set')
-          return update({ dueDate: format(date, 'yyyy-MM-dd') })
+          return update({ dueDate: toLocalIsoDate(date) })
         }
       })
       commands.push({

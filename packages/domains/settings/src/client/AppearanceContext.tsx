@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo } from 'react'
 import type { ReactNode } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTRPC } from './trpc'
+import { useAppDateLocale } from './date-locale'
 import {
   AppearanceContext,
   SetAppearanceSettingContext,
@@ -95,6 +96,7 @@ function parseAppearance(all: Record<string, string>): AppearanceSettings {
       ? (viewSwitch as ViewSwitchAnimation)
       : d.viewSwitchAnimation,
     colorTintsEnabled: colorTints !== '0',
+    dateLocale: undefined,
     editorWordWrap: wordWrap === 'on' ? 'on' : 'off',
     editorTabSize: tabSize === '4' ? 4 : 2,
     editorIndentTabs: indentTabs === '1',
@@ -202,7 +204,10 @@ export function AppearanceProvider({
   }, [refetchAllSettings])
 
   const all = allSettingsQuery.data
-  const settings = useMemo(() => (all ? parseAppearance(all) : appearanceDefaults), [all])
+  // Before `settings`: the children this render reaches format dates in it.
+  const dateLocale = useAppDateLocale(all)
+  const parsed = useMemo(() => (all ? parseAppearance(all) : appearanceDefaults), [all])
+  const settings = useMemo(() => ({ ...parsed, dateLocale }), [parsed, dateLocale])
 
   // One-shot migration: notes_line_spacing → notes_readability (parseAppearance
   // already reads the legacy value until the new key lands).

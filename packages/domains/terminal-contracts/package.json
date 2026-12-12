@@ -12,6 +12,7 @@
     "typecheck": "tsgo --noEmit"
   },
   "dependencies": {
+    "@slayzone/date-format": "workspace:*",
     "zod": "^4.6.7"
   }
 }

@@ -149,6 +149,7 @@ export { useStableCallback } from './useStableCallback'
 export { useQuery } from '@tanstack/react-query'
 export {
   deviceSettingsLink,
+  readDeviceSetting,
   type DeviceSettingsLinkOpts,
   type DeviceSettingsStorage
 } from './deviceSettingsLink'

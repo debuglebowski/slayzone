@@ -1,3 +1,4 @@
+import { formatDate } from '@slayzone/date-format'
 import { ExternalLink, RefreshCw, Trash2 } from 'lucide-react'
 import { Button, Switch, cn } from '@slayzone/ui'
 import type { SkillRegistry } from '../shared'
@@ -42,9 +43,7 @@ export function RegistryManageSection({
                 </span>
               )}
               {reg.entry_count != null && <span>{reg.entry_count} skills</span>}
-              {reg.last_synced_at && (
-                <span>Synced {new Date(reg.last_synced_at).toLocaleDateString()}</span>
-              )}
+              {reg.last_synced_at && <span>Synced {formatDate(reg.last_synced_at)}</span>}
             </div>
           </div>
 

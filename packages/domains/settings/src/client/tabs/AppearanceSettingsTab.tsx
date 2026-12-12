@@ -22,7 +22,16 @@ import {
   VIEW_SWITCH_ANIMATIONS,
   type ViewSwitchAnimation
 } from '@slayzone/ui'
+import {
+  DATE_FORMAT_CHOICES,
+  DATE_FORMAT_SETTING_KEY,
+  DATE_FORMAT_SYSTEM,
+  formatDateTime,
+  resolveDateLocale
+} from '@slayzone/date-format'
+import { useClientSettings } from '@slayzone/transport/client'
 import { useTheme } from '../ThemeContext'
+import { getSystemDateLocale } from '../date-locale'
 import { useTabStore } from '@slayzone/tabs-state'
 import { SettingsTabIntro } from './SettingsTabIntro'
 import { AppBadgeSettingsCard } from './AppBadgeSettingsCard'
@@ -156,6 +165,36 @@ function ChoiceSelect({
   )
 }
 
+/**
+ * Settings › Date & time format: System (this computer's region) or a region, each
+ * with how a date and time read in it ("2026-12-10, 14:05").
+ */
+function DateFormatSelect({ value, onPick }: { value: string; onPick: (value: string) => void }) {
+  const client = useClientSettings()
+  const systemLocale = client ? client.systemLocale : getSystemDateLocale()
+  const now = new Date()
+  const example = (choice: string): string =>
+    formatDateTime(now, {
+      seconds: false,
+      locale: choice === DATE_FORMAT_SYSTEM ? resolveDateLocale(null, systemLocale) : choice
+    })
+  return (
+    <Select value={value} onValueChange={onPick}>
+      <SelectTrigger className="w-72" data-testid="settings-date-time-format">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent position="popper" side="bottom">
+        {DATE_FORMAT_CHOICES.map((c) => (
+          <SelectItem key={c.value} value={c.value}>
+            <span>{c.label}</span>
+            <span className="ml-2 text-muted-foreground tabular-nums">{example(c.value)}</span>
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
+
 function SettingsCard({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <Card>
@@ -242,6 +281,15 @@ export function AppearanceSettingsTab({ appBadgeProjects }: { appBadgeProjects?:
             </SettingRow>
           </>
         )}
+        <SettingRow
+          label="Date & time format"
+          tip="How dates and times read across the app. System follows this computer's region (date order, 12- or 24-hour clock)"
+        >
+          <DateFormatSelect
+            value={read(DATE_FORMAT_SETTING_KEY) || DATE_FORMAT_SYSTEM}
+            onPick={(v) => write(DATE_FORMAT_SETTING_KEY, v)}
+          />
+        </SettingRow>
       </SettingsCard>
 
       <SettingsCard title="Terminal">

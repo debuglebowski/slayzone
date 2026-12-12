@@ -26,7 +26,9 @@ describe('createStorageClientHost (web shell / chromium shell, D3)', () => {
       effectiveTheme: 'light',
       labs: { testsPanel: false, loopMode: false, superSlay: false },
       shortcuts: {},
-      shortcutsOwnedByDevice: false
+      shortcutsOwnedByDevice: false,
+      // A browser has no OS region to read: dates follow the browser's own locale.
+      systemLocale: null
     })
   })
 
@@ -43,7 +45,8 @@ describe('createStorageClientHost (web shell / chromium shell, D3)', () => {
       effectiveTheme: 'light',
       labs: { testsPanel: false, loopMode: true, superSlay: true },
       shortcuts: { 'go-home': 'mod+k' },
-      shortcutsOwnedByDevice: true
+      shortcutsOwnedByDevice: true,
+      systemLocale: null
     })
   })
 

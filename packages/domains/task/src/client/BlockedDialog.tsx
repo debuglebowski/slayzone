@@ -7,7 +7,8 @@ import {
   DialogContent,
   DialogDescription,
   DialogTitle,
-  SegmentedControl
+  SegmentedControl,
+  useAppearance
 } from '@slayzone/ui'
 import type { BlockerMatch } from '@slayzone/task-contracts'
 import { parseSnoozeText } from '@slayzone/task-contracts/snooze-text'
@@ -172,6 +173,7 @@ function BlockedDialogBody({
 }): React.JSX.Element {
   const loaded = useBoardTasksAndProjects({ enabled: true })
   const now = new Date()
+  const { dateLocale } = useAppearance()
   // Blocked by hand now (no tasks): open on its reason; else on tasks.
   const [mode, setMode] = useState<BlockedMode>(
     blocked && initial.watches.length === 0 ? 'reason' : 'task'
@@ -193,7 +195,7 @@ function BlockedDialogBody({
   const board = watchBoardOf(loaded)
 
   const typed = untilText.trim() !== ''
-  const typedUntil = typed ? parseSnoozeText(untilText, now) : null
+  const typedUntil = typed ? parseSnoozeText(untilText, now, { locale: dateLocale }) : null
   const untilBad = typed && (!typedUntil || typedUntil <= now)
   const until = typed ? (untilBad ? null : typedUntil) : untilAt
   const presets = getSnoozePresets(now).filter((p) => UNTIL_PRESETS.has(p.id))

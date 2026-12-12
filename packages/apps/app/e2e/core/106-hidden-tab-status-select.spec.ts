@@ -46,7 +46,8 @@ test.describe('Hidden task tab: status/priority selects', () => {
     // hidden): it renders as plain text in the same panel as the two selects.
     await s.updateTask({ id: a.id, status: 'review', priority: 4, dueDate: '2026-12-24' })
     await mainWindow.waitForFunction(
-      () => /Dec 2[34], 2026/.test(document.body.textContent ?? ''),
+      // Any region's medium date ("Dec 24, 2026", "24 Dec 2026").
+      () => /Dec 2[34], 2026|2[34] Dec 2026/.test(document.body.textContent ?? ''),
       undefined,
       { timeout: 10_000 }
     )

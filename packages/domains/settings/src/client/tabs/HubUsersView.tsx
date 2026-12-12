@@ -1,3 +1,4 @@
+import { formatDate } from '@slayzone/date-format'
 import { useState, type ReactNode } from 'react'
 import { Info, MoreHorizontal, Search, ShieldAlert, UserPlus } from 'lucide-react'
 import type { ErasureReport } from '@slayzone/content-erasure'
@@ -79,8 +80,7 @@ const ROLE_SOURCE: Record<Exclude<HubUserManagement['roleAuthority'], 'hub'>, st
   idp: 'Roles on this hub are managed by your identity provider.'
 }
 
-const formatDate = (iso: string) =>
-  new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+const formatJoined = (iso: string) => formatDate(iso, 'medium')
 
 function initials(user: ManagedHubUser): string {
   const words = user.name.trim().split(/\s+/).filter(Boolean)
@@ -283,7 +283,7 @@ export function HubUsersView(props: Props) {
                       <StatusDot tone={disabled ? 'idle' : 'ok'} />
                       {disabled ? (
                         <span className="text-muted-foreground">
-                          Disabled {formatDate(user.disabledAt!)}
+                          Disabled {formatJoined(user.disabledAt!)}
                         </span>
                       ) : (
                         'Active'
@@ -291,7 +291,7 @@ export function HubUsersView(props: Props) {
                     </span>
                   </td>
                   <td className="py-2.5 pr-3 text-xs text-muted-foreground">
-                    {formatDate(user.createdAt)}
+                    {formatJoined(user.createdAt)}
                   </td>
                   <td className="py-2.5 pr-2 text-right">
                     {user.breakGlass ? (

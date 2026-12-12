@@ -29,6 +29,7 @@
     "@dnd-kit/utilities": "^3.2.2",
     "@lobehub/icons": "^6.16.0",
     "@slayzone/agent-turns": "workspace:*",
+    "@slayzone/date-format": "workspace:*",
     "@slayzone/diagnostics": "workspace:*",
     "@slayzone/diff-view": "workspace:*",
     "@slayzone/editor": "workspace:*",

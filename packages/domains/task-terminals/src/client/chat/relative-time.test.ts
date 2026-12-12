@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { setDateLocale } from '@slayzone/date-format'
+import { afterEach, describe, expect, it } from 'vitest'
 import { formatTimeAgo } from './relative-time'
 
 const now = new Date(2026, 11, 3, 12, 0, 0).getTime()
@@ -6,6 +7,8 @@ const ago = (ms: number) => formatTimeAgo(now - ms, now)
 const MIN = 60_000
 const HOUR = 60 * MIN
 const DAY = 24 * HOUR
+
+afterEach(() => setDateLocale(undefined))
 
 describe('formatTimeAgo', () => {
   it('says "just now" under a minute (and for a clock a little ahead)', () => {
@@ -26,14 +29,14 @@ describe('formatTimeAgo', () => {
   it('from a week on, gives the date and time; the year only when not this year', () => {
     const lastWeek = new Date(2026, 10, 20, 14, 32).getTime()
     const lastYear = new Date(2025, 10, 20, 14, 32).getTime()
-    expect(formatTimeAgo(lastWeek, now)).toBe(
-      new Date(lastWeek).toLocaleString([], {
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit'
-      })
-    )
-    expect(formatTimeAgo(lastYear, now)).toContain('2025')
+    setDateLocale('en-US')
+    expect(formatTimeAgo(lastWeek, now)).toBe('Nov 20, 2:32 PM')
+    expect(formatTimeAgo(lastYear, now)).toBe('Nov 20, 2025, 2:32 PM')
+  })
+
+  it("writes the date and time in the user's region", () => {
+    const lastWeek = new Date(2026, 10, 20, 14, 32).getTime()
+    setDateLocale('en-SE')
+    expect(formatTimeAgo(lastWeek, now)).toBe('20 Nov, 14:32')
   })
 })

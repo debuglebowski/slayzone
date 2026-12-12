@@ -1,7 +1,8 @@
+import { formatRelative } from '@slayzone/date-format'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTRPC } from './trpc'
-import { formatDistanceToNowStrict, parseISO } from 'date-fns'
+import { parseISO } from 'date-fns'
 import {
   cn,
   Switch,
@@ -46,16 +47,10 @@ function isCatchupRun(run: AutomationRun): boolean {
 
 function formatRelativeTime(value: string | null): string | null {
   if (!value) return null
-  try {
-    return formatDistanceToNowStrict(parseISO(value), { addSuffix: true })
-  } catch {
-    const maybeIso = value.endsWith('Z') ? value : `${value}Z`
-    try {
-      return formatDistanceToNowStrict(parseISO(maybeIso), { addSuffix: true })
-    } catch {
-      return value
-    }
-  }
+  const relative = formatRelative(parseISO(value))
+  if (relative) return relative
+  const maybeIso = value.endsWith('Z') ? value : `${value}Z`
+  return formatRelative(parseISO(maybeIso)) || value
 }
 
 function getStatusMeta(

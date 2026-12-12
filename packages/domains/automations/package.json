@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@slayzone/computers": "workspace:*",
+    "@slayzone/date-format": "workspace:*",
     "@slayzone/history": "workspace:*",
     "@slayzone/platform": "workspace:*",
     "@slayzone/refs": "workspace:*",

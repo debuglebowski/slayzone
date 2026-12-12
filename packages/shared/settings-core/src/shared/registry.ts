@@ -115,6 +115,9 @@ const KEYS: Readonly<Record<string, SettingRule>> = {
   terminal_force_compatibility_renderer: device,
   // … motion and window-size dependent widths.
   reduce_motion: device,
+  // date & time format: this computer's region or an explicit locale
+  // (`@slayzone/date-format` DATE_FORMAT_SETTING_KEY)
+  date_time_format: device,
   chat_width: device,
   chat_threads_width: device,
 

@@ -589,6 +589,8 @@ run_harness packages/apps/cli/src/commands/computer-mint.test.ts
 run_harness packages/apps/cli/src/commands/computer-roots.test.ts
 run_harness packages/apps/cli/src/local-hub.test.ts
 run_harness packages/apps/cli/src/hub-config-relay.test.ts
+# The region `slay` reads and writes `--until` times in (LC_ALL/LC_TIME, macOS region, LANG).
+run_harness packages/apps/cli/src/system-locale.test.ts
 # server_port non-clobber guard (pure; plans/sidecar-staleness.md P4)
 run_harness packages/apps/hub/src/port-claim.test.ts
 # Wave-3.5 remote-mcp-env provider (remote hub URL + scoped task token).
@@ -816,6 +818,10 @@ run_harness scripts/check-pass-isolation.test.mjs
 # `pnpm lint:task-computer` (review 2 S5): a second copy of "which computer is this
 # task's" (COALESCE of pin/holder + project default, or the TS ?? chain) fails.
 run_harness scripts/check-task-computer-resolver.test.mjs
+# `pnpm lint:date-format`: a user-facing date formatted in the runtime's default locale
+# (toLocale*String, Intl date formats with no locale) or a date-fns English pattern fails;
+# dates go through @slayzone/date-format, which follows the user's region.
+run_harness scripts/check-date-format.test.mjs
 # `pnpm lint:tsconfig-hermetic`: tsconfig include/files/references/paths/extends entries
 # and typechecked sources' relative imports resolve inside the package or a workspace
 # package it depends on (transitively).
@@ -2212,6 +2218,9 @@ run_package_tests packages/shared/ui @slayzone/ui
 # Theme presets + the colour converter the mobile app paints with: every preset colour
 # must convert (themes.test.ts), and the choice resolution desktop and mobile share.
 run_package_tests packages/shared/theme-tokens @slayzone/theme-tokens
+# Dates and times in the user's region: the formatters per locale (en-US, en-SE, sv-SE,
+# en-GB), the system-region reading and the "Date & time format" choice.
+run_package_tests packages/shared/date-format @slayzone/date-format
 # The mobile app's React Native components (jest-expo's iOS preset + Testing Library), in
 # Node, no simulator. The app's platform-free logic shared with desktop runs in its own
 # package's vitest suites.

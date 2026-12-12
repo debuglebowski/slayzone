@@ -1,3 +1,4 @@
+import { formatDateTime } from '@slayzone/date-format'
 import { useMemo, useState } from 'react'
 import { Check, FilePlus, Lock, Pencil, Eye, GitCompare } from 'lucide-react'
 import {
@@ -154,7 +155,7 @@ function VersionPill({
           <div className="text-xs font-medium truncate">{v.name}</div>
         ) : null}
         <div className="text-[10px] text-muted-foreground/70 truncate">
-          {v.author_type ?? 'user'} · {new Date(v.created_at).toLocaleString()}
+          {v.author_type ?? 'user'} · {formatDateTime(v.created_at)}
         </div>
       </div>
       <div

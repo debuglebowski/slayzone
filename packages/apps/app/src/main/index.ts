@@ -24,6 +24,7 @@ import {
   nativeImage,
   powerMonitor
 } from 'electron'
+import { readSystemLocale } from './system-locale'
 import { join, sep, resolve } from 'path'
 import { pathToFileURL } from 'url'
 import { homedir, hostname } from 'os'
@@ -2371,7 +2372,8 @@ app
         boolean
       >,
       shortcuts: currentOverrides,
-      shortcutsOwnedByDevice: clientSettings.shortcutsOwnedByDevice === true
+      shortcutsOwnedByDevice: clientSettings.shortcutsOwnedByDevice === true,
+      systemLocale: readSystemLocale()
     })
     const clientSettingsChanged = (): void => {
       clientEvents.emit('settings-changed', clientSettingsSnapshot())

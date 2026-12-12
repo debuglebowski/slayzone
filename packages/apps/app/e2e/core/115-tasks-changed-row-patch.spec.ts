@@ -69,7 +69,8 @@ test.describe('tasks-changed: row patches + hidden-tab deferral', () => {
     await s.updateTask({ id: a.id, dueDate: '2026-12-24' })
     // The tab shows the new due date — it came through the board.
     await mainWindow.waitForFunction(
-      () => /Dec 2[34], 2026/.test(document.body.textContent ?? ''),
+      // Any region's medium date ("Dec 24, 2026", "24 Dec 2026").
+      () => /Dec 2[34], 2026|2[34] Dec 2026/.test(document.body.textContent ?? ''),
       undefined,
       { timeout: 10_000 }
     )

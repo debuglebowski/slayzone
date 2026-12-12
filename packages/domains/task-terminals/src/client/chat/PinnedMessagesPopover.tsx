@@ -1,3 +1,4 @@
+import { formatDateTime } from '@slayzone/date-format'
 import { useState } from 'react'
 import { Bot, GitBranch, Pin, User, X } from 'lucide-react'
 import {
@@ -95,7 +96,7 @@ export function PinnedMessagesPopover({
                   <time
                     className="shrink-0 text-3xs text-muted-foreground tabular-nums"
                     dateTime={new Date(pin.pinnedAt).toISOString()}
-                    title={`Pinned ${new Date(pin.pinnedAt).toLocaleString()}`}
+                    title={`Pinned ${formatDateTime(pin.pinnedAt)}`}
                   >
                     {formatTime(pin.pinnedAt)}
                   </time>

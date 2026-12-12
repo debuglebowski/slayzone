@@ -3,11 +3,11 @@
  * snooze wakes at, and how a wake moment reads. Pure (no React), so the typed-time
  * parser and the dialog share one definition.
  */
+import { formatMonthDay, formatTime, formatWeekday, formatWeekdayDate } from '@slayzone/date-format'
 import {
   addDays,
   addHours,
   addMonths,
-  format,
   isAfter,
   isSameDay,
   nextMonday,
@@ -27,30 +27,28 @@ export interface SnoozePreset {
   getDate: () => Date
 }
 
-/** A wake time in the user's locale: "08:00" (sv, en-GB), "8:00 AM" (en-US). */
+/**
+ * A wake time in the user's region (`@slayzone/date-format`): "08:00" (en-SE, sv,
+ * en-GB), "8:00 AM" (en-US).
+ */
 export function formatSnoozeTime(date: Date): string {
-  // 24-hour clocks keep the leading zero ("08:00"); 12-hour ones drop it ("8:00 AM").
-  const hour12 = new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hour12
-  return date.toLocaleTimeString(undefined, {
-    hour: hour12 ? 'numeric' : '2-digit',
-    minute: '2-digit'
-  })
+  return formatTime(date)
 }
 
-/** A wake moment in full: "Thu, Dec 10 · 08:00". */
+/** A wake moment in full: "Thu, 10 Dec · 08:00" (en-SE), "Thu, Dec 10 · 8:00 AM" (en-US). */
 export function formatSnoozeWhen(date: Date): string {
-  return `${format(date, 'EEE, MMM d')} · ${formatSnoozeTime(date)}`
+  return `${formatWeekdayDate(date)} · ${formatSnoozeTime(date)}`
 }
 
 /**
  * A wake moment as a dialog row's right column says it, short: "15:00" today, "Thu,
- * 08:00" within the week, "Jan 9, 08:00" further out.
+ * 08:00" within the week, "9 Jan, 08:00" further out (en-SE; en-US: "Jan 9, 8:00 AM").
  */
 export function formatSnoozeAt(date: Date, now: Date): string {
   const time = formatSnoozeTime(date)
   if (isSameDay(date, now)) return time
-  if (date.getTime() - now.getTime() < 6 * 86_400_000) return `${format(date, 'EEE')}, ${time}`
-  return `${format(date, 'MMM d')}, ${time}`
+  if (date.getTime() - now.getTime() < 6 * 86_400_000) return `${formatWeekday(date)}, ${time}`
+  return `${formatMonthDay(date)}, ${time}`
 }
 
 /** The hour a day-anchored snooze ("next 08:00", "next week") wakes at. */

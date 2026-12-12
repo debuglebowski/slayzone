@@ -1,3 +1,4 @@
+import { formatDateTime } from '@slayzone/date-format'
 import type { AgentEvent } from './agent-events'
 import type { ChatAttachment } from './chat-attachments'
 import type { ChatBlobChunk } from './chat-blobs'
@@ -327,7 +328,7 @@ export function chatAvailabilityMessage(
               : `${status.heldBy.name} holds this chat. If ${status.heldBy.name} is ${name} enrolled again, replace ${name} with it on the hub’s Computers tab in Settings.`
         }
       if (status.lastSeenAt !== undefined) {
-        const lastSeen = new Date(status.lastSeenAt).toLocaleString()
+        const lastSeen = formatDateTime(status.lastSeenAt)
         const agents =
           status.lastLiveAgents === undefined ? '' : ` with ${status.lastLiveAgents} live agents`
         const memory =

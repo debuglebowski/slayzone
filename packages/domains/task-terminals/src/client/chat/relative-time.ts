@@ -1,3 +1,4 @@
+import { formatShortDateTime } from '@slayzone/date-format'
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
@@ -17,13 +18,5 @@ export function formatTimeAgo(timestamp: number, now: number): string {
   if (elapsed < HOUR) return words.format(-Math.floor(elapsed / MINUTE), 'minute')
   if (elapsed < DAY) return words.format(-Math.floor(elapsed / HOUR), 'hour')
   if (elapsed < WEEK) return words.format(-Math.floor(elapsed / DAY), 'day')
-  const date = new Date(timestamp)
-  const sameYear = date.getFullYear() === new Date(now).getFullYear()
-  return date.toLocaleString([], {
-    ...(sameYear ? {} : { year: 'numeric' }),
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit'
-  })
+  return formatShortDateTime(timestamp, now)
 }

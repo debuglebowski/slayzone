@@ -9,7 +9,7 @@ import { adoptShortcutsFromHub, parseHubShortcuts } from '@slayzone/shortcuts'
 import { isDeviceSetting } from '@slayzone/settings-core/device-keys'
 import { TrpcProvider, electronBootstrap } from '@slayzone/transport/client'
 import { initTrpcClient } from './trpc'
-import { ThemeProvider, AppearanceProvider } from '@slayzone/settings'
+import { ThemeProvider, AppearanceProvider, primeDateLocale } from '@slayzone/settings'
 import { PtyProvider, registerHibernatedSessionIdsSource } from '@slayzone/terminal'
 import { hibernatedSessionIdsSource } from '@slayzone/task-terminals/hibernated-sessions'
 import { TelemetryProvider } from '@slayzone/telemetry/client'
@@ -145,6 +145,7 @@ export async function mountApp({ onboarding = true }: MountAppOptions = {}): Pro
   // the renderer (it routes to the C++ shell → sidecar). ConvexAuthBootstrap opens
   // the browser via the sidecar and completes the code over app.auth.onCallback.
   // When VITE_CONVEX_URL is unset the bootstrap degrades to LEADERBOARD_AUTH_DISABLED.
+  await primeDateLocale()
   createRoot(el).render(
     <TrpcProvider url={trpcUrl}>
       <TelemetryProvider>

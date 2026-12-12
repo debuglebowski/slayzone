@@ -1,3 +1,4 @@
+import { formatTime } from '@slayzone/date-format'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { X } from 'lucide-react'
 import { IconButton } from '@slayzone/ui'
@@ -32,14 +33,6 @@ export function usePromptsSidebarOpen(taskId: string): [boolean, () => void] {
   }, [taskId])
 
   return [open, toggle]
-}
-
-function formatTime(ts: number): string {
-  try {
-    return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-  } catch {
-    return ''
-  }
 }
 
 /**

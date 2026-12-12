@@ -1,9 +1,9 @@
+import { formatDate, toLocalIsoDate } from '@slayzone/date-format'
 import { useEffect } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery, useMutation } from '@tanstack/react-query'
 import { useTRPC } from './trpc'
-import { format } from 'date-fns'
 import { CalendarIcon } from 'lucide-react'
 import { isFullTaskRow, type Task } from '@slayzone/task-contracts'
 import { getDefaultStatus } from '@slayzone/projects-contracts'
@@ -203,7 +203,7 @@ export function EditTaskDialog({
                           )}
                         >
                           <CalendarIcon className="mr-2 size-4" />
-                          {field.value ? format(new Date(field.value), 'PPP') : 'No due date'}
+                          {field.value ? formatDate(new Date(field.value), 'long') : 'No due date'}
                         </Button>
                       </FormControl>
                     </PopoverTrigger>
@@ -211,9 +211,7 @@ export function EditTaskDialog({
                       <Calendar
                         mode="single"
                         selected={field.value ? new Date(field.value) : undefined}
-                        onSelect={(date) =>
-                          field.onChange(date ? format(date, 'yyyy-MM-dd') : null)
-                        }
+                        onSelect={(date) => field.onChange(date ? toLocalIsoDate(date) : null)}
                       />
                     </PopoverContent>
                   </Popover>

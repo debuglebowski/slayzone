@@ -25,6 +25,7 @@
     "@dnd-kit/utilities": "^3.2.2",
     "@slayzone/computers": "workspace:*",
     "@slayzone/content-erasure": "workspace:*",
+    "@slayzone/date-format": "workspace:*",
     "@slayzone/diagnostics": "workspace:*",
     "@slayzone/file-editor": "workspace:*",
     "@slayzone/host-capabilities": "workspace:*",

@@ -49,6 +49,7 @@ packages/
     ├── types/             # @slayzone/types - shared app/domain contracts
     ├── ui/                # @slayzone/ui - Radix/shadcn components
     ├── theme-tokens/      # @slayzone/theme-tokens - theme presets as DOM-free data (desktop + mobile), theme choice, colour → hex
+    ├── date-format/       # @slayzone/date-format - every user-facing date/time via Intl in the user's region (desktop, mobile, CLI)
     └── editor/            # @slayzone/editor - Milkdown rich text
 ```
 

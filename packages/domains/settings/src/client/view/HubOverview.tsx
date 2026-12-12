@@ -1,3 +1,4 @@
+import { formatDateTime } from '@slayzone/date-format'
 import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronRight } from 'lucide-react'
@@ -101,7 +102,7 @@ function LastBackupRow({ onOpen }: { onOpen: () => void }) {
   )
   return (
     <SummaryRow label="Last backup" onOpen={onOpen} testId="hub-overview-backup">
-      {backups.isSuccess && (latest ? new Date(latest).toLocaleString() : 'None yet')}
+      {backups.isSuccess && (latest ? formatDateTime(latest) : 'None yet')}
     </SummaryRow>
   )
 }

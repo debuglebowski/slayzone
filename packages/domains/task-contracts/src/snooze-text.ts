@@ -1,3 +1,4 @@
+import { getDateLocale } from '@slayzone/date-format'
 import * as chrono from 'chrono-node'
 import {
   addDays,
@@ -35,7 +36,10 @@ import { SNOOZE_WORKDAY, type SnoozeWorkday } from './snooze-time'
  */
 
 export interface SnoozeParseOptions {
-  /** Whose date order "3/1" follows (day first in sv, en-GB): BCP 47; the runtime's by default. */
+  /**
+   * Whose date order "3/1" follows (day first in sv, en-GB, en-SE): BCP 47; the app-wide
+   * formatting locale (`@slayzone/date-format`) by default, else the runtime's.
+   */
   locale?: string
   /** The hours vague times mean; `SNOOZE_WORKDAY` by default. */
   workday?: Partial<SnoozeWorkday>
@@ -331,7 +335,7 @@ export function parseSnoozeText(
   const ctx: Context = {
     now,
     workday: { ...SNOOZE_WORKDAY, ...options.workday },
-    parser: prefersDayFirst(options.locale) ? chrono.en.GB : chrono.en.casual
+    parser: prefersDayFirst(options.locale ?? getDateLocale()) ? chrono.en.GB : chrono.en.casual
   }
   return parseDuration(s, ctx) ?? parsePeriod(s, ctx) ?? parseMoment(s, ctx)
 }

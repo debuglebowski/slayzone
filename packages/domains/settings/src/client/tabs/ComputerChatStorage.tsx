@@ -1,3 +1,4 @@
+import { formatDateTime } from '@slayzone/date-format'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button, toast } from '@slayzone/ui'
 import type {
@@ -138,8 +139,8 @@ function StorageDetails({
         ))}
       {!job && state.last && (
         <p className="text-xs text-muted-foreground">
-          Last compacted {new Date(state.last.at).toLocaleString()}: {size(state.last.beforeBytes)}{' '}
-          → {size(state.last.afterBytes)}.
+          Last compacted {formatDateTime(state.last.at)}: {size(state.last.beforeBytes)} →{' '}
+          {size(state.last.afterBytes)}.
         </p>
       )}
     </>

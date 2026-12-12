@@ -52,7 +52,8 @@ beforeEach(() => {
       effectiveTheme: 'dark' as const,
       labs: { testsPanel: false, loopMode: false, superSlay: false },
       shortcuts: {},
-      shortcutsOwnedByDevice: false
+      shortcutsOwnedByDevice: false,
+      systemLocale: null
     })),
     'theme.set': vi.fn(() => 'light' as const),
     'labs.set': vi.fn(),

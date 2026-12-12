@@ -45,6 +45,12 @@ export interface AppearanceSettings {
   reduceMotion: boolean
   viewSwitchAnimation: ViewSwitchAnimation
   colorTintsEnabled: boolean
+  /**
+   * The locale dates and times format in (`@slayzone/date-format`'s app-wide value):
+   * this computer's region, or Settings › Date & time format. undefined = the
+   * runtime default. A reader re-renders when it changes.
+   */
+  dateLocale: string | undefined
   // Editor
   editorWordWrap: 'on' | 'off'
   editorTabSize: 2 | 4
@@ -181,6 +187,7 @@ export const appearanceDefaults: AppearanceSettings = {
   reduceMotion: false,
   viewSwitchAnimation: 'crossfade',
   colorTintsEnabled: true,
+  dateLocale: undefined,
   editorWordWrap: 'off',
   editorTabSize: 2,
   editorIndentTabs: false,

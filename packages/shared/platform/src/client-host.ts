@@ -57,6 +57,13 @@ export interface ClientSettingsSnapshot {
    * must never overwrite it again.
    */
   shortcutsOwnedByDevice: boolean
+  /**
+   * This device's region as a BCP 47 locale (`en-SE`): what dates and times format in
+   * unless Settings › Date & time format picks one (`@slayzone/date-format`). Electron
+   * main reads the OS region (macOS `AppleLocale`); null = the runtime's own default
+   * (a browser shell's language already is the user's).
+   */
+  systemLocale: string | null
 }
 
 export interface ClientHostMethods {
@@ -259,7 +266,8 @@ export function createStorageClientHost(opts: {
         boolean
       >,
       shortcuts: map,
-      shortcutsOwnedByDevice: adopted === '1'
+      shortcutsOwnedByDevice: adopted === '1',
+      systemLocale: null
     }
   }
 

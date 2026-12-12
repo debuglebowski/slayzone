@@ -1,5 +1,6 @@
+import { formatTime, formatWeekdayDate } from '@slayzone/date-format'
 import { useQuery } from '@tanstack/react-query'
-import { format, isToday, isYesterday, parseISO } from 'date-fns'
+import { isToday, isYesterday, parseISO } from 'date-fns'
 import { CircleCheck, CircleDashed, CircleDot } from 'lucide-react'
 import {
   isStatusReportType,
@@ -39,7 +40,7 @@ function authorLabel(a: ReportAuthor): string {
 
 function dayLabel(iso: string): string {
   const d = parseISO(iso)
-  return isToday(d) ? 'Today' : isYesterday(d) ? 'Yesterday' : format(d, 'EEE d MMM')
+  return isToday(d) ? 'Today' : isYesterday(d) ? 'Yesterday' : formatWeekdayDate(d)
 }
 
 function Todos({ todos }: { todos: DerivedTodo[] }): React.JSX.Element {
@@ -102,7 +103,7 @@ function ReportRow({
       data-type={report.type}
     >
       <span className="w-10 shrink-0 pt-px font-mono text-[10px] text-muted-foreground">
-        {format(parseISO(report.createdAt), 'HH:mm')}
+        {formatTime(parseISO(report.createdAt))}
       </span>
       <span className="w-4 shrink-0 text-center text-xs text-muted-foreground">
         {GLYPH[report.type] ?? '·'}

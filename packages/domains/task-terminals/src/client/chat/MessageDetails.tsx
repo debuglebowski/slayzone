@@ -1,3 +1,4 @@
+import { formatDateTime } from '@slayzone/date-format'
 import { Brain, Clock3, CircleX, Copy, Check } from 'lucide-react'
 import { cn, safeClipboardWriteText, toast } from '@slayzone/ui'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -120,7 +121,7 @@ export function MessageDetails({
         <Detail>
           <time
             dateTime={new Date(item.timestamp).toISOString()}
-            title={new Date(item.timestamp).toLocaleString()}
+            title={formatDateTime(item.timestamp)}
           >
             {formatTime(item.timestamp)}
           </time>

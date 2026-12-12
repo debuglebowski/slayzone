@@ -1,3 +1,4 @@
+import { formatMonthDay, formatShortDateTime } from '@slayzone/date-format'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAction } from 'convex/react'
 import { useTRPCClient } from './trpc'
@@ -42,16 +43,12 @@ function timeAgo(iso: string): string {
   if (hrs < 24) return `${hrs}h ago`
   const days = Math.floor(hrs / 24)
   if (days < 30) return `${days}d ago`
-  return new Date(iso + 'Z').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+  return formatMonthDay(iso + 'Z')
 }
 
 function formatDate(iso: string): string {
-  return new Date(iso + 'Z').toLocaleDateString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit'
-  })
+  const at = new Date(iso + 'Z')
+  return formatShortDateTime(at, at)
 }
 
 /**

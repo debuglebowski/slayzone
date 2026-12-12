@@ -3,6 +3,7 @@
  * project's own columns (`@slayzone/workflow`, the board's workflow), desktop's five
  * priorities, quick due dates, and templates on create. Pure: no React, no hub.
  */
+import { formatDate, formatMonthDay } from '@slayzone/date-format'
 import type { TaskTemplate } from '@slayzone/task-contracts'
 import { addDaysISO, PRIORITY_LABELS } from '@slayzone/tasks/board'
 import { type ColumnConfig, isKnownStatus, resolveColumns } from '@slayzone/workflow'
@@ -44,15 +45,16 @@ export function dueChoices(today: string): DueChoice[] {
   ]
 }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-
-/** A `YYYY-MM-DD` day the short way ("Nov 18"; "Dec 31, 2025" when not `today`'s year). */
+/**
+ * A `YYYY-MM-DD` day the short way, in the phone's region ("Nov 18", "18 Nov"; with the
+ * year when not `today`'s: "Dec 31, 2025").
+ */
 export function formatDay(day: string, today: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day)
-  const month = m ? MONTHS[Number(m[2]) - 1] : undefined
-  if (!m || !month) return day
-  const short = `${month} ${Number(m[3])}`
-  return m[1] === today.slice(0, 4) ? short : `${short}, ${m[1]}`
+  const month = m ? Number(m[2]) : 0
+  if (!m || month < 1 || month > 12) return day
+  const date = new Date(Number(m[1]), month - 1, Number(m[3]))
+  return m[1] === today.slice(0, 4) ? formatMonthDay(date) : formatDate(date, 'medium')
 }
 
 export function dueLabel(due: string | null, today: string): string {

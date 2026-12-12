@@ -1,3 +1,4 @@
+import { formatDateTime } from '@slayzone/date-format'
 import type { Dispatch, SetStateAction } from 'react'
 import {
   Button,
@@ -113,7 +114,7 @@ export function VersionsPanel({
               {viewingVersion?.version.name ? ` · ${viewingVersion.version.name}` : ''}
             </DialogTitle>
             <DialogDescription>
-              {viewingVersion ? new Date(viewingVersion.version.created_at).toLocaleString() : ''}
+              {viewingVersion ? formatDateTime(viewingVersion.version.created_at) : ''}
               {viewingVersion
                 ? ` · ${viewingVersion.version.size} bytes · ${viewingVersion.version.content_hash.slice(0, 8)}`
                 : ''}

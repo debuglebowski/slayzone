@@ -54,13 +54,24 @@ const remoteTrpc = {
   }
 }
 const AmbientTrpc = createContext<unknown>(trpc)
-vi.mock('@slayzone/transport/client', () => ({ useTRPC: () => useContext(AmbientTrpc) }))
+/** This device's client host snapshot (`useClientSettings`): its region. */
+let clientSettings: { systemLocale: string | null } | null = null
+/** The device-kept `date_time_format` (`readDeviceSetting`), before the hub answers. */
+let storedDateFormat: string | null = null
+vi.mock('@slayzone/transport/client', () => ({
+  useTRPC: () => useContext(AmbientTrpc),
+  useClientSettings: () => clientSettings,
+  readDeviceSetting: (_storage: unknown, key: string) =>
+    key === 'date_time_format' ? storedDateFormat : null,
+  loadClientSettings: async () => clientSettings
+}))
 vi.mock(
   '@slayzone/ui',
   async () => await vi.importActual('../../../../shared/ui/src/AppearanceContext')
 )
 
 const { AppearanceProvider } = await import('./AppearanceContext')
+const { getDateLocale, setDateLocale, formatTime } = await import('@slayzone/date-format')
 const { useAppearance, useSetAppearanceSetting, appearanceDefaults } = await import(
   '../../../../shared/ui/src/AppearanceContext'
 )
@@ -106,6 +117,9 @@ beforeEach(() => {
   remoteMutations = []
   saveGate = null
   seen = []
+  clientSettings = null
+  storedDateFormat = null
+  setDateLocale(undefined)
 })
 afterEach(() => cleanup())
 
@@ -367,6 +381,65 @@ describe('chat display preferences', () => {
       chatWrapCode: true,
       chatCompactSpacing: true,
       chatAutoScroll: false
+    })
+  })
+
+  describe('date & time locale', () => {
+    const twoPm = new Date(2026, 11, 10, 14, 0)
+
+    it('follows the system region by default, app-wide and in the context', async () => {
+      clientSettings = { systemLocale: 'en-SE' }
+      renderProvider()
+      await flush()
+      expect(chatAppearance.dateLocale).toBe('en-SE')
+      expect(getDateLocale()).toBe('en-SE')
+      expect(formatTime(twoPm)).toBe('14:00')
+    })
+
+    it('"system" is the same as unset', async () => {
+      clientSettings = { systemLocale: 'en-SE' }
+      snapshot = { date_time_format: 'system' }
+      renderProvider()
+      await flush()
+      expect(getDateLocale()).toBe('en-SE')
+    })
+
+    it('the setting overrides the system region', async () => {
+      clientSettings = { systemLocale: 'en-SE' }
+      snapshot = { date_time_format: 'en-US' }
+      renderProvider()
+      await flush()
+      expect(chatAppearance.dateLocale).toBe('en-US')
+      expect(formatTime(twoPm)).toBe('2:00 PM')
+    })
+
+    it('before the hub answers, the choice kept on this device stands in', () => {
+      clientSettings = { systemLocale: 'en-US' }
+      storedDateFormat = 'en-GB'
+      renderProvider()
+      expect(getDateLocale()).toBe('en-GB')
+    })
+
+    it('children rendered in the same pass already format in the new locale', async () => {
+      clientSettings = { systemLocale: 'en-US' }
+      const times: string[] = []
+      function Clock() {
+        useAppearance()
+        times.push(formatTime(twoPm))
+        return null
+      }
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      snapshot = { date_time_format: 'en-SE' }
+      render(
+        <QueryClientProvider client={queryClient}>
+          <AppearanceProvider settingsRevision={0}>
+            <Clock />
+          </AppearanceProvider>
+        </QueryClientProvider>
+      )
+      await flush()
+      expect(times[0]).toBe('2:00 PM')
+      expect(times.at(-1)).toBe('14:00')
     })
   })
 })

@@ -2,7 +2,7 @@ import './assets/main.css'
 
 import { isDeviceSetting } from '@slayzone/settings-core/device-keys'
 import { createRoot } from 'react-dom/client'
-import { ThemeProvider } from '@slayzone/settings'
+import { ThemeProvider, primeDateLocale } from '@slayzone/settings'
 import { loadTabStoreState, stopViewStatePersistence, useTabStore } from '@slayzone/tabs-state'
 import { PtyProvider, registerHibernatedSessionIdsSource } from '@slayzone/terminal'
 import { hibernatedSessionIdsSource } from '@slayzone/task-terminals/hibernated-sessions'
@@ -163,7 +163,8 @@ if (isFloatingGlobalAgentPanel) {
       // Same hub registry as the main window: without it every "is this hub local?"
       // check (local agents' file:, the camera button, the browser's cookie jar) read
       // the desktop's own hub as remote in a task window.
-      await seedHubRegistry(server, electronBootstrap)
+      // Dates in this computer's region before anything renders one.
+      await Promise.all([seedHubRegistry(server, electronBootstrap), primeDateLocale()])
       createRoot(document.getElementById('root')!).render(
         <TrpcProvider url={withWindowId(server.url, windowId)}>
           <PtyProvider>
@@ -244,6 +245,9 @@ if (isFloatingGlobalAgentPanel) {
           parseHubShortcuts(await getTrpcClient().settings.get.query({ key: 'custom_shortcuts' }))
       })
     )
+    // Dates format in this computer's region (or the stored choice) from the first
+    // render: memoized views would keep a first-paint en-US date until they re-render.
+    const dateLocaleReady = primeDateLocale()
     await loadTabStoreState()
     electronBootstrap.bootMark('tabStoreReady resolved')
 
@@ -307,6 +311,7 @@ if (isFloatingGlobalAgentPanel) {
       getHubTokens: async () => hubTokens
     })
 
+    await dateLocaleReady
     performance.mark('sz:reactMount')
     electronBootstrap.bootMark('reactMount')
     createRoot(document.getElementById('root')!).render(

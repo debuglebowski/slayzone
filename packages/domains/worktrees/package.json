@@ -29,6 +29,7 @@
     "@codemirror/view": "^6.43.15",
     "@lezer/highlight": "^1.2.5",
     "@slayzone/agent-turns": "workspace:*",
+    "@slayzone/date-format": "workspace:*",
     "@slayzone/diagnostics": "workspace:*",
     "@slayzone/dialogs": "workspace:*",
     "@slayzone/diff-view": "workspace:*",

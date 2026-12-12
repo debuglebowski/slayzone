@@ -1,3 +1,4 @@
+import { formatDateTime } from '@slayzone/date-format'
 import { useState, useCallback, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTRPC, useTRPCClient } from '../trpc'
@@ -57,7 +58,7 @@ function formatBytes(bytes: number): string {
 }
 
 function formatTimestamp(iso: string): string {
-  return new Date(iso).toLocaleString()
+  return formatDateTime(iso)
 }
 
 export function BackupSettingsTab() {

@@ -1,3 +1,4 @@
+import { formatDate } from '@slayzone/date-format'
 import { ExternalLink } from 'lucide-react'
 import type { SkillRegistry } from '../shared'
 
@@ -37,9 +38,7 @@ export function MarketplaceRegistryGrid({ registries, onDrillIn }: MarketplaceRe
                   {reg.github_owner}/{reg.github_repo}
                 </span>
               )}
-              {reg.last_synced_at && (
-                <span>Synced {new Date(reg.last_synced_at).toLocaleDateString()}</span>
-              )}
+              {reg.last_synced_at && <span>Synced {formatDate(reg.last_synced_at)}</span>}
             </div>
           </button>
         ))}

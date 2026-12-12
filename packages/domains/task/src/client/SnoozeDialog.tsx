@@ -10,6 +10,7 @@ import {
   DialogDescription,
   DialogTitle,
   Input,
+  useAppearance,
   useNow
 } from '@slayzone/ui'
 import { isTaskSnoozed } from '@slayzone/task-contracts'
@@ -73,13 +74,15 @@ export function SnoozeDialog({
   const [selected, setSelected] = useState(0)
   const [view, setView] = useState<'list' | 'calendar'>('list')
   const nowMs = useNow(30_000, { enabled: open })
+  // The region decides "3/1" (day first in en-SE) and re-renders the list on a change.
+  const { dateLocale } = useAppearance()
 
   const now = new Date(nowMs)
   const until = snoozedUntil ? new Date(snoozedUntil) : null
   const isSnoozed = isTaskSnoozed({ snoozed_until: snoozedUntil ?? null }, nowMs)
 
   const query = text.trim().toLowerCase()
-  const typed = parseSnoozeText(text, now)
+  const typed = parseSnoozeText(text, now, { locale: dateLocale })
   const typedIsPast = !!typed && typed.getTime() <= nowMs
   const matches = (label: string): boolean => !query || label.toLowerCase().includes(query)
   const presets = getSnoozePresets(now).filter((p) => matches(`${p.label} ${p.keywords ?? ''}`))

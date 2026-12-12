@@ -19,6 +19,19 @@ const PREFIX = 'slayzone:device-setting:'
 type Envelope = { result?: { data?: unknown } }
 
 /**
+ * This device's own value of a device key, read straight from its storage — for a
+ * boot step that runs before any hub answers (the date & time format). null = none
+ * kept yet (or the storage is unavailable).
+ */
+export function readDeviceSetting(storage: DeviceSettingsStorage, key: string): string | null {
+  try {
+    return storage.getItem(PREFIX + key)
+  } catch {
+    return null
+  }
+}
+
+/**
  * Device-only preferences (plans/settings-by-scope.md, phase 4) on the app's own hub
  * connection. A device key's value is read from this device's storage, so two
  * computers signed in to the same hub keep their own fonts, theme and terminal

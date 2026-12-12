@@ -1,3 +1,4 @@
+import { formatDateTime, formatTime } from '@slayzone/date-format'
 /**
  * How every client names a computer and its state: desktop (a hub's Computers tab in Settings,
  * a task's Computer card) and the mobile app use the same words. Pure, no imports:
@@ -40,7 +41,7 @@ export function computerStatus(row: ComputerStatusRow): {
   // Socket open but silent — it will be reaped, and until then it cannot take work.
   if (row.connected) return { label: 'Not responding', tone: 'bad' }
   if (row.lastSeenAt == null) return { label: 'Never connected', tone: 'idle' }
-  return { label: `Offline · last seen ${new Date(row.lastSeenAt).toLocaleString()}`, tone: 'idle' }
+  return { label: `Offline · last seen ${formatDateTime(row.lastSeenAt)}`, tone: 'idle' }
 }
 
 /**
@@ -139,7 +140,7 @@ function upgradeStatusLabel(
     case 'failed': {
       if (u.target === DISCOVERY_TARGET || u.target == null)
         return { label: 'Update check failed', tone: 'bad' }
-      const retry = u.retryAt != null ? ` · retry ${new Date(u.retryAt).toLocaleTimeString()}` : ''
+      const retry = u.retryAt != null ? ` · retry ${formatTime(u.retryAt, { seconds: true })}` : ''
       return { label: 'Upgrade failed', detail: `${u.target}${retry}`, tone: 'bad' }
     }
   }

@@ -4,6 +4,7 @@
  * parts of a day take the workday's hours (morning 08, lunch 12, afternoon 13, end of
  * day 17, evening 18, night 22). Each row: what is typed → `YYYY-MM-DD HH:mm`, or null.
  */
+import { setDateLocale } from '@slayzone/date-format'
 import { describe, expect, it } from 'vitest'
 import { parseSnoozeText, type SnoozeParseOptions } from './snooze-text'
 
@@ -433,5 +434,16 @@ describe('around the clock', () => {
 
   it('with no locale given, uses the runtime’s', () => {
     expect(parseSnoozeText('tomorrow', WED)).toEqual(new Date(2026, 11, 10, 8, 0))
+  })
+
+  it('with no locale given, the app-wide formatting locale decides the date order', () => {
+    try {
+      setDateLocale('en-SE')
+      expect(show(parseSnoozeText('3/1', WED))).toBe('2027-01-03 08:00')
+      setDateLocale('en-US')
+      expect(show(parseSnoozeText('3/1', WED))).toBe('2027-03-01 08:00')
+    } finally {
+      setDateLocale(undefined)
+    }
   })
 })

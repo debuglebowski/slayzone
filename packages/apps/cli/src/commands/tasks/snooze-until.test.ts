@@ -76,3 +76,21 @@ describe('refused', () => {
     expect(refused('yesterday')).toContain('"yesterday"')
   })
 })
+
+describe('the system region', () => {
+  it('decides "3/1": day first in en-SE, month first in en-US', () => {
+    const at = (locale: string) => {
+      const r = parseSnoozeUntil('3/1 10:00', WED, locale)
+      if (!r.ok) throw new Error(r.error)
+      return r.until
+    }
+    expect(at('en-SE')).toBe(local(2027, 1, 3, 10))
+    expect(at('en-US')).toBe(local(2027, 3, 1, 10))
+  })
+
+  it('formats the passed time in it', () => {
+    const r = parseSnoozeUntil('2026-12-09T10:00:00Z', WED, 'en-SE')
+    if (r.ok) throw new Error('read a past time')
+    expect(r.error).toMatch(/\(2026-12-09, \d\d:00:00\)/)
+  })
+})

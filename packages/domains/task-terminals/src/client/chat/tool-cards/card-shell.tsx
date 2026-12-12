@@ -1,3 +1,4 @@
+import { formatDateTime, formatTime } from '@slayzone/date-format'
 import { createContext, useContext, useEffect, useMemo } from 'react'
 import {
   ChevronDown,
@@ -38,17 +39,7 @@ function LinkText({ text }: { text: string }) {
 // Align tool/sub-agent rows with assistant text.
 const CHAT_CARD_INDENT = 'pl-0'
 
-function formatTime(ts: number): string {
-  try {
-    return new Date(ts).toLocaleTimeString([], {
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit'
-    })
-  } catch {
-    return ''
-  }
-}
+const formatClock = (ts: number): string => formatTime(ts, { seconds: true })
 
 interface ToolProps {
   invocation: ToolInvocation
@@ -74,14 +65,14 @@ function Timestamp({
 }) {
   const now = useNow(60_000, { enabled: relative })
   const date = new Date(timestamp)
-  const full = Number.isNaN(date.getTime()) ? undefined : date.toLocaleString()
+  const full = Number.isNaN(date.getTime()) ? undefined : formatDateTime(date)
   return (
     <time
       dateTime={full ? date.toISOString() : undefined}
       title={[full, title].filter(Boolean).join('\n') || undefined}
       className={cn('shrink-0 text-2xs text-muted-foreground/70 tabular-nums', className)}
     >
-      {relative ? formatTimeAgo(timestamp, now) : formatTime(timestamp)}
+      {relative ? formatTimeAgo(timestamp, now) : formatClock(timestamp)}
     </time>
   )
 }

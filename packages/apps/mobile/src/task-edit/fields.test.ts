@@ -1,3 +1,4 @@
+import { setDateLocale } from '@slayzone/date-format'
 import type { TaskTemplate } from '@slayzone/task-contracts'
 import { projectOf } from '../hubs/testing'
 import {
@@ -16,6 +17,10 @@ import {
   statusLabel,
   templateChoices
 } from './fields'
+
+// The region these expectations are written in (the phone's own by default).
+beforeAll(() => setDateLocale('en-US'))
+afterAll(() => setDateLocale(undefined))
 
 const columns = [
   { id: 'later', label: 'Later', color: 'col-gray', position: 1, category: 'backlog' as const },
@@ -99,6 +104,16 @@ describe('due date', () => {
     expect(formatDay('2025-12-31', '2026-10-30')).toBe('Dec 31, 2025')
     // Not a date: shown as it is.
     expect(formatDay('soon', '2026-10-30')).toBe('soon')
+  })
+
+  it("writes a day in the phone's region", () => {
+    setDateLocale('en-GB')
+    try {
+      expect(formatDay('2026-11-18', '2026-10-30')).toBe('18 Nov')
+      expect(formatDay('2025-12-31', '2026-10-30')).toBe('31 Dec 2025')
+    } finally {
+      setDateLocale('en-US')
+    }
   })
 
   it("a card's due date: relative when near, else the short day", () => {

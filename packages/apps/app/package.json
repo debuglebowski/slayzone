@@ -60,6 +60,7 @@
     "@slayzone/automations": "workspace:*",
     "@slayzone/build-guards": "workspace:*",
     "@slayzone/computers": "workspace:*",
+    "@slayzone/date-format": "workspace:*",
     "@slayzone/diagnostics": "workspace:*",
     "@slayzone/dialogs": "workspace:*",
     "@slayzone/editor": "workspace:*",

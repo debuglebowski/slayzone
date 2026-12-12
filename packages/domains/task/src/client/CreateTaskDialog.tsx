@@ -1,3 +1,4 @@
+import { formatDate, toLocalIsoDate } from '@slayzone/date-format'
 import { useEffect, useRef, useState } from 'react'
 import { useQuery, useMutation } from '@tanstack/react-query'
 import { useHubIdForProject, useHubOwnershipStore } from '@slayzone/transport/client'
@@ -5,7 +6,6 @@ import { useTRPC, useClientForProject } from './trpc'
 import { toast } from '@slayzone/ui'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { format } from 'date-fns'
 import { CalendarIcon, Plus } from 'lucide-react'
 import type { CreateTaskInput, Task } from '@slayzone/task-contracts'
 import type { CreateTaskDraft } from '@slayzone/task-contracts'
@@ -406,7 +406,7 @@ export function CreateTaskDialog({
                           )}
                         >
                           <CalendarIcon className="mr-2 size-4" />
-                          {field.value ? format(new Date(field.value), 'PPP') : 'Pick a date'}
+                          {field.value ? formatDate(new Date(field.value), 'long') : 'Pick a date'}
                         </Button>
                       </FormControl>
                     </PopoverTrigger>
@@ -414,9 +414,7 @@ export function CreateTaskDialog({
                       <Calendar
                         mode="single"
                         selected={field.value ? new Date(field.value) : undefined}
-                        onSelect={(date) =>
-                          field.onChange(date ? format(date, 'yyyy-MM-dd') : null)
-                        }
+                        onSelect={(date) => field.onChange(date ? toLocalIsoDate(date) : null)}
                       />
                     </PopoverContent>
                   </Popover>

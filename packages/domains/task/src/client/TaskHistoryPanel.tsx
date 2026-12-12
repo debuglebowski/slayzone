@@ -1,7 +1,8 @@
+import { formatRelative } from '@slayzone/date-format'
 import type React from 'react'
 import { useEffect, useState } from 'react'
 import { useTRPCClient } from './trpc'
-import { formatDistanceToNowStrict, parseISO } from 'date-fns'
+import { parseISO } from 'date-fns'
 import { useDepsChanged, useVisibleInterval } from '@slayzone/ui'
 import {
   Archive,
@@ -43,11 +44,7 @@ function assertNever(value: never): never {
 }
 
 function formatHistoryTimestamp(value: string): string {
-  try {
-    return formatDistanceToNowStrict(parseISO(value), { addSuffix: true })
-  } catch {
-    return value
-  }
+  return formatRelative(parseISO(value)) || value
 }
 
 const UNASSIGNED_BECAUSE: Record<NonNullable<TaskAssignedPayload['reason']>, string> = {

@@ -17,6 +17,7 @@
     "@expo/metro-runtime": "~58.0.17",
     "@react-native-community/datetimepicker": "9.2.2",
     "@slayzone/computers": "workspace:*",
+    "@slayzone/date-format": "workspace:*",
     "@slayzone/file-editor": "workspace:*",
     "@slayzone/hub-auth": "workspace:*",
     "@slayzone/markdown": "workspace:*",

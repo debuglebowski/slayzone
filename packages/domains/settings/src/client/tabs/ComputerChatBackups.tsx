@@ -1,3 +1,4 @@
+import { formatDateTime } from '@slayzone/date-format'
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
@@ -225,7 +226,7 @@ export function ComputerBackupList({
           className="flex flex-wrap items-center justify-between gap-2 rounded border p-3 text-sm"
         >
           <div>
-            {new Date(backup.createdAt).toLocaleString()} · {backup.kind}
+            {formatDateTime(backup.createdAt)} · {backup.kind}
             <p className="text-xs text-muted-foreground">
               {backup.conversations} conversations · {(backup.sizeBytes / 1048576).toFixed(1)} MB
             </p>
@@ -275,7 +276,7 @@ export function ComputerBackupList({
             <SelectContent>
               {archives.data.map((a) => (
                 <SelectItem key={a.id} value={a.id} disabled={!!a.error}>
-                  {a.error ?? new Date(a.createdAt).toLocaleString()}
+                  {a.error ?? formatDateTime(a.createdAt)}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -417,7 +418,7 @@ function ArchiveConversation(target: {
       {events.map(({ seq, at, event }) => (
         <div key={seq} className="rounded border p-2 text-sm">
           <div className="text-xs text-muted-foreground">
-            {event.kind} · {new Date(at).toLocaleString()}
+            {event.kind} · {formatDateTime(at)}
           </div>
           {'text' in event && typeof event.text === 'string' ? (
             <p className="whitespace-pre-wrap break-words">{event.text}</p>

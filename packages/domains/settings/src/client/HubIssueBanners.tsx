@@ -1,3 +1,4 @@
+import { formatDateTime } from '@slayzone/date-format'
 import { useEffect, type ReactNode } from 'react'
 import { AlertTriangle, Info, LogIn, Settings2, X } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger, cn } from '@slayzone/ui'
@@ -125,9 +126,7 @@ function HubIssueBanner({ entry }: { entry: HubIssueEntry }): ReactNode {
             <div className="rounded bg-muted px-2 py-1.5 font-mono break-words text-foreground">
               {issue.detail}
             </div>
-            <div className="text-muted-foreground">
-              Since {new Date(issue.since).toLocaleString()}
-            </div>
+            <div className="text-muted-foreground">Since {formatDateTime(issue.since)}</div>
             {hub.url ? (
               <div className="font-mono break-all text-muted-foreground">{hub.url}</div>
             ) : null}

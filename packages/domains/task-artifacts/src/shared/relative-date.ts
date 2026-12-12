@@ -1,3 +1,4 @@
+import { formatMonthDay } from '@slayzone/date-format'
 /**
  * How long ago a timestamp was, as the artifacts panel says it: `just now`, `45m ago`,
  * `5h ago`, `3d ago`, else the day (`Oct 1`). DOM-free: desktop and the phone share it.
@@ -12,7 +13,7 @@ export function formatRelativeDate(iso: string, now: Date = new Date()): string 
   if (diffHours < 24) return `${diffHours}h ago`
   const diffDays = Math.floor(diffHours / 24)
   if (diffDays < 7) return `${diffDays}d ago`
-  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+  return formatMonthDay(d)
 }
 
 const SQLITE_UTC = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2}(?:\.\d+)?)$/

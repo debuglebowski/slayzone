@@ -1,4 +1,5 @@
-import { format, isToday, isYesterday, parseISO } from 'date-fns'
+import { formatMonthDay, formatTime, formatWeekdayDate } from '@slayzone/date-format'
+import { isToday, isYesterday, parseISO } from 'date-fns'
 import { ChevronDown, Filter, SlidersHorizontal } from 'lucide-react'
 import {
   isStatusReportType,
@@ -71,7 +72,7 @@ const GROUP_LABELS: Record<ActivityGroupBy, string> = {
 
 function dayOf(iso: string): string {
   const d = parseISO(iso)
-  return isToday(d) ? 'Today' : isYesterday(d) ? 'Yesterday' : format(d, 'EEE d MMM')
+  return isToday(d) ? 'Today' : isYesterday(d) ? 'Yesterday' : formatWeekdayDate(d)
 }
 
 function textOf(r: TaskReport): string {
@@ -346,9 +347,7 @@ export function ViewActivityPanel({ panelId, instance }: LayoutPanelProps): Reac
                     className="flex w-full items-start gap-2 rounded-md px-1.5 py-1.5 text-left hover:bg-accent/50"
                   >
                     <span className="w-12 shrink-0 pt-px font-mono text-[10px] text-muted-foreground">
-                      {filter.groupBy === 'none' || isToday(d)
-                        ? format(d, 'HH:mm')
-                        : format(d, 'd MMM')}
+                      {filter.groupBy === 'none' || isToday(d) ? formatTime(d) : formatMonthDay(d)}
                     </span>
                     <span className="w-4 shrink-0 text-center text-xs text-muted-foreground">
                       {GLYPH[r.type] ?? '·'}

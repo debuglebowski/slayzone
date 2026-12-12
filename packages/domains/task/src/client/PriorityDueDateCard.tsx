@@ -1,4 +1,4 @@
-import { format } from 'date-fns'
+import { formatDate, toLocalIsoDate } from '@slayzone/date-format'
 import { CalendarIcon, X } from 'lucide-react'
 import type { Task } from '@slayzone/task-contracts'
 import { priorityOptions } from '@slayzone/task-contracts'
@@ -32,7 +32,7 @@ export function PriorityDueDateCard({
 
   const handleDueDateChange = async (date: Date | undefined): Promise<void> => {
     trackTask(task.id, 'due_date_set')
-    const dueDate = date ? format(date, 'yyyy-MM-dd') : null
+    const dueDate = date ? toLocalIsoDate(date) : null
     const updated = await updateTask.mutateAsync({ id: task.id, dueDate })
     onUpdate(updated)
   }
@@ -73,7 +73,7 @@ export function PriorityDueDateCard({
             >
               <CalendarIcon className="mr-2 size-4" />
               <span className="flex-1">
-                {task.due_date ? format(new Date(task.due_date), 'MMM d, yyyy') : 'No date'}
+                {task.due_date ? formatDate(new Date(task.due_date), 'medium') : 'No date'}
               </span>
               {task.due_date && (
                 <button

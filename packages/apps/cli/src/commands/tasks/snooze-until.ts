@@ -1,5 +1,7 @@
+import { formatDateTime } from '@slayzone/date-format'
 import { parseSnoozeText } from '@slayzone/task-contracts/snooze-text'
 import { SNOOZE_WAKE_HOUR } from '@slayzone/task-contracts/snooze-time'
+import { systemDateLocale } from '../../system-locale'
 
 /**
  * `--until <when>` of `slay tasks snooze`, `tasks triage snooze` and `tasks blocked`.
@@ -7,7 +9,8 @@ import { SNOOZE_WAKE_HOUR } from '@slayzone/task-contracts/snooze-time'
  * wake hour, 08:00 local, like the app's snooze presets), an ISO time. Anything else is
  * read like the Snooze dialog reads typed text (`parseSnoozeText`, English and Swedish:
  * "fri 9", "tomorrow morning", "eod", "imorgon kl 14", "in 2h"). A time not after `now`
- * is refused, as is text naming no time.
+ * is refused, as is text naming no time. `locale` (the system region by default) decides
+ * whether "3/1" is day first and how the error writes a time.
  */
 export type SnoozeUntil = { ok: true; until: string } | { ok: false; error: string }
 
@@ -37,15 +40,19 @@ function exactForm(text: string, now: Date): Date | null {
   return null
 }
 
-export function parseSnoozeUntil(input: string, now = new Date()): SnoozeUntil {
+export function parseSnoozeUntil(
+  input: string,
+  now = new Date(),
+  locale: string | undefined = systemDateLocale()
+): SnoozeUntil {
   const text = input.trim()
-  const at = exactForm(text, now) ?? parseSnoozeText(text, now)
+  const at = exactForm(text, now) ?? parseSnoozeText(text, now, { locale })
   if (!at)
     return { ok: false, error: `No time in --until "${input}". Try ${SNOOZE_UNTIL_EXAMPLES}.` }
   if (at.getTime() <= now.getTime())
     return {
       ok: false,
-      error: `--until "${input}" has passed (${at.toLocaleString()}). Give a later time.`
+      error: `--until "${input}" has passed (${formatDateTime(at, { locale })}). Give a later time.`
     }
   return { ok: true, until: at.toISOString() }
 }

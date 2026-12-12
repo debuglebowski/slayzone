@@ -1,14 +1,11 @@
+import { formatDate } from '@slayzone/date-format'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { hubHasFeature } from '@slayzone/transport/client'
 import { Button } from '@slayzone/ui'
 import { useTRPC, useTRPCClient } from '../trpc'
 
-const dateOf = (iso: string): string => {
-  const d = new Date(iso)
-  return Number.isNaN(d.getTime())
-    ? ''
-    : d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
-}
+/** "10 Dec 2026" in the user's region; '' for an unreadable date. */
+const dateOf = (iso: string): string => formatDate(iso, 'medium')
 
 /**
  * Connected apps: the AI apps (the Claude app) your account on this hub let in over
