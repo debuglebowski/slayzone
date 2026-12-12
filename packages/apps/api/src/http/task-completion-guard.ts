@@ -1,4 +1,9 @@
+import type { CompleteTasksDeps } from '@slayzone/task/server'
 import type { TaskAgentsAccess } from './rest-api/types'
+import type { McpToolsDeps } from './mcp-tools/types'
+
+/** The host wiring REST and MCP share (`RestApiDeps` and `McpToolsDeps` both carry it). */
+type CompletionHost = Pick<McpToolsDeps, 'menu' | 'legacyBroadcast' | 'taskAgents'>
 
 /**
  * Agent-facing completion guard (CLI REST routes + MCP `update_task`).
@@ -23,4 +28,26 @@ export async function completionRefusal(
     `Task ${taskId.slice(0, 8)} has ${busy.length === 1 ? 'an agent' : `${busy.length} agents`} ` +
     `mid-reply; completing it stops every agent. ${opts.forceHint}`
   )
+}
+
+/**
+ * What `completeTasksOp` needs from a REST or MCP host: its agents' mid-reply sessions (the
+ * guard) and its tab close — the menu bus, plus the legacy broadcast (the pre-slice-5
+ * renderer path). Neither wired (the standalone hub): no guard, no close (`closed`
+ * false, so the CLI says it could not).
+ */
+export function completionDeps(
+  deps: CompletionHost
+): Pick<CompleteTasksDeps, 'midReplySessionIds' | 'closeTaskTab'> {
+  const { menu, legacyBroadcast, taskAgents } = deps
+  return {
+    midReplySessionIds: taskAgents ? (taskId) => taskAgents.midReplySessionIds(taskId) : undefined,
+    closeTaskTab:
+      menu || legacyBroadcast
+        ? (taskId) => {
+            menu?.emit('close-task', taskId)
+            legacyBroadcast?.('app:close-task', taskId) // slice 5: drop legacy send
+          }
+        : undefined
+  }
 }

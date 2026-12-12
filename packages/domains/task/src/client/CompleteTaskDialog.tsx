@@ -133,6 +133,13 @@ function CompleteTaskBody({ request }: { request: CompletionRequest }) {
             {one ? 'Its tab closes.' : 'Their tabs close.'}
           </AlertDialogDescription>
         )}
+        {(request.midReplyTaskIds?.length ?? 0) > 0 && (
+          <AlertDialogDescription data-testid="complete-mid-reply">
+            {one
+              ? 'Its agent is replying right now: completing stops it.'
+              : `${plural(request.midReplyTaskIds?.length ?? 0, 'agent is', 'agents are')} replying right now: completing stops ${request.midReplyTaskIds?.length === 1 ? 'it' : 'them'}.`}
+          </AlertDialogDescription>
+        )}
       </AlertDialogHeader>
 
       {hasSubtasks && (

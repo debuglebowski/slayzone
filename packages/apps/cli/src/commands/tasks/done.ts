@@ -22,15 +22,14 @@ export async function doneAction(idPrefix: string | undefined, opts: DoneOpts): 
   // unambiguous answer there. Sending a concrete status would just move the
   // category lookup back into the CLI.
   //
-  // `--close` rides along in the same request. It used to call getServerPort()
-  // (itself another DB read) and post to /api/close-task/:id; the hub now closes
-  // the tab over the same injected menu bus that route uses, and reports whether
-  // anything could — a hub with no UI (standalone) answers `closed: false`.
+  // The tab closes, as every "mark done" closes it (`completeTasksOp`); `--no-close`
+  // keeps it open. The hub closes it over its menu bus and reports whether anything
+  // could — a hub with no UI (standalone) answers `closed: false`.
   const { data: task } = await apiPost<{
     ok: true
     data: { id: string; title: string; status: string; closed: boolean }
   }>(`/api/tasks/${encodeURIComponent(idPrefix)}/done`, {
-    ...(opts.close ? { close: true } : {}),
+    close: opts.close !== false,
     // Completion stops every agent of the task; the hub refuses (409) while one
     // is mid-reply — this command's own agent included — unless --force.
     ...(opts.force ? { force: true } : {})
@@ -38,7 +37,8 @@ export async function doneAction(idPrefix: string | undefined, opts: DoneOpts): 
 
   console.log(`Done: ${task.id.slice(0, 8)}  ${task.title}`)
 
-  if (opts.close && !task.closed) {
+  // Only when asked for by name: a hub with no window has no tab to keep open either.
+  if (opts.close === true && !task.closed) {
     console.error('Warning: cannot close tab — no app window attached to this hub')
   }
 }

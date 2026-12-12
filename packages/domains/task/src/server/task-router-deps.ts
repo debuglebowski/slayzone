@@ -2,6 +2,7 @@
 // composition roots (hub `composition.ts`, Electron main) call `setTaskDeps`.
 import type { OpDeps } from './ops/shared'
 import type { TaskOps } from './task-ops-bundle'
+import type { CompleteTasksDeps } from './ops/complete'
 
 // Task CRUD/deps/board ops — electron-coupled (`createTaskOp` pulls
 // `@slayzone/worktrees/main` → electron). `import type` only here (erased at build →
@@ -35,6 +36,23 @@ export function setTaskDeps(deps: {
   taskOnMutation = deps.onMutation
   taskReserveWarmTaskId = deps.reserveWarmTaskId
   taskBus = deps.bus
+}
+
+/**
+ * What marking a task done needs from the host (`completeTasksOp`): which of a task's
+ * agents are mid-reply (the guard), and closing its tab in every window of the hub
+ * (the `close-task` menu event). Wired where agents run and windows listen (the hub);
+ * unset: no guard, no close.
+ */
+type CompletionDeps = Pick<CompleteTasksDeps, 'midReplySessionIds' | 'closeTaskTab'>
+let taskCompletionDeps: CompletionDeps = {}
+
+export function setTaskCompletionDeps(deps: CompletionDeps): void {
+  taskCompletionDeps = deps
+}
+
+export function getTaskCompletionDeps(): CompletionDeps {
+  return taskCompletionDeps
 }
 
 export function getTaskOps(): TaskOps {

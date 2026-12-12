@@ -1,14 +1,14 @@
 import type { Express } from 'express'
-import { updateTaskOp } from '@slayzone/task/server'
-import { getDoneStatus, parseColumnsConfig } from '@slayzone/projects-contracts'
+import { completeTasksOp, CompletionRefusedError } from '@slayzone/task/server'
 import type { RestApiDeps } from '../types'
 import { NOOP_TASK_BUS } from '../types'
 import { isResolveFailure, resolveByIdPrefix } from '../resolve'
-import { refuseCompletionWhileMidReply } from './_agent-guard'
+import { completionDeps } from './_agent-guard'
 import { respondFrameTooLarge } from '../computer-frame-limit'
 
 /**
- * POST /api/tasks/:id/done — mark a task done (CLI `slay tasks done [--close]`).
+ * POST /api/tasks/:id/done — mark a task done (CLI `slay tasks done [--no-close]`), via
+ * `completeTasksOp`, the one path every "mark done" takes.
  *
  * WHY THIS IS A SEPARATE ROUTE FROM `PATCH /api/tasks/:id { status }`
  *
@@ -30,18 +30,17 @@ import { respondFrameTooLarge } from '../computer-frame-limit'
  * `:id` is a full id OR a unique id prefix (shared `resolveByIdPrefix`, same
  * 404/400 messages as the CLI reported).
  *
- * `{ close: true }` folds in the CLI's `--close`: it closes the task's UI tab via
- * the injected menu bus — the same channel `POST /api/close-task/:id` and the MCP
- * `update_task` tool use. Folded in rather than left as a second CLI call because
- * only the resolved FULL id can close the right tab, and the CLI's own way of
- * learning it was the DB read this route replaces. The response reports whether a
+ * The task's UI tab closes, as every "mark done" closes it; `{ close: false }` (CLI
+ * `--no-close`) keeps it. The close goes over the injected menu bus — the same channel
+ * `POST /api/close-task/:id` uses — with the resolved FULL id, the only one that names
+ * the right tab. The response reports whether a
  * close was actually dispatched (`closed`), so a host with no UI to close (the
  * standalone hub: no `menu`, no `legacyBroadcast`) is reported honestly instead of
  * silently claiming success.
  *
  * `{ force: true }` (CLI `--force`) skips the mid-reply guard: without it a task
  * with an agent mid-reply — the caller's own included — is refused with 409
- * (`refuseCompletionWhileMidReply`), since completion stops every agent.
+ * (`CompletionRefusedError`), since completion stops every agent.
  */
 export function registerDoneTaskRoute(app: Express, deps: RestApiDeps): void {
   app.post('/api/tasks/:id/done', async (req, res) => {
@@ -59,52 +58,34 @@ export function registerDoneTaskRoute(app: Express, deps: RestApiDeps): void {
         return
       }
       const task = resolved.row
-      if (await refuseCompletionWhileMidReply(deps, res, task.id, body.force === true)) return
-
-      const projectRow = await deps.db.get<{ columns_config: string | null }>(
-        `SELECT columns_config FROM projects WHERE id = ? LIMIT 1`,
-        [task.project_id]
-      )
-      // Never null: getDoneStatus falls back to the DEFAULT_COLUMNS completed
-      // column, and ultimately to 'done' — the same total function the app's own
-      // done buttons use, so CLI and UI can't disagree on what done means.
-      const doneStatus = getDoneStatus(parseColumnsConfig(projectRow?.columns_config))
-
-      const updated = await updateTaskOp(
-        deps.db,
-        { id: task.id, status: doneStatus },
-        {
-          ipcMain: deps.taskBus ?? NOOP_TASK_BUS,
-          onMutation: deps.notifyRenderer
+      let result: Awaited<ReturnType<typeof completeTasksOp>>
+      try {
+        // The one "mark done" path (`completeTasksOp`): the project's done status, the
+        // mid-reply guard, agents stopped, the tab closed (unless `close: false`).
+        result = await completeTasksOp(
+          deps.db,
+          { ids: [task.id], force: body.force === true, close: body.close !== false },
+          {
+            ...completionDeps(deps),
+            ipcMain: deps.taskBus ?? NOOP_TASK_BUS,
+            onMutation: deps.notifyRenderer
+          }
+        )
+      } catch (err) {
+        if (err instanceof CompletionRefusedError) {
+          res.status(409).json({
+            ok: false,
+            code: 'agent_mid_reply',
+            error: `${err.message} Re-run with --force to complete anyway.`
+          })
+          return
         }
-      )
-      if (!updated) {
-        res.status(404).json({ ok: false, error: `Task not found: ${req.params.id}` })
-        return
+        throw err
       }
-
-      // Dual-dispatch, mirroring close.ts: the menu bus is the live channel, the
-      // legacy broadcast is the pre-slice-5 renderer path.
-      //
-      // `closed` reports the HOST's CAPABILITY (is a close channel wired at all),
-      // deliberately NOT `emit()`'s return value. `emit` is false whenever no
-      // listener is attached *at that instant*, and the renderer attaches by tRPC
-      // subscription — so keying off it would warn spuriously mid-reconnect while
-      // the tab does get closed. Capability is stable, and it is the only thing
-      // that actually distinguishes "no UI exists here" (standalone hub → the CLI
-      // should say so) from "dispatched". Same posture as `POST /api/close-task/:id`,
-      // which answers `{ok:true}` for a dispatch it cannot confirm either.
-      const closeChannels = (deps.menu ? 1 : 0) + (deps.legacyBroadcast ? 1 : 0)
-      let closed = false
-      if (body.close === true) {
-        deps.menu?.emit('close-task', task.id)
-        deps.legacyBroadcast?.('app:close-task', task.id)
-        closed = closeChannels > 0
-      }
-
+      const updated = result.tasks[0]
       res.json({
         ok: true,
-        data: { id: task.id, title: updated.title, status: doneStatus, closed }
+        data: { id: task.id, title: updated.title, status: updated.status, closed: result.closed }
       })
     } catch (err) {
       if (respondFrameTooLarge(res, err)) return

@@ -65,7 +65,12 @@ export {
   setTaskMoveSessionsDelegate,
   type TaskMoveSessionsDelegate
 } from './ops/task-move-sessions'
-export { setTaskDeps, getTaskOps, setTaskSearchScope } from './task-router-deps'
+export {
+  setTaskDeps,
+  getTaskOps,
+  setTaskSearchScope,
+  setTaskCompletionDeps
+} from './task-router-deps'
 // `task.startMainAgent`'s repo-discovery seam (api wires worktrees' `detectChildRepos`).
 export {
   setMainAgentDeps,
@@ -130,6 +135,14 @@ export {
   restoreTaskOp,
   unarchiveTaskOp,
   updateTaskOp,
+  completeTasksOp,
+  updateOrCompleteTaskOp,
+  updateOrCompleteManyTasksOp,
+  CompletionRefusedError,
+  CompleteTaskNotFoundError,
+  type CompleteTasksInput,
+  type CompleteTasksDeps,
+  type CompleteTasksResult,
   writeBlockerLinks,
   getBlockerWaitsOp,
   setBlockerStateOp,

@@ -42,6 +42,22 @@ async function press(page: Page, key: string): Promise<void> {
   await page.keyboard.press(key)
 }
 
+/** The task has a tab in the tab bar. */
+const hasTab = (page: Page, taskId: string) =>
+  page.evaluate(
+    (id) =>
+      (
+        window as unknown as {
+          __slayzone_tabStore: {
+            getState: () => { tabs: Array<{ type: string; taskId?: string }> }
+          }
+        }
+      ).__slayzone_tabStore
+        .getState()
+        .tabs.some((t) => t.type === 'task' && t.taskId === id),
+    taskId
+  )
+
 const mainState = (page: Page, taskId: string) =>
   page.evaluate(
     (id) =>
@@ -144,11 +160,14 @@ test.describe('SuperSlay header actions', () => {
     await expect(blocked.getByTestId(`superslay-queue-row-${shown}`)).toBeVisible()
   })
 
-  test('D marks the task done and moves on', async ({ mainWindow }) => {
+  test('D marks the task done, closes its tab and moves on', async ({ mainWindow }) => {
     const shown = (await shownTaskId(mainWindow))!
+    expect(await hasTab(mainWindow, shown)).toBe(true)
     await press(mainWindow, 'd')
     await confirmAction(mainWindow)
     await expect.poll(async () => (await getTask(mainWindow, shown))?.status).toBe('done')
+    // As every "mark done" does (`completeTasksOp`): the tab closes.
+    await expect.poll(() => hasTab(mainWindow, shown)).toBe(false)
     await expect(value(mainWindow, 'done')).toHaveText('1')
     await expect(value(mainWindow, 'waiting')).toHaveText('1')
     await expect.poll(() => shownTaskId(mainWindow)).not.toBe(shown)

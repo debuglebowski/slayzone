@@ -17,6 +17,7 @@ export {
 export {
   useSessionState,
   useSessionStateRaw,
+  midReplyTaskIds,
   useSessionSince,
   useSessionBackgroundWork,
   useSessionWaiting,

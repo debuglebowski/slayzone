@@ -10,11 +10,15 @@ import {
   type BlockerMatch,
   type Task
 } from '@slayzone/task-contracts'
-import { getFirstCompletedStatus, type ColumnConfig } from '@slayzone/projects-contracts'
+import {
+  getFirstCompletedStatus,
+  isCompletedStatus,
+  type ColumnConfig
+} from '@slayzone/projects-contracts'
 import type { Tag } from '@slayzone/tags/shared'
 import { CreateTagDialog } from '@slayzone/tags/client'
 import { useTrack } from '@slayzone/telemetry/client'
-import { noteMarkedUnread } from '@slayzone/tabs-state'
+import { noteMarkedUnread, useTabStore } from '@slayzone/tabs-state'
 import { useLiveSessionTaskIds, useSessionStateRaw } from '@slayzone/terminal/client'
 import { useTRPC, useTRPCClient } from './trpc'
 import { confirmTaskCompletion } from './completeOpenSubtasks'
@@ -195,11 +199,31 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
     ).then(async (gate) => {
       if (!gate.proceed) return null
       trackTask(task.id, 'task_status_changed', { from: task.status, to: status })
+      // Completing closes the task's tab (the hub's `task.update` → `completeTasksOp`);
+      // undo opens it again, in the background.
+      const reopens =
+        isCompletedStatus(status, input.columns) &&
+        !isCompletedStatus(task.status, input.columns) &&
+        useTabStore.getState().tabs.some((t) => t.type === 'task' && t.taskId === task.id)
       const done = await change('done', { status }, { from: task.status, to: status })
       if (!done) return null
       // Subtasks completed and the pin dropped with it: undone with it.
       const extra = await gate.afterComplete()
-      return extra ? { ...done, extra } : done
+      if (!reopens) return extra ? { ...done, extra } : done
+      const reopen = (): void => useTabStore.getState().openTaskInBackground(task.id)
+      return {
+        ...done,
+        extra: {
+          undo: async () => {
+            await extra?.undo()
+            reopen()
+          },
+          redo: async () => {
+            await extra?.redo()
+          },
+          completedIds: extra?.completedIds
+        }
+      }
     })
 
   const markDone = (options?: TaskActionOptions): Promise<TaskChange | null> =>

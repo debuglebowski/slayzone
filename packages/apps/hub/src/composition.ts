@@ -206,9 +206,11 @@ import {
   registerConversationResolver,
   setTaskSessionLedger,
   setTaskDeps,
+  setTaskCompletionDeps,
   getTaskOp,
   readTaskPaths,
   updateTaskOp,
+  updateOrCompleteTaskOp,
   resolveMainAgentLaunch,
   resolveChatAgentLaunch,
   resolveTerminalTabLaunch,
@@ -1467,6 +1469,15 @@ export function composeServer(opts: {
       ptyEvents.emit('waiting-on', sessionId, waitingOn, awaitingUser)
     }
   })
+  // Marking a task done (`completeTasksOp`, every entry point): its agents mid-reply
+  // right now — PTYs and chats, on every computer — refuse it unless forced; its tab
+  // closes in every window of this hub (the `close-task` menu event).
+  const taskMidReplySessionIds = async (taskId: string): Promise<string[]> =>
+    midReplySessionIds(taskId, [...(await listPtys()), ...computerChat.relay.sessions.list()])
+  setTaskCompletionDeps({
+    midReplySessionIds: taskMidReplySessionIds,
+    closeTaskTab: (taskId) => void menuEvents.emit('close-task', taskId)
+  })
   // Computer-only data (robustness plan §9, P0): what the hub still holds of it goes
   // to the computer owning its task, once; reads go to that computer (direct link or
   // this relay), never to a hub copy.
@@ -2544,10 +2555,7 @@ export function composeServer(opts: {
         getPtyDeps().ops.unattachedKill(computerId, sessionId)
     },
     // CLI completion guard: PTYs + chats (every computer) of the task mid-reply.
-    taskAgents: {
-      midReplySessionIds: async (taskId) =>
-        midReplySessionIds(taskId, [...(await listPtys()), ...computerChat.relay.sessions.list()])
-    },
+    taskAgents: { midReplySessionIds: taskMidReplySessionIds },
     // `slay chat` / `slay agent`: the chat relay, the state bus chat states share
     // with ptys, and the task's main-agent resolution (`task.startMainAgent`'s).
     chat: {
@@ -3627,17 +3635,23 @@ export function composeServer(opts: {
       const computerId = await placement.forTarget({ taskId })
       return computerId ? recordedProjectRoot(db, projectId, computerId) : null
     },
-    isMidReply: async (taskId) =>
-      (
-        await midReplySessionIds(taskId, [
-          ...(await listPtys()),
-          ...computerChat.relay.sessions.list()
-        ])
-      ).length > 0,
+    isMidReply: async (taskId) => (await taskMidReplySessionIds(taskId)).length > 0,
     // A PR's phase and the move it makes: the same update (bus, board push,
     // history "Moved by PR #N") a person's move goes through.
+    // A move into a completed column is a mark done (`updateOrCompleteTaskOp`): the
+    // tab closes like the app's Done. The watcher checked for a mid-reply agent itself
+    // (it defers instead of failing), so the write is forced.
     updateTask: (input) =>
-      updateTaskOp(db, input, { ipcMain: taskBus, onMutation: notifyRenderer }),
+      updateOrCompleteTaskOp(
+        db,
+        input,
+        {
+          ipcMain: taskBus,
+          onMutation: notifyRenderer,
+          closeTaskTab: (taskId) => void menuEvents.emit('close-task', taskId)
+        },
+        { force: true }
+      ),
     // Watch PR: what changed on the task's PR goes into its main agent the way
     // `slay agent send` does. A stopped agent is left alone (like a report answer):
     // the watcher keeps the news and tells it on a later sweep, once it runs.

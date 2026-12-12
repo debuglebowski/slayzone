@@ -39,6 +39,16 @@ export { createImportedTaskOp, type CreateImportedTaskInput } from './create-imp
 export { insertTaskRow, type TaskRowData } from './insert.js'
 export { getSubTasksOp } from './get-subtasks.js'
 export { updateTaskOp } from './update.js'
+export {
+  completeTasksOp,
+  updateOrCompleteTaskOp,
+  updateOrCompleteManyTasksOp,
+  CompletionRefusedError,
+  CompleteTaskNotFoundError,
+  type CompleteTasksInput,
+  type CompleteTasksDeps,
+  type CompleteTasksResult
+} from './complete.js'
 export { deleteTaskOp, type DeleteTaskResult } from './delete.js'
 export { restoreTaskOp } from './restore.js'
 export { archiveTaskOp } from './archive.js'

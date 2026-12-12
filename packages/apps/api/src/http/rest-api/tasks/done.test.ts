@@ -248,10 +248,18 @@ describe('POST /api/tasks/:id/done', () => {
     expect(res.body.data.id).toBe(id)
   })
 
-  test('no close requested: no close-task emit, closed=false', async () => {
+  test('close not given: the tab closes (every "mark done" closes it), closed=true', async () => {
     const id = seedTask()
     reset()
     const res = await rest.request<DoneBody>('POST', `/api/tasks/${id}/done`, {})
+    expect(res.body.data.closed).toBe(true)
+    expect(closeEmits).toEqual([id])
+  })
+
+  test('close=false (CLI --no-close): no close-task emit, closed=false', async () => {
+    const id = seedTask()
+    reset()
+    const res = await rest.request<DoneBody>('POST', `/api/tasks/${id}/done`, { close: false })
     expect(res.body.data.closed).toBe(false)
     expect(closeEmits.length).toBe(0)
     expect(legacySends.length).toBe(0)
@@ -320,11 +328,11 @@ describe('POST /api/tasks/:id/done', () => {
     expect(res.body.error).toBe('Task not found: not-a-uuid')
   })
 
-  test('happy: missing body is treated as no close (CLI posts {} today)', async () => {
+  test('happy: missing body closes the tab, as close not given does', async () => {
     const id = seedTask()
     const res = await rest.request<DoneBody>('POST', `/api/tasks/${id}/done`)
     expect(res.status).toBe(200)
-    expect(res.body.data.closed).toBe(false)
+    expect(res.body.data.closed).toBe(true)
   })
 })
 

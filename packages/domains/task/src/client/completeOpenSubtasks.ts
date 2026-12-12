@@ -17,6 +17,7 @@ import {
   type Task
 } from '@slayzone/task-contracts'
 import { toast } from '@slayzone/ui'
+import { midReplyTaskIds, useTerminalStateStore } from '@slayzone/terminal/client'
 import { getClientForTask, getTrpcClient, type TaskTrpcClient } from './trpc'
 
 /** One task the user is moving to `status`. */
@@ -263,7 +264,8 @@ const savePinnedDefault = (value: CompletePinnedDefault) =>
  * it with all open subtasks. Any other status change proceeds untouched.
  *
  * `closesTab` (Complete & Close, ⌘⇧D) always asks: that action confirmed before this
- * existed, and the dialog says the tab closes.
+ * existed, and the dialog says the tab closes. So does a task whose agent is replying
+ * right now: the dialog says completing stops it.
  *
  * Only user actions call this — agents, the CLI and integrations completing a task
  * never pop a dialog.
@@ -334,7 +336,11 @@ export async function confirmTaskCompletion(
         : new Set(defaultBehavior === 'all' ? listed : [])
   const autoUnpin: boolean | null =
     pinned.length === 0 ? false : pinnedBehavior === 'ask' ? null : pinnedBehavior === 'unpin'
-  if (!closesTab && autoSubtasks && autoUnpin !== null) {
+  // Completing stops every agent of the task: one replying right now is asked about
+  // (the hub refuses it unasked, `completeTasksOp`; the app's writes are forced).
+  const replying = midReplyTaskIds(useTerminalStateStore.getState().byId)
+  const midReply = completed.map((c) => c.taskId).filter((id) => replying.has(id))
+  if (!closesTab && midReply.length === 0 && autoSubtasks && autoUnpin !== null) {
     if (opts.confirm && !(await opts.confirm())) return CANCEL
     return {
       proceed: true,
@@ -350,6 +356,7 @@ export async function confirmTaskCompletion(
     })),
     subtasks: groups.flatMap((g) => g.rows.map(({ task: _task, ...row }) => row)),
     closesTab,
+    midReplyTaskIds: midReply,
     defaultBehavior,
     setDefaultBehavior: saveDefault,
     enterAction: parseCompleteEnterAction(enterRaw),

@@ -17,6 +17,18 @@ vi.mock('./trpc', () => ({
 const toast = { success: vi.fn(), error: vi.fn() }
 vi.mock('@slayzone/ui', () => ({ toast }))
 
+/** Session states as the terminal store holds them; reset per test. */
+let sessions: Record<string, string> = {}
+vi.mock('@slayzone/terminal/client', () => ({
+  useTerminalStateStore: { getState: () => ({ byId: sessions }) },
+  midReplyTaskIds: (byId: Record<string, string>) =>
+    new Set(
+      Object.entries(byId)
+        .filter(([, state]) => state === 'running')
+        .map(([sid]) => sid.split(':')[0])
+    )
+}))
+
 const { collectSubtaskRows, confirmTaskCompletion } = await import('./completeOpenSubtasks')
 
 const task = (id: string, parent_id: string | null, status: string) =>
@@ -78,6 +90,7 @@ describe('confirmTaskCompletion', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     settings = {}
+    sessions = {}
     useDialogStore.setState({ completionRequest: null })
   })
 
@@ -209,6 +222,37 @@ describe('confirmTaskCompletion', () => {
     )
     stop()
     expect(asked).toBe(true)
+    expect(gate.proceed).toBe(true)
+  })
+
+  it("asks when the task's agent is replying, whatever the defaults, and says so", async () => {
+    settings.complete_task_subtasks = 'all'
+    sessions = { 'd:d': 'running', 'x:x': 'running', 'd:t2': 'idle' }
+    const { client } = fakeClient()
+    let midReply: string[] | undefined
+    const stop = useDialogStore.subscribe((s) => {
+      if (!s.completionRequest) return
+      midReply = s.completionRequest.midReplyTaskIds
+      s.resolveCompletion({ kind: 'cancel' })
+    })
+    const gate = await confirmTaskCompletion([
+      { taskId: 'd', status: 'done', columns: null, client }
+    ])
+    stop()
+    expect(midReply).toEqual(['d'])
+    expect(gate.proceed).toBe(false)
+  })
+
+  it('an idle agent does not ask', async () => {
+    sessions = { 'd:d': 'idle' }
+    const { client } = fakeClient()
+    const ask = vi.fn()
+    const stop = useDialogStore.subscribe((s) => s.completionRequest && ask())
+    const gate = await confirmTaskCompletion([
+      { taskId: 'd', status: 'done', columns: null, client }
+    ])
+    stop()
+    expect(ask).not.toHaveBeenCalled()
     expect(gate.proceed).toBe(true)
   })
 

@@ -202,6 +202,16 @@ describe.skipIf(!HAS_SLAY_BIN)('slay tasks done works without a local database',
     expect(row.status).toBe('done')
   })
 
+  test('tasks done closes the tab by default; --no-close keeps it open', async () => {
+    const shut = seedTask('DoneDefault')
+    const kept = seedTask('DoneKeep')
+    closeEmits.length = 0
+    expect((await runCli(['tasks', 'done', shut.slice(0, 8)], { env: noDbEnv })).exitCode).toBe(0)
+    const r = await runCli(['tasks', 'done', kept.slice(0, 8), '--no-close'], { env: noDbEnv })
+    expect(r.exitCode).toBe(0)
+    expect(closeEmits).toEqual([shut])
+  })
+
   test('tasks done: unknown prefix exits 1 naming what was searched for', async () => {
     const r = await runCli(['tasks', 'done', 'deadbeef'], { env: noDbEnv })
     expect(r.exitCode).toBe(1)

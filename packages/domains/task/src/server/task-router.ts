@@ -48,8 +48,10 @@ import {
   getTaskOps,
   getTaskSearchScope,
   getTaskOnMutation,
-  getTaskReserveWarmTaskId
+  getTaskReserveWarmTaskId,
+  getTaskCompletionDeps
 } from './task-router-deps'
+import { CompleteTaskNotFoundError, CompletionRefusedError } from './ops/complete-errors'
 
 /** The computer holding a task's sessions is offline: a precondition, named so. */
 function offline(): TRPCError {
@@ -266,12 +268,52 @@ export const taskRouter = router({
       overlayWorkspaces(ctx.db, await ops().getSubTasksOp(ctx.db, input.parentId), me(ctx))
     ),
 
+  // A status write into a completed column is a "mark done" (`updateOrCompleteTaskOp`):
+  // agents stopped, tab closed. Forced: the app asks first (the Complete dialog warns of
+  // an agent mid-reply).
   update: publicProcedure.input(updateInput).mutation(async ({ ctx, input }) => {
-    const r = await asBadRequest(() => ops().updateTaskOp(ctx.db, input, deps()))
+    const r = await asBadRequest(() =>
+      ops().updateOrCompleteTaskOp(
+        ctx.db,
+        input,
+        { ...deps(), ...getTaskCompletionDeps() },
+        { force: true }
+      )
+    )
     if (!r) throw new TRPCError({ code: 'NOT_FOUND', message: 'Task not found' })
     if (me(ctx)) return (await overlayWorkspace(ctx.db, r, me(ctx))) ?? r
     return r
   }),
+
+  /**
+   * Mark tasks done — the one path every "mark done" takes (`completeTasksOp`): each
+   * project's done status (or the completed column named), refused while an agent is
+   * mid-reply unless `force` (CONFLICT: the client asks, then forces), their tabs closed.
+   */
+  complete: publicProcedure
+    .input(
+      z.object({
+        ids: z.array(z.string()).min(1),
+        status: z.string().optional(),
+        force: z.boolean().optional(),
+        close: z.boolean().optional()
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      try {
+        const r = await asBadRequest(() =>
+          ops().completeTasksOp(ctx.db, input, { ...deps(), ...getTaskCompletionDeps() })
+        )
+        const tasks = me(ctx) ? await overlayWorkspaces(ctx.db, r.tasks, me(ctx)) : r.tasks
+        return { tasks, closed: r.closed }
+      } catch (e) {
+        if (e instanceof CompletionRefusedError)
+          throw new TRPCError({ code: 'CONFLICT', message: e.message, cause: e })
+        if (e instanceof CompleteTaskNotFoundError)
+          throw new TRPCError({ code: 'NOT_FOUND', message: e.message })
+        throw e
+      }
+    }),
 
   // "Start fresh" / reset conversation: a reset intent (`session_resets`) the hub
   // delivers to the task's computers, whose session ledger then resolves no earlier
@@ -404,7 +446,14 @@ export const taskRouter = router({
   updateMany: publicProcedure
     .input(z.unknown())
     .mutation(({ ctx, input }) =>
-      asBadRequest(() => ops().updateManyTasksOp(ctx.db, input as never, deps()))
+      asBadRequest(() =>
+        ops().updateOrCompleteManyTasksOp(
+          ctx.db,
+          input as never,
+          { ...deps(), ...getTaskCompletionDeps() },
+          { force: true }
+        )
+      )
     ),
 
   // Move tasks to another project on this hub: subtasks, tags, detaching, status

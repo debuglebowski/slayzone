@@ -7,6 +7,7 @@ import {
   switchMainAgentMode,
   TaskFoldersUnavailableError,
   ProjectNotFoundError,
+  updateOrCompleteTaskOp,
   updateTaskOp
 } from '@slayzone/task/server'
 import { isTerminalStatus, parseColumnsConfig, resolveStatusId } from '@slayzone/projects-contracts'
@@ -15,7 +16,7 @@ import { NOOP_TASK_BUS } from '../types'
 import { isResolveFailure, resolveByIdPrefix, resolveProjectRef } from '../resolve'
 import { resolveAgentIdAlias } from '../../agent-id-alias'
 import { respondComputerRefusal } from '../computer-refusal'
-import { refuseCompletionWhileMidReply } from './_agent-guard'
+import { completionDeps, refuseCompletionWhileMidReply } from './_agent-guard'
 import { respondFrameTooLarge } from '../computer-frame-limit'
 import { applyAssigneeRef } from './assignee-ref'
 import { applyEstimateRef } from './estimate-ref'
@@ -201,7 +202,14 @@ export function registerUpdateTaskRoute(app: Express, deps: RestApiDeps): void {
       }
       // Fields besides the id (and the agent, already applied).
       if (Object.keys(parsed.data).length > 1) {
-        updated = await update(parsed.data as UpdateTaskInput)
+        // Into a completed column: the "mark done" path (tab closed too). Already
+        // guarded above (every terminal status), so forced here.
+        updated = await updateOrCompleteTaskOp(
+          deps.db,
+          parsed.data as UpdateTaskInput,
+          { ...opDeps, ...completionDeps(deps) },
+          { force: true }
+        )
       }
       if (!updated) {
         res.status(404).json({ ok: false, error: `Task not found: ${req.params.id}` })

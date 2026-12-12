@@ -65,6 +65,8 @@ export interface CompletionRequest {
   subtasks: CompletionSubtaskRow[]
   /** Completing also closes the task's tab (Complete & Close, ⌘⇧D). */
   closesTab: boolean
+  /** The tasks being completed whose agent is replying right now: completing stops it. */
+  midReplyTaskIds?: string[]
   /** The tasks being completed that are pinned; the dialog asks whether to unpin them. */
   pinnedTaskIds: string[]
   /** The user's pinned default (`COMPLETE_PINNED_SETTING`), as the dialog opens. */

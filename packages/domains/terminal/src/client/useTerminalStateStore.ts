@@ -226,6 +226,14 @@ export function liveSessionTaskIds(byId: Readonly<Record<string, TerminalState>>
   return [...seen].sort()
 }
 
+/** Pure: task ids of `byId`'s sessions producing a reply right now ('running') — the
+ *  client twin of the hub's `midReplySessionIds`. Completing such a task stops the reply. */
+export function midReplyTaskIds(byId: Readonly<Record<string, TerminalState>>): Set<string> {
+  const out = new Set<string>()
+  for (const sid in byId) if (byId[sid] === 'running') out.add(taskIdFromSessionId(sid))
+  return out
+}
+
 // ---------------------------------------------------------------------------
 // Self-heal + event wiring. The reactive subscriptions (state-change / exit /
 // hibernated) + the initial hydrate now run via `useWireTerminalStateStore`,

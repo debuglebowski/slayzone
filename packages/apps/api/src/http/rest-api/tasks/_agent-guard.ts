@@ -2,6 +2,8 @@ import type { Response } from 'express'
 import type { RestApiDeps } from '../types'
 import { completionRefusal } from '../../task-completion-guard'
 
+export { completionDeps } from '../../task-completion-guard'
+
 /**
  * The CLI's completion guard (`completionRefusal`) as a REST answer: 409
  * `agent_mid_reply` naming `--force`. Returns true when it refused; the caller

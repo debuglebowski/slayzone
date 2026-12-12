@@ -85,7 +85,8 @@ export function tasksCommand(): Command {
   cmd
     .command('done [id]')
     .description('Mark a task as done (id prefix supported; defaults to $SLAYZONE_TASK_ID)')
-    .option('--close', 'Also close the task tab in the app')
+    .option('--close', 'Close the task tab in the app (the default)')
+    .option('--no-close', 'Keep the task tab open')
     .option(
       '--force',
       'Complete even while an agent of the task is mid-reply (completion stops every agent)'

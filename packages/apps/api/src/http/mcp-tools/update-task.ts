@@ -1,11 +1,11 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
-import { updateTaskOp } from '@slayzone/task/server'
+import { updateOrCompleteTaskOp } from '@slayzone/task/server'
 import { isKnownStatus, isTerminalStatus } from '@slayzone/projects-contracts'
 import { getProjectColumns, getAllowedStatusesText } from './shared'
 import { NOOP_TASK_BUS } from '../rest-api/types'
 import type { McpToolsDeps } from './types'
-import { completionRefusal } from '../task-completion-guard'
+import { completionDeps, completionRefusal } from '../task-completion-guard'
 import { applyEstimateRef } from '../rest-api/tasks/estimate-ref'
 
 export function registerUpdateTaskTool(server: McpServer, deps: McpToolsDeps): void {
@@ -136,7 +136,8 @@ export function registerUpdateTaskTool(server: McpServer, deps: McpToolsDeps): v
 
       let updated
       try {
-        updated = await updateTaskOp(
+        // Into a completed column: the "mark done" path, its tab closed (guarded above).
+        updated = await updateOrCompleteTaskOp(
           deps.db,
           {
             id: task_id,
@@ -147,7 +148,12 @@ export function registerUpdateTaskTool(server: McpServer, deps: McpToolsDeps): v
             assigneeUserId: assignee_user_id
           },
           // The op names the task's row: clients patch it, no full board reload.
-          { ipcMain: deps.taskBus ?? NOOP_TASK_BUS, onMutation: deps.notifyRenderer }
+          {
+            ipcMain: deps.taskBus ?? NOOP_TASK_BUS,
+            onMutation: deps.notifyRenderer,
+            ...completionDeps(deps)
+          },
+          { force: true }
         )
       } catch (err) {
         return { content: [{ type: 'text' as const, text: (err as Error).message }], isError: true }
