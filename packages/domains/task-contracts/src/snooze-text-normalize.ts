@@ -138,6 +138,7 @@ const WORDS: Record<string, string> = {
   om: 'in',
   kl: 'at',
   klockan: 'at',
+  vid: 'at',
   pa: 'on',
   den: 'the',
   i: 'in',
@@ -322,7 +323,14 @@ export function normalizeSnoozeText(text: string): string {
     .replace(/\b(\d{1,2}):[ea]\b/g, '$1th')
     .replace(/\bkl\./g, 'kl')
     .replace(/@/g, ' at ')
-    .replace(/[!?;,"()]/g, ' ')
+    .replace(/[!?;,"()~]/g, ' ')
+    // "kl9" → "kl 9", "3p" → "3pm", "20 mn" → "20 min", "3ish" → "3".
+    .replace(/\bkl(?=\d)/g, 'kl ')
+    .replace(/(\d)([ap])\b/g, '$1$2m')
+    .replace(/(\d)\s*mn\b/g, '$1 min')
+    .replace(/(\d)\s*ish\b/g, '$1')
+    // Roughly a time is that time: "around 3", "ca 3", "runt 3", "ungefär 3".
+    .replace(/\b(?:around|about|approx(?:imately)?|circa|ca|runt|ungefar|omkring)\b/g, ' ')
     .replace(/\.(?=\s|$)/g, ' ')
   s = mapWords(s, fixTypo)
   s = mapWords(s, (w) => SV_NUMBERS[w] ?? w)
