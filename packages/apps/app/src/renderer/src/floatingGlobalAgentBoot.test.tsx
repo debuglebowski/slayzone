@@ -11,7 +11,10 @@ const initTrpcClient = vi.hoisted(() => vi.fn())
 vi.mock('./trpc', () => ({ initTrpcClient }))
 const Pass = ({ children }: { children?: ReactNode }) => <>{children}</>
 vi.mock('@slayzone/terminal', () => ({ PtyProvider: Pass }))
-vi.mock('@slayzone/settings', () => ({ ThemeProvider: Pass }))
+vi.mock('@slayzone/settings', () => ({
+  ThemeProvider: Pass,
+  primeDateLocale: async () => {}
+}))
 vi.mock('@slayzone/ui', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@slayzone/ui')>()),
   TooltipProvider: Pass

@@ -12,7 +12,7 @@ Task commands are the core of the slay CLI. Most commands accept an optional `[i
   - `--done` shows completed tasks across all projects using each project's column config; overrides `--status` if both given
   - Default limit: 100
 
-- `slay tasks create <title> [--project <name|id>] [--description <text>] [--status <status>] [--triage] [--priority <1-5>] [--estimate <value>] [--agent-estimate <value>] [--due <date>] [--assignee <me|email|user-id>] [--template <name|id>] [--external-id <id>] [--external-provider <provider>]` — create a task. `--assignee` takes a hub user in the project (hub with login): `me`, an email, or a user id.
+- `slay tasks create <title> [--project <name|id>] [--description <text>] [--status <status>] [--triage] [--priority <1-5>] [--task-size-estimate <value>] [--agent-task-size-estimate <value>] [--due <date>] [--assignee <me|email|user-id>] [--template <name|id>] [--external-id <id>] [--external-provider <provider>]` — create a task. `--assignee` takes a hub user in the project (hub with login): `me`, an email, or a user id.
   - `--project` defaults to `$SLAYZONE_PROJECT_ID`
   - If `--template` is omitted, the project's default template auto-applies (if one exists). Templates set agent, initial status, priority, and provider config
   - `--external-id` enables idempotent creation: if a task with the same `(project, provider, external_id)` exists, prints "Exists" and exits cleanly — useful for sync scripts
@@ -21,12 +21,15 @@ Task commands are the core of the slay CLI. Most commands accept an optional `[i
 
 - `slay tasks view [id] [--json]` — show task details including status, priority, description, tags, subtasks, and its worktree / base dir (read from its computer).
 
-- `slay tasks update [id] [--project <name|id>] [--title <title>] [--description <text>] [--append-description <text>] [--status <status>] [--priority <1-5>] [--estimate <value>] [--no-estimate] [--agent-estimate <value>] [--next-run <duration>] [--no-next-run] [--due <date>] [--no-due] [--parent <id>] [--no-parent] [--controlled-by <id>] [--no-controlled-by] [--assignee <me|email|user-id>] [--no-assignee] [--permanent] [--agent <mode>] [--worktree-path <path>] [--no-worktree-path] [--pr <url>] [--no-pr] [--issue <url>] [--no-issue] [--needs-attention] [--no-needs-attention] [--force]` — update a task. `--controlled-by` sets the task's orchestrator (the task that controls it; it waits for it with `slay agent wait --controlled`, see slay-orchestrate). `--agent` switches the task's agent (e.g. `claude-code`, `codex`, `claude-chat`): stops the running one and starts a fresh conversation. A done/canceled `--status` stops every agent of the task and is refused while one is mid-reply unless `--force` (same as `tasks done`).
+- `slay tasks update [id] [--project <name|id>] [--title <title>] [--description <text>] [--append-description <text>] [--status <status>] [--priority <1-5>] [--task-size-estimate <value>] [--no-task-size-estimate] [--agent-task-size-estimate <value>] [--task-progress <0-100>] [--current-turn-time-estimate <duration>] [--no-current-turn-time-estimate] [--next-turn-time-estimate <duration>] [--no-next-turn-time-estimate] [--due <date>] [--no-due] [--parent <id>] [--no-parent] [--controlled-by <id>] [--no-controlled-by] [--assignee <me|email|user-id>] [--no-assignee] [--permanent] [--agent <mode>] [--worktree-path <path>] [--no-worktree-path] [--pr <url>] [--no-pr] [--issue <url>] [--no-issue] [--needs-attention] [--no-needs-attention] [--force]` — update a task. `--controlled-by` sets the task's orchestrator (the task that controls it; it waits for it with `slay agent wait --controlled`, see slay-orchestrate). `--agent` switches the task's agent (e.g. `claude-code`, `codex`, `claude-chat`): stops the running one and starts a fresh conversation. A done/canceled `--status` stops every agent of the task and is refused while one is mid-reply unless `--force` (same as `tasks done`); a done one closes its tab.
   - `--append-description` adds text after a newline separator (mutually exclusive with `--description`)
   - `--no-due` clears the due date
-  - `--estimate` is on the project's estimate scale (Project settings › Tasks › Estimates): a number (exponential 1/2/4/8/16, fibonacci 1/2/3/5/8, linear 1-5) or a size `XS`-`XL` on a t-shirt scale. Refused while the project has estimates off. `--no-estimate` clears it. `tasks view` / `tasks list` show it (`estimate`, `estimate_label` in `--json`). New projects use the t-shirt scale
-  - `--agent-estimate <value>` sets the estimate as the task's agent (same values as `--estimate`; not with it). Size your own task with it once you know the work, and resize it when the work changes. A person's estimate is kept (the command says so); yours is marked as the agent's. SuperSlay's Smart order reads the size: a finished XS–XL task takes the user about 2/5/15/30/60 min to review
-  - `--next-run <duration>` (`45`, `90m`, `1.5h`; 1 min – 24 h) says how long you'll work alone once the user answers your current wait (a question, a plan to approve, a permission). Set it just before you stop to wait; SuperSlay's Smart order puts waits that unblock long runs early. Cleared when your agent runs again; `--no-next-run` clears it
+  - `--task-size-estimate` is the size of the whole task, on the project's estimate scale (Project settings › Tasks › Estimates): a number (exponential 1/2/4/8/16, fibonacci 1/2/3/5/8, linear 1-5) or a size `XS`-`XL` on a t-shirt scale. Refused while the project has estimates off. `--no-task-size-estimate` clears it. `tasks view` / `tasks list` show it (`task_size_estimate`, `task_size_estimate_label` in `--json`). New projects use the t-shirt scale
+  - `--agent-task-size-estimate <value>` sets the task size estimate as the task's agent (same values; not with `--task-size-estimate`). Size your own task with it once you know the work, and resize it when the work changes. A person's estimate is kept (the command says so); yours is marked as the agent's. SuperSlay's Smart order reads the size: a finished XS–XL task takes the user about 2/5/15/30/60 min to review
+  - `--task-progress <0-100>` is the share of the whole task done (same as `slay tasks progress`). Moving the task to a done status sets it to 100
+  - `--current-turn-time-estimate <duration>` (`45`, `90m`, `1.5h`; 1 min – 24 h) says how long your current turn still runs, from now. Set it at the start of a turn longer than ~5 min and again if it slips; the task shows a countdown. Cleared when the turn ends; `--no-current-turn-time-estimate` clears it
+  - `--next-turn-time-estimate <duration>` (same values) says how long you'll work alone once the user answers your current wait (a question, a plan to approve, a permission). Set it just before you stop to wait; SuperSlay's Smart order puts waits that unblock long turns early. When your next turn starts it becomes that turn's current turn time estimate; `--no-next-turn-time-estimate` clears it
+  - Old names still work: `--estimate`, `--no-estimate`, `--agent-estimate`, `--next-run`, `--no-next-run`
   - `--parent <id>` reparents under another task in the same project; `--no-parent` makes it top-level
   - `--permanent` converts a temporary task to a real task
   - `--worktree-path <path>` links an existing git worktree of one of the project's repos (parent branch and repo derived from it)
@@ -35,12 +38,12 @@ Task commands are the core of the slay CLI. Most commands accept an optional `[i
   - `--issue <url>` links the issue the task works on (shown as a chip after its title); `--no-issue` unlinks it
   - `--needs-attention` flags the task as needing the user: unread and not acknowledged, so it stands in the Needs you group while its main agent is stopped (a running agent stays Running; a snoozed task waits until it wakes). `--no-needs-attention` acknowledges it, as the app's Acknowledge: unread cleared, Needs you → Idle. The task the user has on screen loses its unread dot at once but stays in Needs you
 
-- `slay tasks progress <idOrValue> [value]` — set task progress (integer 0-100).
+- `slay tasks progress <idOrValue> [value]` — set task progress: the share of the whole task done (integer 0-100).
   - Two-arg form: `slay tasks progress <id> <value>`
   - One-arg form: `slay tasks progress <value>` — id defaults to `$SLAYZONE_TASK_ID`
 
-- `slay tasks done [id] [--close] [--force]` — mark task complete using the project's configured "done" status. Completing stops every agent of the task, so it is refused while any of them is mid-reply — including your own, when you complete your own task — unless `--force`. Completing your own task with `--force` ends your session immediately: make it your last action.
-  - `--close` also closes the task tab in the app
+- `slay tasks done [id] [--no-close] [--force]` — mark task complete using the project's configured "done" status. Completing stops every agent of the task, so it is refused while any of them is mid-reply — including your own, when you complete your own task — unless `--force`. Completing your own task with `--force` ends your session immediately: make it your last action.
+  - Closes the task's tab in the app, as marking a task done anywhere does; `--no-close` keeps it open
 
 - `slay tasks archive <id>` — hide from kanban but keep in database.
   - Use for tasks you don't need visible but want to preserve
@@ -49,7 +52,8 @@ Task commands are the core of the slay CLI. Most commands accept an optional `[i
 
 - `slay tasks open [id] [--background]` — focus the task in the SlayZone app window. `--background` adds the tab without switching focus or stealing OS window focus (use for bulk-dispatch flows).
 
-- `slay tasks snooze [id] --until <YYYY-MM-DD|ISO|+Nd|+Nh>` — snooze a task until a time (hidden from the board's columns and SuperSlay until it wakes, then unread). Replaces any snooze it had. To wait on other tasks, block on them (`slay tasks blockers`)
+- `slay tasks snooze [id] --until <time>` — snooze a task until a time (hidden from the board's columns and SuperSlay until it wakes, then unread). Replaces any snooze it had. To wait on other tasks, block on them (`slay tasks blockers`)
+  - `--until <time>` (here, in `triage snooze` and in `blocked`) reads a time as the Snooze dialog does, English or Swedish: `"fri 9"`, `"tomorrow morning"`, `eod`, `"in 2h"`, `"next week"`, `"imorgon kl 14"`; or exactly: `+3d` / `+12h` from now, `YYYY-MM-DD` (08:00 local), an ISO time. A day alone means 08:00; a past time or text with no time is refused (exit 1)
 - `slay tasks unsnooze [id]` — end the task's snooze now.
 
 - `slay tasks search <query> [--project <name|id>] [--limit <n>] [--json]` — case-insensitive substring search across title and description.
@@ -65,7 +69,7 @@ New work nobody has looked at yet sits in triage (a project's `triage` column, I
 - `slay tasks triage accept [id]` — accept: to the project's default column (Backlog by default).
 - `slay tasks triage decline [id] [--reason <text>]` — decline: to canceled; the reason is kept in the task's history.
 - `slay tasks triage duplicate [id] --of <id>` — mark a duplicate of another task: canceled, linked to it in history.
-- `slay tasks triage snooze [id] --until <YYYY-MM-DD|ISO|+Nd|+Nh>` — hide from triage until then (a date means 08:00 local).
+- `slay tasks triage snooze [id] --until <time>` — hide from triage until then (`--until` as in `slay tasks snooze`).
 - Every action refuses a task that is not in triage.
 
 ## Worktrees
@@ -109,11 +113,11 @@ Two independent blocking mechanisms: dependency-based blockers (task A blocks ta
 
 - `slay tasks blocking [id] [--json]` — list tasks that this task is blocking.
 
-- `slay tasks blocked [id] [--on] [--off] [--toggle] [--comment <text>] [--no-comment] [--until <YYYY-MM-DD|ISO|+Nd|+Nh>] [--no-until] [--json]` — view or modify the `is_blocked` flag.
+- `slay tasks blocked [id] [--on] [--off] [--toggle] [--comment <text>] [--no-comment] [--until <time>] [--no-until] [--json]` — view or modify the `is_blocked` flag.
   - `--on` / `--off` / `--toggle` set state
   - `--comment <text>` sets blocked with a note (implies `--on`)
   - `--no-comment` clears only the comment
-  - `--until <time>` sets blocked until then (implies `--on`): the hub lifts the block at that time and the task becomes unread (unless a blocker task still blocks it). `--no-until` drops only the time; `--off` clears it too
+  - `--until <time>` (read as in `slay tasks snooze`) sets blocked until then (implies `--on`): the hub lifts the block at that time and the task becomes unread (unless a blocker task still blocks it). `--no-until` drops only the time; `--off` clears it too
   - When the hub clears a task's last blocker, or lifts it at its time, the blocked comment goes with it
   - Blocking a task (flag or blocker) acknowledges it: read, out of Needs you. Unblocking it by hand (`--off`, removing its last blocker) makes it unread and unacknowledged again
 

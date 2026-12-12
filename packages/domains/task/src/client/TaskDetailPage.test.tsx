@@ -32,7 +32,9 @@ vi.mock('@slayzone/terminal', () => ({
   LoopModeDialog: () => null,
   isLoopActive: () => false,
   useSlayNudge: () => ({ showBanner: false, dismiss: vi.fn(), recheck: vi.fn() }),
-  useSessionStateRaw: () => null
+  useSessionStateRaw: () => null,
+  useSessionBackgroundWork: () => undefined,
+  useSessionWaiting: () => undefined
 }))
 
 vi.mock('@slayzone/tabs-state', () => ({

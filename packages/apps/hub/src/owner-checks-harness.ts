@@ -577,6 +577,7 @@ export const EMIT: Record<string, (o: Owned) => void> = {
   'pty.onHibernateWarn': (o) => getPtyDeps().events.emit('hibernate-warn', o.session, 5),
   'pty.onHibernateCancelled': (o) => getPtyDeps().events.emit('hibernate-cancelled', o.session),
   'pty.onHibernated': (o) => getPtyDeps().events.emit('hibernated', o.session),
+  'pty.onMoveReady': (o) => getPtyDeps().events.emit('move-ready', o.session, '/tmp/moved'),
   'pty.onStats': (o) => getPtyDeps().events.emit('stats', { [o.session]: { cpu: 1, rss: 1 } }),
   'pty.onResizeNeeded': (o) => getPtyDeps().events.emit('resize-needed', o.session),
   'pty.onAgentStarts': (o) => agentStarts.mark(o.session, 'queued'),

@@ -448,6 +448,7 @@ run_harness packages/domains/tasks/src/client/snooze-wake-notice.test.ts
 # Triage: intake/actions schema, view model, board hiding, Triage view + sidebar block + project setting.
 run_harness packages/domains/task-contracts/src/triage.test.ts
 run_harness packages/domains/task-contracts/src/needs-attention.test.ts
+run_harness packages/domains/task-contracts/src/turn-time-estimate.test.ts
 run_harness packages/domains/task-contracts/src/agent-group.test.ts
 # Snooze masks unread + unacknowledged; waking sets both (snooze.ts).
 run_harness packages/domains/task-contracts/src/snooze.test.ts
@@ -737,6 +738,9 @@ run_harness packages/shared/db-migrations/src/v231-panel-layout-migration.test.t
 run_harness packages/shared/db-migrations/src/v235-artifact-owners-migration.test.ts
 # v241: task estimates (projects.estimate_scale, tasks.estimate), no backfill.
 run_harness packages/shared/db-migrations/src/v241-task-estimates-migration.test.ts
+# v261: task progress/size/turn-time estimates get clear names (data kept).
+run_harness packages/shared/db-migrations/src/v261-task-estimate-names-migration.test.ts
+run_harness packages/domains/task/src/server/task-estimate-names.test.ts
 # v242: tasks.duplicate_of_id (triage Mark duplicate), cleared when the original is purged.
 run_harness packages/shared/db-migrations/src/v242-task-duplicate-of-migration.test.ts
 # v243: tasks.needs_attention_at (Needs-you order + age), backfilled for flagged tasks.
@@ -1580,6 +1584,8 @@ run_harness packages/domains/file-editor/src/shared/dir-picker.test.ts
 run_harness packages/domains/dialogs/src/useDialogStore.test.ts
 run_harness packages/domains/task-browser/src/client/dom-picker.test.ts
 run_harness packages/domains/task-browser/src/client/scale.test.ts
+# Task browser tabs stay live off screen (keeper parks, never destroys).
+run_harness packages/domains/task-browser/src/client/browser-view-keeper.test.ts
 run_harness packages/domains/task-terminals/src/client/chat/autocomplete/autocomplete.test.ts
 run_harness packages/domains/task-terminals/src/client/chat/autocomplete/cli-custom-commands.test.ts
 run_harness packages/domains/task-terminals/src/client/chat/autocomplete/ranking.test.ts
@@ -2373,6 +2379,7 @@ run_harness packages/domains/rest/src/server/rest-router.test.ts
 run_harness packages/domains/rest/src/server/calendar-router.test.ts
 run_harness packages/domains/task/src/client/superslay/restLogger.test.ts
 run_harness packages/domains/task/src/client/superslay/restLabels.test.ts
+run_harness packages/domains/task/src/client/superslay/superSlayVictoryRules.test.ts
 
 # Everything registered above runs here, in concurrent lanes (see runners.sh): the node
 # harness runs, ONE vitest run over every run_vitest_files group, and the package runs.

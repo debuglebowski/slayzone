@@ -93,7 +93,11 @@ const taskWorktree = (projectId: string): { id: string; worktree: string | null 
     .get(projectId) as { id: string; has_worktree: number }
   return { id: row.id, worktree: row.has_worktree ? (worktreeOf.get(row.id) ?? null) : null }
 }
+// Sync archives a task whose issue is gone as every archive does, which reads the
+// data root (task folders).
+const dataRoot = h.tmpDir()
 configureTaskRuntimeAdapters({
+  getDataRoot: () => dataRoot,
   worktrees: defaultWorktreeExecAdapters,
   worktreePolicy: defaultWorktreePolicyAdapters
 })
