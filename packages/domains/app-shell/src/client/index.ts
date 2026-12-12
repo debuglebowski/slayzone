@@ -16,3 +16,4 @@ export {
   type ExplodeLayout
 } from './explodeLayout'
 export { AppHeaderActions } from './AppHeaderActions'
+export { HubTaskEvents, type HubTaskEventsProps } from './HubTaskEvents'

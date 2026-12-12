@@ -47,7 +47,7 @@ import {
   cn,
   HIDDEN_PANE_CLASS
 } from '@slayzone/ui'
-import { useExplodeMode, AppHeaderActions } from '@slayzone/app-shell/client'
+import { useExplodeMode, AppHeaderActions, HubTaskEvents } from '@slayzone/app-shell/client'
 import {
   useTasksData,
   useUndoableTaskActions,
@@ -255,6 +255,12 @@ export function HomeView({
     if (!id) return
     taskDetailCache.prefetch('taskDetail', id)
     useTabStore.getState().openTask(id)
+  }, [])
+
+  const openTaskInBackground = useCallback((id: string) => {
+    if (!id) return
+    taskDetailCache.prefetch('taskDetail', id)
+    useTabStore.getState().openTaskInBackground(id)
   }, [])
 
   // Expose openTask for e2e / CDP + domain UI that calls it (mirrors the Electron
@@ -748,6 +754,12 @@ export function HomeView({
   return (
     <FaultedTasksProvider>
       <SidebarProvider defaultOpen className="relative h-svh min-h-0 bg-background text-foreground">
+        {/* A hub's own task open/close requests (`slay tasks open`, Done, Archive). */}
+        <HubTaskEvents
+          openTask={openTask}
+          openTaskInBackground={openTaskInBackground}
+          guardTaskOpen={(id, open) => open(id)}
+        />
         {/* A file shared with the user on its own (T-100): opened from Shared. */}
         <SharedArtifactDialog
           artifactId={sharedArtifactId}
@@ -776,7 +788,7 @@ export function HomeView({
           )}
           onTaskClick={openTask}
           onCloseTab={closeTabByTaskId}
-          onOpenTaskInBackground={(id) => useTabStore.getState().openTaskInBackground(id)}
+          onOpenTaskInBackground={openTaskInBackground}
           onCreateTemporaryTask={(projectId) => void handleCreateScratchTerminal(projectId)}
           onboardingChecklist={onboardingChecklist}
           zenMode={zenMode}

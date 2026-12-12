@@ -6,7 +6,7 @@ import {
 } from '@slayzone/transport/client'
 import { useStableCallback } from '@slayzone/ui'
 import { useTabStore } from '@slayzone/tabs-state'
-import { useTRPC, useTRPCClient } from '../trpc'
+import { useTRPC, useTRPCClient } from './trpc'
 
 export interface HubTaskEventsProps {
   /** Open a task tab and focus it. */

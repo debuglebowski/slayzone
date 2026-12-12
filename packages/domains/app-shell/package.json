@@ -15,6 +15,7 @@
   "dependencies": {
     "@slayzone/agent-panels": "workspace:*",
     "@slayzone/host-capabilities": "workspace:*",
+    "@slayzone/processes": "workspace:*",
     "@slayzone/tabs-state": "workspace:*",
     "@slayzone/transport": "workspace:*",
     "@slayzone/ui": "workspace:*",

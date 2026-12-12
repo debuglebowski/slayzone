@@ -991,13 +991,20 @@ export function composeServer(opts: {
 
   onGlobalStateChange(async (sessionId, newState, oldState) => {
     agentFacts.noteState(sessionId, newState, oldState)
-    await handleTerminalStateChange(
-      db,
-      sessionId,
-      newState,
-      oldState,
-      notifyTasksChanged,
-      onTaskReachedTerminal
+    // A project's "move when the agent starts / stops": the same update a person's move
+    // goes through. Into a completed column it is a mark done (agents stopped, tab
+    // closed), forced as before: the agent that triggered it has just changed state.
+    await handleTerminalStateChange(db, sessionId, newState, oldState, (taskId, status) =>
+      updateOrCompleteTaskOp(
+        db,
+        { id: taskId, status },
+        {
+          ipcMain: taskBus,
+          onMutation: notifyTasksChanged,
+          closeTaskTab: (id) => void menuEvents.emit('close-task', id)
+        },
+        { force: true }
+      )
     )
 
     // Attention flags (`attention.ts`): a stop entering Needs you, or a real turn

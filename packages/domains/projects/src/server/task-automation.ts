@@ -10,8 +10,12 @@ export async function handleTerminalStateChange(
   sessionId: string,
   newState: string,
   oldState: string,
-  notifyTasksChanged: (change?: { taskIds: readonly string[] }) => void,
-  onReachedTerminal?: (taskId: string) => void
+  /**
+   * Moves the task: the hub's one task update (`updateOrCompleteTaskOp` — history,
+   * board push, integration push; a completed column is a mark done, its agents
+   * stopped and its tab closed). Injected: projects cannot depend on the task domain.
+   */
+  setStatus: (taskId: string, status: string) => Promise<unknown>
 ): Promise<void> {
   let targetField: 'on_terminal_active' | 'on_terminal_idle' | null = null
   if (newState === 'running') targetField = 'on_terminal_active'
@@ -45,13 +49,7 @@ export async function handleTerminalStateChange(
     const newStatus = config[targetField]
     if (!newStatus || newStatus === task.status) return
 
-    await db.run("UPDATE tasks SET status = ?, updated_at = datetime('now') WHERE id = ?", [
-      newStatus,
-      task.id
-    ])
-    if (isTerminalStatus(newStatus, columns)) onReachedTerminal?.(task.id)
-    // Only this task's status column changed.
-    notifyTasksChanged({ taskIds: [task.id] })
+    await setStatus(task.id, newStatus)
   } catch {
     /* ignore errors — automation is best-effort */
   }

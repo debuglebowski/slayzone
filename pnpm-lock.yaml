@@ -1685,6 +1685,9 @@ importers:
       '@slayzone/host-capabilities':
         specifier: workspace:*
         version: link:../../shared/host-capabilities
+      '@slayzone/processes':
+        specifier: workspace:*
+        version: link:../processes
       '@slayzone/tabs-state':
         specifier: workspace:*
         version: link:../tabs-state

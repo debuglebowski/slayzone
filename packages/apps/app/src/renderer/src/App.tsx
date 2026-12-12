@@ -25,7 +25,7 @@ import {
 } from '@slayzone/transport/client'
 import { useTRPC, useTRPCClient, getClientForHub } from './trpc'
 import { useComputerConnectRefetch } from './app-shell/computer-connect-refetch'
-import { HubTaskEvents } from './app-shell/HubTaskEvents'
+import { HubTaskEvents } from '@slayzone/app-shell/client'
 import { useAppBadge } from './hooks/useAppBadge'
 import { isUnread, type Task } from '@slayzone/task-contracts'
 import type { Project, ColumnConfig } from '@slayzone/projects-contracts'
