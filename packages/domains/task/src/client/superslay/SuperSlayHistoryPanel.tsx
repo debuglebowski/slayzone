@@ -26,8 +26,9 @@ import {
   redoSuperSlay,
   undoSuperSlay,
   useSuperSlayHistory,
-  useSuperSlayTargets,
-  useSuperSlayUndoable
+  useSuperSlayHistoryEntries,
+  useSuperSlayUndoLabel,
+  useSuperSlayUndoTarget
 } from './superSlayHistory'
 import { hubKeepsSuperSlayHistory } from './superSlayHistoryHub'
 import { useSuperSlay, type SuperSlaySession } from './superSlayStore'
@@ -39,7 +40,7 @@ const PAGE = 10
 /**
  * SuperSlay's History panel: this session (its counts and clock, then what happened,
  * newest first, on a timeline), and every session before it, one line each that opens
- * to its own timeline. Undo / redo of this session's actions (Z, ⇧Z, or a row's own).
+ * to its own timeline. The controls replay the next action on the shared task log.
  * A task's title shows it.
  */
 export function SuperSlayHistoryPanel({
@@ -53,10 +54,11 @@ export function SuperSlayHistoryPanel({
   onShow: (taskId: string) => void
 }): React.JSX.Element {
   const session = useSuperSlay((s) => s.session)
-  const entries = useSuperSlayHistory((s) => s.entries)
+  const entries = useSuperSlayHistoryEntries()
   const unsaved = useSuperSlayHistory((s) => s.unsaved)
   const endedSaved = useSuperSlayHistory((s) => s.endedSaved)
-  const { canUndo, canRedo } = useSuperSlayUndoable()
+  const undoLabel = useSuperSlayUndoLabel('undo')
+  const redoLabel = useSuperSlayUndoLabel('redo')
   // Sessions before this one: from the hub, page by page.
   const past = useInfiniteQuery({
     // Read again as a session starts, and once the one before is saved as ended.
@@ -92,21 +94,21 @@ export function SuperSlayHistoryPanel({
         <span className="flex-1" />
         <HistoryButton
           label="Undo"
-          tip="Undo the session’s last action"
+          tip={undoLabel ? `Undo ${undoLabel}` : 'Undo the last task action'}
           shortcut="undo"
           keyHint="Z"
           icon={<Undo2 className="size-3.5" />}
-          disabled={!canUndo}
+          disabled={undoLabel === undefined}
           onClick={() => void undoSuperSlay()}
           testId="superslay-undo"
         />
         <HistoryButton
           label="Redo"
-          tip="Redo what you undid"
+          tip={redoLabel ? `Redo ${redoLabel}` : 'Redo the last undone task action'}
           shortcut="redo"
           keyHint="⇧Z"
           icon={<Redo2 className="size-3.5" />}
-          disabled={!canRedo}
+          disabled={redoLabel === undefined}
           onClick={() => void redoSuperSlay()}
           testId="superslay-redo"
         />
@@ -239,7 +241,8 @@ function CurrentSession({
   const now = useNow(1000)
   const currentId = useSuperSlay((s) => s.currentId)
   const shownAt = useSuperSlay((s) => s.shownAt)
-  const { undoId, redoId } = useSuperSlayTargets()
+  const undoId = useSuperSlayUndoTarget('undo')
+  const redoId = useSuperSlayUndoTarget('redo')
   const left = sessionLeftMs(session, sessionMinutes, now)
   const totalMs = sessionMinutes * 60_000 + session.extendedMs
   const rows = timeline(entries, session.startedAt)
@@ -654,9 +657,9 @@ function EntryRow({
       )}
       {undo && (
         <InlineAction
-          onClick={() => void undoSuperSlay()}
+          onClick={() => void undoSuperSlay(entry.id)}
           icon={<Undo2 className="size-3" />}
-          tip="Undo this: the session’s last action"
+          tip="Undo this action"
           keys="Z"
           shortcut="undo"
         >
@@ -665,7 +668,7 @@ function EntryRow({
       )}
       {redo && (
         <InlineAction
-          onClick={() => void redoSuperSlay()}
+          onClick={() => void redoSuperSlay(entry.id)}
           icon={<Redo2 className="size-3" />}
           tip="Redo this"
           keys="⇧Z"

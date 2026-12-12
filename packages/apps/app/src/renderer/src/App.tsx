@@ -1,3 +1,4 @@
+import { boardTaskUndo } from '@slayzone/task/client/taskUndo'
 import React, {
   Suspense,
   useState,
@@ -106,7 +107,6 @@ import {
 import {
   SidebarProvider,
   cn,
-  useUndo,
   useShortcutDisplay,
   useStableCallback,
   KeyRecorder
@@ -270,8 +270,7 @@ function App(): React.JSX.Element {
   // A desktop notification when the hub wakes a snoozed task (the hub does the waking)
   useSnoozeWakeNotifier(tasks)
 
-  // Undo/redo stack
-  const { push: pushUndo, undo, redo } = useUndo()
+  const { undo, redo } = boardTaskUndo
   const {
     contextMenuUpdate,
     archiveTask,
@@ -291,7 +290,7 @@ function App(): React.JSX.Element {
       contextMenuUpdate: rawContextMenuUpdate,
       bulkContextMenuUpdate: rawBulkContextMenuUpdate
     },
-    { push: pushUndo, undo }
+    boardTaskUndo
   )
 
   // View state (tabs + selected project, persisted via zustand)
@@ -751,7 +750,7 @@ function App(): React.JSX.Element {
   const reopenClosedTab = useReopenClosedTab(updateTask)
   const completeAndCloseTask = useCompleteAndCloseTask(
     { tasks, projects, updateTask, closeTabByTaskId, openTask },
-    { push: pushUndo, undo }
+    boardTaskUndo
   )
 
   const goBack = useCallback((): void => {

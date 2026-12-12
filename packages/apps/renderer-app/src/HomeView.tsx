@@ -18,6 +18,7 @@
 // the Electron app's SecondaryTaskWindow, which omits the header actions). So
 // keeping the toggles + panels confined to HomeView IS the gate; never wire
 // them into any task-detail / secondary surface.
+import { boardTaskUndo } from '@slayzone/task/client/taskUndo'
 import {
   lazy,
   Suspense,
@@ -41,7 +42,6 @@ import {
   useShortcutDisplay,
   resolveShortcutKeys,
   KeyRecorder,
-  useUndo,
   focusOwnsUndoKey,
   toast,
   cn,
@@ -153,7 +153,7 @@ export function HomeView({
   // affordance the Electron app provides (App.tsx useUndoableTaskActions). The
   // underlying useTasksData instance stays single; only the wrapped action fns
   // are swapped in.
-  const { push: pushUndo, undo, redo } = useUndo()
+  const { undo, redo } = boardTaskUndo
   const {
     contextMenuUpdate,
     archiveTask,
@@ -173,7 +173,7 @@ export function HomeView({
       contextMenuUpdate: rawData.contextMenuUpdate,
       bulkContextMenuUpdate: rawData.bulkContextMenuUpdate
     },
-    { push: pushUndo, undo }
+    boardTaskUndo
   )
   const data = useMemo(
     () => ({
@@ -284,7 +284,7 @@ export function HomeView({
       closeTabByTaskId,
       openTask
     },
-    { push: pushUndo, undo }
+    boardTaskUndo
   )
 
   // Scratch terminal — create a "Temporary N" and open it (mirrors the

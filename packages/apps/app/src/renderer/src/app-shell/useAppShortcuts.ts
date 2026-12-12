@@ -9,7 +9,8 @@ import {
   useStableCallback,
   toast
 } from '@slayzone/ui'
-import { useUndo, focusOwnsUndoKey } from '@slayzone/ui'
+import { focusOwnsUndoKey } from '@slayzone/ui'
+import type { boardTaskUndo } from '@slayzone/task/client/taskUndo'
 import {
   navigateBack,
   navigateForward,
@@ -33,7 +34,7 @@ function activeTabType(): Tab['type'] | undefined {
   return tabs[activeTabIndex]?.type
 }
 type VisibleTabsApi = ReturnType<typeof useVisibleTabs>
-type UndoApi = ReturnType<typeof useUndo>
+type UndoApi = typeof boardTaskUndo
 
 export interface AppShortcutsDeps {
   projects: Project[]

@@ -6,8 +6,8 @@ import { getDoneStatus, type Project } from '@slayzone/projects-contracts'
 import type { Task } from '@slayzone/task-contracts'
 import { toast } from '@slayzone/ui'
 import { confirmTaskCompletion } from '@slayzone/task/client'
+import type { TaskUndoAPI } from '@slayzone/task/client/taskUndo'
 import type { CloseTaskTabOptions } from './useCloseTaskTab'
-import type { UndoAPI } from './useUndoableTaskActions'
 import type { UpdateTaskOptions } from './useTasksData'
 
 interface CompleteAndCloseDeps {
@@ -31,7 +31,7 @@ interface CompleteAndCloseDeps {
  * its way out; undo likewise flips status + tab back at once. The hub writes
  * follow; a failed one puts the UI back to where it was.
  */
-export function useCompleteAndCloseTask(deps: CompleteAndCloseDeps, undo: UndoAPI) {
+export function useCompleteAndCloseTask(deps: CompleteAndCloseDeps, undo: TaskUndoAPI) {
   const trpcClient = useTRPCClient()
   const { tasks, projects, updateTask, closeTabByTaskId, openTask } = deps
 
@@ -130,13 +130,14 @@ export function useCompleteAndCloseTask(deps: CompleteAndCloseDeps, undo: UndoAP
         )
       }
 
-      undo.push({
+      const id = undo.push({
         label,
+        tasks: [{ taskId, hubId }],
         undo: revert,
         redo: complete
       })
       toast(label, {
-        action: { label: 'Undo', onClick: () => void undo.undo() }
+        action: { label: 'Undo', onClick: () => void undo.undo(id) }
       })
     },
     [tasks, projects, updateTask, closeTabByTaskId, openTask, undo, trpcClient]

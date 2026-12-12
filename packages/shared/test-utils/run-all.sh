@@ -111,6 +111,7 @@ run_vitest_files 'task context menu: acknowledge + mark unread' \
 # Board undo restores what the hub wrote for a named action (block acknowledges...).
 run_vitest_files 'board undo: named task actions' \
   packages/domains/tasks/src/client/useUndoableTaskActions.actions.test.tsx
+run_vitest_files 'shared task undo log' packages/domains/task/src/client/taskUndo.test.ts
 run_harness packages/domains/task/src/server/artifact-watcher.test.ts
 run_harness packages/domains/task/src/server/artifact-watcher.linux.test.ts
 run_harness packages/domains/task/src/client/views/viewPanelCommands.test.ts
@@ -119,7 +120,7 @@ run_vitest_files 'views: Settings › Views page' packages/domains/task/src/clie
 run_vitest_files 'SuperSlay settings: changes wait for the stored value' \
   packages/domains/task/src/client/superslay/useSuperSlaySettings.test.tsx
 run_vitest_files 'SuperSlay history: undo/redo order, task changes, page actions' \
-  packages/domains/history/src/shared/superslay.test.ts \
+  packages/domains/task/src/client/superslay/superSlayHistory.test.ts \
   packages/domains/task/src/client/superslay/taskChange.test.ts \
   packages/domains/task/src/client/superslay/superSlayPage.test.ts
 # v147 first-class agent-session entity — new resolver parity vs the v145 ledger.

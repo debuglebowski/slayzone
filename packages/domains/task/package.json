@@ -13,6 +13,7 @@
     "./electron": "./src/electron/index.ts",
     "./db": "./src/server/worker-db.ts",
     "./client": "./src/client/index.ts",
+    "./client/taskUndo": "./src/client/taskUndo.ts",
     "./client/TaskDetailPage": "./src/client/TaskDetailPage.tsx",
     "./client/TaskDetailDataLoader": "./src/client/TaskDetailDataLoader.tsx",
     "./client/refs": "./src/client/refs/index.ts",

@@ -4,7 +4,7 @@
 import { expect, test, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 import type { Task } from '@slayzone/task-contracts'
-import type { UndoableAction } from '@slayzone/ui'
+import { createTaskUndoLog } from '@slayzone/task/client/taskUndo'
 import type { TaskEdit } from './board-task-action'
 import type { TaskUpdateOptions } from './useTasksData'
 
@@ -35,8 +35,8 @@ const before = {
 /** Blocking as the hub wrote it: blocked, and acknowledged along with it. */
 const written = { ...before, is_blocked: true, acknowledged: true, needs_attention: false }
 
-function setup() {
-  const pushed: UndoableAction[] = []
+function setup(tasks = [before]) {
+  const log = createTaskUndoLog()
   const contextMenuUpdate = vi.fn(
     async (_id: string, _edit: TaskEdit, opts?: TaskUpdateOptions) => {
       opts?.onWritten?.([written])
@@ -54,7 +54,7 @@ function setup() {
   const { result } = renderHook(() =>
     useUndoableTaskActions(
       {
-        tasks: [before],
+        tasks,
         setTasks: vi.fn(),
         updateTask,
         archiveTask,
@@ -64,38 +64,46 @@ function setup() {
         contextMenuUpdate,
         bulkContextMenuUpdate
       },
-      { push: (a) => pushed.push(a), undo: async () => undefined }
+      { push: log.push, undo: async () => undefined }
     )
   )
-  return { result, pushed, contextMenuUpdate, updateTask, archiveTask }
+  return { result, log, contextMenuUpdate, updateTask, archiveTask }
 }
 
 const BLOCK: TaskEdit = { action: { kind: 'blocked', blocked: true } }
 const restore = { is_blocked: false, acknowledged: false, needs_attention: true }
 
 test('undoing a block restores what the hub changed with it', async () => {
-  const { result, pushed, contextMenuUpdate } = setup()
+  const { result, log, contextMenuUpdate } = setup()
   await act(() => result.current.contextMenuUpdate('t1', BLOCK))
-  expect(pushed[0].label).toBe('Blocked "Ship it"')
-  await act(() => pushed[0].undo())
+  expect(log.target('undo')?.label).toBe('Blocked "Ship it"')
+  await act(async () => {
+    await log.step('undo')
+  })
   expect(contextMenuUpdate).toHaveBeenLastCalledWith('t1', restore, { replay: true })
-  await act(async () => pushed[0].redo?.())
+  await act(async () => {
+    await log.step('redo')
+  })
   expect(contextMenuUpdate).toHaveBeenLastCalledWith('t1', BLOCK, { replay: true })
 })
 
 test('bulk: each task restores from its own written row', async () => {
-  const { result, pushed, contextMenuUpdate } = setup()
+  const { result, log, contextMenuUpdate } = setup()
   await act(() => result.current.bulkContextMenuUpdate(['t1'], BLOCK))
-  expect(pushed[0].label).toBe('Blocked 1 tasks')
-  await act(() => pushed[0].undo())
+  expect(log.target('undo')?.label).toBe('Blocked 1 tasks')
+  await act(async () => {
+    await log.step('undo')
+  })
   expect(contextMenuUpdate).toHaveBeenLastCalledWith('t1', restore, { replay: true })
 })
 
 test('plain fields still restore just the fields written', async () => {
-  const { result, pushed, contextMenuUpdate } = setup()
+  const { result, log, contextMenuUpdate } = setup()
   await act(() => result.current.contextMenuUpdate('t1', { priority: 1 }))
   expect(contextMenuUpdate).toHaveBeenLastCalledWith('t1', { priority: 1 }, undefined)
-  await act(() => pushed[0].undo())
+  await act(async () => {
+    await log.step('undo')
+  })
   expect(contextMenuUpdate).toHaveBeenLastCalledWith(
     't1',
     { priority: undefined },
@@ -104,10 +112,23 @@ test('plain fields still restore just the fields written', async () => {
 })
 
 test('undoing an archive unarchives the task and puts it back on the board', async () => {
-  const { result, pushed, archiveTask, updateTask } = setup()
+  const { result, log, archiveTask, updateTask } = setup()
   await act(() => result.current.archiveTask('t1'))
   expect(archiveTask).toHaveBeenCalledWith('t1')
-  await act(() => pushed[0].undo())
+  await act(async () => {
+    await log.step('undo')
+  })
   expect(unarchiveTasks).toHaveBeenCalledWith(['t1'])
   expect(updateTask).toHaveBeenCalledWith({ id: 't1' })
+})
+
+test('a bulk replay retries only the tasks whose restore failed', async () => {
+  const { result, log, contextMenuUpdate } = setup([before, { ...before, id: 't2' }])
+  await act(() => result.current.bulkContextMenuUpdate(['t1', 't2'], { priority: 1 }))
+  contextMenuUpdate.mockResolvedValueOnce(true).mockResolvedValueOnce(false)
+  await act(async () => {
+    expect(await log.step('undo')).toMatchObject({ status: 'failed' })
+    expect(await log.step('undo')).toMatchObject({ status: 'applied' })
+  })
+  expect(contextMenuUpdate.mock.calls.map(([id]) => id)).toEqual(['t1', 't2', 't2'])
 })

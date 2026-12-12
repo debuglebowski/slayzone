@@ -13,7 +13,7 @@ import { ThemeProvider, AppearanceProvider, primeDateLocale } from '@slayzone/se
 import { PtyProvider, registerHibernatedSessionIdsSource } from '@slayzone/terminal'
 import { hibernatedSessionIdsSource } from '@slayzone/task-terminals/hibernated-sessions'
 import { TelemetryProvider } from '@slayzone/telemetry/client'
-import { setShortcutBackend, TooltipProvider, UndoProvider } from '@slayzone/ui'
+import { setShortcutBackend, TooltipProvider } from '@slayzone/ui'
 import { ConvexAuthBootstrap } from '@slayzone/leaderboard'
 import { HomeView } from './HomeView'
 import { TaskDetailsView } from './TaskDetailsView'
@@ -153,11 +153,9 @@ export async function mountApp({ onboarding = true }: MountAppOptions = {}): Pro
           <PtyProvider>
             <ThemeProvider>
               <AppearanceProvider settingsRevision={0}>
-                <UndoProvider>
-                  <TooltipProvider delayDuration={0}>
-                    <HomeView onboarding={onboarding} />
-                  </TooltipProvider>
-                </UndoProvider>
+                <TooltipProvider delayDuration={0}>
+                  <HomeView onboarding={onboarding} />
+                </TooltipProvider>
               </AppearanceProvider>
             </ThemeProvider>
           </PtyProvider>

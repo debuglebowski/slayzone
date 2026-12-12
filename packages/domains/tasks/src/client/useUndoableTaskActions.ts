@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { getHubIdForTask, useHubOwnershipStore } from '@slayzone/transport/client'
 import { unarchiveTasks, type TaskActionCallOptions } from '@slayzone/task/client'
+import type { TaskUndoAPI, TaskUndoTask } from '@slayzone/task/client/taskUndo'
 import { getClientForHub, useTRPCClient, type TasksTrpcClient } from './trpc'
 import type { Task } from '@slayzone/task-contracts'
-import { toast, type UndoableAction } from '@slayzone/ui'
+import { toast } from '@slayzone/ui'
 import type { TaskUpdateOptions } from './useTasksData'
 import {
   describeBoardTaskAction,
@@ -11,11 +12,6 @@ import {
   undoPatchOf,
   type TaskEdit
 } from './board-task-action'
-
-export interface UndoAPI {
-  push: (action: UndoableAction) => void
-  undo: () => Promise<string | undefined>
-}
 
 interface TaskMutations {
   tasks: Task[]
@@ -42,33 +38,52 @@ function captureOwners(taskIds: string[]): Map<string, string | undefined> {
   return new Map(taskIds.map((id) => [id, getHubIdForTask(id)]))
 }
 
+function undoTasks(ids: string[], owners: Map<string, string | undefined>): TaskUndoTask[] {
+  return ids.map((taskId) => ({ taskId, hubId: owners.get(taskId) }))
+}
+
+/** Replaying a bulk gesture can succeed on some hubs. Retry only the ids still pending. */
+function replayRemaining<T extends TaskUndoTask>(
+  tasks: T[],
+  apply: (tasks: T[]) => Promise<string[]>
+): () => Promise<void> {
+  let pending = tasks
+  return async () => {
+    const written = new Set(await apply(pending))
+    pending = pending.filter(({ taskId }) => !written.has(taskId))
+    if (pending.length > 0) throw new Error('Some tasks could not be updated')
+    pending = tasks
+  }
+}
+
 /** Re-note a restored task's owner so a redo (which looks owners up) routes there. */
 function noteOwner(taskId: string, hubId: string | undefined): void {
   if (hubId) useHubOwnershipStore.getState().noteTaskHub(taskId, hubId)
 }
 
 /**
- * Unarchive `ids` (`unarchiveTasks`), each on the hub that owned it before the archive
- * (`captureOwners`): the restored tasks, their owners noted again.
+ * Unarchive on the captured hubs. Apply each result even if another hub failed.
  */
 async function unarchiveOnOwners(
-  ids: string[],
-  owners: Map<string, string | undefined>,
-  fallback: TasksTrpcClient
-): Promise<Task[]> {
-  const byOwner = new Map<string | undefined, string[]>()
-  for (const id of ids) byOwner.set(owners.get(id), [...(byOwner.get(owners.get(id)) ?? []), id])
-  const restored = await Promise.all(
-    [...byOwner].map(([hubId, hubIds]) =>
-      unarchiveTasks(hubIds, {
+  tasks: TaskUndoTask[],
+  fallback: TasksTrpcClient,
+  updateTask: TaskMutations['updateTask']
+): Promise<string[]> {
+  const restored = await Promise.allSettled(
+    tasks.map(async ({ taskId, hubId }) => {
+      const [task] = await unarchiveTasks([taskId], {
         // Same runtime client, typed by this domain's view (clients are path-based).
         client: getClientForHub(hubId, fallback) as unknown as TaskActionCallOptions['client']
       })
-    )
+      if (!task) throw new Error('Task not found')
+      noteOwner(task.id, hubId)
+      updateTask(task)
+      return taskId
+    })
   )
-  const tasks = restored.flat()
-  for (const task of tasks) noteOwner(task.id, owners.get(task.id))
-  return tasks
+  const failure = restored.find((result) => result.status === 'rejected')
+  if (failure) toast.error(`Couldn't unarchive: ${String(failure.reason)}`)
+  return restored.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []))
 }
 
 /** The undo toast's text for a plain-fields edit on `subject` ("Ship it" / 3 tasks). */
@@ -94,7 +109,7 @@ function fieldsBefore(task: Task, updates: Partial<Task>): Partial<Task> {
  * Returns drop-in replacements that push onto the undo stack and show toast
  * (same signatures — the bulk ones still resolve to the ids that succeeded).
  */
-export function useUndoableTaskActions(mutations: TaskMutations, undo: UndoAPI) {
+export function useUndoableTaskActions(mutations: TaskMutations, undo: TaskUndoAPI) {
   const trpcClient = useTRPCClient()
   const {
     updateTask,
@@ -119,6 +134,7 @@ export function useUndoableTaskActions(mutations: TaskMutations, undo: UndoAPI) 
     async (taskId: string, edit: TaskEdit): Promise<boolean> => {
       const task = tasksRef.current.find((t) => t.id === taskId)
       if (!task) return rawContextMenuUpdate(taskId, edit)
+      const hubId = getHubIdForTask(taskId)
       const action = taskActionOf(edit)
 
       // A named action: undo restores what the hub wrote, read from its answer (block
@@ -144,18 +160,24 @@ export function useUndoableTaskActions(mutations: TaskMutations, undo: UndoAPI) 
         ? describeBoardTaskAction(action, subject)
         : describeFieldsEdit(edit as Partial<Task>, subject)
 
-      pushUndo({
+      const change = { taskId, hubId, before: prev, after: edit }
+      const id = pushUndo({
         label: desc,
+        tasks: [change],
         undo: async () => {
-          if (Object.keys(prev).length > 0)
-            await rawContextMenuUpdate(taskId, prev, { replay: true })
+          if (
+            Object.keys(change.before).length > 0 &&
+            !(await rawContextMenuUpdate(change.taskId, change.before, { replay: true }))
+          )
+            throw new Error('Task update failed')
         },
         redo: async () => {
-          await rawContextMenuUpdate(taskId, edit, { replay: true })
+          if (!(await rawContextMenuUpdate(change.taskId, change.after, { replay: true })))
+            throw new Error('Task update failed')
         }
       })
       toast(desc, {
-        action: { label: 'Undo', onClick: () => void runUndo() }
+        action: { label: 'Undo', onClick: () => void runUndo(id) }
       })
       return true
     },
@@ -169,16 +191,22 @@ export function useUndoableTaskActions(mutations: TaskMutations, undo: UndoAPI) 
       await rawArchive(taskId)
       if (!task) return
 
-      pushUndo({
+      const targets = undoTasks([taskId], owners)
+      const id = pushUndo({
         label: `Archived "${task.title}"`,
-        undo: async () => {
-          for (const restored of await unarchiveOnOwners([taskId], owners, trpcClient))
-            updateTask(restored)
-        },
-        redo: () => rawArchive(taskId)
+        tasks: targets,
+        undo: replayRemaining(targets, (pending) =>
+          unarchiveOnOwners(pending, trpcClient, updateTask)
+        ),
+        redo: async () => {
+          await rawArchive(taskId).catch((error: unknown) => {
+            toast.error(`Couldn't archive: ${String(error)}`)
+            throw error
+          })
+        }
       })
       toast(`Archived "${task.title}"`, {
-        action: { label: 'Undo', onClick: () => void runUndo() }
+        action: { label: 'Undo', onClick: () => void runUndo(id) }
       })
     },
     [rawArchive, updateTask, pushUndo, runUndo, trpcClient]
@@ -190,18 +218,19 @@ export function useUndoableTaskActions(mutations: TaskMutations, undo: UndoAPI) 
       const archivedIds = await rawArchiveMany(taskIds)
       if (archivedIds.length === 0) return archivedIds
 
-      pushUndo({
+      const targets = undoTasks(archivedIds, owners)
+      const id = pushUndo({
         label: `Archived ${archivedIds.length} tasks`,
-        undo: async () => {
-          for (const restored of await unarchiveOnOwners(archivedIds, owners, trpcClient))
-            updateTask(restored)
-        },
-        redo: async () => {
-          await rawArchiveMany(archivedIds)
-        }
+        tasks: targets,
+        undo: replayRemaining(targets, (pending) =>
+          unarchiveOnOwners(pending, trpcClient, updateTask)
+        ),
+        redo: replayRemaining(targets, (pending) =>
+          rawArchiveMany(pending.map(({ taskId }) => taskId))
+        )
       })
       toast(`Archived ${archivedIds.length} tasks`, {
-        action: { label: 'Undo', onClick: () => void runUndo() }
+        action: { label: 'Undo', onClick: () => void runUndo(id) }
       })
       return archivedIds
     },
@@ -214,6 +243,7 @@ export function useUndoableTaskActions(mutations: TaskMutations, undo: UndoAPI) 
   const bulkContextMenuUpdate = useCallback(
     async (taskIds: string[], edit: TaskEdit) => {
       if (taskIds.length === 0) return []
+      const owners = captureOwners(taskIds)
       const action = taskActionOf(edit)
       // Each task as it was: what undo restores from.
       const beforeById = new Map<string, Task>()
@@ -233,37 +263,47 @@ export function useUndoableTaskActions(mutations: TaskMutations, undo: UndoAPI) 
       // Per-id restore: a named action's from what the hub wrote, plain fields' from
       // the fields being changed.
       const writtenById = new Map(written.map((t) => [t.id, t]))
-      const prevById = new Map<string, Partial<Task>>()
-      for (const [id, before] of beforeById) {
-        prevById.set(
-          id,
-          action
-            ? undoPatchOf(before, writtenById.get(id))
+      const targets = undoTasks(updatedIds, owners).map((target) => {
+        const before = beforeById.get(target.taskId)
+        const restore = !before
+          ? undefined
+          : action
+            ? undoPatchOf(before, writtenById.get(target.taskId))
             : fieldsBefore(before, edit as Partial<Task>)
-        )
-      }
+        return { ...target, before: restore }
+      })
 
       const subject = `${updatedIds.length} tasks`
       const desc = action
         ? describeBoardTaskAction(action, subject)
         : describeFieldsEdit(edit as Partial<Task>, subject)
 
-      pushUndo({
+      const id = pushUndo({
         label: desc,
-        undo: async () => {
+        tasks: targets,
+        undo: replayRemaining(targets, async (pending) => {
           // Per-id restore — heterogeneous, so apply individually
-          for (const id of updatedIds) {
-            const prev = prevById.get(id)
-            if (prev && Object.keys(prev).length > 0)
-              await rawContextMenuUpdate(id, prev, { replay: true })
+          const restored: string[] = []
+          for (const { taskId, before: prev } of pending) {
+            if (
+              !prev ||
+              Object.keys(prev).length === 0 ||
+              (await rawContextMenuUpdate(taskId, prev, { replay: true }))
+            )
+              restored.push(taskId)
           }
-        },
-        redo: async () => {
-          await rawBulkContextMenuUpdate(updatedIds, edit, { replay: true })
-        }
+          return restored
+        }),
+        redo: replayRemaining(targets, (pending) =>
+          rawBulkContextMenuUpdate(
+            pending.map(({ taskId }) => taskId),
+            edit,
+            { replay: true }
+          )
+        )
       })
       toast(desc, {
-        action: { label: 'Undo', onClick: () => void runUndo() }
+        action: { label: 'Undo', onClick: () => void runUndo(id) }
       })
       return updatedIds
     },

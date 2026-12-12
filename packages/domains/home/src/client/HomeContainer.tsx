@@ -1,6 +1,6 @@
+import { boardTaskUndo } from '@slayzone/task/client/taskUndo'
 import React, { useCallback, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react'
 import { useTRPCClient } from './trpc'
-import { useUndo } from '@slayzone/ui'
 import type { Task } from '@slayzone/task-contracts'
 import type { Project } from '@slayzone/projects-contracts'
 import {
@@ -128,7 +128,6 @@ function HomeContainerImpl({
     bulkContextMenuUpdate: rawBulkContextMenuUpdate
   } = data
 
-  const { push: pushUndo, undo } = useUndo()
   const {
     contextMenuUpdate,
     archiveTask,
@@ -148,7 +147,7 @@ function HomeContainerImpl({
       contextMenuUpdate: rawContextMenuUpdate,
       bulkContextMenuUpdate: rawBulkContextMenuUpdate
     },
-    { push: pushUndo, undo }
+    boardTaskUndo
   )
 
   const [filter, setFilter] = useFilterState(selectedProjectId)

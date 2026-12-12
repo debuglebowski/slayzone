@@ -1,3 +1,4 @@
+import { boardTaskUndo } from '@slayzone/task/client/taskUndo'
 import { useEffect } from 'react'
 import { LayoutList } from 'lucide-react'
 import { taskStage, type Task, type TaskStage } from '@slayzone/task-contracts'
@@ -7,7 +8,7 @@ import { isKnownStatus, isTerminalStatus, resolveColumns } from '@slayzone/workf
 import { useBoardReports } from '@slayzone/task/client'
 import { useActiveTaskIds } from '@slayzone/terminal'
 import { useDialogStore } from '@slayzone/dialogs'
-import { cn, SlotPortal, toast, useUndo } from '@slayzone/ui'
+import { cn, SlotPortal, toast } from '@slayzone/ui'
 import { KanbanBoard } from '../KanbanBoard'
 import { KanbanListView } from '../KanbanListView'
 import { applyFilters, type Column, columnToCreateTaskDraft } from '../kanban'
@@ -159,7 +160,6 @@ export function ViewTasksBoard({
         : undefined
 
   // ── Moves: Home's, kept to what a task's own project allows ──
-  const { push: pushUndo, undo } = useUndo()
   const actions = useUndoableTaskActions(
     {
       tasks: data.tasks,
@@ -172,7 +172,7 @@ export function ViewTasksBoard({
       contextMenuUpdate: data.contextMenuUpdate,
       bulkContextMenuUpdate: data.bulkContextMenuUpdate
     },
-    { push: pushUndo, undo }
+    boardTaskUndo
   )
   const homeGroupBy = filter[filter.viewMode].groupBy
   /** A status column only the task's project has: say so, move nothing. */

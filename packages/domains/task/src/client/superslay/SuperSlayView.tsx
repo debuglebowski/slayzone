@@ -512,9 +512,14 @@ export function SuperSlayView({
     })
 
   // What an action changed goes to the history (Z undoes it), and a toast says it.
-  const announce = (change: TaskChange, fallbackTitle = ''): void => {
-    const entryId = logSuperSlayChange(change)
-    const text = superSlayChangeText(change, titleOf(change.taskId) || fallbackTitle, new Date())
+  const announce = (
+    change: TaskChange,
+    sessionId: string | undefined,
+    fallbackTitle = ''
+  ): void => {
+    const title = titleOf(change.taskId) || fallbackTitle
+    const entryId = logSuperSlayChange(change, title, sessionId)
+    const text = superSlayChangeText(change, title, new Date())
     showSuperSlayToast(text, { undo: entryId ? () => void undoSuperSlay(entryId) : undefined })
   }
 
@@ -548,6 +553,7 @@ export function SuperSlayView({
   useEffect(() => () => answerAsk(false), [answerAsk])
   const runAction = useStableCallback((action: SuperSlayPageAction): void => {
     touch()
+    const sessionId = getSuperSlayState().session?.id
     const shown = current
     const confirm =
       shown && isSuperSlayConfirmAction(action) && settings.confirm[action]
@@ -557,7 +563,7 @@ export function SuperSlayView({
     if (!ran) return
     const shownTitle = shown?.title ?? ''
     void ran.then((change) => {
-      if (change) announce(change, shownTitle)
+      if (change) announce(change, sessionId, shownTitle)
     })
   })
   const confirmAction = useStableCallback((dontShowAgain: boolean): void => {
@@ -570,8 +576,9 @@ export function SuperSlayView({
   const wake = useStableCallback((taskId: string, kind: 'unsnooze' | 'unblock'): void => {
     const task = board.tasks.find((t) => t.id === taskId)
     if (!task) return
+    const sessionId = getSuperSlayState().session?.id
     void (kind === 'unsnooze' ? unsnoozeTask(task) : unblockTask(task)).then(
-      (change) => announce(change),
+      (change) => announce(change, sessionId),
       () =>
         showSuperSlayToast(
           kind === 'unsnooze' ? "Couldn't unsnooze the task" : "Couldn't unblock the task",
@@ -699,7 +706,7 @@ export function SuperSlayView({
         if (ownField) rootRef.current?.focus({ preventScroll: true })
       })
     }
-    // ⌘Z / ⇧⌘Z: SuperSlay's undo, not the board's — but a text field keeps its own.
+    // ⌘Z / ⇧⌘Z: the shared task history. A text field keeps its own undo.
     if (!focusOwnsUndoKey(e)) {
       if (matchesShortcut(e, getKeys('redo'))) return take(() => void redoSuperSlay())
       if (matchesShortcut(e, getKeys('undo'))) return take(() => void undoSuperSlay())
@@ -721,7 +728,7 @@ export function SuperSlayView({
       Escape: closeSuperSlay,
       j: skip,
       k: back,
-      // Undo the session's last action; ⇧Z redoes.
+      // Undo the last task action; ⇧Z redoes.
       z: () => void (e.shiftKey ? redoSuperSlay() : undoSuperSlay()),
       o: () => currentId && openInTab(currentId),
       m: openMessage,

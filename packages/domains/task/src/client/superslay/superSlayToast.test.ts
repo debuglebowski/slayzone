@@ -96,7 +96,9 @@ describe('SuperSlay action toasts: one at a time', () => {
     expect(opts1.id).toBe(SUPERSLAY_TOAST_ID)
     expect(opts2.id).toBe(SUPERSLAY_TOAST_ID)
     expect(opts1.action.label).toBe('Undo')
-    opts1.action.onClick({ preventDefault: () => undefined })
+    const preventDefault = vi.fn()
+    opts1.action.onClick({ preventDefault })
+    expect(preventDefault).toHaveBeenCalledOnce()
     expect(undo).toHaveBeenCalledOnce()
     // An update keeps the old toast's fields unless given: no Undo left over from the last.
     expect(text2).toBe('Skipped "B"')
@@ -110,7 +112,9 @@ describe('SuperSlay action toasts: one at a time', () => {
     showSuperSlayToast('Undid: Snooze · A', { redo })
     const [, opts] = toast.mock.calls[0]
     expect(opts.action.label).toBe('Redo')
-    opts.action.onClick({ preventDefault: () => undefined })
+    const preventDefault = vi.fn()
+    opts.action.onClick({ preventDefault })
+    expect(preventDefault).toHaveBeenCalledOnce()
     expect(redo).toHaveBeenCalledOnce()
   })
 })

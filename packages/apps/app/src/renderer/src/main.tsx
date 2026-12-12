@@ -25,7 +25,7 @@ import {
 } from '@slayzone/transport/client'
 import { adoptShortcutsFromHub, parseHubShortcuts } from '@slayzone/shortcuts'
 import { getHubClient, getTrpcClient, initTrpcClient } from './trpc'
-import { setShortcutBackend, TooltipProvider, UndoProvider } from '@slayzone/ui'
+import { setShortcutBackend, TooltipProvider } from '@slayzone/ui'
 import { taskDetailCache } from '@slayzone/task/client/taskDetailCache'
 import { registerTaskPanels } from '@slayzone/task/client/TaskPanels'
 import { taskPanels } from './app-shell/taskPanels'
@@ -169,11 +169,9 @@ if (isFloatingGlobalAgentPanel) {
         <TrpcProvider url={withWindowId(server.url, windowId)}>
           <PtyProvider>
             <ThemeProvider>
-              <UndoProvider>
-                <TooltipProvider delayDuration={0}>
-                  <SecondaryTaskWindow taskId={taskWindowId} />
-                </TooltipProvider>
-              </UndoProvider>
+              <TooltipProvider delayDuration={0}>
+                <SecondaryTaskWindow taskId={taskWindowId} />
+              </TooltipProvider>
             </ThemeProvider>
           </PtyProvider>
         </TrpcProvider>
@@ -327,13 +325,11 @@ if (isFloatingGlobalAgentPanel) {
             <ConvexAuthBootstrap convexUrl={bootConfig.convexUrl}>
               <PtyProvider>
                 <ThemeProvider>
-                  <UndoProvider>
-                    <MaybeProfiler>
-                      <TooltipProvider delayDuration={0}>
-                        <App />
-                      </TooltipProvider>
-                    </MaybeProfiler>
-                  </UndoProvider>
+                  <MaybeProfiler>
+                    <TooltipProvider delayDuration={0}>
+                      <App />
+                    </TooltipProvider>
+                  </MaybeProfiler>
                 </ThemeProvider>
               </PtyProvider>
             </ConvexAuthBootstrap>

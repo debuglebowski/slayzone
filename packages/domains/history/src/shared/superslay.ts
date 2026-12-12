@@ -27,19 +27,6 @@ export const SUPERSLAY_HISTORY_KINDS = [
 ] as const
 export type SuperSlayHistoryKind = (typeof SUPERSLAY_HISTORY_KINDS)[number]
 
-/** The kinds that undo: the actions you took on a task. */
-export const SUPERSLAY_UNDOABLE_KINDS: readonly SuperSlayHistoryKind[] = [
-  'acknowledge',
-  'snooze',
-  'unsnooze',
-  'block',
-  'unblock',
-  'done'
-]
-
-export const isSuperSlayUndoable = (kind: SuperSlayHistoryKind): boolean =>
-  SUPERSLAY_UNDOABLE_KINDS.includes(kind)
-
 export const isSuperSlayHistoryKind = (v: unknown): v is SuperSlayHistoryKind =>
   typeof v === 'string' && (SUPERSLAY_HISTORY_KINDS as readonly string[]).includes(v)
 
@@ -113,56 +100,4 @@ export const EMPTY_SESSION_META: SuperSlaySessionMeta = {
   slain: 0,
   done: 0,
   projectIds: []
-}
-
-/** The action undo takes back: the newest still in effect. */
-export function superSlayUndoTarget(
-  entries: readonly SuperSlayHistoryEntry[]
-): SuperSlayHistoryEntry | null {
-  for (let i = entries.length - 1; i >= 0; i--) {
-    const e = entries[i]
-    if (isSuperSlayUndoable(e.kind) && e.undo === null) return e
-  }
-  return null
-}
-
-/** The action redo brings back: the one undone last. */
-export function superSlayRedoTarget(
-  entries: readonly SuperSlayHistoryEntry[]
-): SuperSlayHistoryEntry | null {
-  let best: SuperSlayHistoryEntry | null = null
-  for (const e of entries)
-    if (e.undo === 'undone' && (!best || (e.undoneAt ?? 0) > (best.undoneAt ?? 0))) best = e
-  return best
-}
-
-/**
- * The entries with `entry` added. An action clears redo: what was undone stays undone
- * (`final`). Returns the entries whose undo state changed, to save.
- */
-export function withSuperSlayEntry(
-  entries: readonly SuperSlayHistoryEntry[],
-  entry: SuperSlayHistoryEntry
-): { entries: SuperSlayHistoryEntry[]; finalized: SuperSlayHistoryEntry[] } {
-  if (!isSuperSlayUndoable(entry.kind)) return { entries: [...entries, entry], finalized: [] }
-  const finalized: SuperSlayHistoryEntry[] = []
-  const next = entries.map((e) => {
-    if (e.undo !== 'undone') return e
-    const f = { ...e, undo: 'final' as const }
-    finalized.push(f)
-    return f
-  })
-  return { entries: [...next, entry], finalized }
-}
-
-/** The entries with `id`'s undo state set (`at`: when it was undone). */
-export function withSuperSlayUndo(
-  entries: readonly SuperSlayHistoryEntry[],
-  id: string,
-  undo: SuperSlayUndoState | null,
-  at: number
-): SuperSlayHistoryEntry[] {
-  return entries.map((e) =>
-    e.id === id ? { ...e, undo, undoneAt: undo === 'undone' ? at : null } : e
-  )
 }

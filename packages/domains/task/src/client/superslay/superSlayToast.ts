@@ -111,7 +111,16 @@ export function showSuperSlayToast(
     testId: 'superslay-toast',
     duration: press ? ACTION_MS : PLAIN_MS,
     // Always given: an update keeps the last toast's fields it isn't given (its Undo).
-    action: press ? { label, onClick: () => press() } : undefined
+    action: press
+      ? {
+          label,
+          onClick: (event: React.MouseEvent<HTMLButtonElement>) => {
+            // Sonner would remove this id after the click, including its replacement.
+            event.preventDefault()
+            press()
+          }
+        }
+      : undefined
   }
   if (opts.error) toast.error(text, options)
   else toast(text, options)
