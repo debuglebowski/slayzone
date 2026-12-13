@@ -4,6 +4,8 @@ import {
 } from '@slayzone/diagnostics/client'
 import { getTrpcClient } from '../trpc'
 import type { ClientErrorEventInput } from '@slayzone/types'
+import type { ShownToast } from '@slayzone/ui'
+import { toastDiagnosticEvent } from './toastDiagnostics'
 
 type DiagnosticsContext = Record<string, unknown>
 
@@ -56,5 +58,14 @@ export function recordClientError(input: ClientErrorEventInput): void {
     sendClientError(getTrpcClient(), input)
   } catch {
     // ignore diagnostics failures before tRPC boot / during crash paths
+  }
+}
+
+/** One `renderer.toast` event: a toast the user saw, with its full text. */
+export function recordToastShown(shown: ShownToast): void {
+  try {
+    recordClientEvent(getTrpcClient(), toastDiagnosticEvent(shown))
+  } catch {
+    // ignore diagnostics failures (incl. tRPC client not yet ready)
   }
 }

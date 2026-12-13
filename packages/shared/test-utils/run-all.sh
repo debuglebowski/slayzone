@@ -2191,6 +2191,7 @@ run_vitest_files "vitest (boot idle hydration)" \
   packages/apps/app/src/renderer/src/app-shell/trigger-dedupe.test.ts \
   packages/apps/app/src/renderer/src/lib/bootTimings.test.ts \
   packages/apps/app/src/renderer/src/lib/benignWindowError.test.ts \
+  packages/apps/app/src/renderer/src/lib/toastDiagnostics.test.ts \
   packages/domains/task/src/client/taskPaneEvents.test.ts
 
 # The account-role gate (T-15): tRPC + REST + MCP classification and refusals, and the

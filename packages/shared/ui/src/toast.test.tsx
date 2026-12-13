@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { Toaster, toast } from './index'
-import { summarizeToastText, TOAST_SUMMARY_MAX } from './toast'
+import { onToastShown, summarizeToastText, TOAST_SUMMARY_MAX, type ShownToast } from './toast'
 
 const HTTP_ERROR = [
   'Update failed: Cannot find zone-latest-mac.yml in the latest release artifacts (https://github.com/x/y/releases/download/v1/zone-latest-mac.yml): HttpError: 404',
@@ -123,5 +123,50 @@ describe('toast (the @slayzone/ui export)', () => {
     ] as const) {
       expect(typeof toast[fn]).toBe('function')
     }
+  })
+})
+
+describe('onToastShown', () => {
+  afterEach(() => {
+    act(() => toast.dismiss())
+    cleanup()
+  })
+
+  it('reports each toast with its full text, before any collapsing', () => {
+    const seen: ShownToast[] = []
+    const stop = onToastShown((t) => seen.push(t))
+    toast.error(HTTP_ERROR)
+    toast.warning('Low disk', { description: ZOD_ERROR })
+    toast('Plain')
+    toast.success('Saved')
+    stop()
+    toast.error('after unsubscribe')
+    expect(seen.map(({ type, title, description }) => ({ type, title, description }))).toEqual([
+      { type: 'error', title: HTTP_ERROR, description: null },
+      { type: 'warning', title: 'Low disk', description: ZOD_ERROR },
+      { type: 'default', title: 'Plain', description: null },
+      { type: 'success', title: 'Saved', description: null }
+    ])
+    expect(seen.every((t) => t.id !== undefined)).toBe(true)
+  })
+
+  it('reports a non-text title as null', () => {
+    const seen: ShownToast[] = []
+    const stop = onToastShown((t) => seen.push(t))
+    toast.info(<b>Bold</b>)
+    stop()
+    expect(seen[0]).toMatchObject({ type: 'info', title: null })
+  })
+
+  it('still shows the toast when a listener throws', async () => {
+    const stop = onToastShown(() => {
+      throw new Error('listener broke')
+    })
+    render(<Toaster />)
+    act(() => {
+      toast.error('Shown anyway')
+    })
+    expect(await screen.findByText('Shown anyway')).toBeTruthy()
+    stop()
   })
 })

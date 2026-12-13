@@ -190,18 +190,60 @@ function collapse(message: Title, data?: ExternalToast): [Title, ExternalToast |
 }
 
 type Show = (message: Title, data?: ExternalToast) => string | number
+
+/** Which `toast` call showed a toast: `toast()` itself is 'default'. */
+export type ToastType = 'default' | 'success' | 'info' | 'warning' | 'error' | 'message' | 'loading'
+
+/** A toast as shown, with its full text (before any collapsing); non-text parts are null. */
+export interface ShownToast {
+  id: string | number
+  type: ToastType
+  title: string | null
+  description: string | null
+}
+
+const shownListeners = new Set<(shown: ShownToast) => void>()
+
+/**
+ * Call `listener` for every toast shown through this module's `toast`, so an app can
+ * keep a record of what its user saw (the desktop app writes them to diagnostics).
+ * Returns the unsubscribe. A listener that throws never stops the toast.
+ */
+export function onToastShown(listener: (shown: ShownToast) => void): () => void {
+  shownListeners.add(listener)
+  return () => shownListeners.delete(listener)
+}
+
+function emitShown(shown: ShownToast): void {
+  for (const listener of shownListeners) {
+    try {
+      listener(shown)
+    } catch {
+      // A broken listener must not cost the user the toast.
+    }
+  }
+}
+
 const wrap =
-  (show: Show): Show =>
-  (message, data) =>
-    show(...collapse(message, data))
+  (show: Show, type: ToastType): Show =>
+  (message, data) => {
+    const id = show(...collapse(message, data))
+    emitShown({
+      id,
+      type,
+      title: typeof message === 'string' ? message : null,
+      description: typeof data?.description === 'string' ? data.description : null
+    })
+    return id
+  }
 
 /** sonner's `toast`, with long text collapsed (see the file comment). Same API. */
-export const toast: typeof sonnerToast = Object.assign(wrap(sonnerToast), {
+export const toast: typeof sonnerToast = Object.assign(wrap(sonnerToast, 'default'), {
   ...sonnerToast,
-  success: wrap(sonnerToast.success),
-  info: wrap(sonnerToast.info),
-  warning: wrap(sonnerToast.warning),
-  error: wrap(sonnerToast.error),
-  message: wrap(sonnerToast.message),
-  loading: wrap(sonnerToast.loading)
+  success: wrap(sonnerToast.success, 'success'),
+  info: wrap(sonnerToast.info, 'info'),
+  warning: wrap(sonnerToast.warning, 'warning'),
+  error: wrap(sonnerToast.error, 'error'),
+  message: wrap(sonnerToast.message, 'message'),
+  loading: wrap(sonnerToast.loading, 'loading')
 })

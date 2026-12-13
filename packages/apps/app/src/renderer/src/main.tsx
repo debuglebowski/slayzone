@@ -25,7 +25,7 @@ import {
 } from '@slayzone/transport/client'
 import { adoptShortcutsFromHub, parseHubShortcuts } from '@slayzone/shortcuts'
 import { getHubClient, getTrpcClient, initTrpcClient } from './trpc'
-import { setShortcutBackend, TooltipProvider } from '@slayzone/ui'
+import { onToastShown, setShortcutBackend, TooltipProvider } from '@slayzone/ui'
 import { taskDetailCache } from '@slayzone/task/client/taskDetailCache'
 import { registerTaskPanels } from '@slayzone/task/client/TaskPanels'
 import { taskPanels } from './app-shell/taskPanels'
@@ -46,7 +46,8 @@ import { SecondaryTaskWindow } from './components/SecondaryTaskWindow'
 import {
   getDiagnosticsContext,
   recordClientError,
-  recordRendererEvent
+  recordRendererEvent,
+  recordToastShown
 } from './lib/diagnosticsClient'
 import { isBenignWindowError } from './lib/benignWindowError'
 import { startBootTimingsReport } from './lib/bootTimings'
@@ -120,6 +121,10 @@ setDirectLinkProbe(
 // reached over WebRTC, brokered by the hub. A failed WebRTC connect is not a failed
 // WebSocket, so it cannot slow the hub's socket either.
 setDirectRtcPeerFactory((config) => new RTCPeerConnection(config))
+
+// Every toast this window shows is recorded with its full text: a toast is gone in
+// seconds, and without the record what the user saw cannot be traced afterwards.
+onToastShown(recordToastShown)
 
 window.addEventListener('error', (event) => {
   if (isBenignWindowError(event)) return
