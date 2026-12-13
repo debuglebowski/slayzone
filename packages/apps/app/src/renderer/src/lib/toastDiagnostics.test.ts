@@ -11,7 +11,15 @@ describe('toastDiagnosticEvent', () => {
       event: 'renderer.toast',
       level: 'error',
       message: summarizeToastText(long).summary,
-      payload: { toastId: 7, type: 'error', title: long, description: 'more' }
+      payload: {
+        toastId: 7,
+        type: 'error',
+        title: long,
+        description: 'more',
+        titleLength: long.length,
+        descriptionLength: 4,
+        stack: expect.stringContaining('toastDiagnostics.test.ts')
+      }
     })
   })
 
