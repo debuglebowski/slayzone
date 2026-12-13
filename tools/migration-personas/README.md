@@ -35,7 +35,10 @@ Local only (Docker, no network). Never part of CI.
 | `p15-v0411-full` | v0.41.1 (schema v219) | p05's setup on v0.41.1 |
 | `p16-v0420-full` | v0.42.0 (schema v223) | p05's setup on v0.42.0 |
 | `p17-v0430-full` | v0.43.0 (schema v224) | p05's setup on v0.43.0 |
-| `p18-v0440-full` | v0.44.0 (schema v227) | p05's setup on v0.44.0, the release current users upgrade from |
+| `p18-v0440-full` | v0.44.0 (schema v227) | p05's setup on v0.44.0 |
+| `p19-v0450-full` | v0.45.0 (schema v229) | p05's setup on v0.45.0 |
+| `p20-v0460-full` | v0.46.0 (schema v236) | p05's setup on v0.46.0 |
+| `p21-v0470-full` | v0.47.0 (schema v262) | p05's setup on v0.47.0, the release current users upgrade from |
 
 The harness image links today's hub/computer bundles at the `.deb` install paths
 (`/opt/SlayZone/resources/...`): v0.38+ computers record that path as the release their
