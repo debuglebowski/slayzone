@@ -25,7 +25,6 @@ import {
 import {
   ensureBrowserPanelHidden,
   ensureBrowserPanelVisible,
-  urlInput,
   getActiveViewId,
   getViewsForTask,
   testInvoke,
@@ -182,9 +181,7 @@ test.describe('Browser tabs kept alive off screen', () => {
     await mainWindow.getByTestId('superslay-exit').click()
     await expect(superslay(mainWindow)).toBeHidden()
     await openTaskById(mainWindow, taskA)
-    // Its browser panel as the task saved it: on. (⌘B while the page still loads
-    // would close it once mounted, and a closed panel ends its browser.)
-    await expect(urlInput(mainWindow)).toBeVisible()
+    await ensureBrowserPanelVisible(mainWindow)
     expect(await getViewsForTask(mainWindow, taskA)).toEqual([viewId])
     expect(await js(mainWindow, viewId, 'window.__kept')).toBe(1)
     expect(await js(mainWindow, viewId, "document.getElementById('q').value")).toBe('typed')

@@ -254,7 +254,7 @@ function ViewTaskPageHost({
       autoRetry={isTaskDetailTimeoutError}
       onReset={() => taskDetailCache.invalidate('taskDetail', taskId, hubId ?? undefined)}
     >
-      <Suspense fallback={<Skeleton className="m-3 h-24" />}>
+      <Suspense fallback={<Skeleton className="m-3 h-24" data-task-page-loading="" />}>
         <TaskDetailDataLoader
           taskId={taskId}
           task={task}

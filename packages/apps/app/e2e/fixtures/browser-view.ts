@@ -81,12 +81,25 @@ export async function focusForAppShortcut(page: Page): Promise<void> {
 }
 
 /**
+ * Wait for the on-screen task page to finish loading (no `data-task-page-loading`
+ * placeholder shown). A ⌘B pressed while it loads lands once the page mounts and
+ * toggles the panel the task saved, e.g. closes a browser it saved open (and a
+ * closed browser panel ends its views).
+ */
+async function waitForTaskPageLoaded(page: Page): Promise<void> {
+  await expect(page.locator('[data-task-page-loading]:visible')).toHaveCount(0, {
+    timeout: 15_000
+  })
+}
+
+/**
  * Ensure the browser panel is open. Retries the Cmd+B shortcut up to 5 times
  * with a small delay between attempts (handles race where isActive hasn't
  * propagated yet after beforeAll's task navigation).
  */
 export async function ensureBrowserPanelVisible(page: Page): Promise<void> {
   for (let attempt = 0; attempt < 5; attempt++) {
+    await waitForTaskPageLoaded(page)
     if (
       await urlInput(page)
         .isVisible()
@@ -110,6 +123,7 @@ export async function ensureBrowserPanelVisible(page: Page): Promise<void> {
  */
 export async function ensureBrowserPanelHidden(page: Page): Promise<void> {
   for (let attempt = 0; attempt < 5; attempt++) {
+    await waitForTaskPageLoaded(page)
     if (
       !(await urlInput(page)
         .isVisible()

@@ -11,7 +11,7 @@ export function TaskShell(): React.JSX.Element {
   }, [])
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex flex-col h-full" data-task-page-loading="">
       {/* Toolbar skeleton */}
       <div className="flex items-center gap-2 px-3 py-2 border-b">
         <Skeleton className="h-5 w-40" />

@@ -94,7 +94,7 @@ function TerminalFirstTerminal({
   }, [task.id, hubId])
 
   return (
-    <div className="flex flex-col h-full" data-terminal-first={task.id}>
+    <div className="flex flex-col h-full" data-terminal-first={task.id} data-task-page-loading="">
       <div className="flex items-center gap-2 px-3 py-2 border-b">
         <Skeleton className="h-5 w-40" />
         <div className="flex-1" />
