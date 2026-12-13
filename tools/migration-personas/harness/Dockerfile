@@ -26,7 +26,11 @@ COPY --chown=persona:persona vendor ./vendor
 RUN pnpm fetch
 
 COPY --chown=persona:persona . .
-RUN pnpm install --offline --frozen-lockfile \
+# minimum-release-age=0: pnpm 12.23 re-checks every lockfile entry's publish date on
+# install, which needs registry metadata `pnpm fetch` only keeps for Linux-installable
+# packages → offline install fails on other platforms' optional deps. `pnpm fetch` above
+# and every host install already enforce the age gate on this same lockfile.
+RUN pnpm install --offline --frozen-lockfile --config.minimum-release-age=0 \
       --filter . --filter "@slayzone/app..." --filter "@slayzone/hub..." --filter "@slayzone/computer..."
 RUN pnpm --filter @slayzone/hub build && pnpm --filter @slayzone/computer build
 RUN node tools/migration-personas/harness/build.mjs
