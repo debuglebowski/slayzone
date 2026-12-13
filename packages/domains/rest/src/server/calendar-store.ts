@@ -127,6 +127,11 @@ export async function setCalendarStatus(
   ])
 }
 
+/** Every account waits for its user to connect again (the hub's Google app changed). */
+export async function setAllCalendarsReconnect(db: SlayzoneDb, error: string): Promise<void> {
+  await db.run("UPDATE calendar_accounts SET status = 'reconnect', error = ?", [error])
+}
+
 /** The account's events: what Google has now for the window, in place of what was there. */
 export async function replaceCalendarEvents(
   db: SlayzoneDb,

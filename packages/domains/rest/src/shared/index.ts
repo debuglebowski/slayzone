@@ -1,6 +1,6 @@
 export * from './types'
 export * from './defaults'
-export { classifyEvent, classifyEvents } from './calendar'
+export { classifyEvent, classifyEvents, GOOGLE_CLIENT_ID_RE } from './calendar'
 export { meterFullAt, meterLevel, meterSeries, RECOVERY_RATIO, type MeterInput } from './meter'
 export { pomodoroState, type PomodoroInput, type PomodoroState } from './pomodoro'
 export {

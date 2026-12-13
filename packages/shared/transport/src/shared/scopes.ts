@@ -626,12 +626,16 @@ export const SCOPE_POLICY: Record<string, ProcedureScope> = {
   // `tasks`. Connecting a calendar stores a Google refresh token on the hub and
   // picking which calendars it reads is account access: full sign-ins only (like
   // `integrations.connect*`, `hub.connections.*`).
+  'rest.calendar.app': 'read',
   'rest.calendar.calendars': 'read',
+  // The hub's Google app (its client secret): hub config, full sign-ins only.
+  'rest.calendar.clearApp': 'never',
   'rest.calendar.config': 'read',
   'rest.calendar.connect': 'never',
   'rest.calendar.disconnect': 'never',
   'rest.calendar.events': 'read',
   'rest.calendar.select': 'never',
+  'rest.calendar.setApp': 'never',
   'rest.calendar.status': 'read',
   'rest.calendar.sync': 'tasks',
   'rest.log.close': 'tasks',

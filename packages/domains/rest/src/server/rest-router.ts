@@ -3,12 +3,12 @@ import { observable } from '@trpc/server/observable'
 import { TypedEmitter } from '@slayzone/platform/events'
 import { getNotifyEvents } from '@slayzone/notify/server'
 import { SettingsService } from '@slayzone/settings-core/server'
-import { router, publicProcedure, type TrpcContext } from '@slayzone/trpc-server'
+import { getAuthGate, router, publicProcedure, type TrpcContext } from '@slayzone/trpc-server'
 import { randomUUID } from 'node:crypto'
-import { hubGoogleClient } from '@slayzone/platform/hub-switches'
 import {
   classifyEvents,
   computeRestState,
+  GOOGLE_CLIENT_ID_RE,
   REST_LOG_KINDS,
   REST_LOOKBACK_MS,
   REST_SETTING_KEY,
@@ -21,20 +21,25 @@ import {
   getCalendarAccount,
   listCalendarEvents,
   putCalendarAccount,
+  setAllCalendarsReconnect,
   setCalendarIds
 } from './calendar-store'
+import {
+  calendarCredentialRef,
+  calendarCredentials,
+  hasCalendarCredentials
+} from './calendar-credentials'
 import {
   CALENDAR_AHEAD_MS,
   CALENDAR_STALE_MS,
   CALENDAR_SYNC_MS,
-  calendarCredentialRef,
-  calendarCredentials,
   calendarsFor,
   dropAccessToken,
-  hasCalendarCredentials,
+  dropAllAccessTokens,
   keepAccessToken,
   syncCalendar
 } from './calendar-sync'
+import { googleApp, removeGoogleApp, saveGoogleApp, type GoogleApp } from './google-app'
 import {
   exchangeGoogleCode,
   GOOGLE_AUTHORIZE_URL,
@@ -162,18 +167,82 @@ const loopbackRedirect = z
   .max(200)
   .regex(/^http:\/\/127\.0\.0\.1:\d{1,5}\/[\w/-]*$/)
 
+/** Settings may change the hub's Google app: no hub env app, and an admin (or no login). */
+function refuseHubApp(source: string | undefined): void {
+  if (source === 'hub')
+    throw new Error(
+      "This hub's own Google app is set where the hub runs: it cannot be changed here"
+    )
+}
+
+/**
+ * The hub's Google app changed (`before` → `after`): the refresh tokens of another app no
+ * longer work, so every connected calendar waits for its user to connect again.
+ */
+async function appChanged(
+  ctx: TrpcContext,
+  before: GoogleApp | null,
+  after: GoogleApp | null
+): Promise<void> {
+  if (!before || before.clientId === after?.clientId) return
+  dropAllAccessTokens()
+  await setAllCalendarsReconnect(
+    ctx.db,
+    after ? 'The Google app changed: connect again' : 'The Google app was removed'
+  )
+  restEvents.emit('changed', userOf(ctx))
+}
+
 const calendarRouter = router({
   /** Whether this hub can connect Google Calendar, and how the client signs in. */
-  config: publicProcedure.query(() => {
-    const google = hubGoogleClient()
-    return google && hasCalendarCredentials()
+  config: publicProcedure.query(async () => {
+    const google = hasCalendarCredentials() ? await googleApp() : null
+    return google
       ? {
           available: true as const,
-          clientId: google.clientId,
+          clientId: google.app.clientId,
           authorizeUrl: GOOGLE_AUTHORIZE_URL,
           scope: GOOGLE_CALENDAR_SCOPE
         }
       : { available: false as const }
+  }),
+
+  /**
+   * The Google app the hub signs in with: from the hub's environment (`hub`), saved in
+   * Settings (`settings`) or none; `canEdit`: the caller may save or remove it here.
+   */
+  app: publicProcedure.query(async ({ ctx }) => {
+    const google = hasCalendarCredentials() ? await googleApp() : null
+    return {
+      source: google?.source ?? null,
+      clientId: google?.app.clientId ?? null,
+      canEdit:
+        hasCalendarCredentials() &&
+        google?.source !== 'hub' &&
+        (!getAuthGate() || ctx.principal?.role === 'admin')
+    }
+  }),
+
+  /** Save the Google app (a company's registration of SlayZone). Admin only. */
+  setApp: publicProcedure
+    .input(
+      z.object({
+        clientId: z.string().trim().max(200).regex(GOOGLE_CLIENT_ID_RE),
+        clientSecret: z.string().trim().min(1).max(200)
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      refuseHubApp((await googleApp())?.source)
+      const before = await saveGoogleApp(input)
+      await appChanged(ctx, before, input)
+      return null
+    }),
+
+  /** Forget the saved Google app: Google Calendar is off on this hub. Admin only. */
+  clearApp: publicProcedure.mutation(async ({ ctx }) => {
+    refuseHubApp((await googleApp())?.source)
+    await appChanged(ctx, await removeGoogleApp(), null)
+    return null
   }),
 
   /** The caller's connected calendar; null: none. */

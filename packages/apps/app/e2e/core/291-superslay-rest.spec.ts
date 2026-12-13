@@ -96,9 +96,25 @@ test.describe('SuperSlay rest', () => {
       'true'
     )
     // Google Calendar: offered when the build carries a Google client, else "Not set up".
-    await expect(mainWindow.getByTestId('superslay-section-rest-calendar')).toContainText(
-      /Not set up|Not connected/
-    )
+    const calendar = mainWindow.getByTestId('superslay-section-rest-calendar')
+    await expect(calendar).toContainText(/Not set up|Not connected/)
+    // No Google app in the build: an admin pastes the company's own (then removes it).
+    if ((await calendar.textContent())?.includes('Not set up')) {
+      await calendar.getByRole('button', { name: 'Calendar', exact: true }).click()
+      const save = mainWindow.getByTestId('rest-google-app-save')
+      await mainWindow.getByTestId('rest-google-app-id').fill('not-a-client-id')
+      await mainWindow.getByTestId('rest-google-app-secret').fill('e2e-secret')
+      await expect(save).toBeDisabled()
+      await mainWindow.getByTestId('rest-google-app-id').fill('42-e2e.apps.googleusercontent.com')
+      await save.click()
+      await expect(mainWindow.getByTestId('rest-google-app-current')).toHaveText(
+        '42-e2e.apps.googleusercontent.com'
+      )
+      await expect(mainWindow.getByTestId('rest-calendar-connect')).toBeVisible()
+      await mainWindow.getByTestId('rest-google-app-remove').click()
+      await expect(mainWindow.getByTestId('rest-google-app-id')).toBeVisible()
+      await expect(mainWindow.getByTestId('rest-calendar-connect')).toHaveCount(0)
+    }
     await closeSettingsView(mainWindow)
     await expect(superslay(mainWindow)).toBeVisible()
   })

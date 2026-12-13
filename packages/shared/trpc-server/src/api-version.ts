@@ -148,7 +148,10 @@ export const HUB_FEATURES = [
    *  An older hub has none: the app restarts a terminal agent there at once, as before. */
   'agent-folder-move',
   /** The shared agent tabs can set the task's main agent and browse prior conversations. */
-  'shared-agent-tabs'
+  'shared-agent-tabs',
+  /** `rest.calendar.app` / `setApp` / `clearApp`: the Google app saved in Settings › Rest ›
+   *  Calendar. An older hub has only its environment's: the app offers no field there. */
+  'rest-calendar-app'
 ] as const
 export type HubFeature = (typeof HUB_FEATURES)[number]
 

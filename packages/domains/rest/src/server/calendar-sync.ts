@@ -1,4 +1,5 @@
 import type { SlayzoneDb } from '@slayzone/platform'
+import { calendarCredentialRef, calendarCredentials } from './calendar-credentials'
 import {
   getCalendarAccount,
   replaceCalendarEvents,
@@ -28,40 +29,16 @@ export const CALENDAR_SYNC_MS = 5 * 60_000
 /** Opening SuperSlay fetches again only if the last fetch is older than this. */
 export const CALENDAR_STALE_MS = 60_000
 
-/**
- * Where the refresh token lives: the hub's encrypted integration credentials. Injected
- * by the hub's composition (`@slayzone/integrations` depends on this package's users).
- * `read`: none stored → null; stored but undecryptable → throws with
- * `code: 'CREDENTIAL_RECONNECT_REQUIRED'`.
- */
-export interface CalendarCredentials {
-  store(ref: string, token: string): Promise<void>
-  read(ref: string): Promise<string | null>
-  remove(ref: string): Promise<void>
-}
-
-let credentials: CalendarCredentials | null = null
-
-export function setCalendarCredentials(c: CalendarCredentials | null): void {
-  credentials = c
-}
-
-export const hasCalendarCredentials = (): boolean => credentials !== null
-
-export function calendarCredentials(): CalendarCredentials {
-  if (!credentials) throw new Error('This hub keeps no calendar credentials')
-  return credentials
-}
-
-/** The credential ref of a user's Google refresh token (erasure deletes it by name). */
-export const calendarCredentialRef = (userId: string | null): string =>
-  `google-calendar:${userId ?? ''}`
-
 const accessTokens = new Map<string, { token: string; expiresAt: number }>()
 
 /** Forget an account's access token (disconnect). */
 export function dropAccessToken(accountId: string): void {
   accessTokens.delete(accountId)
+}
+
+/** Forget every access token (the hub's Google app changed). */
+export function dropAllAccessTokens(): void {
+  accessTokens.clear()
 }
 
 /** Seed an account's access token (fresh from connect: no refresh needed). */

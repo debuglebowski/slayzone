@@ -1,4 +1,4 @@
-import { hubGoogleClient } from '@slayzone/platform/hub-switches'
+import { requireGoogleApp } from './google-app'
 import type { CalendarEvent, CalendarEventType, CalendarResponse } from '../shared'
 
 /**
@@ -30,13 +30,6 @@ export class GoogleReconnectError extends Error {
     super(message)
     this.name = 'GoogleReconnectError'
   }
-}
-
-/** The hub's Google client; throws when the hub has none. */
-function client(): { clientId: string; clientSecret: string } {
-  const c = hubGoogleClient()
-  if (!c) throw new Error('This hub has no Google client: Google Calendar is not available')
-  return c
 }
 
 async function tokenRequest(body: Record<string, string>): Promise<{
@@ -72,7 +65,7 @@ export async function exchangeGoogleCode(input: {
   verifier: string
   redirectUri: string
 }): Promise<GoogleTokens> {
-  const c = client()
+  const c = await requireGoogleApp()
   const t = await tokenRequest({
     grant_type: 'authorization_code',
     code: input.code,
@@ -93,7 +86,7 @@ export async function exchangeGoogleCode(input: {
 export async function refreshGoogleToken(
   refreshToken: string
 ): Promise<{ accessToken: string; expiresAt: number }> {
-  const c = client()
+  const c = await requireGoogleApp()
   const t = await tokenRequest({
     grant_type: 'refresh_token',
     refresh_token: refreshToken,

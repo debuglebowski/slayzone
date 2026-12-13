@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getClientHost, useHubHasFeature } from '@slayzone/transport/client'
 import { Button, Checkbox, useStableCallback } from '@slayzone/ui'
 import { useTRPC } from '../trpc'
+import { RestGoogleApp } from './RestGoogleApp'
 import { Section } from './SuperSlaySettingsParts'
 
 const base64url = (bytes: Uint8Array): string =>
@@ -110,11 +111,7 @@ function CalendarSection(): React.JSX.Element {
       defaultOpen={false}
     >
       <div className="space-y-2 py-1.5 text-sm" data-testid="rest-calendar">
-        {config.data && !config.data.available && (
-          <p className="text-xs text-muted-foreground">
-            This hub has no Google client set up, so it cannot read calendars.
-          </p>
-        )}
+        {config.data && <RestGoogleApp available={config.data.available} />}
         {config.data?.available && !account && (
           <div className="flex items-center justify-between gap-4">
             <span className="text-muted-foreground">Google Calendar</span>

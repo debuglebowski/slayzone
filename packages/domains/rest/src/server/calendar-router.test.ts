@@ -12,7 +12,9 @@ import crypto from 'node:crypto'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { createTestHarness } from '@slayzone/test-utils'
 import { HUB_GOOGLE_ENV } from '@slayzone/platform/hub-switches'
-import { calendarCredentialRef, setCalendarCredentials } from './calendar-sync'
+import { registeredProcedurePolicy, setAuthGate, setProcedurePolicy } from '@slayzone/trpc-server'
+import { calendarCredentialRef, setCalendarCredentials } from './calendar-credentials'
+import { GOOGLE_APP_REF } from './google-app'
 import { eventFromGoogle, setGoogleFetch } from './google-calendar'
 import { restRouter } from './rest-router'
 
@@ -20,10 +22,10 @@ const h = await createTestHarness()
 const MIN = 60_000
 const TZ = { timeZone: 'UTC' }
 
-const callerFor = (userId: string) =>
+const callerFor = (userId: string, role: 'admin' | 'user' = 'admin') =>
   restRouter.createCaller({
     db: h.slayDb,
-    principal: { userId, role: 'owner', scopes: ['full'] }
+    principal: { userId, role, scopes: ['full'] }
   } as never)
 const user = () => `u-${crypto.randomUUID()}`
 
@@ -217,6 +219,112 @@ describe('rest.calendar', () => {
       'SELECT COUNT(*) AS n FROM calendar_events e LEFT JOIN calendar_accounts a ON a.id = e.account_id WHERE a.id IS NULL'
     )
     expect(left[0].n).toBe(0)
+  })
+})
+
+describe('rest.calendar: the Google app saved in Settings', () => {
+  const SAVED = { clientId: '42-saved.apps.googleusercontent.com', clientSecret: 'secret-2' }
+  const noHubClient = (): void => {
+    delete process.env[HUB_GOOGLE_ENV.clientId]
+    delete process.env[HUB_GOOGLE_ENV.clientSecret]
+  }
+
+  it('none saved: not available; one saved: the sign-in uses it, its secret kept encrypted', async () => {
+    noHubClient()
+    const admin = callerFor(user())
+    expect(await admin.calendar.app()).toEqual({ source: null, clientId: null, canEdit: true })
+    expect(await admin.calendar.config()).toEqual({ available: false })
+
+    await admin.calendar.setApp(SAVED)
+    expect(JSON.parse(creds.get(GOOGLE_APP_REF) ?? '{}')).toEqual(SAVED)
+    expect(await admin.calendar.app()).toEqual({
+      source: 'settings',
+      clientId: SAVED.clientId,
+      canEdit: true
+    })
+    expect(await admin.calendar.config()).toMatchObject({
+      available: true,
+      clientId: SAVED.clientId
+    })
+
+    const alice = callerFor(user())
+    await alice.calendar.connect(connectInput)
+    expect(Object.fromEntries(new URLSearchParams(g.calls[0].body ?? ''))).toMatchObject({
+      client_id: SAVED.clientId,
+      client_secret: SAVED.clientSecret
+    })
+    await alice.calendar.disconnect()
+    await admin.calendar.clearApp()
+    expect(creds.has(GOOGLE_APP_REF)).toBe(false)
+    expect(await admin.calendar.config()).toEqual({ available: false })
+  })
+
+  it("the hub's own Google client wins and cannot be changed here", async () => {
+    noHubClient()
+    const admin = callerFor(user())
+    await admin.calendar.setApp(SAVED)
+    process.env[HUB_GOOGLE_ENV.clientId] = 'client-1'
+    process.env[HUB_GOOGLE_ENV.clientSecret] = 'secret-1'
+    expect(await admin.calendar.app()).toEqual({
+      source: 'hub',
+      clientId: 'client-1',
+      canEdit: false
+    })
+    expect(await admin.calendar.config()).toMatchObject({ clientId: 'client-1' })
+    await expect(admin.calendar.setApp(SAVED)).rejects.toThrow(/hub/)
+    await expect(admin.calendar.clearApp()).rejects.toThrow(/hub/)
+    noHubClient()
+    await admin.calendar.clearApp()
+  })
+
+  it('refuses what is not a Google client ID', async () => {
+    noHubClient()
+    await expect(
+      callerFor(user()).calendar.setApp({ clientId: 'nope', clientSecret: 's' })
+    ).rejects.toThrow()
+  })
+
+  it('another app: every connected calendar asks to connect again; a new secret alone does not', async () => {
+    noHubClient()
+    const admin = callerFor(user())
+    await admin.calendar.setApp(SAVED)
+    const alice = callerFor(user())
+    await alice.calendar.connect(connectInput)
+
+    await admin.calendar.setApp({ ...SAVED, clientSecret: 'secret-3' })
+    expect(await alice.calendar.sync()).toMatchObject({ status: 'ok' })
+
+    await admin.calendar.setApp({ ...SAVED, clientId: '43-other.apps.googleusercontent.com' })
+    expect(await alice.calendar.status()).toMatchObject({ status: 'reconnect' })
+    g.calls = []
+    await alice.calendar.sync()
+    expect(g.calls).toEqual([])
+
+    await alice.calendar.disconnect()
+    await alice.calendar.connect(connectInput)
+    await admin.calendar.clearApp()
+    expect(await alice.calendar.status()).toMatchObject({ status: 'reconnect' })
+    await alice.calendar.disconnect()
+  })
+
+  it('on a hub with login only an admin may edit it', async () => {
+    noHubClient()
+    // The gates' tables are the composition's (`@slayzone/api`): every path open here,
+    // the answer alone is under test.
+    const before = registeredProcedurePolicy()
+    setProcedurePolicy({
+      scopeAllows: () => true,
+      adminClassOf: () => 'user',
+      ownerCheck: async () => null
+    })
+    setAuthGate(() => true)
+    try {
+      expect(await callerFor(user(), 'user').calendar.app()).toMatchObject({ canEdit: false })
+      expect(await callerFor(user(), 'admin').calendar.app()).toMatchObject({ canEdit: true })
+    } finally {
+      setAuthGate(() => false)
+      if (before) setProcedurePolicy(before)
+    }
   })
 })
 

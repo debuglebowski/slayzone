@@ -60,3 +60,6 @@ export function classifyEvents(
     .map((e) => classifyEvent(e, rules, breaks))
     .sort((a, b) => a.start - b.start || a.end - b.end)
 }
+
+/** What a Google OAuth client ID looks like (the Google app saved in Settings). */
+export const GOOGLE_CLIENT_ID_RE = /^[\w.-]+\.apps\.googleusercontent\.com$/

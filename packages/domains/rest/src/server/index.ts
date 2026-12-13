@@ -1,15 +1,18 @@
 export * from './rest-log-store'
 export * from './calendar-store'
 export {
+  calendarCredentialRef,
+  setCalendarCredentials,
+  type CalendarCredentials
+} from './calendar-credentials'
+export {
   CALENDAR_AHEAD_MS,
   CALENDAR_PAST_MS,
   CALENDAR_STALE_MS,
   CALENDAR_SYNC_MS,
-  calendarCredentialRef,
-  setCalendarCredentials,
-  syncCalendar,
-  type CalendarCredentials
+  syncCalendar
 } from './calendar-sync'
+export { GOOGLE_APP_REF } from './google-app'
 export {
   eventFromGoogle,
   GoogleReconnectError,

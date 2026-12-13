@@ -1416,12 +1416,15 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
   ),
 
   // ── rest ── SuperSlay's rest: the caller's own log, state and calendar.
+  'rest.calendar.app': none(`${META}: the Google app this hub signs in with`),
   'rest.calendar.calendars': none(OWN_REST),
+  'rest.calendar.clearApp': none(`${META}: the hub's Google app (admin only)`),
   'rest.calendar.config': none(`${META}: whether this hub can connect Google Calendar`),
   'rest.calendar.connect': none(OWN_REST),
   'rest.calendar.disconnect': none(OWN_REST),
   'rest.calendar.events': none(OWN_REST),
   'rest.calendar.select': none(OWN_REST),
+  'rest.calendar.setApp': none(`${META}: the hub's Google app (admin only)`),
   'rest.calendar.status': none(OWN_REST),
   'rest.calendar.sync': none(OWN_REST),
   'rest.log.close': none(OWN_REST),

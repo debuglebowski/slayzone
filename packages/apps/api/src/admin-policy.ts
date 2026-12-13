@@ -610,12 +610,16 @@ export const TRPC_ADMIN_POLICY: Record<string, AccessClass> = {
   'notify.onSettingsChanged': 'user',
   'notify.onTasksChanged': 'user',
   // SuperSlay's rest: each account's own log, state and calendar.
+  'rest.calendar.app': 'user',
   'rest.calendar.calendars': 'user',
+  // The hub's Google app (its client secret) is hub-wide config: admin only.
+  'rest.calendar.clearApp': 'admin',
   'rest.calendar.config': 'user',
   'rest.calendar.connect': 'user',
   'rest.calendar.disconnect': 'user',
   'rest.calendar.events': 'user',
   'rest.calendar.select': 'user',
+  'rest.calendar.setApp': 'admin',
   'rest.calendar.status': 'user',
   'rest.calendar.sync': 'user',
   'rest.log.close': 'user',
