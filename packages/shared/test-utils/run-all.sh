@@ -997,6 +997,8 @@ run_harness packages/shared/host-capabilities/src/server/menu-router.test.ts
 run_harness packages/shared/host-capabilities/src/server/client-events-not-from-hub.test.ts
 run_harness packages/domains/automations/src/shared/templates.test.ts
 run_harness packages/domains/automations/src/shared/types.test.ts
+run_harness packages/domains/automations/src/shared/recurrence.test.ts
+run_harness packages/domains/automations/src/server/recurring-runs.test.ts
 run_harness packages/domains/automations/src/shared/ai.test.ts
 run_harness packages/domains/automations/src/server/automations-router.test.ts
 run_harness packages/domains/automations/src/server/engine.test.ts
@@ -2090,6 +2092,7 @@ run_vitest_files "vitest (swept-in suites)" \
   packages/apps/app/src/renderer/src/components/ErrorBoundary.test.tsx \
   packages/apps/app/src/renderer/src/components/dialogs/CliInstallDialog.test.tsx \
   packages/domains/automations/src/client/AutomationCard.test.tsx \
+  packages/domains/automations/src/client/TaskAutomationsCard.test.tsx \
   packages/domains/file-editor/src/client/useFileEditor.test.ts \
   packages/domains/file-editor/src/client/useWatchedFile.test.ts \
   packages/domains/projects/src/client/TasksGeneralTab.test.tsx \
