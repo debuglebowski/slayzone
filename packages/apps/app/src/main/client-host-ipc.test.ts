@@ -38,6 +38,7 @@ let impl: ClientHostImpl
 let app1: Sender
 let app2: Sender
 let webView: Sender
+let host: ReturnType<typeof registerClientHostIpc>
 
 beforeEach(() => {
   app1 = sender(1)
@@ -65,7 +66,7 @@ beforeEach(() => {
     'idle.seconds': vi.fn(() => 42),
     'oauth.loopback': vi.fn(() => ({ status: 'cancelled' as const }))
   }
-  registerClientHostIpc({
+  host = registerClientHostIpc({
     ipc: {
       on: (ch, h) => void (onHandlers[ch] = h as never),
       handle: (ch, h) => void (invokeHandlers[ch] = h as never)
@@ -126,6 +127,21 @@ test('events reach every subscribed app renderer, never a web view', () => {
   events.emit('zoom-factor-changed', 1.25)
   expect(app1.send).toHaveBeenCalledWith('client-host:event', 'open-settings', undefined)
   expect(app2.send).toHaveBeenCalledWith('client-host:event', 'zoom-factor-changed', 1.25)
+  expect(webView.send).not.toHaveBeenCalled()
+})
+
+test('a window event reaches only that window’s renderer, never the others', () => {
+  subscribe(app1)
+  subscribe(app2)
+  host.emitToWindow(1, 'window-will-move')
+  expect(app1.send).toHaveBeenCalledWith('client-host:event', 'window-will-move', undefined)
+  expect(app2.send).not.toHaveBeenCalled()
+  // Never broadcast, even emitted on the bus.
+  events.emit('window-will-move')
+  expect(app1.send).toHaveBeenCalledTimes(1)
+  expect(app2.send).not.toHaveBeenCalled()
+  // A window that never subscribed (a web view's) gets nothing.
+  host.emitToWindow(99, 'window-will-move')
   expect(webView.send).not.toHaveBeenCalled()
 })
 

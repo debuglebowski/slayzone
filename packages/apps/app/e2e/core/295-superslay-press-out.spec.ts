@@ -7,8 +7,10 @@
  * Every case ends on the sentinel: ? opens the shortcuts only while the keys are
  * SuperSlay's (in the task, ? would be the terminal's).
  *
- * Not covered, and cannot be: the header's empty stretches are the window's drag region,
- * whose presses the OS takes for moving the window and never hands the page.
+ * The header's empty stretches are the window's drag region, whose presses the OS keeps
+ * for moving the window and never hands the page (a Playwright click there would reach
+ * it all the same, so proves nothing). Dragging the window by them leaves the task: main
+ * tells the window as the drag starts (its BrowserWindow's `will-move`, emitted here).
  */
 import type { Locator, Page } from '@playwright/test'
 import {
@@ -190,6 +192,21 @@ test.describe('SuperSlay: a press outside the task leaves it', () => {
     await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'control')
     await mainWindow.keyboard.press('Escape')
     await expect(mainWindow.getByRole('menu')).toBeHidden()
+    await keysAreSuperSlays(mainWindow)
+  })
+
+  test('dragging the window (by the header’s drag region) leaves the task', async ({
+    electronApp,
+    mainWindow
+  }) => {
+    await openSuperSlay(mainWindow)
+    await intoTask(mainWindow)
+    // The OS starting a drag of this window: `will-move` (Linux: `move`).
+    const url = mainWindow.url()
+    await electronApp.evaluate(({ BrowserWindow }, pageUrl) => {
+      const win = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL() === pageUrl)
+      win?.emit(process.platform === 'linux' ? 'move' : 'will-move', {})
+    }, url)
     await keysAreSuperSlays(mainWindow)
   })
 

@@ -126,7 +126,7 @@ describe('createStorageClientHost (web shell / chromium shell, D3)', () => {
     await expect(call(host, 'app.quit')).rejects.toThrow(/unknown method/)
   })
 
-  it('declares the 16 client menu events, open-task, update-status and settings-changed', () => {
+  it('declares the 16 client menu events, open-task, update-status, settings-changed and window-will-move', () => {
     expect([...CLIENT_HOST_EVENTS].sort()).toEqual(
       [
         'go-home',
@@ -146,7 +146,8 @@ describe('createStorageClientHost (web shell / chromium shell, D3)', () => {
         'zoom-factor-changed',
         'update-status',
         'open-task',
-        'settings-changed'
+        'settings-changed',
+        'window-will-move'
       ].sort()
     )
     expect(CLIENT_HOST_METHODS).toContain('shortcuts.set')

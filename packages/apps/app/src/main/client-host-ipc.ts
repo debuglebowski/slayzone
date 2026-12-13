@@ -3,11 +3,13 @@ import type { TypedEmitter } from '@slayzone/platform/events'
 import {
   CLIENT_HOST_EVENTS,
   CLIENT_HOST_METHODS,
+  CLIENT_HOST_WINDOW_EVENTS,
   LAB_FLAGS,
   type ClientEventMap,
   type ClientHostEvent,
   type ClientHostMethod,
   type ClientHostMethods,
+  type ClientHostWindowEvent,
   type UpdateStatus
 } from '@slayzone/platform/client-host'
 
@@ -27,6 +29,9 @@ import {
  *                        that finished before the window subscribed — or before it
  *                        reloaded — still shows its restart button). Errors and
  *                        "latest version" are one-off toasts and are not replayed.
+ *                        A window's own events (`CLIENT_HOST_WINDOW_EVENTS`: it is
+ *                        being dragged) go to that window's renderers only
+ *                        (`emitToWindow`), never on the bus.
  *
  * Senders are checked (`isAllowedSender`: the app's own windows and the floating
  * agent panel — never a browser-panel web view or an extension page), methods are
@@ -89,6 +94,12 @@ const ARGS: { [K in ClientHostMethod]: z.ZodType<Parameters<ClientHostMethods[K]
 }
 
 const ALLOWED = new Set<string>(CLIENT_HOST_METHODS)
+const WINDOW_EVENTS = new Set<string>(CLIENT_HOST_WINDOW_EVENTS)
+
+export interface ClientHostIpc {
+  /** One window's own event, to the renderers of that window (its webContents) only. */
+  emitToWindow: (webContentsId: number, event: ClientHostWindowEvent) => void
+}
 
 /** Events e2e may fire through `client-host:test-emit` (the bare menu signals and a
  *  deep-link open; not `settings-changed` / `update-status`, which carry state). */
@@ -98,7 +109,7 @@ const TEST_EMITTABLE = new Set<string>(
 
 export function registerClientHostIpc<S extends ClientHostSender>(
   deps: ClientHostIpcDeps<S>
-): void {
+): ClientHostIpc {
   const subscribers = new Set<S>()
   // Sticky: the last finished download, until a new download supersedes it.
   let downloadedUpdate: UpdateStatus | null = null
@@ -114,6 +125,8 @@ export function registerClientHostIpc<S extends ClientHostSender>(
   }
 
   for (const event of CLIENT_HOST_EVENTS) {
+    // A window's own event is never everyone's.
+    if (WINDOW_EVENTS.has(event)) continue
     deps.events.on(event, ((payload?: unknown) => {
       if (event === 'update-status') {
         const status = payload as UpdateStatus
@@ -155,5 +168,15 @@ export function registerClientHostIpc<S extends ClientHostSender>(
       }
       send(event as ClientHostEvent, payload)
     })
+  }
+
+  return {
+    emitToWindow: (webContentsId, event) => {
+      for (const wc of subscribers) {
+        if (wc.id !== webContentsId) continue
+        if (wc.isDestroyed()) subscribers.delete(wc)
+        else wc.send('client-host:event', event, undefined)
+      }
+    }
   }
 }

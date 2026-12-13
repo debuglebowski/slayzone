@@ -80,6 +80,7 @@ import {
   TaskPageElsewhere,
   useTaskPagePlace
 } from '../taskPagePlace'
+import { useClientHostEvent } from '@slayzone/transport/client'
 import { somethingAbove } from '../keysAbove'
 import { useTRPCClient } from '../trpc'
 import { focusTaskPage } from '../taskPageFocus'
@@ -443,12 +444,17 @@ export function SuperSlayView({
   // panel, or a popup its page opened, a portal outside it in the DOM) it hands the task
   // the keys; anywhere else (the header and its controls, a panel, the background) it
   // leaves the task. The OS never hands over a press on the header's empty stretches, the
-  // window's drag region.
+  // window's drag region: dragging the window by them leaves it (`window-will-move`).
   const pressed = useStableCallback((press: Event, target: Element): void => {
     if (target.closest(TASK_FRAME) || pressesInTask.has(press)) {
       if (getSuperSlayState().mode !== 'task') setSuperSlayState({ mode: 'task' })
     } else if (getSuperSlayState().mode === 'task') leaveTask(viewHasKeys.current, false)
     else if (taskPanel()?.contains(document.activeElement)) setMode('control')
+  })
+  // The window dragged (by the header's empty stretches, whose presses never come here):
+  // out of the task too.
+  useClientHostEvent('window-will-move', () => {
+    if (getSuperSlayState().mode === 'task') leaveTask(viewHasKeys.current, true)
   })
   // A page with a keyboard of its own (`el`: its panel, iframe or <webview>) took it.
   const keyboardTaken = useStableCallback((el: Element): void => {

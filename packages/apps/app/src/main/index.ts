@@ -2380,7 +2380,7 @@ app
     }
     // OS dark/light toggle while the mode is 'system' (and any explicit change).
     nativeTheme.on('updated', clientSettingsChanged)
-    registerClientHostIpc({
+    const clientHost = registerClientHostIpc({
       ipc: ipcMain as never,
       events: clientEvents,
       isAllowedSender: (wc) =>
@@ -2425,6 +2425,18 @@ app
           oauthLoopback(authorizeUrl, { openExternal: (u) => shell.openExternal(u) })
       }
     })
+    // A window dragged (its title bar, a drag region: presses the page never sees) tells
+    // its own renderers, e.g. SuperSlay leaves the task. macOS / Windows: once as the drag
+    // starts; Linux has no will-move, its `move` comes as it moves.
+    const watchWindowDrag = (win: BrowserWindow): void => {
+      const dragged = (): void => {
+        if (!win.isDestroyed()) clientHost.emitToWindow(win.webContents.id, 'window-will-move')
+      }
+      if (process.platform === 'linux') win.on('move', dragged)
+      else win.on('will-move', dragged)
+    }
+    for (const win of BrowserWindow.getAllWindows()) watchWindowDrag(win)
+    app.on('browser-window-created', (_e, win) => watchWindowDrag(win))
     logBoot('client host registered')
 
     // Bind diagnostics first so tRPC diagnostics works and IPC below is instrumented.

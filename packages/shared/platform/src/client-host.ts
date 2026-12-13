@@ -137,6 +137,12 @@ export interface ClientHostEvents {
   'open-task': { taskId: string; background?: boolean }
   /** Theme, labs or shortcuts changed (any window, or the OS dark/light toggle). */
   'settings-changed': ClientSettingsSnapshot
+  /**
+   * This window is being dragged (by its title bar or a drag region, whose presses the
+   * page never sees): once as a drag starts (macOS, Windows), as it moves (Linux). Only
+   * the dragged window's renderers get it (`CLIENT_HOST_WINDOW_EVENTS`).
+   */
+  'window-will-move': undefined
 }
 export type ClientHostEvent = keyof ClientHostEvents
 
@@ -158,8 +164,15 @@ export const CLIENT_HOST_EVENTS = [
   'zoom-factor-changed',
   'update-status',
   'open-task',
-  'settings-changed'
+  'settings-changed',
+  'window-will-move'
 ] as const satisfies readonly ClientHostEvent[]
+
+/** The events of one window, sent to its own renderers only — never broadcast. */
+export const CLIENT_HOST_WINDOW_EVENTS = [
+  'window-will-move'
+] as const satisfies readonly ClientHostEvent[]
+export type ClientHostWindowEvent = (typeof CLIENT_HOST_WINDOW_EVENTS)[number]
 
 /** Electron-style listener args per event (for a `TypedEmitter`). */
 export type ClientEventMap = {
