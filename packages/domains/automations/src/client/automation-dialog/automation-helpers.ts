@@ -1,3 +1,4 @@
+import { recurrenceParams } from '@slayzone/automations/shared'
 import type { TriggerConfig, ConditionConfig, ActionConfig } from '@slayzone/automations/shared'
 import type { AiProviderOption, ConditionPresetType } from './automation-types'
 
@@ -17,6 +18,18 @@ export function triggerDescription(trigger: TriggerConfig): string {
       return 'Runs when a task is archived'
     case 'task_tag_changed':
       return 'Runs when tags are added or removed from a task'
+    case 'recurring': {
+      const rule = recurrenceParams(trigger.params)
+      if (!rule) return 'Recurring schedule'
+      const interval = rule.every === 1 ? rule.unit : rule.every + ' ' + rule.unit + 's'
+      if (rule.mode === 'completion') return 'After completion · ' + interval
+      const day = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][
+        rule.weekday
+      ]
+      const cadence =
+        rule.unit === 'week' ? (rule.every === 1 ? day : interval + ' on ' + day) : interval
+      return 'Every ' + cadence + ' at ' + rule.time
+    }
     case 'cron': {
       const expr = trigger.params.expression as string | undefined
       return expr ? `Runs on schedule: ${expr}` : 'Runs on a recurring schedule'
@@ -81,5 +94,7 @@ export function actionIsValid(
     if (((action.params.flags as string) ?? '').includes('{{')) return false
     return true
   }
+  if (action.type === 'set_task_status') return Boolean(action.params.status)
+  if (action.type === 'create_task') return Boolean((action.params.title as string)?.trim())
   return !!(action.params.command as string)?.trim()
 }

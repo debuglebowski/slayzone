@@ -20,6 +20,7 @@ import {
   DescriptionEditor,
   DetailsBody,
   SubtasksList,
+  TaskAutomationsSettings,
   useSubtaskProgress
 } from './taskSections'
 import type { PanelKindProps } from './types'
@@ -81,7 +82,7 @@ function FullSettingsPanel({ panelId }: { panelId: string }): React.JSX.Element 
         // normal mode (always shown, unshrinkable), or as a 4th card INSIDE
         // the grid in full-height mode (collapsible, shares space via the
         // water-fill). Body is shared via this const.
-        const detailsBody = <DetailsBody />
+        const detailsBody = <DetailsBody showAutomations={false} />
         // Layout tier from the panel's resolved width: 1 column (stacked, as
         // before), 2 (Description | cards + Details), 3 (Description | cards |
         // Details). Multi-column gives Description its own full-height column.
@@ -218,6 +219,7 @@ function FullSettingsPanel({ panelId }: { panelId: string }): React.JSX.Element 
                 <ArtifactsList />
               </CollapsibleContent>
             </Collapsible>
+            <TaskAutomationsSettings />
             {/* Details — in full-height mode this becomes a 4th card that
                 shares the grid via the water-fill (collapsed by default
                 when entering full-height). */}

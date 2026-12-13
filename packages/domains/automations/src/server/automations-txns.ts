@@ -32,6 +32,8 @@ import {
 export interface CreateAutomationTxnParams {
   id: string
   projectId: string
+  taskId: string | null
+  recurrenceSince: string | null
   name: string
   description: string | null
   triggerConfig: string
@@ -53,7 +55,8 @@ export interface CompleteRunTxnParams {
   runId: string
   automationId: string
   durationMs: number
-  runStatus: 'success' | 'error'
+  runStatus: 'success' | 'error' | 'skipped'
+  recurrence?: { since: string | null; cursor: string }
   runError: string | null
   /**
    * Pre-built timeline activity event to record alongside the run completion,
@@ -72,8 +75,8 @@ export const automationsTxns = {
         .prepare('SELECT COALESCE(MAX(sort_order), -1) as m FROM automations WHERE project_id = ?')
         .get(p.projectId) as { m: number }
       db.prepare(
-        `INSERT INTO automations (id, project_id, name, description, trigger_config, conditions, actions, sort_order, catchup_on_start)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO automations (id, project_id, name, description, trigger_config, conditions, actions, sort_order, catchup_on_start, task_id, recurrence_since)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         p.id,
         p.projectId,
@@ -83,7 +86,9 @@ export const automationsTxns = {
         p.conditions,
         p.actions,
         maxOrder.m + 1,
-        p.catchupOnStart
+        p.catchupOnStart,
+        p.taskId,
+        p.recurrenceSince
       )
       return db.prepare('SELECT * FROM automations WHERE id = ?').get(p.id) as AutomationRow
     })(),
@@ -105,19 +110,18 @@ export const automationsTxns = {
   // engine's former `db.transaction(...)` + `recordAutomationTimelineEvent`.
   'automations:complete-run': (db: Database, p: CompleteRunTxnParams): null => {
     db.transaction(() => {
-      if (p.runStatus === 'success') {
-        db.prepare(
-          `UPDATE automation_runs SET status = 'success', error = NULL, duration_ms = ?, completed_at = datetime('now') WHERE id = ?`
-        ).run(p.durationMs, p.runId)
-      } else {
-        db.prepare(
-          `UPDATE automation_runs SET status = 'error', error = ?, duration_ms = ?, completed_at = datetime('now') WHERE id = ?`
-        ).run(p.runError, p.durationMs, p.runId)
-      }
+      db.prepare(
+        `UPDATE automation_runs SET status = ?, error = ?, duration_ms = ?, completed_at = datetime('now') WHERE id = ?`
+      ).run(p.runStatus, p.runError, p.durationMs, p.runId)
 
       db.prepare(
         `UPDATE automations SET run_count = run_count + 1, last_run_at = datetime('now') WHERE id = ?`
       ).run(p.automationId)
+      if (p.recurrence) {
+        db.prepare(
+          'UPDATE automations SET recurrence_cursor = ? WHERE id = ? AND recurrence_since IS ?'
+        ).run(p.recurrence.cursor, p.automationId, p.recurrence.since)
+      }
 
       if (p.timelineEvent) {
         recordActivityEvent(db, p.timelineEvent)

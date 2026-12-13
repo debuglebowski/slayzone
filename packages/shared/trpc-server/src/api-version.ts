@@ -151,7 +151,9 @@ export const HUB_FEATURES = [
   'shared-agent-tabs',
   /** `rest.calendar.app` / `setApp` / `clearApp`: the Google app saved in Settings › Rest ›
    *  Calendar. An older hub has only its environment's: the app offers no field there. */
-  'rest-calendar-app'
+  'rest-calendar-app',
+  /** Task scope, recurring triggers and native task actions in project automations. */
+  'task-automations'
 ] as const
 export type HubFeature = (typeof HUB_FEATURES)[number]
 

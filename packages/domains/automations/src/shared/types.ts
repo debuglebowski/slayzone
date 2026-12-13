@@ -5,6 +5,7 @@ export type TriggerType =
   | 'task_created'
   | 'task_archived'
   | 'task_tag_changed'
+  | 'recurring'
   | 'cron'
   | 'manual'
 
@@ -24,7 +25,7 @@ export interface ConditionConfig {
 
 // -- Action --
 
-export type ActionType = 'run_command' | 'ai'
+export type ActionType = 'run_command' | 'ai' | 'set_task_status' | 'create_task'
 
 export interface ActionConfig {
   type: ActionType
@@ -53,6 +54,7 @@ export interface AiActionParams {
 export interface Automation {
   id: string
   project_id: string
+  task_id?: string | null
   name: string
   description: string | null
   enabled: boolean
@@ -61,6 +63,7 @@ export interface Automation {
   actions: ActionConfig[]
   run_count: number
   last_run_at: string | null
+  next_run_at?: string | null
   catchup_on_start: boolean
   sort_order: number
   created_at: string
@@ -82,6 +85,7 @@ export interface AutomationRun {
 
 export interface CreateAutomationInput {
   project_id: string
+  task_id?: string | null
   name: string
   description?: string
   trigger_config: TriggerConfig
@@ -92,6 +96,7 @@ export interface CreateAutomationInput {
 
 export interface UpdateAutomationInput {
   id: string
+  task_id?: string | null
   name?: string
   description?: string
   enabled?: boolean
@@ -116,6 +121,8 @@ export interface AutomationEvent {
   depth?: number
   /** True when this event was synthesized by runCatchup() to replay a missed cron fire. */
   catchup?: boolean
+  scheduledFor?: string
+  occurrence?: string
 }
 
 // -- DB row (raw from SQLite, JSON not yet parsed) --
@@ -123,6 +130,7 @@ export interface AutomationEvent {
 export interface AutomationRow {
   id: string
   project_id: string
+  task_id?: string | null
   name: string
   description: string | null
   enabled: number
@@ -132,6 +140,8 @@ export interface AutomationRow {
   run_count: number
   last_run_at: string | null
   catchup_on_start: number
+  recurrence_since?: string | null
+  recurrence_cursor?: string | null
   sort_order: number
   created_at: string
   updated_at: string

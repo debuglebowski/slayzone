@@ -32,3 +32,5 @@ export {
   type AutomationCommandResult,
   type AutomationCommandRouting
 } from './command-routing'
+
+export { AutomationConfigError } from './validate-automation'

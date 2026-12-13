@@ -587,10 +587,10 @@ export const REST_OWNER_POLICY: Record<string, HttpOwnerRule> = {
   // ── `admin` routes (T-106): management, never another user's content (O-6) ──
   // Automations are their project's: an admin manages only those in its own projects.
   'GET /api/automations': checked(projectOwnerRef('query.project')),
-  'POST /api/automations': checked(projectOwnerRef('body.project')),
+  'POST /api/automations': checked(projectOwnerRef('body.project'), task('body.task_id')),
   'DELETE /api/automations/:id': checked(automationPrefix('params.id')),
   'GET /api/automations/:id': checked(automationPrefix('params.id')),
-  'PATCH /api/automations/:id': checked(automationPrefix('params.id')),
+  'PATCH /api/automations/:id': checked(automationPrefix('params.id'), task('body.task_id')),
   'POST /api/automations/:id/run': checked(automation('params.id')),
   'GET /api/automations/:id/runs': checked(automationPrefix('params.id')),
   'POST /api/computers/join-token': none(COMPUTER),

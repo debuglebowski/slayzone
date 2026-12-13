@@ -23,3 +23,7 @@ export function getAutomationsEvents(): TypedEmitter<AutomationsEventMap> {
     )
   return automationsEvents
 }
+
+export function signalAutomationsChanged(): void {
+  automationsEvents?.emit('changed')
+}

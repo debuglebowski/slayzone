@@ -1,3 +1,4 @@
+import { getTaskPanels } from '../registry'
 import { Suspense, useEffect, useRef, useState } from 'react'
 import { Archive, FileCode, GitBranch, Info, Paperclip, Plus, Trash2, X } from 'lucide-react'
 import { DndContext, PointerSensor, useSensors, useSensor, closestCenter } from '@dnd-kit/core'
@@ -178,8 +179,29 @@ export function SubtasksList(): React.JSX.Element {
   )
 }
 
+export function TaskAutomationsSettings(): React.JSX.Element | null {
+  const { task, project, canEdit } = useTaskPageContext()
+  const { TaskAutomationsCard } = getTaskPanels()
+  if (!TaskAutomationsCard || task.is_temporary || task.archived_at || task.deleted_at) return null
+  return (
+    <Suspense fallback={null}>
+      <TaskAutomationsCard
+        taskId={task.id}
+        projectId={task.project_id}
+        originId={task.created_by_automation_id}
+        columns={project?.columns_config}
+        canEdit={canEdit}
+      />
+    </Suspense>
+  )
+}
+
 /** Task metadata, the working directory and the danger zone. */
-export function DetailsBody(): React.JSX.Element {
+export function DetailsBody({
+  showAutomations = true
+}: {
+  showAutomations?: boolean
+} = {}): React.JSX.Element {
   const { task, canEdit, effectiveRepoPath, handleTaskUpdate, updateTaskAndNotify, settings } =
     useTaskPageContext()
   const {
@@ -201,6 +223,7 @@ export function DetailsBody(): React.JSX.Element {
   const [baseDirPickerOpen, setBaseDirPickerOpen] = useState(false)
   return (
     <fieldset disabled={!canEdit} className="contents" data-testid="task-details">
+      {showAutomations && <TaskAutomationsSettings />}
       <TaskMetadataSidebar
         task={task}
         tags={tags}

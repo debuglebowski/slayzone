@@ -9,7 +9,9 @@ import type { ActionConfig, ActionType } from '../shared'
  */
 const EXECS_ON_HUB: Record<ActionType, boolean> = {
   run_command: true,
-  ai: true
+  ai: true,
+  set_task_status: false,
+  create_task: false
 }
 
 /** An unknown type (a hand-written row) counts as exec — fail closed. */

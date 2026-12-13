@@ -127,6 +127,47 @@ describe('AutomationDialog form seeding', () => {
     expect(descInput().value).toBe('')
   })
 
+  it('saves the task link, recurrence and configured status from the shared editor', async () => {
+    const { wrapper: Wrapper } = createTrpcTest({
+      procedures: {
+        'pty.agentsList': () => [],
+        'task.getByProject': () => [{ id: 'linked', title: 'Linked task' }],
+        'tags.getForTask': () => []
+      }
+    })
+    const trigger_config = {
+      type: 'recurring' as const,
+      params: {
+        mode: 'calendar',
+        every: 1,
+        unit: 'week',
+        time: '09:00',
+        weekday: 1
+      }
+    }
+    const actions = [{ type: 'set_task_status' as const, params: { status: 'review' } }]
+    const rule = automation('a', { task_id: 'linked', trigger_config, actions })
+    render(
+      <Wrapper>
+        <AutomationDialog
+          open
+          taskAutomations
+          projectId="p1"
+          tags={[]}
+          automation={rule}
+          onOpenChange={vi.fn()}
+          onSave={onSave}
+        />
+      </Wrapper>
+    )
+    await screen.findByText('Linked task', { selector: '[data-slot=select-value] span' })
+    expect(screen.getByRole('combobox', { name: 'Set status to' }).textContent).toContain('Review')
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save' })))
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ task_id: 'linked', trigger_config, actions })
+    )
+  })
+
   it('new automation saves the empty-form defaults once a name + command are filled', () => {
     renderHost({ open: true, automation: null })
     fireEvent.change(nameInput(), { target: { value: 'fresh' } })

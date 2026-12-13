@@ -9,7 +9,9 @@ import {
   SelectTrigger,
   SelectValue,
   SelectContent,
-  SelectItem
+  SelectItem,
+  buildStatusOptions,
+  type StatusOption
 } from '@slayzone/ui'
 import { Trash2, Sparkles, Terminal } from 'lucide-react'
 import {
@@ -20,9 +22,14 @@ import {
 import type { AiProviderOption } from './automation-types'
 import { EMPTY_RUN_COMMAND } from './automation-constants'
 import { newAiAction } from './automation-helpers'
+import { TaskActionFields } from './TaskActionFields'
 
 interface ActionSectionProps {
   actions: ActionConfig[]
+  taskAutomations?: boolean
+  statuses?: StatusOption[]
+  tags?: { id: string; name: string }[]
+  taskDefaults?: Record<string, unknown>
   setActions: Dispatch<SetStateAction<ActionConfig[]>>
   providers: AiProviderOption[]
   providersLoaded: boolean
@@ -32,7 +39,11 @@ export function ActionSection({
   actions,
   setActions,
   providers,
-  providersLoaded
+  providersLoaded,
+  taskAutomations,
+  statuses = buildStatusOptions(),
+  tags = [],
+  taskDefaults
 }: ActionSectionProps) {
   const [showAllVars, setShowAllVars] = useState(false)
 
@@ -66,7 +77,7 @@ export function ActionSection({
       </div>
 
       {actions.map((action, i) => {
-        const updateParam = (key: string, value: string) =>
+        const updateParam = (key: string, value: unknown) =>
           setActions((prev: ActionConfig[]) =>
             prev.map((a: ActionConfig, j: number) =>
               j === i ? { ...a, params: { ...a.params, [key]: value } } : a
@@ -77,7 +88,11 @@ export function ActionSection({
             prev.map((a: ActionConfig, j: number) => {
               if (j !== i) return a
               if (newType === a.type) return a
-              return newType === 'ai' ? newAiAction(providers[0]) : { ...EMPTY_RUN_COMMAND }
+              if (newType === 'ai') return newAiAction(providers[0])
+              if (newType === 'create_task')
+                return { type: newType, params: { priority: 3, ...taskDefaults } }
+              if (newType === 'set_task_status') return { type: newType, params: {} }
+              return { ...EMPTY_RUN_COMMAND }
             })
           )
 
@@ -98,11 +113,15 @@ export function ActionSection({
           >
             <div className="flex items-center gap-2">
               <Select value={action.type} onValueChange={(v) => changeType(v as ActionType)}>
-                <SelectTrigger size="sm" className="w-32 shrink-0">
+                <SelectTrigger size="sm" className="min-w-32 shrink-0">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="run_command">Run command</SelectItem>
+                  {taskAutomations && (
+                    <SelectItem value="set_task_status">Set task status</SelectItem>
+                  )}
+                  {taskAutomations && <SelectItem value="create_task">Create new task</SelectItem>}
                   <SelectItem value="ai" disabled={providers.length === 0}>
                     Run AI
                   </SelectItem>
@@ -152,7 +171,7 @@ export function ActionSection({
                 placeholder="echo {{task.name}}"
                 className="font-mono text-xs w-full min-h-[60px] resize-y"
               />
-            ) : (
+            ) : action.type === 'ai' ? (
               <>
                 <Textarea
                   value={(action.params.prompt as string) ?? ''}
@@ -172,6 +191,13 @@ export function ActionSection({
                   </p>
                 )}
               </>
+            ) : (
+              <TaskActionFields
+                action={action}
+                update={updateParam}
+                statuses={statuses}
+                tags={tags}
+              />
             )}
           </div>
         )

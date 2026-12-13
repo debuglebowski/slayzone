@@ -16,6 +16,7 @@ function templateVarsHelp(): string {
 interface Automation extends Record<string, unknown> {
   id: string
   project_id: string
+  task_id?: string | null
   name: string
   description: string | null
   enabled: boolean
@@ -57,6 +58,7 @@ const TRIGGER_TYPES = [
   'task_archived',
   'task_tag_changed',
   'cron',
+  'recurring',
   'manual'
 ] as const
 
@@ -159,6 +161,7 @@ export function automationsCommand(): Command {
     .action(async (name: string, opts) => {
       const project = resolveProjectArg(opts.project)
 
+      let taskId: string | null | undefined
       let triggerConfig: unknown
       let conditions: unknown[] = []
       let actions: unknown[]
@@ -166,10 +169,12 @@ export function automationsCommand(): Command {
       if (opts.config) {
         const raw = fs.readFileSync(opts.config, 'utf-8')
         const config = JSON.parse(raw) as {
+          task_id?: string | null
           trigger_config?: unknown
           conditions?: unknown[]
           actions?: unknown[]
         }
+        taskId = config.task_id
         triggerConfig = config.trigger_config
         conditions = config.conditions ?? []
         actions = config.actions ?? []
@@ -185,6 +190,10 @@ export function automationsCommand(): Command {
           process.exit(1)
         }
 
+        if (opts.trigger === 'recurring') {
+          console.error('--config <file> required for a recurring trigger.')
+          process.exit(1)
+        }
         const params: Record<string, string> = {}
         if (opts.trigger === 'task_status_change') {
           if (opts.triggerFromStatus) params.fromStatus = opts.triggerFromStatus
@@ -211,6 +220,7 @@ export function automationsCommand(): Command {
         '/api/automations',
         {
           project,
+          task_id: taskId,
           name,
           description: opts.description,
           trigger_config: triggerConfig,

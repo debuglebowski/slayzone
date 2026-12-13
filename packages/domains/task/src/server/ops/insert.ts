@@ -7,7 +7,14 @@ import { assertAssigneeInProject, parseTask } from './shared.js'
 // Loads the TxnRegistry augmentation that types this file's `db.namedTxn` calls.
 import type {} from '../task-txns.js'
 
+export interface TaskAutomationOrigin {
+  id: string
+  occurrenceKey: string
+  tagIds: string[]
+}
+
 export interface TaskRowData {
+  automationOrigin?: TaskAutomationOrigin
   id: string
   projectId: string
   parentId: string | null
@@ -70,10 +77,10 @@ const INSERT_SQL = `
     is_temporary, repo_name,
     dangerously_skip_permissions, panel_visibility, panel_sizes, panel_layout, browser_tabs,
     web_panel_urls, external_id, external_provider,
-    updated_at, "order", created_by_user_id, task_size_estimate, task_size_estimate_source, acknowledged, untouched
+    updated_at, "order", created_by_user_id, task_size_estimate, task_size_estimate_source, acknowledged, untouched,\n    created_by_automation_id, automation_occurrence_key
   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
     COALESCE(?, datetime('now')), COALESCE(?, 0),
-    COALESCE(?, (SELECT owner_user_id FROM projects WHERE id = ?)), ?, ?, ?, ?)
+    COALESCE(?, (SELECT owner_user_id FROM projects WHERE id = ?)), ?, ?, ?, ?, ?, ?)
 `
 
 /**
@@ -129,7 +136,9 @@ export async function insertTaskRow(db: SlayzoneDb, row: TaskRowData): Promise<T
     row.taskSizeEstimate ?? null,
     row.taskSizeEstimate == null ? null : (row.taskSizeEstimateSource ?? 'user'),
     row.acknowledged ? 1 : 0,
-    row.acknowledged ? 0 : 1
+    row.acknowledged ? 0 : 1,
+    row.automationOrigin?.id ?? null,
+    row.automationOrigin?.occurrenceKey ?? null
   ]
 
   // Activity events are derived from the task being created; all fields the
@@ -142,7 +151,14 @@ export async function insertTaskRow(db: SlayzoneDb, row: TaskRowData): Promise<T
     priority: row.priority
   } as Task)
 
-  await db.namedTxn('task:insert-row', { insertSql: INSERT_SQL, insertParams, events })
+  await db.namedTxn('task:insert-row', {
+    insertSql: INSERT_SQL,
+    insertParams,
+    events,
+    tags: row.automationOrigin?.tagIds.length
+      ? { ids: row.automationOrigin.tagIds, taskId: row.id, projectId: row.projectId }
+      : undefined
+  })
   // The main tab row, marked `new`: an agent that has never run. In the `auto`
   // startup mode that is what makes a new task start when opened, while an older
   // task (whose row is created lazily on open, as `stopped`) waits for Start.

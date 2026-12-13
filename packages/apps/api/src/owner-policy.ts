@@ -1874,8 +1874,11 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
   'automations.getByProject': checked(projOwner('projectId')),
   'automations.get': checked(automation('id')),
   'automations.resolveRef': listed(rows('id', 'automation')),
-  'automations.create': { ...checked(projOwner('project_id')), needsOne: ['project_id'] },
-  'automations.update': checked(automation('id')),
+  'automations.create': {
+    ...checked(projOwner('project_id'), task('task_id')),
+    needsOne: ['project_id']
+  },
+  'automations.update': checked(automation('id'), task('task_id')),
   'automations.delete': checked(automation('id')),
   'automations.toggle': checked(automation('id')),
   'automations.reorder': checked(automation('ids[]')),

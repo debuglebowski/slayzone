@@ -28,12 +28,22 @@ import { IS_PROJECT_PERSON_SQL } from './project-person-sql.js'
 /** Insert a task row + record its `task.created` activity events atomically. */
 function insertRow(
   db: Database,
-  p: { insertSql: string; insertParams: unknown[]; events: RecordActivityEventInput[] }
+  p: {
+    insertSql: string
+    insertParams: unknown[]
+    events: RecordActivityEventInput[]
+    tags?: { ids: string[]; taskId: string; projectId: string }
+  }
 ): { changes: number } {
   return db.transaction(() => {
     const info = db.prepare(p.insertSql).run(...p.insertParams)
     if (info.changes > 0 && p.events.length > 0) {
       recordActivityEvents(db, p.events)
+    }
+    if (info.changes > 0 && p.tags) {
+      db.prepare(
+        'INSERT OR IGNORE INTO task_tags (task_id, tag_id) SELECT ?, id FROM tags WHERE project_id = ? AND id IN (SELECT value FROM json_each(?))'
+      ).run(p.tags.taskId, p.tags.projectId, JSON.stringify(p.tags.ids))
     }
     return { changes: info.changes }
   })()

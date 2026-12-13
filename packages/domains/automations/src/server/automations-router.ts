@@ -16,14 +16,45 @@ import {
 import type { CreateAutomationInput, UpdateAutomationInput } from '@slayzone/automations/shared'
 import { router, publicProcedure } from '@slayzone/trpc-server'
 import { getAutomationsEvents } from './automations-events'
+import { AutomationConfigError } from './validate-automation'
 // Adds `automationEngine` to the tRPC context type (read by `runManual`).
 import './automation-engine-context'
 
 // The Create/Update shapes carry nested trigger/condition/action configs; mirror
 // the diagnostics router and pass them through unchecked (the still-live IPC
 // path validated by TypeScript only). Renderer cutover is a later slice.
-const createInput = z.unknown() as unknown as z.ZodType<CreateAutomationInput>
-const updateInput = z.unknown() as unknown as z.ZodType<UpdateAutomationInput>
+const config = z.object({
+  type: z.string(),
+  params: z.record(z.string(), z.unknown())
+})
+const editable = z.object({
+  task_id: z.string().min(1).nullable().optional(),
+  name: z.string().trim().min(1),
+  description: z.string().optional(),
+  trigger_config: config,
+  conditions: z.array(config).optional(),
+  actions: z.array(config).min(1),
+  catchup_on_start: z.boolean().optional()
+})
+const createInput = editable.extend({
+  project_id: z.string().min(1)
+}) as z.ZodType<CreateAutomationInput>
+const updateInput = editable.partial().extend({
+  id: z.string().min(1),
+  enabled: z.boolean().optional(),
+  sort_order: z.number().int().optional()
+}) as z.ZodType<UpdateAutomationInput>
+
+async function save<T>(operation: Promise<T>): Promise<T> {
+  try {
+    return await operation
+  } catch (error) {
+    if (error instanceof AutomationConfigError) {
+      throw new TRPCError({ code: 'BAD_REQUEST', message: error.message, cause: error })
+    }
+    throw error
+  }
+}
 
 // Mirrors the 10 `db:automations:*` IPC handlers (automations/src/main/handlers.ts).
 // Both call the same electron-free store (@slayzone/automations/server), so the
@@ -46,11 +77,11 @@ export const automationsRouter = router({
 
   create: publicProcedure
     .input(createInput)
-    .mutation(({ ctx, input }) => createAutomation(ctx.db, input)),
+    .mutation(({ ctx, input }) => save(createAutomation(ctx.db, input))),
 
   update: publicProcedure
     .input(updateInput)
-    .mutation(({ ctx, input }) => updateAutomation(ctx.db, input)),
+    .mutation(({ ctx, input }) => save(updateAutomation(ctx.db, input))),
 
   delete: publicProcedure
     .input(z.object({ id: z.string() }))

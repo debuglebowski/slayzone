@@ -1,3 +1,4 @@
+import type { ColumnConfig } from '@slayzone/projects-contracts'
 import type {
   Automation,
   CreateAutomationInput,
@@ -17,8 +18,11 @@ export interface AutomationDialogProps {
   onOpenChange: (open: boolean) => void
   automation?: Automation | null
   projectId: string
+  initialTaskId?: string
+  taskAutomations?: boolean
+  columns?: ColumnConfig[] | null
   tags: Array<{ id: string; name: string }>
-  onSave: (data: CreateAutomationInput | UpdateAutomationInput) => void
+  onSave: (data: CreateAutomationInput | UpdateAutomationInput) => void | Promise<void>
 }
 
 // --- Condition presets ---

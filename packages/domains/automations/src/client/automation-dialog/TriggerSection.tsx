@@ -10,14 +10,19 @@ import {
   SelectItem,
   SelectGroup,
   SelectLabel,
-  taskStatusOptions
+  buildStatusOptions,
+  type StatusOption
 } from '@slayzone/ui'
 import type { TriggerConfig } from '@slayzone/automations/shared'
 import { triggerDescription } from './automation-helpers'
+import { RecurrenceFields, recurringTrigger } from './RecurrenceFields'
 import { CRON_PRESETS } from './automation-constants'
 
 interface TriggerSectionProps {
   trigger: TriggerConfig
+  taskAutomations?: boolean
+  createsTask?: boolean
+  statuses?: StatusOption[]
   setTrigger: Dispatch<SetStateAction<TriggerConfig>>
   catchupOnStart: boolean
   setCatchupOnStart: Dispatch<SetStateAction<boolean>>
@@ -27,7 +32,10 @@ export function TriggerSection({
   trigger,
   setTrigger,
   catchupOnStart,
-  setCatchupOnStart
+  setCatchupOnStart,
+  taskAutomations,
+  createsTask,
+  statuses = buildStatusOptions()
 }: TriggerSectionProps) {
   const updateTriggerParam = (key: string, value: string) => {
     setTrigger((prev: TriggerConfig) => ({
@@ -42,7 +50,13 @@ export function TriggerSection({
       <div className="flex items-center gap-3">
         <Select
           value={trigger.type}
-          onValueChange={(v) => setTrigger({ type: v as TriggerConfig['type'], params: {} })}
+          onValueChange={(v) =>
+            setTrigger(
+              v === 'recurring'
+                ? recurringTrigger
+                : { type: v as TriggerConfig['type'], params: {} }
+            )
+          }
         >
           <SelectTrigger className="shrink-0">
             <SelectValue />
@@ -57,6 +71,7 @@ export function TriggerSection({
             </SelectGroup>
             <SelectGroup>
               <SelectLabel>Other</SelectLabel>
+              {taskAutomations && <SelectItem value="recurring">Recurring schedule</SelectItem>}
               <SelectItem value="cron">Scheduled (cron)</SelectItem>
               <SelectItem value="manual">Manual trigger</SelectItem>
             </SelectGroup>
@@ -78,7 +93,7 @@ export function TriggerSection({
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="_any">Any</SelectItem>
-                {taskStatusOptions.map((s) => (
+                {statuses.map((s) => (
                   <SelectItem key={s.value} value={s.value}>
                     {s.label}
                   </SelectItem>
@@ -97,7 +112,7 @@ export function TriggerSection({
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="_any">Any</SelectItem>
-                {taskStatusOptions.map((s) => (
+                {statuses.map((s) => (
                   <SelectItem key={s.value} value={s.value}>
                     {s.label}
                   </SelectItem>
@@ -108,6 +123,13 @@ export function TriggerSection({
         </div>
       )}
 
+      {trigger.type === 'recurring' && (
+        <RecurrenceFields
+          params={trigger.params}
+          createsTask={createsTask}
+          onChange={(params) => setTrigger({ type: 'recurring', params })}
+        />
+      )}
       {trigger.type === 'cron' && (
         <div className="space-y-2">
           <div className="space-y-1">

@@ -617,7 +617,10 @@ export function HomeDetail({
                         <Suspense
                           fallback={<div className="h-full animate-pulse bg-muted/30 rounded" />}
                         >
-                          <AutomationsPanel projectId={selectedProjectId} />
+                          <AutomationsPanel
+                            projectId={selectedProjectId}
+                            columns={selectedProject?.columns_config}
+                          />
                         </Suspense>
                       )}
                     </div>

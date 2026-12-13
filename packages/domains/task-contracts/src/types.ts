@@ -789,6 +789,7 @@ export interface TaskCommitGraphConfig {
 export type TaskSizeEstimateSource = 'user' | 'agent'
 
 export interface Task {
+  created_by_automation_id?: string | null
   id: string
   project_id: string
   parent_id: string | null

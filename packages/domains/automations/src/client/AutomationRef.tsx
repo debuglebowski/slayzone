@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Zap } from 'lucide-react'
 import { RefChip, resolveIdRef, type RefRendererProps } from '@slayzone/refs/client'
-import { HubScope, hubFeatureOrThrow } from '@slayzone/transport/client'
+import { HubScope, hubFeatureOrThrow, useHubHasFeature } from '@slayzone/transport/client'
 import type { Automation, CreateAutomationInput, UpdateAutomationInput } from '../shared/types'
 import { AutomationDialog } from './automation-dialog'
 import { useTRPC, useTRPCClient } from './trpc'
@@ -96,6 +96,7 @@ function AutomationEditor({ ref_ }: { ref_: string }): React.JSX.Element | null 
   const trpc = useTRPC()
   const queryClient = useQueryClient()
   const automation = useAutomationRef(ref_)
+  const taskAutomations = useHubHasFeature('task-automations') === true
   const projectId = automation?.project_id ?? ''
   const tags = useQuery(trpc.tags.list.queryOptions(undefined, { enabled: !!projectId })).data
   const save = useMutation(
@@ -114,12 +115,13 @@ function AutomationEditor({ ref_ }: { ref_: string }): React.JSX.Element | null 
         if (!open) closeRequest()
       }}
       automation={automation}
+      taskAutomations={taskAutomations}
       projectId={projectId}
       tags={(tags ?? [])
         .filter((t) => t.project_id === projectId)
         .map((t) => ({ id: t.id, name: t.name }))}
-      onSave={(data: CreateAutomationInput | UpdateAutomationInput) => {
-        if ('id' in data) void save.mutateAsync(data)
+      onSave={async (data: CreateAutomationInput | UpdateAutomationInput) => {
+        if ('id' in data) await save.mutateAsync(data)
       }}
     />
   )

@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useSubscription } from '@slayzone/transport/client'
+import { useHubHasFeature } from '@slayzone/transport/client'
+import type { ColumnConfig } from '@slayzone/projects-contracts'
+import { useAutomationList } from './useAutomationList'
 import { useTRPC } from './trpc'
 import { Button } from '@slayzone/ui'
 import { Plus, Zap } from 'lucide-react'
@@ -15,33 +17,19 @@ import { AutomationDialog } from './automation-dialog'
 
 interface AutomationsPanelProps {
   projectId: string
+  columns?: ColumnConfig[] | null
 }
 
-export function AutomationsPanel({ projectId }: AutomationsPanelProps) {
+export function AutomationsPanel({ projectId, columns }: AutomationsPanelProps) {
   const trpc = useTRPC()
   const queryClient = useQueryClient()
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<Automation | null>(null)
 
-  const automationsQuery = useQuery(
-    trpc.automations.getByProject.queryOptions({ projectId }, { enabled: !!projectId })
-  )
-  const automations = automationsQuery.data ?? []
-
+  const taskAutomations = useHubHasFeature('task-automations') === true
+  const automations = useAutomationList(projectId).data ?? []
   const tagsQuery = useQuery(trpc.tags.list.queryOptions())
   const tags = (tagsQuery.data ?? []).filter((t: Tag) => t.project_id === projectId)
-
-  // AutomationEngine mutations fan out via `automations.onChanged`; translate
-  // each into a cache invalidation (no payload — the queries re-fetch).
-  useSubscription(
-    trpc.automations.onChanged.subscriptionOptions(undefined, {
-      enabled: !!projectId,
-      onData: () => {
-        queryClient.invalidateQueries(trpc.automations.getByProject.queryFilter({ projectId }))
-        queryClient.invalidateQueries(trpc.tags.list.queryFilter())
-      }
-    })
-  )
 
   const invalidateAutomations = (): void => {
     queryClient.invalidateQueries(trpc.automations.getByProject.queryFilter({ projectId }))
@@ -82,6 +70,7 @@ export function AutomationsPanel({ projectId }: AutomationsPanelProps) {
   const handleDuplicate = async (automation: Automation) => {
     await createMutation.mutateAsync({
       project_id: automation.project_id,
+      task_id: automation.task_id,
       name: `${automation.name} (copy)`,
       description: automation.description ?? undefined,
       trigger_config: automation.trigger_config,
@@ -132,18 +121,36 @@ export function AutomationsPanel({ projectId }: AutomationsPanelProps) {
             </Button>
           </div>
         ) : (
-          automations.map((a) => (
-            <AutomationCard
-              key={a.id}
-              automation={a}
-              onToggle={handleToggle}
-              onEdit={handleEdit}
-              onDelete={handleDelete}
-              onDuplicate={handleDuplicate}
-              onRunManual={handleRunManual}
-              onLoadRuns={handleLoadRuns}
-            />
-          ))
+          (taskAutomations
+            ? [
+                { label: 'Linked to a task', rules: automations.filter((rule) => rule.task_id) },
+                { label: 'Project-wide', rules: automations.filter((rule) => !rule.task_id) }
+              ]
+            : [{ label: '', rules: automations }]
+          ).map(
+            ({ label, rules }) =>
+              rules.length > 0 && (
+                <section key={label} className="space-y-2 pb-2">
+                  {label && (
+                    <h4 className="px-1 text-xs font-medium text-muted-foreground">
+                      {label} · {rules.length}
+                    </h4>
+                  )}
+                  {rules.map((a) => (
+                    <AutomationCard
+                      key={a.id}
+                      automation={a}
+                      onToggle={handleToggle}
+                      onEdit={handleEdit}
+                      onDelete={handleDelete}
+                      onDuplicate={handleDuplicate}
+                      onRunManual={handleRunManual}
+                      onLoadRuns={handleLoadRuns}
+                    />
+                  ))}
+                </section>
+              )
+          )
         )}
       </div>
 
@@ -152,6 +159,8 @@ export function AutomationsPanel({ projectId }: AutomationsPanelProps) {
         onOpenChange={setDialogOpen}
         automation={editing}
         projectId={projectId}
+        columns={columns}
+        taskAutomations={taskAutomations}
         tags={tags.map((t) => ({ id: t.id, name: t.name }))}
         onSave={handleSave}
       />

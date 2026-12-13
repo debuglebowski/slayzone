@@ -1326,6 +1326,9 @@ importers:
       '@slayzone/app-shell':
         specifier: workspace:*
         version: link:../../domains/app-shell
+      '@slayzone/automations':
+        specifier: workspace:*
+        version: link:../../domains/automations
       '@slayzone/dialogs':
         specifier: workspace:*
         version: link:../../domains/dialogs
@@ -1725,6 +1728,9 @@ importers:
       '@slayzone/platform':
         specifier: workspace:*
         version: link:../../shared/platform
+      '@slayzone/projects-contracts':
+        specifier: workspace:*
+        version: link:../projects-contracts
       '@slayzone/refs':
         specifier: workspace:*
         version: link:../../shared/refs
@@ -1734,6 +1740,9 @@ importers:
       '@slayzone/task':
         specifier: workspace:*
         version: link:../task
+      '@slayzone/task-contracts':
+        specifier: workspace:*
+        version: link:../task-contracts
       '@slayzone/terminal':
         specifier: workspace:*
         version: link:../terminal

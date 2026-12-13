@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import type { SlayzoneDb } from '@slayzone/platform'
 import type {
   ActionConfig,
@@ -13,10 +14,12 @@ import {
   resolveTemplate,
   type TemplateContext
 } from '@slayzone/automations/shared'
-import { projectMovingSql, taskEvents } from '@slayzone/task/server'
+import { projectMovingSql, taskEvents, type CompleteTasksDeps } from '@slayzone/task/server'
 import { refuseNoComputer } from '@slayzone/platform/hub-switch-refusal'
 import { recordedProjectRoot } from '@slayzone/computers/server'
 import { getAutomationCommandRouting } from './command-routing'
+import { activeAutomationTask, recurringRun } from './recurring-runs'
+import { isTaskAction, runTaskAction } from './task-actions'
 // Loads the TxnRegistry augmentation that types this file's `db.namedTxn` calls.
 import type {} from './automations-txns'
 
@@ -95,20 +98,25 @@ export function cronMatches(expression: string, date: Date): boolean {
 }
 
 export class AutomationEngine {
-  private currentDepth = 0
+  private readonly lineage = new AsyncLocalStorage<readonly string[]>()
+  private readonly recurringRunning = new Set<string>()
   private cronInterval: ReturnType<typeof setInterval> | null = null
 
   constructor(
     private db: SlayzoneDb,
     /** A run finished: its record changed, and the timeline of the task it ran for
      *  (`taskId`; null = no task). */
-    private notifyRenderer: (run: { taskId: string | null }) => void
+    private notifyRenderer: (run: { taskId: string | null }) => void,
+    private taskDeps: CompleteTasksDeps & {
+      canEditTask?: (projectId: string, taskId: string) => Promise<boolean>
+    } = {}
   ) {}
 
   start(bus: AutomationTriggerBus): void {
     // --- Task status change ---
     taskEvents.on('task:updated', ({ taskId, projectId, oldStatus }) => {
       if (oldStatus === undefined) return
+      const depth = this.lineage.getStore()?.length ?? 0
       detach(
         (async () => {
           const row = await this.db.get<{ status: string }>(
@@ -124,7 +132,7 @@ export class AutomationEngine {
             projectId,
             oldStatus,
             newStatus: row.status,
-            depth: this.currentDepth
+            depth
           })
         })(),
         'task status change'
@@ -134,7 +142,12 @@ export class AutomationEngine {
     // --- Task created ---
     taskEvents.on('task:created', ({ taskId, projectId }) => {
       detach(
-        this.handleEvent({ type: 'task_created', taskId, projectId, depth: 0 }),
+        this.handleEvent({
+          type: 'task_created',
+          taskId,
+          projectId,
+          depth: this.lineage.getStore()?.length ?? 0
+        }),
         'task created'
       )
     })
@@ -179,7 +192,10 @@ export class AutomationEngine {
     })
 
     // --- Cron ---
-    this.cronInterval = setInterval(() => detach(this.tickCron(), 'cron tick'), 60_000)
+    this.cronInterval = setInterval(() => {
+      detach(this.tickCron(), 'cron tick')
+      detach(this.tickRecurring(), 'recurrence tick')
+    }, 60_000)
 
     // Catch up on missed cron fires after offline period (app closed, sleep, etc.)
     detach(this.runCatchup(), 'cron catch-up')
@@ -209,6 +225,54 @@ export class AutomationEngine {
         skipRow(row.id, err)
       }
     }
+    await this.tickRecurring(now)
+  }
+
+  /** Run due rules at startup, on wake and on the hub's minute tick. */
+  async tickRecurring(now = new Date()): Promise<void> {
+    const rows = await this.db.all<AutomationRow>(
+      `SELECT * FROM automations WHERE enabled = 1 AND json_extract(trigger_config, '$.type') = 'recurring' AND ${NOT_MOVING}`
+    )
+    await Promise.all(
+      rows.map(async (row) => {
+        if (this.recurringRunning.has(row.id)) return
+        this.recurringRunning.add(row.id)
+        try {
+          const automation = parseAutomationRow(row)
+          const run = await recurringRun(this.db, row, automation, now)
+          if (!run) return
+          const event: AutomationEvent = {
+            type: 'recurring',
+            projectId: automation.project_id,
+            taskId: run.taskId,
+            scheduledFor: run.scheduledFor,
+            occurrence: run.cursor
+          }
+          const authorized = await this.taskAccessible(automation, event.taskId)
+          const skipReason =
+            run.skipReason ??
+            (!authorized ? 'Task is unavailable' : undefined) ??
+            (!(await this.evaluateConditions(automation, event, true))
+              ? 'Conditions did not match'
+              : undefined)
+          // Command steps wait for the computer. Hub-native task writes need no computer.
+          if (
+            !skipReason &&
+            automation.actions.some((action) => !isTaskAction(action)) &&
+            (await this.catchupComputer(event)) == null
+          )
+            return
+          await this.executeAutomation(automation, event, {
+            skipReason,
+            recurrence: { since: row.recurrence_since ?? null, cursor: run.cursor }
+          })
+        } catch (error) {
+          skipRow(row.id, error)
+        } finally {
+          this.recurringRunning.delete(row.id)
+        }
+      })
+    )
   }
 
   /**
@@ -246,12 +310,20 @@ export class AutomationEngine {
     if (this.catchupsRunning.has(automation.id)) return
     this.catchupsRunning.add(automation.id)
     try {
-      if ((await this.catchupComputer(event)) == null) {
+      if (automation.task_id) {
+        const task = await activeAutomationTask(this.db, automation)
+        if (!task) return
+        event = { ...event, taskId: task.id }
+      }
+      if (
+        automation.actions.some((action) => !isTaskAction(action)) &&
+        (await this.catchupComputer(event)) == null
+      ) {
         this.pendingCatchups.set(automation.id, { automation, event })
         return
       }
       this.pendingCatchups.delete(automation.id)
-      await this.executeAutomation(automation, event, 0)
+      await this.runScheduled(automation, event)
     } finally {
       this.catchupsRunning.delete(automation.id)
     }
@@ -308,16 +380,12 @@ export class AutomationEngine {
         const expression = automation.trigger_config.params.expression as string | undefined
         if (expression && cronMatches(expression, now)) {
           detach(
-            this.executeAutomation(
-              automation,
-              {
-                type: 'cron',
-                projectId: automation.project_id,
-                cronExpression: expression,
-                depth: 0
-              },
-              0
-            ),
+            this.runScheduled(automation, {
+              type: 'cron',
+              projectId: automation.project_id,
+              cronExpression: expression,
+              depth: 0
+            }),
             `automation ${automation.id}`
           )
         }
@@ -325,6 +393,19 @@ export class AutomationEngine {
         skipRow(row.id, err)
       }
     }
+  }
+
+  private async runScheduled(automation: Automation, event: AutomationEvent): Promise<void> {
+    if (automation.task_id) {
+      const task = await activeAutomationTask(this.db, automation)
+      if (!task || !(await this.taskAccessible(automation, task.id))) return
+      event = { ...event, taskId: task.id }
+      if (!(await this.evaluateConditions(automation, event))) {
+        await this.executeAutomation(automation, event, { skipReason: 'Conditions did not match' })
+        return
+      }
+    }
+    await this.executeAutomation(automation, event)
   }
 
   private async handleEvent(event: AutomationEvent): Promise<void> {
@@ -340,9 +421,14 @@ export class AutomationEngine {
     for (const row of rows) {
       try {
         const automation = parseAutomationRow(row)
-        if (this.matchesTrigger(automation, event)) {
+        if (this.lineage.getStore()?.includes(automation.id)) continue
+        if (
+          this.matchesTrigger(automation, event) &&
+          (!(automation.task_id || automation.actions.some(isTaskAction)) ||
+            (await this.taskAccessible(automation, event.taskId)))
+        ) {
           if (await this.evaluateConditions(automation, event)) {
-            detach(this.executeAutomation(automation, event, depth), `automation ${automation.id}`)
+            detach(this.executeAutomation(automation, event), `automation ${automation.id}`)
           }
         }
       } catch (err) {
@@ -353,7 +439,8 @@ export class AutomationEngine {
 
   private matchesTrigger(automation: Automation, event: AutomationEvent): boolean {
     const trigger = automation.trigger_config
-    if (trigger.type !== event.type) return false
+    if (trigger.type !== event.type || (automation.task_id && automation.task_id !== event.taskId))
+      return false
 
     switch (trigger.type) {
       case 'task_status_change': {
@@ -403,8 +490,10 @@ export class AutomationEngine {
 
   private async evaluateConditions(
     automation: Automation,
-    event: AutomationEvent
+    event: AutomationEvent,
+    requireSubject = false
   ): Promise<boolean> {
+    if (requireSubject && automation.conditions.length > 0 && !event.taskId) return false
     for (const condition of automation.conditions) {
       if (condition.type === 'task_property' && event.taskId) {
         const { field, operator, value } = condition.params as {
@@ -465,8 +554,8 @@ export class AutomationEngine {
   private async executeAutomation(
     automation: Automation,
     event: AutomationEvent,
-    depth: number
-  ): Promise<void> {
+    options: { skipReason?: string; recurrence?: { since: string | null; cursor: string } } = {}
+  ): Promise<string> {
     const runId = crypto.randomUUID()
     const startTime = Date.now()
 
@@ -476,64 +565,20 @@ export class AutomationEngine {
       [runId, automation.id, JSON.stringify(event)]
     )
 
-    // The computer the actions run on (the task's, else the project's); null = the hub.
-    const computerId = await this.computerFor(event)
-    const prevDepth = this.currentDepth
-    let runStatus: 'success' | 'error' = 'success'
-    let runError: string | null = null
+    let runStatus: 'success' | 'error' | 'skipped' = options.skipReason ? 'skipped' : 'success'
+    let runError: string | null = options.skipReason ?? null
 
     try {
-      // Inside the run: a value its computer cannot answer fails this run, recorded.
-      const ctx = await this.buildTemplateContext(event, computerId)
-      this.currentDepth = depth + 1
-      for (let i = 0; i < automation.actions.length; i++) {
-        const action = automation.actions[i]
-        // Actions run on computers only: with none, before anything is resolved —
-        // "connect a computer" (nothing ever execs on the hub).
-        if (computerId == null)
-          refuseNoComputer({ op: 'automation.run', detail: { automationId: automation.id } })
-        const resolved = await this.resolveAction(action, ctx)
-        const actionRunId = await this.db.namedTxn('automations:start-action-run', {
-          input: {
-            runId,
-            automationId: automation.id,
-            taskId: event.taskId ?? null,
-            projectId: event.projectId ?? null,
-            actionIndex: i,
-            actionType: action.type,
-            command: resolved.command
+      if (!options.skipReason) {
+        await this.lineage.run([...(this.lineage.getStore() ?? []), automation.id], async () => {
+          for (const [index, action] of automation.actions.entries()) {
+            await this.executeAction(automation, event, runId, action, index)
           }
         })
-        const actionStart = Date.now()
-
-        try {
-          const result = await this.runResolvedAction(resolved, computerId, event.projectId)
-          await this.db.namedTxn('automations:finish-action-run', {
-            id: actionRunId,
-            input: {
-              status: 'success',
-              outputTail: result.outputTail,
-              durationMs: Date.now() - actionStart
-            }
-          })
-        } catch (err) {
-          await this.db.namedTxn('automations:finish-action-run', {
-            id: actionRunId,
-            input: {
-              status: 'error',
-              outputTail: err instanceof AutomationCommandError ? err.outputTail : null,
-              error: err instanceof Error ? err.message : String(err),
-              durationMs: Date.now() - actionStart
-            }
-          })
-          throw err
-        }
       }
     } catch (err) {
       runStatus = 'error'
       runError = err instanceof Error ? err.message : String(err)
-    } finally {
-      this.currentDepth = prevDepth
     }
 
     const durationMs = Date.now() - startTime
@@ -543,6 +588,7 @@ export class AutomationEngine {
       durationMs,
       runStatus,
       runError,
+      recurrence: options.recurrence,
       timelineEvent: this.buildAutomationTimelineEvent(
         automation,
         event,
@@ -554,6 +600,64 @@ export class AutomationEngine {
 
     await this.pruneOldRuns(automation.id)
     this.notifyRenderer({ taskId: event.taskId ?? null })
+    return runId
+  }
+
+  private async executeAction(
+    automation: Automation,
+    event: AutomationEvent,
+    runId: string,
+    action: ActionConfig,
+    index: number
+  ): Promise<void> {
+    const native = isTaskAction(action)
+    const computer = native ? null : await this.computerFor(event)
+    if (!native && computer == null) {
+      refuseNoComputer({ op: 'automation.run', detail: { automationId: automation.id } })
+    }
+    const resolved = native
+      ? null
+      : await this.resolveAction(action, await this.buildTemplateContext(event, computer))
+    const actionRunId = await this.db.namedTxn('automations:start-action-run', {
+      input: {
+        runId,
+        automationId: automation.id,
+        taskId: event.taskId ?? null,
+        projectId: event.projectId ?? null,
+        actionIndex: index,
+        actionType: action.type,
+        command:
+          resolved?.command ?? (action.type === 'create_task' ? 'Create task' : 'Set task status')
+      }
+    })
+    const start = Date.now()
+    try {
+      const outputTail = resolved
+        ? (await this.runResolvedAction(resolved, computer, event.projectId)).outputTail
+        : await runTaskAction(
+            this.db,
+            automation,
+            action,
+            event,
+            [automation.id, event.occurrence ?? runId, index].join(':'),
+            this.taskDeps
+          )
+      await this.db.namedTxn('automations:finish-action-run', {
+        id: actionRunId,
+        input: { status: 'success', outputTail, durationMs: Date.now() - start }
+      })
+    } catch (err) {
+      await this.db.namedTxn('automations:finish-action-run', {
+        id: actionRunId,
+        input: {
+          status: 'error',
+          outputTail: err instanceof AutomationCommandError ? err.outputTail : null,
+          error: err instanceof Error ? err.message : String(err),
+          durationMs: Date.now() - start
+        }
+      })
+      throw err
+    }
   }
 
   private async resolveAction(
@@ -617,6 +721,12 @@ export class AutomationEngine {
   }
 
   /** The computer an event's actions run on: the task's, else the project's. */
+  private taskAccessible(automation: Automation, taskId?: string): Promise<boolean> {
+    return taskId && this.taskDeps.canEditTask
+      ? this.taskDeps.canEditTask(automation.project_id, taskId)
+      : Promise.resolve(true)
+  }
+
   private async computerFor(event: AutomationEvent): Promise<string | null> {
     const routing = getAutomationCommandRouting()
     if (!routing) return null
@@ -659,10 +769,10 @@ export class AutomationEngine {
     automation: Automation,
     event: AutomationEvent,
     runId: string,
-    status: 'success' | 'error',
+    status: 'success' | 'error' | 'skipped',
     error: string | null
   ): RecordActivityEventInput | null {
-    if (!event.taskId) return null
+    if (!event.taskId || status === 'skipped') return null
 
     return {
       entityType: 'automation_run',
@@ -775,27 +885,27 @@ export class AutomationEngine {
     ])
     if (!row) throw new Error('Automation not found')
     const automation = parseAutomationRow(row)
-    // A manual run is a request: with no computer for its project, refuse it to the
-    // caller rather than recording a failed run.
-    const computerId = await this.computerFor({
-      type: 'manual',
-      projectId: automation.project_id,
-      depth: 0
-    } as AutomationEvent)
-    if (computerId == null && automation.actions.length > 0)
-      refuseNoComputer({ op: 'automation.run', detail: { automationId: automation.id } })
-
+    const task = await activeAutomationTask(this.db, automation)
+    if (automation.task_id && (!task || !(await this.taskAccessible(automation, task.id)))) {
+      throw new Error('The linked task is unavailable.')
+    }
     const event: AutomationEvent = {
       type: 'manual',
       projectId: automation.project_id,
-      automationId: automation.id,
-      depth: 0
+      taskId: task?.id,
+      automationId: automation.id
     }
-
-    await this.executeAutomation(automation, event, 0)
-    return (await this.db.get<AutomationRun>(
-      'SELECT * FROM automation_runs WHERE automation_id = ? ORDER BY started_at DESC LIMIT 1',
-      [automation.id]
-    )) as AutomationRun
+    if (
+      automation.actions.some((action) => !isTaskAction(action)) &&
+      (await this.computerFor(event)) == null
+    ) {
+      refuseNoComputer({ op: 'automation.run', detail: { automationId: automation.id } })
+    }
+    const skipReason =
+      task && !(await this.evaluateConditions(automation, event))
+        ? 'Conditions did not match'
+        : undefined
+    const id = await this.executeAutomation(automation, event, { skipReason })
+    return (await this.db.get<AutomationRun>('SELECT * FROM automation_runs WHERE id = ?', [id]))!
   }
 }

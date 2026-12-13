@@ -9,9 +9,16 @@ import {
   DialogFooter,
   Button,
   Input,
-  Label
+  Label,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  buildStatusOptions
 } from '@slayzone/ui'
 import {
+  recurrenceParams,
   type TriggerConfig,
   type ConditionConfig,
   type ActionConfig,
@@ -24,17 +31,45 @@ import { actionIsValid } from './automation-helpers'
 import { TriggerSection } from './TriggerSection'
 import { ConditionSection } from './ConditionSection'
 import { ActionSection } from './ActionSection'
+import { recurringTrigger } from './RecurrenceFields'
 
 export function AutomationDialog({
   open,
   onOpenChange,
   automation,
   projectId,
+  taskAutomations,
+  initialTaskId,
+  columns,
   tags,
   onSave
 }: AutomationDialogProps) {
   const trpc = useTRPC()
   const [name, setName] = useState('')
+  const [taskId, setTaskId] = useState<string | null>(null)
+  const [saveError, setSaveError] = useState<string>()
+  const [saving, setSaving] = useState(false)
+  const statuses = buildStatusOptions(columns)
+  const tasksQuery = useQuery(
+    open && taskAutomations
+      ? trpc.task.getByProject.queryOptions({ projectId })
+      : { queryKey: [['automation-dialog-disabled-tasks']], enabled: false }
+  )
+  const tasks = (tasksQuery.data ?? []).filter((task) => !task.archived_at && !task.deleted_at)
+  const linked = tasks.find((task) => task.id === taskId)
+  const linkedTags = useQuery(
+    open && taskAutomations && taskId
+      ? trpc.tags.getForTask.queryOptions({ taskId })
+      : { queryKey: [['automation-dialog-disabled-tags']], enabled: false }
+  )
+  const taskDefaults = linked
+    ? {
+        title: linked.title,
+        description: linked.description ?? '',
+        priority: linked.priority,
+        tagIds: linkedTags.data?.map((tag) => tag.id) ?? []
+      }
+    : undefined
   const [description, setDescription] = useState('')
   const [trigger, setTrigger] = useState<TriggerConfig>(EMPTY_TRIGGER)
   const [conditions, setConditions] = useState<ConditionConfig[]>([])
@@ -71,6 +106,8 @@ export function AutomationDialog({
     formSyncedFor.open !== open
   ) {
     setFormSyncedFor({ automation, open })
+    setSaveError(undefined)
+    setTaskId(automation ? (automation.task_id ?? null) : (initialTaskId ?? null))
     if (automation) {
       setName(automation.name)
       setDescription(automation.description ?? '')
@@ -81,40 +118,56 @@ export function AutomationDialog({
     } else {
       setName('')
       setDescription('')
-      setTrigger({ ...EMPTY_TRIGGER })
+      setTrigger(initialTaskId && taskAutomations ? recurringTrigger : { ...EMPTY_TRIGGER })
       setConditions([])
       setActions([{ ...EMPTY_RUN_COMMAND }])
       setCatchupOnStart(true)
     }
   }
 
-  const handleSave = () => {
-    if (!name.trim()) return
-    const validActions = actions.filter((a) => actionIsValid(a, providers, providersLoaded))
+  const handleSave = async () => {
+    if (!name.trim() || saving) return
+    const validActions = actions.filter((action) =>
+      actionIsValid(action, providers, providersLoaded)
+    )
     if (validActions.length === 0) return
-
-    if (automation) {
-      onSave({
-        id: automation.id,
-        name: name.trim(),
-        description: description.trim() || undefined,
-        trigger_config: trigger,
-        conditions,
-        actions: validActions,
-        catchup_on_start: catchupOnStart
-      } satisfies UpdateAutomationInput)
-    } else {
-      onSave({
-        project_id: projectId,
-        name: name.trim(),
-        description: description.trim() || undefined,
-        trigger_config: trigger,
-        conditions,
-        actions: validActions,
-        catchup_on_start: catchupOnStart
-      } satisfies CreateAutomationInput)
+    const recurrence = trigger.type === 'recurring' ? recurrenceParams(trigger.params) : null
+    if (trigger.type === 'recurring' && !recurrence) {
+      setSaveError('Enter a valid recurrence interval and time.')
+      return
     }
-    onOpenChange(false)
+    if (
+      !taskId &&
+      (recurrence?.mode === 'completion' ||
+        (!trigger.type.startsWith('task_') &&
+          validActions.some((action) => action.type === 'set_task_status')))
+    ) {
+      setSaveError('Choose a linked task.')
+      return
+    }
+    const input = {
+      name: name.trim(),
+      description: description.trim() || undefined,
+      trigger_config: trigger,
+      conditions,
+      actions: validActions,
+      catchup_on_start: catchupOnStart,
+      ...(taskAutomations ? { task_id: taskId } : {})
+    }
+    setSaving(true)
+    setSaveError(undefined)
+    try {
+      await onSave(
+        automation
+          ? ({ id: automation.id, ...input } satisfies UpdateAutomationInput)
+          : ({ project_id: projectId, ...input } satisfies CreateAutomationInput)
+      )
+      onOpenChange(false)
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Automation could not be saved.')
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -135,6 +188,33 @@ export function AutomationDialog({
             />
           </div>
 
+          {taskAutomations && (
+            <div className="space-y-1.5">
+              <Label>Linked task</Label>
+              <Select
+                value={taskId ?? '_project'}
+                onValueChange={(value) => setTaskId(value === '_project' ? null : value)}
+              >
+                <SelectTrigger aria-label="Linked task" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="_project">No task (project-wide)</SelectItem>
+                  {taskId && !linked && (
+                    <SelectItem value={taskId} disabled>
+                      {tasksQuery.isPending ? 'Loading linked task…' : 'Unavailable linked task'}
+                    </SelectItem>
+                  )}
+                  {tasks.map((task) => (
+                    <SelectItem key={task.id} value={task.id}>
+                      {task.title}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+
           {/* Description */}
           <div className="space-y-1.5">
             <Label>
@@ -151,12 +231,20 @@ export function AutomationDialog({
           <TriggerSection
             trigger={trigger}
             setTrigger={setTrigger}
+            taskAutomations={taskAutomations}
+            statuses={statuses}
+            createsTask={actions.some((action) => action.type === 'create_task')}
             catchupOnStart={catchupOnStart}
             setCatchupOnStart={setCatchupOnStart}
           />
 
           {/* ONLY IF */}
-          <ConditionSection conditions={conditions} setConditions={setConditions} tags={tags} />
+          <ConditionSection
+            conditions={conditions}
+            setConditions={setConditions}
+            tags={tags}
+            statuses={statuses}
+          />
 
           {/* THEN */}
           <ActionSection
@@ -164,7 +252,16 @@ export function AutomationDialog({
             setActions={setActions}
             providers={providers}
             providersLoaded={providersLoaded}
+            taskAutomations={taskAutomations}
+            statuses={statuses}
+            tags={tags}
+            taskDefaults={taskDefaults}
           />
+          {saveError && (
+            <p role="alert" className="text-sm text-destructive">
+              {saveError}
+            </p>
+          )}
         </div>
 
         <DialogFooter>
@@ -174,7 +271,9 @@ export function AutomationDialog({
           <Button
             onClick={handleSave}
             disabled={
-              !name.trim() || !actions.some((a) => actionIsValid(a, providers, providersLoaded))
+              saving ||
+              !name.trim() ||
+              !actions.some((a) => actionIsValid(a, providers, providersLoaded))
             }
           >
             {automation ? 'Save' : 'Create'}

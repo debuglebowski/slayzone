@@ -7,7 +7,8 @@ import {
   SelectValue,
   SelectContent,
   SelectItem,
-  taskStatusOptions
+  buildStatusOptions,
+  type StatusOption
 } from '@slayzone/ui'
 import { Plus, Trash2 } from 'lucide-react'
 import type { ConditionConfig } from '@slayzone/automations/shared'
@@ -17,11 +18,17 @@ import { conditionToPresetKey, presetToCondition, toggleValue } from './automati
 
 interface ConditionSectionProps {
   conditions: ConditionConfig[]
+  statuses?: StatusOption[]
   setConditions: Dispatch<SetStateAction<ConditionConfig[]>>
   tags: Array<{ id: string; name: string }>
 }
 
-export function ConditionSection({ conditions, setConditions, tags }: ConditionSectionProps) {
+export function ConditionSection({
+  conditions,
+  setConditions,
+  tags,
+  statuses = buildStatusOptions()
+}: ConditionSectionProps) {
   const addCondition = () => {
     setConditions((prev: ConditionConfig[]) => [...prev, presetToCondition('status_is_some')])
   }
@@ -65,7 +72,7 @@ export function ConditionSection({ conditions, setConditions, tags }: ConditionS
 
         const options =
           presetKey === 'status_is_some'
-            ? taskStatusOptions.map((s) => ({ value: s.value, label: s.label }))
+            ? statuses.map((s) => ({ value: s.value, label: s.label }))
             : presetKey === 'priority_is_some'
               ? PRIORITY_OPTIONS
               : tags.map((t) => ({ value: t.id, label: t.name }))

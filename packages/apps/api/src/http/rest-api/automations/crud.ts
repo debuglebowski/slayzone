@@ -1,5 +1,6 @@
 import type { Express } from 'express'
 import {
+  AutomationConfigError,
   createAutomation,
   deleteAutomation,
   getAutomation,
@@ -98,6 +99,7 @@ export function registerAutomationsCrudRoutes(app: Express, deps: RestApiDeps): 
   app.post('/api/automations', async (req, res) => {
     const body = (req.body ?? {}) as {
       project?: unknown
+      task_id?: unknown
       name?: unknown
       description?: unknown
       trigger_config?: unknown
@@ -131,6 +133,7 @@ export function registerAutomationsCrudRoutes(app: Express, deps: RestApiDeps): 
       }
       const automation = await createAutomation(deps.db, {
         project_id: resolved.row.id,
+        task_id: typeof body.task_id === 'string' ? body.task_id : undefined,
         name: body.name,
         description: typeof body.description === 'string' ? body.description : undefined,
         trigger_config: body.trigger_config as TriggerConfig,
@@ -145,12 +148,15 @@ export function registerAutomationsCrudRoutes(app: Express, deps: RestApiDeps): 
     } catch (err) {
       // A rule that would run a process on a hub with processes switched off.
       if (respondSwitchRefusal(res, err)) return
-      res.status(500).json({ ok: false, error: err instanceof Error ? err.message : String(err) })
+      res
+        .status(err instanceof AutomationConfigError ? 400 : 500)
+        .json({ ok: false, error: err instanceof Error ? err.message : String(err) })
     }
   })
 
   app.patch('/api/automations/:id', async (req, res) => {
     const body = (req.body ?? {}) as {
+      task_id?: unknown
       name?: unknown
       description?: unknown
       enabled?: unknown
@@ -161,6 +167,7 @@ export function registerAutomationsCrudRoutes(app: Express, deps: RestApiDeps): 
       catchup_on_start?: unknown
     }
     if (
+      body.task_id === undefined &&
       body.name === undefined &&
       body.description === undefined &&
       body.enabled === undefined &&
@@ -186,6 +193,7 @@ export function registerAutomationsCrudRoutes(app: Express, deps: RestApiDeps): 
         return
       }
       const input: UpdateAutomationInput = { id: resolved.row.id }
+      if (body.task_id === null || typeof body.task_id === 'string') input.task_id = body.task_id
       if (typeof body.name === 'string') input.name = body.name
       if (typeof body.description === 'string') input.description = body.description
       if (typeof body.enabled === 'boolean') input.enabled = body.enabled
@@ -205,7 +213,9 @@ export function registerAutomationsCrudRoutes(app: Express, deps: RestApiDeps): 
     } catch (err) {
       // A rule that would run a process on a hub with processes switched off.
       if (respondSwitchRefusal(res, err)) return
-      res.status(500).json({ ok: false, error: err instanceof Error ? err.message : String(err) })
+      res
+        .status(err instanceof AutomationConfigError ? 400 : 500)
+        .json({ ok: false, error: err instanceof Error ? err.message : String(err) })
     }
   })
 

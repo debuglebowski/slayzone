@@ -6,7 +6,9 @@ import type {
   CreateAutomationInput,
   UpdateAutomationInput
 } from '../shared'
-import { parseAutomationRow } from '../shared'
+import { calendarSlot, parseAutomationRow, recurrenceParams } from '../shared'
+import { validateAutomation } from './validate-automation'
+import { signalAutomationsChanged } from './automations-events'
 // Loads the TxnRegistry augmentation that types this file's `db.namedTxn` calls.
 import type {} from './automations-txns'
 
@@ -35,7 +37,21 @@ export async function listAutomationsByProject(
     'SELECT * FROM automations WHERE project_id = ? ORDER BY sort_order, created_at',
     [projectId]
   )
-  return rows.map(parseAutomationRow)
+  const now = new Date()
+  return rows.map((row) => {
+    const automation = parseAutomationRow(row)
+    if (
+      !automation.enabled ||
+      automation.trigger_config.type !== 'recurring' ||
+      !row.recurrence_since
+    )
+      return automation
+    const recurrence = recurrenceParams(automation.trigger_config.params)
+    if (recurrence?.mode !== 'calendar') return automation
+    const prior = row.recurrence_cursor ? new Date(row.recurrence_cursor) : null
+    const { due, next } = calendarSlot(recurrence, new Date(row.recurrence_since), prior, now)
+    return { ...automation, next_run_at: (due ?? next).toISOString() }
+  })
 }
 
 export async function getAutomation(db: SlayzoneDb, id: string): Promise<Automation | null> {
@@ -59,10 +75,13 @@ async function createAutomationRow(
   db: SlayzoneDb,
   data: CreateAutomationInput
 ): Promise<Automation> {
+  await validateAutomation(db, data)
   const id = crypto.randomUUID()
   const row = await db.namedTxn('automations:create', {
     id,
     projectId: data.project_id,
+    taskId: data.task_id ?? null,
+    recurrenceSince: data.trigger_config.type === 'recurring' ? new Date().toISOString() : null,
     name: data.name,
     description: data.description ?? null,
     triggerConfig: JSON.stringify(data.trigger_config),
@@ -77,12 +96,34 @@ async function updateAutomationRow(
   db: SlayzoneDb,
   data: UpdateAutomationInput
 ): Promise<Automation> {
+  const previous = await getAutomation(db, data.id)
+  if (!previous) throw new Error('Automation not found')
+  const next = { ...previous, ...data }
+  if (
+    data.task_id !== undefined ||
+    data.trigger_config !== undefined ||
+    data.actions !== undefined
+  ) {
+    await validateAutomation(db, next)
+  }
   const fields: string[] = []
   const values: unknown[] = []
 
   if (data.name !== undefined) {
     fields.push('name = ?')
     values.push(data.name)
+  }
+  if (data.task_id !== undefined) {
+    fields.push('task_id = ?')
+    values.push(data.task_id)
+  }
+  if (
+    (data.task_id !== undefined && data.task_id !== previous.task_id) ||
+    (data.trigger_config !== undefined &&
+      JSON.stringify(data.trigger_config) !== JSON.stringify(previous.trigger_config))
+  ) {
+    fields.push('recurrence_since = ?', 'recurrence_cursor = NULL')
+    values.push(next.trigger_config.type === 'recurring' ? new Date().toISOString() : null)
   }
   if (data.description !== undefined) {
     fields.push('description = ?')
@@ -127,6 +168,7 @@ async function updateAutomationRow(
 
 export async function deleteAutomation(db: SlayzoneDb, id: string): Promise<boolean> {
   const result = await db.run('DELETE FROM automations WHERE id = ?', [id])
+  if (result.changes > 0) signalAutomationsChanged()
   return result.changes > 0
 }
 
@@ -142,6 +184,7 @@ export async function toggleAutomation(
   const row = (await db.get<AutomationRow>('SELECT * FROM automations WHERE id = ?', [
     id
   ])) as AutomationRow
+  signalAutomationsChanged()
   return parseAutomationRow(row)
 }
 
@@ -188,6 +231,7 @@ export async function createAutomation(
 ): ReturnType<typeof createAutomationRow> {
   const created = await createAutomationRow(...args)
   automationWritten?.()
+  signalAutomationsChanged()
   return created
 }
 
@@ -196,5 +240,6 @@ export async function updateAutomation(
 ): ReturnType<typeof updateAutomationRow> {
   const updated = await updateAutomationRow(...args)
   automationWritten?.()
+  signalAutomationsChanged()
   return updated
 }

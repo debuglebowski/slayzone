@@ -114,7 +114,7 @@ export function ProjectViewPanel({
         </Suspense>
       ) : (
         <Suspense fallback={pulse}>
-          <AutomationsPanel projectId={projectId} />
+          <AutomationsPanel projectId={projectId} columns={project.columns_config} />
         </Suspense>
       )}
     </PanelFrame>

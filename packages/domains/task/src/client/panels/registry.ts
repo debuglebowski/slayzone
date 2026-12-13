@@ -1,3 +1,4 @@
+import type { Project } from '@slayzone/projects-contracts'
 import type { ComponentType, RefAttributes } from 'react'
 import {
   Activity as ActivityIcon,
@@ -384,6 +385,13 @@ export interface ExternalSyncCardProps {
 }
 
 export interface TaskPanels {
+  TaskAutomationsCard?: ComponentType<{
+    taskId: string
+    projectId: string
+    originId?: string | null
+    columns?: Project['columns_config']
+    canEdit: boolean
+  }>
   /** Lazy component — keep it code-split on the app side. */
   ArtifactsPanel: ComponentType<ArtifactsPanelProps & RefAttributes<ArtifactsPanelHandle>>
   /** Lazy component — keep it code-split on the app side. */

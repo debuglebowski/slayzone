@@ -1981,7 +1981,27 @@ export function composeServer(opts: {
     automationsEvents.emit('changed')
     if (run.taskId) notifyTasksChanged({ taskIds: [run.taskId] })
   }
-  const automationEngine = new AutomationEngine(db, notifyAutomationsChanged)
+  const automationEngine = new AutomationEngine(db, notifyAutomationsChanged, {
+    ipcMain: taskBus,
+    onMutation: notifyTasksChanged,
+    midReplySessionIds: taskMidReplySessionIds,
+    canEditTask: async (projectId, taskId) => {
+      if (!opts.requireLogin) return true
+      const project = await db.get<{ owner_user_id: string | null }>(
+        'SELECT owner_user_id FROM projects WHERE id = ?',
+        [projectId]
+      )
+      return canAccess(
+        db,
+        {
+          authRequired: true,
+          principal: project?.owner_user_id ? { userId: project.owner_user_id } : null
+        },
+        { kind: 'task', id: taskId },
+        'edit'
+      )
+    }
+  })
   // Single-owner engine (slice 9): this is the one process that sees EVERY task
   // mutation — the renderer's tRPC mutations AND the CLI/MCP REST data routes
   // both run here, and `taskEvents` is process-local. So start the engine here

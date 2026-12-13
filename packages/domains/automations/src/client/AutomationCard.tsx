@@ -1,3 +1,4 @@
+import { Ref } from '@slayzone/refs/client'
 import { formatRelative } from '@slayzone/date-format'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
@@ -27,6 +28,7 @@ import {
   Trash2,
   XCircle
 } from 'lucide-react'
+import { triggerDescription } from './automation-dialog/automation-helpers'
 import type { Automation, AutomationRun } from '@slayzone/automations/shared'
 import type { AutomationActionRun } from '@slayzone/history/shared'
 
@@ -287,13 +289,30 @@ export function AutomationCard({
           {expanded ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
         </button>
 
-        <button
-          type="button"
-          onClick={() => onEdit(automation)}
-          className="min-w-0 flex-1 truncate text-left text-sm font-medium hover:underline"
-        >
-          {automation.name}
-        </button>
+        <div className="min-w-0 flex-1">
+          <button
+            type="button"
+            onClick={() => onEdit(automation)}
+            className="block max-w-full truncate text-left text-sm font-medium hover:underline"
+          >
+            {automation.name}
+          </button>
+          {(automation.task_id || automation.trigger_config.type === 'recurring') && (
+            <div className="truncate text-[11px] text-muted-foreground">
+              {automation.task_id && (
+                <>
+                  <Ref
+                    target={{ kind: 'task', ref: automation.task_id }}
+                    label={null}
+                    fallback={<span>Linked task</span>}
+                  />{' '}
+                  ·{' '}
+                </>
+              )}
+              {triggerDescription(automation.trigger_config)}
+            </div>
+          )}
+        </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
           {automation.trigger_config.type === 'manual' && (

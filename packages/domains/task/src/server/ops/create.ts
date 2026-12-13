@@ -30,7 +30,7 @@ import {
   parseTask,
   type OpDeps
 } from './shared.js'
-import { insertTaskRow } from './insert.js'
+import { insertTaskRow, type TaskAutomationOrigin } from './insert.js'
 
 /** `err.code` on the create-time "this hub has no such project" error. */
 export const PROJECT_NOT_FOUND = 'PROJECT_NOT_FOUND'
@@ -48,7 +48,8 @@ export async function createTaskOp(
   db: SlayzoneDb,
   input: CreateTaskInput,
   deps: OpDeps,
-  actor?: CreateActor
+  actor?: CreateActor,
+  automationOrigin?: TaskAutomationOrigin
 ): Promise<Task | null> {
   // An older CLI or app may still send `estimate`, `estimateBy` (`LEGACY_TASK_INPUT_KEYS`).
   const data = withTaskInputKeysRenamed(input)
@@ -175,6 +176,8 @@ export async function createTaskOp(
 
   const initialTask = await insertTaskRow(db, {
     id,
+    automationOrigin,
+    createdByUserId: automationOrigin ? project.owner_user_id : undefined,
     projectId: data.projectId,
     parentId: data.parentId ?? null,
     title: data.title,
@@ -255,7 +258,7 @@ export async function createTaskOp(
   } else if (data.worktreeBranch?.trim()) {
     // Made from a PR: its worktree checks out the PR's head branch, not a new one.
     await createWorktreeOnBranch(db, id, data.projectId, data.worktreeBranch.trim(), data.repoName)
-  } else {
+  } else if (!automationOrigin) {
     await maybeAutoCreateWorktree(db, id, data.projectId, data.title, data.repoName)
   }
   if (data.prUrl) {

@@ -6740,6 +6740,27 @@ export const migrations: Migration[] = [
     up: (db) => {
       db.exec('ALTER TABLE tasks ADD COLUMN main_agent_tab_id TEXT')
     }
+  },
+  {
+    version: 263,
+    up: (db) => {
+      // Links survive task trash/restore and project transfer (its rules can arrive
+      // before its tasks). Scheduling always verifies the task is in the rule's project.
+      db.exec(`
+        ALTER TABLE automations ADD COLUMN task_id TEXT;
+        ALTER TABLE automations ADD COLUMN recurrence_since TEXT;
+        ALTER TABLE automations ADD COLUMN recurrence_cursor TEXT;
+        ALTER TABLE tasks ADD COLUMN created_by_automation_id TEXT;
+        ALTER TABLE tasks ADD COLUMN automation_occurrence_key TEXT;
+        CREATE INDEX idx_automations_task ON automations(task_id) WHERE task_id IS NOT NULL;
+        CREATE INDEX idx_tasks_created_by_automation
+          ON tasks(created_by_automation_id, project_id, created_at) WHERE created_by_automation_id IS NOT NULL;
+        CREATE UNIQUE INDEX idx_tasks_automation_occurrence
+          ON tasks(automation_occurrence_key) WHERE automation_occurrence_key IS NOT NULL;
+      `)
+      // The new task_id column makes linked automations subject to erasure fences.
+      installContentErasureFences(db)
+    }
   }
 ]
 
