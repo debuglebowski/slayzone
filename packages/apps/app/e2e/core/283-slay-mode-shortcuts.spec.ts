@@ -699,7 +699,15 @@ test.describe('Slay Mode shortcuts', () => {
     const shown = (await shownTaskId(mainWindow))!
     await expect(mainWindow.getByTestId('slay-mode-done-value')).toHaveText('0')
 
+    const tasks = (await seed(mainWindow).getTasks()) as Array<{ id: string; title: string }>
+    const shownTitle = tasks.find((t) => t.id === shown)!.title
+
     await press(mainWindow, shortcutKey('complete-close-tab'))
+    // Slay Mode asks first (294-slay-mode-confirm), naming the task shown; ⏎ runs it.
+    await expect(mainWindow.getByTestId('slay-mode-confirm')).toContainText(shownTitle)
+    await expect(mainWindow.getByTestId('slay-mode-confirm-ok')).toBeFocused()
+    await mainWindow.keyboard.press('Enter')
+    await expect(mainWindow.getByTestId('slay-mode-confirm')).toHaveCount(0)
     await expect(mainWindow.getByTestId('slay-mode-done-value')).toHaveText('1')
     const status = async (id: string) =>
       ((await seed(mainWindow).getTasks()) as Array<{ id: string; status: string }>).find(
