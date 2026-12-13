@@ -29,9 +29,21 @@ function DropdownMenuTrigger({
   return <DropdownMenuPrimitive.Trigger data-slot="dropdown-menu-trigger" {...props} />
 }
 
+/**
+ * A closing menu gives focus back to its trigger only if nothing else took it. Radix gives
+ * it back once the menu has faded out; by then what an item opened (Settings over the
+ * trigger, a dialog, a field, a popover in it) may hold focus, and taking it back would
+ * leave the keys on a control out of sight and close that popover.
+ */
+function returnFocusUnlessTaken(event: Event): void {
+  const active = document.activeElement
+  if (active && active !== document.body) event.preventDefault()
+}
+
 function DropdownMenuContent({
   className,
   sideOffset = 4,
+  onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Content>) {
   return (
@@ -39,6 +51,10 @@ function DropdownMenuContent({
       <DropdownMenuPrimitive.Content
         data-slot="dropdown-menu-content"
         sideOffset={sideOffset}
+        onCloseAutoFocus={(event) => {
+          onCloseAutoFocus?.(event)
+          if (!event.defaultPrevented) returnFocusUnlessTaken(event)
+        }}
         className={cn(
           'bg-popover text-popover-foreground data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 z-50 grid max-h-(--radix-dropdown-menu-content-available-height) min-w-[8rem] origin-(--radix-dropdown-menu-content-transform-origin) grid-cols-[auto_1fr_auto_auto] gap-x-2 overflow-x-hidden overflow-y-auto rounded-md border p-1 shadow-md',
           className

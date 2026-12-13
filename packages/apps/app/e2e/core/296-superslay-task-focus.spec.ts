@@ -122,6 +122,41 @@ test.describe('SuperSlay › Tasks start', () => {
     await seed(mainWindow).setSetting('superslay', '{}')
   })
 
+  test("Settings from SuperSlay's menu keeps the keys: the closing menu gives none back under it", async ({
+    mainWindow
+  }) => {
+    await mainWindow.keyboard.press('ControlOrMeta+Shift+S')
+    await expect(superslay(mainWindow)).toBeVisible()
+    const openSettings = async () => {
+      await mainWindow.getByTestId('superslay-menu').click()
+      await mainWindow.getByTestId('superslay-settings').click()
+      await expect(settingsView(mainWindow)).toBeVisible()
+    }
+    // Once before: loaded, Settings shows at once, before the menu has faded out.
+    await openSettings()
+    await closeSettingsView(mainWindow)
+    await openSettings()
+    // At once, while the menu still fades out: a menu of the page opens, and stays open.
+    await mainWindow
+      .getByTestId('superslay-settings-page')
+      .getByTestId('conditions-empty')
+      .getByRole('button', { name: 'Add condition' })
+      .click()
+    const menu = mainWindow.getByTestId('add-condition-menu')
+    await expect(menu).toBeVisible()
+    await expect(mainWindow.locator('[role="menu"]')).toHaveCount(0)
+    await mainWindow.waitForTimeout(300)
+    await expect(menu).toBeVisible()
+    expect(
+      await mainWindow.evaluate(() => document.activeElement?.getAttribute('data-testid'))
+    ).not.toBe('superslay-menu')
+    await mainWindow.keyboard.press('Escape')
+    await expect(menu).toBeHidden()
+    await closeSettingsView(mainWindow)
+    await mainWindow.getByTestId('superslay-exit').click()
+    await expect(superslay(mainWindow)).toBeHidden()
+  })
+
   test('Unfocused by default: entering, J / K and a pick keep the keys on SuperSlay', async ({
     mainWindow
   }) => {
