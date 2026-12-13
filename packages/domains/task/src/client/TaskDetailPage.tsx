@@ -1532,6 +1532,17 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
         if (owner == null || owner === ownership.windowId) ownership.claim(panelId)
       } else {
         if (ownership.isOwnedByMe(panelId)) ownership.release(panelId)
+        // The user closed the browser panel: its tabs' web views end, not kept live
+        // (browser-view-keeper.ts keeps only what leaves the screen otherwise).
+        if (kindOfPanel(panelId) === 'browser')
+          browserViewKeeper.discard(
+            task.id,
+            browserTabsForInstance(
+              browserTabsRef.current,
+              panelId,
+              panelId === PRIMARY_INSTANCE_IDS.browser
+            ).tabs.map((t) => t.id)
+          )
       }
       // Auto-focus panel content so scope tracker detects the right scope
       if (active && kindOfPanel(panelId) === 'browser') {

@@ -1,9 +1,9 @@
 /**
  * A task's browser tabs outlive the panel that shows them (`browser-view-keeper.ts`):
- * when no page renders the task — SuperSlay moved on, the panel is hidden — its web
+ * when no page renders the task — SuperSlay moved on, the page moved places — its web
  * views are parked live, not destroyed. They come back as they were (same view: page,
  * typed text, no reload) and the task's agent drives them meanwhile (`slay tasks
- * browser`). Closing the task's tab ends them.
+ * browser`). Closing the browser panel or the task's tab ends them.
  */
 import type { Page } from '@playwright/test'
 import { spawnSync } from 'child_process'
@@ -183,18 +183,16 @@ test.describe('Browser tabs kept alive off screen', () => {
     expect(await js(mainWindow, viewId, "document.getElementById('q').value")).toBe('typed')
   })
 
-  test('hiding the browser panel parks it; showing it again takes it back', async ({
-    mainWindow
-  }) => {
+  test('closing the browser panel ends its browser', async ({ mainWindow }) => {
     await ensureBrowserPanelHidden(mainWindow)
-    expect(await getViewsForTask(mainWindow, taskA)).toEqual([viewId])
+    await expect.poll(async () => (await getViewsForTask(mainWindow, taskA)).length).toBe(0)
     const url = slay(taskA, 'tasks', 'browser', 'url')
-    expect(url.status, url.stderr).toBe(0)
-    expect(url.stdout).toContain('kept.html')
+    expect(url.status).not.toBe(0)
 
+    // Opened again: a new view (the page reloads), not the closed one.
     await ensureBrowserPanelVisible(mainWindow)
-    expect(await getViewsForTask(mainWindow, taskA)).toEqual([viewId])
-    expect(await js(mainWindow, viewId, 'window.__kept')).toBe(1)
+    await expect.poll(() => getViewsForTask(mainWindow, taskA)).toHaveLength(1)
+    expect(await getViewsForTask(mainWindow, taskA)).not.toEqual([viewId])
   })
 
   test("closing the task's tab ends its browser", async ({ mainWindow }) => {
