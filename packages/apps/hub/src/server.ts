@@ -888,7 +888,7 @@ export async function startServer(cfg: StartServerConfig = {}): Promise<ServerHa
     connections: composition.trpcConnections,
     isCookieOriginAllowed,
     trackWindow: (windowId, socket) => warmWindowSockets.track(windowId, socket),
-    extra: { dataRoot, automationEngine: composition.automationEngine }
+    extra: { dataRoot, automationEngine: composition.automationEngine, slack: composition.slack }
   })
   const wssHandler = applyWSSHandler({ wss, router: appRouter, createContext: createTrpcContext })
 
@@ -1046,6 +1046,8 @@ export async function startServer(cfg: StartServerConfig = {}): Promise<ServerHa
       stopped = true
       computerGateway?.setCliRelayHandler(null)
       cliRelay?.close()
+      // No new Slack requests while the hub goes down.
+      composition.slack.stop()
       // FIRST, before anything that can fire a pty/chat exit handler. Closing the
       // computer gateway below disposes every session on that computer, and each exit
       // would otherwise record `terminal_tabs.agent_state = 'stopped'` — the exact

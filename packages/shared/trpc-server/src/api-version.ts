@@ -153,7 +153,10 @@ export const HUB_FEATURES = [
    *  Calendar. An older hub has only its environment's: the app offers no field there. */
   'rest-calendar-app',
   /** Task scope, recurring triggers and native task actions in project automations. */
-  'task-automations'
+  'task-automations',
+  /** `slack.*`: the hub's Slack app (tokens, main project, linked channels). An older hub
+   *  has none: Settings › Slack says to update it. */
+  'slack-app'
 ] as const
 export type HubFeature = (typeof HUB_FEATURES)[number]
 

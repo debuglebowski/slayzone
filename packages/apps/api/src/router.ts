@@ -74,6 +74,7 @@ import { computersRouter, type ComputersMounts } from '@slayzone/computers/serve
 import { settingsRouter, type SettingsMounts } from '@slayzone/settings-core/server'
 import { openTabsRouter, type OpenTabsMounts } from '@slayzone/tabs-state/server'
 import { pushRouter, type PushMounts } from '@slayzone/push/server'
+import { slackRouter, type SlackMounts } from '@slayzone/slack/server'
 import { tagsRouter, type TagsMounts } from '@slayzone/tags/server'
 import {
   taskRouter,
@@ -130,6 +131,7 @@ export const appRouter = router({
   pty: ptyRouter,
   // The signed-in user's phones for push notifications (plans/mobile-push-notifications.md).
   push: pushRouter,
+  slack: slackRouter,
   // Slay Mode's breaks: the signed-in user's rest log and the rest state from it.
   rest: restRouter,
   computers: computersRouter,
@@ -218,6 +220,7 @@ export type DomainRouterSlices = [
   AssertAppSlice<IsAppSlice<ProjectsMounts>>,
   AssertAppSlice<IsAppSlice<PtyMounts>>,
   AssertAppSlice<IsAppSlice<PushMounts>>,
+  AssertAppSlice<IsAppSlice<SlackMounts>>,
   AssertAppSlice<IsAppSlice<ReportsMounts>>,
   AssertAppSlice<IsAppSlice<FindingsMounts>>,
   AssertAppSlice<IsAppSlice<AgentMessageMounts>>,

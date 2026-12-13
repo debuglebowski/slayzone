@@ -34,6 +34,7 @@ import { ConnectionsSettingsTab } from '../tabs/ConnectionsSettingsTab'
 import { HubsSettingsTab } from '../tabs/HubsSettingsTab'
 import { HubProjectsTab } from '../tabs/HubProjectsTab'
 import { HubUsersPage } from '../tabs/HubUsersPage'
+import { HubSlackTab } from '../tabs/HubSlackTab'
 import { SettingsTabIntro } from '../tabs/SettingsTabIntro'
 import { AgentHubSettings } from '../tabs/panels-settings/AgentHubSettings'
 import { ComposerSuggestionsHubSettings } from '../tabs/ComposerSuggestionsHubSettings'
@@ -299,6 +300,7 @@ function HubPage({ route }: { route: HubRoute }) {
           </div>
         )}
         {tab === 'users' && <HubUsersPage hubUrl={hubUrl} />}
+        {tab === 'slack' && <HubSlackTab />}
         {tab === 'projects' && <HubProjectsTab hubId={hub?.id ?? null} />}
         {tab === 'tasks' && <TasksSettingsTab />}
         {tab === 'worktrees' && <WorktreesSettingsTab />}

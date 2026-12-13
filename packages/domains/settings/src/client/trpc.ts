@@ -7,6 +7,7 @@ import type { AppMetaMounts } from '@slayzone/host-capabilities/server'
 import type { NotifyMounts } from '@slayzone/notify/server'
 import type { ProjectsMounts } from '@slayzone/projects/server'
 import type { SettingsMounts } from '@slayzone/settings-core/server'
+import type { SlackMounts } from '@slayzone/slack/server'
 import type { TagsMounts } from '@slayzone/tags/server'
 import type { ChatMounts, AppUsageMounts, PtyMounts } from '@slayzone/terminal/server'
 import type { HubUserMounts } from '@slayzone/content-erasure/router'
@@ -17,7 +18,8 @@ import type { AppExportImportMounts } from '../server/export-import-router'
  * This domain's typed view of the shared tRPC client (one runtime, one socket per hub),
  * typed against only the routers the settings UI calls: `settings`, its own
  * `app.backup` and `app.exportImport`, plus `computers`, `diagnostics`, `workspace`,
- * `projects`, `tags`, `notify`, `app.meta`, `app.usage` and `pty` (unattached sessions).
+ * `projects`, `tags`, `notify`, `app.meta`, `app.usage`, `pty` (unattached sessions) and
+ * `slack` (the hub's Slack app).
  */
 export const { useTRPC, useTRPCClient } = typedTrpc<
   HubUserMounts &
@@ -33,5 +35,6 @@ export const { useTRPC, useTRPCClient } = typedTrpc<
     TagsMounts &
     NotifyMounts &
     AppMetaMounts &
-    AppUsageMounts
+    AppUsageMounts &
+    SlackMounts
 >()

@@ -6,8 +6,8 @@
  * `multiHub`: about hubs and computers as such. When the local hub is the only one
  * the Settings view drops those concepts (the nav's Workspace section lists the
  * other tabs as plain pages), so these are not offered there.
- * `remoteOnly`: about the hub's sign-in accounts. The local hub runs under this app
- * with no sign-in, so it has none.
+ * `remoteOnly`: needs the hub's sign-in accounts (Users; the Slack app, which acts as
+ * them). The local hub runs under this app with no sign-in, so it has none.
  */
 export const HUB_PAGE_TABS: ReadonlyArray<{
   key: string
@@ -20,6 +20,7 @@ export const HUB_PAGE_TABS: ReadonlyArray<{
   { key: 'computers', label: 'Computers', multiHub: true },
   { key: 'projects', label: 'Projects' },
   { key: 'users', label: 'Users', multiHub: true, remoteOnly: true },
+  { key: 'slack', label: 'Slack', multiHub: true, remoteOnly: true },
   { key: 'agents', label: 'Agents & providers' },
   { key: 'tasks', label: 'Tasks' },
   { key: 'worktrees', label: 'Worktrees' },

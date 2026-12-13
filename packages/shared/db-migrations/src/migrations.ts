@@ -6770,6 +6770,34 @@ export const migrations: Migration[] = [
     up: (db) => {
       migrateSlayModeRename(db)
     }
+  },
+  {
+    // The Slack app (@slayzone/slack): a channel linked to the project its tasks go to,
+    // and the Slack thread each `/slay run` task reports back to. The app's tokens and
+    // main project are settings rows.
+    version: 265,
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE slack_channel_projects (
+          channel_id TEXT PRIMARY KEY,
+          channel_name TEXT,
+          project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+          linked_by_user_id TEXT,
+          linked_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        );
+        CREATE INDEX idx_slack_channel_projects_project ON slack_channel_projects(project_id);
+        CREATE TABLE slack_runs (
+          task_id TEXT PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,
+          channel_id TEXT NOT NULL,
+          thread_ts TEXT NOT NULL,
+          slack_user_id TEXT NOT NULL,
+          notified_kind TEXT,
+          created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        );
+      `)
+      // slack_runs has a task_id column: fence it against erased tasks.
+      installContentErasureFences(db)
+    }
   }
 ]
 

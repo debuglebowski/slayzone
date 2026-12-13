@@ -212,6 +212,10 @@ export const MOVE_DROPPED_TABLES: Readonly<Record<string, string>> = {
     "open tabs of the source hub's accounts: users are per hub; a client re-keys its tab to the moved task and opens it on the target",
   slay_mode_events:
     "Slay Mode history of the source hub's accounts (per user, ids only): users are per hub; the history stays where it was made",
+  slack_channel_projects:
+    "which Slack channels file into the project: set up against the source hub's Slack app; link the channel again on the target",
+  slack_runs:
+    "which Slack thread the source hub's Slack app reports a run to: the source hub posted it, the target has no such thread",
   task_workspaces:
     "other users' personal workspaces (computer, folders) on the source hub's computers: users are per hub",
   // A project's

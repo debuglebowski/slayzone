@@ -104,6 +104,8 @@ import {
   readHubStunAddresses
 } from '@slayzone/platform/hub-switches'
 import { hubPushEnabled, hubPushRedacted } from '@slayzone/platform/hub-switch-refusal'
+import type { SlackService } from '@slayzone/slack/server'
+import { createHubSlackApp } from './slack-app'
 import { createAttentionPush, createExpoPushClient } from '@slayzone/push/server'
 import { createChatCompaction } from './chat-compaction'
 import { wireTerminalDisposal } from './terminal-disposal'
@@ -537,6 +539,8 @@ const noop = (): void => {
 
 export type ServerComposition = {
   closeErasures: () => Promise<void>
+  /** The Slack app (`slack-app.ts`): on the tRPC context, stopped with the hub. */
+  slack: SlackService
   notifyRenderer: (change?: TasksChange) => void
   automationEngine: AutomationEngine
   restDeps: RestApiDeps
@@ -995,11 +999,19 @@ export function composeServer(opts: {
   // task enters, withdrawn as it leaves (needs-you-watch.ts, attention-push.ts). Checked
   // after every state change (below, once the attention flags are written), waiting-on
   // change and task write (`tasks-changed`).
+  // The Slack app (created below, once the REST deps exist) tells a run's thread too.
+  let slackApp: SlackService | null = null
   const needsYou = createNeedsYouWatch({
     db,
     sessions: listSessions,
-    onEnter: (entry) => void attentionPush.onEntered(entry),
-    onLeave: (taskId) => void attentionPush.onLeft(taskId),
+    onEnter: (entry) => {
+      void attentionPush.onEntered(entry)
+      slackApp?.onNeedsYouEntered(entry)
+    },
+    onLeave: (taskId) => {
+      void attentionPush.onLeft(taskId)
+      slackApp?.onNeedsYouLeft(taskId)
+    },
     onSeed: (taskIds) => attentionPush.assumeTold(taskIds),
     onError: (err) =>
       recordDiagnosticEvent({
@@ -2642,6 +2654,18 @@ export function composeServer(opts: {
   // the task's worktree the way `slay tasks worktree --existing` does.
   // Slay Mode's message window: what you type goes to the task's agent; a stopped one
   // is left alone (starting a terminal agent would open its task in the app).
+  // `/slay`, @SlayZone and DMs in Slack (slack-app.ts). Started once the hub's
+  // accounts exist (below): a Slack user is the account with the same email.
+  const slack = createHubSlackApp({
+    db,
+    requireLogin: opts.requireLogin,
+    getAuth: () => hubAuthRef,
+    restDeps,
+    taskBus,
+    notifyTasksChanged,
+    isInNeedsYou: (taskId) => needsYou.isIn(taskId)
+  })
+  slackApp = slack
   setAgentMessageRouterDeps({
     send: (taskId, text, messageId, attachments) =>
       sendToTaskAgent(restDeps, taskId, text, { startIfCold: false, messageId, attachments }),
@@ -2792,6 +2816,14 @@ export function composeServer(opts: {
       rateLimit: opts.floodLimits
     })
     hubAuthRef = hubAuth
+    void slack.start().catch((err: unknown) =>
+      recordDiagnosticEvent({
+        level: 'error',
+        source: 'server',
+        event: 'slack',
+        message: `slack: start failed: ${(err as Error).message}`
+      })
+    )
     // The IdP-role mode (hub-auth idp-roles.ts): its revocations reach what lives here —
     // web sessions, open sockets, direct-link grants — and a role change closes the
     // account's sockets. Attaching also revokes, here, the access of every human this
@@ -3786,6 +3818,7 @@ export function composeServer(opts: {
 
   return {
     closeErasures: () => erasureRetries.close(),
+    slack,
     resetForTest,
     checkPrsNow: () => prWatcher.checkNow(),
     notifyRenderer,

@@ -533,6 +533,11 @@ function commit(db: Database, p: { id: string }): ErasureManifest {
           `integration:credential:google-calendar:${m.scope.userId}`
         )
       }
+      // Who linked a Slack channel to a project: the link stays (the project's), the name goes.
+      if (exists(db, 'slack_channel_projects'))
+        db.prepare(
+          'UPDATE slack_channel_projects SET linked_by_user_id=NULL WHERE linked_by_user_id=?'
+        ).run(m.scope.userId)
       // Their Slay Mode history: every session, with what happened in it.
       if (exists(db, 'slay_mode_sessions')) {
         db.prepare(

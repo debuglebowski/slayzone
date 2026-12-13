@@ -776,6 +776,13 @@ export const SCOPE_POLICY: Record<string, ProcedureScope> = {
   'push.setPrefs': 'read',
   'push.status': 'read',
   'push.unregister': 'read',
+  // The hub's Slack app config (admin, Hub settings): never from a scoped session.
+  'slack.channelLinks': 'never',
+  'slack.clearTokens': 'never',
+  'slack.setMainProject': 'never',
+  'slack.setTokens': 'never',
+  'slack.status': 'never',
+  'slack.unlinkChannel': 'never',
   'pty.ackEnsureAlive': 'agent',
   'pty.agentsCreate': 'never',
   'pty.agentsDelete': 'never',

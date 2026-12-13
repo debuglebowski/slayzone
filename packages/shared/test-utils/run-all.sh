@@ -412,6 +412,12 @@ run_harness packages/domains/tabs-state/src/server/router.test.ts
 run_harness packages/domains/push/src/server/router.test.ts
 run_harness packages/domains/push/src/server/attention-push.test.ts
 run_harness packages/domains/push/src/server/expo-client.test.ts
+run_harness packages/domains/slack/src/manifest.test.ts
+run_harness packages/domains/slack/src/server/commands.test.ts
+run_harness packages/domains/slack/src/server/markup.test.ts
+run_harness packages/domains/slack/src/server/socket-mode.test.ts
+run_harness packages/domains/slack/src/server/web-api.test.ts
+run_harness packages/domains/slack/src/server/service.test.ts
 # Explode-mode layout — column-major packing, whole-pixel rects, swap/reconcile order.
 run_harness packages/domains/app-shell/src/client/explodeLayout.test.ts
 run_harness packages/domains/terminal/src/client/focus-loss-diag.test.ts
@@ -741,6 +747,7 @@ run_harness packages/shared/db-migrations/src/v241-task-estimates-migration.test
 # v261: task progress/size/turn-time estimates get clear names (data kept).
 run_harness packages/shared/db-migrations/src/v261-task-estimate-names-migration.test.ts
 run_harness packages/shared/db-migrations/src/v264-slay-mode-rename-migration.test.ts
+run_harness packages/shared/db-migrations/src/v265-slack-migration.test.ts
 run_harness packages/domains/task/src/server/task-estimate-names.test.ts
 # v242: tasks.duplicate_of_id (triage Mark duplicate), cleared when the original is purged.
 run_harness packages/shared/db-migrations/src/v242-task-duplicate-of-migration.test.ts
@@ -1866,6 +1873,7 @@ run_vitest_files "vitest (jsdom client suites)" \
   packages/domains/settings/src/client/tabs/ComputerFaults.test.tsx \
   packages/domains/settings/src/client/tabs/ComputerFolders.test.tsx \
   packages/domains/settings/src/client/tabs/HubProjectsTab.test.tsx \
+  packages/domains/settings/src/client/tabs/HubSlackTab.test.tsx \
   packages/domains/settings/src/client/tabs/ComputerUnattachedSessions.test.tsx \
   packages/domains/settings/src/client/tabs/ComputerChatStorage.test.tsx \
   packages/domains/settings/src/client/HubIssueBanners.test.tsx \

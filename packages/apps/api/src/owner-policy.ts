@@ -602,6 +602,8 @@ const HUB_HOST = "the hub host's own CLI config (~/.claude, ~/.codex …), not a
 const BACKUP =
   "the hub's database backups (T-101, O-22): files on the hub's disk under its state directory, which no route serves (access.ts refuses that directory as a `path`); this answers their names and sizes only, and restore is refused off the desktop's own hub"
 const IMPORT = 'creates projects owned by the caller from a bundle the hub opens; reads nothing'
+const SLACK_APP =
+  "the hub's Slack app (tokens, main project, channel links): hub-wide config, admin only (admin-policy.ts); the tokens are never served"
 const OWN_PHONES =
   "the caller's own phones (`push_devices`, keyed by their user id): another user's device id reads and changes nothing"
 const OWN_VIEWS =
@@ -1440,6 +1442,14 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
   'push.register': none(OWN_PHONES),
   'push.unregister': none(OWN_PHONES),
   'push.setPrefs': none(OWN_PHONES),
+
+  // ── slack ── the hub's Slack app (admin only).
+  'slack.channelLinks': none(SLACK_APP),
+  'slack.clearTokens': none(SLACK_APP),
+  'slack.setMainProject': none(SLACK_APP),
+  'slack.setTokens': none(SLACK_APP),
+  'slack.status': none(SLACK_APP),
+  'slack.unlinkChannel': none(SLACK_APP),
 
   // ── pty ──
   'pty.agentsList': none(`${HUB_CONFIG}: agents`),

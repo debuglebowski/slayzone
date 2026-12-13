@@ -666,6 +666,13 @@ export const TRPC_ADMIN_POLICY: Record<string, AccessClass> = {
   'push.setPrefs': 'user',
   'push.status': 'user',
   'push.unregister': 'user',
+  // The hub's Slack app: its tokens, main project and channel links are hub-wide.
+  'slack.channelLinks': 'admin',
+  'slack.clearTokens': 'admin',
+  'slack.setMainProject': 'admin',
+  'slack.setTokens': 'admin',
+  'slack.status': 'admin',
+  'slack.unlinkChannel': 'admin',
   'pty.ackEnsureAlive': 'user',
   'pty.agentsCreate': 'user',
   'pty.agentsDelete': 'user',

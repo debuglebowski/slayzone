@@ -11,6 +11,7 @@ describe('hubPageTabs', () => {
       'computers',
       'projects',
       'users',
+      'slack',
       'agents',
       'tasks',
       'worktrees',
@@ -23,14 +24,16 @@ describe('hubPageTabs', () => {
       'computers',
       'projects',
       'users',
+      'slack',
       'agents',
       'tasks',
       'worktrees'
     ])
   })
 
-  it('the local hub has no sign-in accounts, so no Users tab', () => {
+  it('the local hub has no sign-in accounts, so no Users tab and no Slack app', () => {
     expect(keys({ isDefault: true, solo: false, isLocal: true })).not.toContain('users')
+    expect(keys({ isDefault: true, solo: false, isLocal: true })).not.toContain('slack')
   })
 
   it('the only hub, local: no hub or computer pages as such (its projects stay)', () => {

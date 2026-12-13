@@ -35,6 +35,7 @@
     "@slayzone/processes": "workspace:*",
     "@slayzone/projects": "workspace:*",
     "@slayzone/push": "workspace:*",
+    "@slayzone/slack": "workspace:*",
     "@slayzone/rest": "workspace:*",
     "@slayzone/settings-core": "workspace:*",
     "@slayzone/tabs-state": "workspace:*",

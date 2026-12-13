@@ -919,3 +919,30 @@ test("an erased account takes its private tasks in others' projects and leaves e
   })
   expect(h.db.prepare('PRAGMA foreign_key_check').all()).toEqual([])
 })
+
+test('erasing a user forgets who linked a Slack channel; the link stays with the project', async () => {
+  const { h, root } = await fixture()
+  h.db
+    .prepare("INSERT INTO projects(id,name,color,path) VALUES('p-slack','Shared','#000','/x')")
+    .run()
+  for (const [channel, by] of [
+    ['C1', 'alice'],
+    ['C2', 'bob']
+  ])
+    h.db
+      .prepare(
+        'INSERT INTO slack_channel_projects(channel_id,project_id,linked_by_user_id) VALUES(?,?,?)'
+      )
+      .run(channel, 'p-slack', by)
+  await eraseContent(h.slayDb, root, { kind: 'user', userId: 'alice' })
+  expect(
+    h.db
+      .prepare(
+        'SELECT channel_id, linked_by_user_id FROM slack_channel_projects ORDER BY channel_id'
+      )
+      .all()
+  ).toEqual([
+    { channel_id: 'C1', linked_by_user_id: null },
+    { channel_id: 'C2', linked_by_user_id: 'bob' }
+  ])
+})

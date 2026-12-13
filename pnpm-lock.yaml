@@ -337,6 +337,9 @@ importers:
       '@slayzone/settings-core':
         specifier: workspace:*
         version: link:../../shared/settings-core
+      '@slayzone/slack':
+        specifier: workspace:*
+        version: link:../../domains/slack
       '@slayzone/tabs-state':
         specifier: workspace:*
         version: link:../../domains/tabs-state
@@ -1006,6 +1009,9 @@ importers:
       '@slayzone/settings-core':
         specifier: workspace:*
         version: link:../../shared/settings-core
+      '@slayzone/slack':
+        specifier: workspace:*
+        version: link:../../domains/slack
       '@slayzone/tabs-state':
         specifier: workspace:*
         version: link:../../domains/tabs-state
@@ -2666,6 +2672,9 @@ importers:
       '@slayzone/sidebar':
         specifier: workspace:*
         version: link:../sidebar
+      '@slayzone/slack':
+        specifier: workspace:*
+        version: link:../slack
       '@slayzone/tabs-state':
         specifier: workspace:*
         version: link:../tabs-state
@@ -2797,6 +2806,34 @@ importers:
       '@types/react':
         specifier: ^19.3.0
         version: 19.3.0
+
+  packages/domains/slack:
+    dependencies:
+      '@slayzone/platform':
+        specifier: workspace:*
+        version: link:../../shared/platform
+      '@slayzone/task-contracts':
+        specifier: workspace:*
+        version: link:../task-contracts
+      '@slayzone/trpc-server':
+        specifier: workspace:*
+        version: link:../../shared/trpc-server
+      '@trpc/server':
+        specifier: ^11.29.0
+        version: 11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261202.1)
+      ws:
+        specifier: ^8.23.0
+        version: 8.23.0(bufferutil@4.2.0)
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@slayzone/test-utils':
+        specifier: workspace:*
+        version: link:../../shared/test-utils
+      '@types/ws':
+        specifier: ^8.18.2
+        version: 8.18.2
 
   packages/domains/tabs:
     dependencies:

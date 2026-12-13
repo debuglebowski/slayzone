@@ -135,6 +135,8 @@ const KEYS: Readonly<Record<string, SettingRule>> = {
 const PREFIXES: ReadonlyArray<readonly [string, SettingRule]> = [
   // Server-only secrets (integrations credentials.ts).
   ['integration:credential:', { kind: 'internal' }],
+  // The Slack app's hub config (@slayzone/slack store.ts), served only by its admin router.
+  ['slack:', { kind: 'internal' }],
   // Project-keyed config read by hub server code (ai-config handlers-store.ts, REST skills).
   ['ai_providers:', { kind: 'hub', projectKeyed: true }],
   ['ai_instruction_variant:', { kind: 'hub', projectKeyed: true }],
