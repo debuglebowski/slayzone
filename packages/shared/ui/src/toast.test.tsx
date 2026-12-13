@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { Toaster, toast } from './index'
 import { summarizeToastText, TOAST_SUMMARY_MAX } from './toast'
 
@@ -70,8 +70,24 @@ describe('toast (the @slayzone/ui export)', () => {
     expect(screen.queryByText(/Please double check/)).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: 'Details' }))
-    expect(screen.getByText(/Please double check/)).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Copy' })).toBeTruthy()
+    // The full text opens in a dialog, never inside the toast: sonner fixes each
+    // toast's height when it mounts, so text growing inside one spills over the others.
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog.closest('[data-sonner-toast]')).toBeNull()
+    expect(within(dialog).getByText(/Please double check/)).toBeTruthy()
+    expect(within(dialog).getByRole('button', { name: 'Copy' })).toBeTruthy()
+  })
+
+  it('keeps the Details dialog open when the toast goes away', async () => {
+    render(<Toaster />)
+    act(() => {
+      toast.error(HTTP_ERROR)
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'Details' }))
+    await screen.findByRole('dialog')
+    act(() => toast.dismiss())
+    await waitFor(() => expect(document.querySelector('[data-sonner-toast]')).toBeNull())
+    expect(within(screen.getByRole('dialog')).getByText(/Please double check/)).toBeTruthy()
   })
 
   it('collapses a long description and keeps a short title as is', async () => {
@@ -82,7 +98,7 @@ describe('toast (the @slayzone/ui export)', () => {
     expect(await screen.findByText('Background server failed')).toBeTruthy()
     expect(screen.queryByText(/Please double check/)).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Details' }))
-    expect(screen.getByText(/Please double check/)).toBeTruthy()
+    expect(within(await screen.findByRole('dialog')).getByText(/Please double check/)).toBeTruthy()
   })
 
   it('renders a short toast unchanged, with no Details', async () => {

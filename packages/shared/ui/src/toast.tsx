@@ -1,6 +1,20 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useSyncExternalStore, type ReactNode } from 'react'
 import { ChevronRight, Copy } from 'lucide-react'
-import { toast as sonnerToast, type ExternalToast } from 'sonner'
+import {
+  Toaster as SonnerToaster,
+  toast as sonnerToast,
+  type ExternalToast,
+  type ToasterProps
+} from 'sonner'
+import { Button } from './button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle
+} from './dialog'
 
 /**
  * Toasts made through `@slayzone/ui` never show a wall of text.
@@ -9,7 +23,7 @@ import { toast as sonnerToast, type ExternalToast } from 'sonner'
  * electron-updater HttpError carries the request and every response header, a tRPC
  * validation error is a pretty-printed JSON issue list. Shown as is, one fills the
  * screen. So a long title or description is cut to one short line here, and the full
- * text sits behind a Details toggle with a Copy button: nothing is lost, and no call
+ * text opens from a Details button in a dialog with a Copy button: nothing is lost, and no call
  * site has to remember to do it.
  */
 
@@ -58,43 +72,92 @@ export function summarizeToastText(text: string): { summary: string; details: st
   return { summary: cutAtWord(summary, TOAST_SUMMARY_MAX), details: text }
 }
 
-/** The collapsed full text: a Details toggle, and once open, the text and a Copy button. */
-export function ToastDetails({ lead, details }: { lead?: ReactNode; details: string }): ReactNode {
-  const [open, setOpen] = useState(false)
+interface OpenDetails {
+  title: string
+  details: string
+}
+
+// Which toast's full text the Details dialog shows. It lives here, not in the toast:
+// sonner fixes each toast's height when it mounts (text growing inside one spills over
+// the toasts below), and a toast unmounts when it times out, which would close a dialog
+// rendered from inside it.
+let openDetails: OpenDetails | null = null
+const listeners = new Set<() => void>()
+function setOpenDetails(next: OpenDetails | null): void {
+  openDetails = next
+  for (const l of listeners) l()
+}
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+/** The collapsed full text: a summary line, then a Details button opening the full text. */
+export function ToastDetails({
+  lead,
+  title,
+  details
+}: {
+  lead?: ReactNode
+  title?: string
+  details: string
+}): ReactNode {
   return (
     <div className="flex min-w-0 flex-col gap-1">
       {lead}
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          className="inline-flex items-center gap-0.5 text-xs text-muted-foreground hover:text-foreground"
-          aria-expanded={open}
-          onClick={() => setOpen((o) => !o)}
-        >
-          <ChevronRight className={`size-3 transition-transform ${open ? 'rotate-90' : ''}`} />
-          Details
-        </button>
-        {open ? (
-          <button
-            type="button"
-            className="inline-flex items-center gap-0.5 text-xs text-muted-foreground hover:text-foreground"
+      <button
+        type="button"
+        className="inline-flex w-fit items-center gap-0.5 text-xs text-muted-foreground hover:text-foreground"
+        onClick={() => setOpenDetails({ title: title ?? 'Details', details })}
+      >
+        <ChevronRight className="size-3" />
+        Details
+      </button>
+    </div>
+  )
+}
+
+/** The full text of the toast whose Details was clicked, with a Copy button. */
+function ToastDetailsDialog(): ReactNode {
+  const current = useSyncExternalStore(subscribe, () => openDetails)
+  // Text opened under a Toaster that is gone must not reappear under the next one.
+  useEffect(() => () => setOpenDetails(null), [])
+  return (
+    <Dialog open={current !== null} onOpenChange={(open) => !open && setOpenDetails(null)}>
+      <DialogContent size="xl">
+        <DialogHeader>
+          <DialogTitle className="pr-6 break-words">{current?.title}</DialogTitle>
+          <DialogDescription className="sr-only">Full text of the notification</DialogDescription>
+        </DialogHeader>
+        <pre className="max-h-[60vh] overflow-auto whitespace-pre-wrap break-words rounded border border-border bg-muted p-3 font-mono text-xs text-muted-foreground select-text">
+          {current?.details}
+        </pre>
+        <DialogFooter>
+          <Button
+            variant="outline"
+            size="sm"
             onClick={() =>
-              void navigator.clipboard?.writeText(details).catch(() => {
+              void navigator.clipboard?.writeText(current?.details ?? '').catch(() => {
                 // No clipboard access: the text stays selectable above.
               })
             }
           >
-            <Copy className="size-3" />
+            <Copy />
             Copy
-          </button>
-        ) : null}
-      </div>
-      {open ? (
-        <pre className="max-h-60 overflow-auto whitespace-pre-wrap break-words rounded border border-border bg-muted p-2 font-mono text-[11px] text-muted-foreground select-text">
-          {details}
-        </pre>
-      ) : null}
-    </div>
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** sonner's `Toaster`, plus the dialog that shows a collapsed toast's full text. */
+export function Toaster(props: ToasterProps): ReactNode {
+  return (
+    <>
+      <SonnerToaster {...props} />
+      <ToastDetailsDialog />
+    </>
   )
 }
 
@@ -119,7 +182,11 @@ function collapse(message: Title, data?: ExternalToast): [Title, ExternalToast |
     if (s.details) details = titleDetails ? `${titleDetails}\n\n${s.details}` : s.details
   }
   if (!details) return [title, data]
-  return [title, { ...data, description: <ToastDetails lead={lead} details={details} /> }]
+  const dialogTitle = typeof title === 'string' ? title : undefined
+  return [
+    title,
+    { ...data, description: <ToastDetails lead={lead} title={dialogTitle} details={details} /> }
+  ]
 }
 
 type Show = (message: Title, data?: ExternalToast) => string | number
