@@ -1,0 +1,111 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { Toaster, toast } from './index'
+import { summarizeToastText, TOAST_SUMMARY_MAX } from './toast'
+
+const HTTP_ERROR = [
+  'Update failed: Cannot find zone-latest-mac.yml in the latest release artifacts (https://github.com/x/y/releases/download/v1/zone-latest-mac.yml): HttpError: 404',
+  '"method: GET url: https://github.com/x/y/releases/download/v1/zone-latest-mac.yml',
+  '',
+  'Please double check that your authentication token is correct.',
+  'Headers: {',
+  '  "server": "github.com",',
+  '  "content-type": "text/plain; charset=utf-8"',
+  '}'
+].join('\n')
+
+const ZOD_ERROR = `Could not save: ${JSON.stringify(
+  [
+    { code: 'invalid_type', expected: 'string', path: ['title'], message: 'Title is required' },
+    { code: 'too_big', path: ['notes'], message: 'Too long' }
+  ],
+  null,
+  2
+)}`
+
+describe('summarizeToastText', () => {
+  it('leaves short text alone', () => {
+    expect(summarizeToastText('Could not save: network down')).toEqual({
+      summary: 'Could not save: network down',
+      details: null
+    })
+  })
+
+  it('cuts a long multi-line error to a short first line, the rest as details', () => {
+    const { summary, details } = summarizeToastText(HTTP_ERROR)
+    expect(summary.length).toBeLessThanOrEqual(TOAST_SUMMARY_MAX)
+    expect(summary.startsWith('Update failed: Cannot find zone-latest-mac.yml')).toBe(true)
+    expect(summary).not.toContain('\n')
+    expect(details).toBe(HTTP_ERROR)
+  })
+
+  it('names the first validation issue of a JSON issue list', () => {
+    const { summary, details } = summarizeToastText(ZOD_ERROR)
+    expect(summary).toBe('Could not save: Title is required (+1 more)')
+    expect(details).toBe(ZOD_ERROR)
+  })
+
+  it('cuts one very long line at a word boundary', () => {
+    const long = `Failed: ${'word '.repeat(80)}`.trim()
+    const { summary, details } = summarizeToastText(long)
+    expect(summary.length).toBeLessThanOrEqual(TOAST_SUMMARY_MAX)
+    expect(summary.endsWith('…')).toBe(true)
+    expect(details).toBe(long)
+  })
+})
+
+describe('toast (the @slayzone/ui export)', () => {
+  afterEach(() => {
+    act(() => toast.dismiss())
+    cleanup()
+  })
+
+  it('shows a long error as a short line, its full text behind Details', async () => {
+    render(<Toaster />)
+    act(() => {
+      toast.error(HTTP_ERROR)
+    })
+    const summary = await screen.findByText(/^Update failed: Cannot find zone-latest-mac\.yml/)
+    expect(summary.textContent!.length).toBeLessThanOrEqual(TOAST_SUMMARY_MAX)
+    expect(screen.queryByText(/Please double check/)).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }))
+    expect(screen.getByText(/Please double check/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Copy' })).toBeTruthy()
+  })
+
+  it('collapses a long description and keeps a short title as is', async () => {
+    render(<Toaster />)
+    act(() => {
+      toast.error('Background server failed', { description: HTTP_ERROR })
+    })
+    expect(await screen.findByText('Background server failed')).toBeTruthy()
+    expect(screen.queryByText(/Please double check/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }))
+    expect(screen.getByText(/Please double check/)).toBeTruthy()
+  })
+
+  it('renders a short toast unchanged, with no Details', async () => {
+    render(<Toaster />)
+    act(() => {
+      toast.error('Could not copy to clipboard')
+    })
+    expect(await screen.findByText('Could not copy to clipboard')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Details' })).toBeNull()
+  })
+
+  it('keeps the rest of the sonner API', () => {
+    for (const fn of [
+      'success',
+      'info',
+      'warning',
+      'loading',
+      'message',
+      'promise',
+      'custom',
+      'dismiss'
+    ] as const) {
+      expect(typeof toast[fn]).toBe('function')
+    }
+  })
+})

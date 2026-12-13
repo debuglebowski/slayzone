@@ -150,7 +150,8 @@ export * from './agent-effort-pill'
 export * from './agent-collaboration-pill'
 
 // Toast
-export { Toaster, toast } from 'sonner'
+export { Toaster } from 'sonner'
+export { toast, ToastDetails, summarizeToastText } from './toast'
 
 // Themes: the presets are `@slayzone/theme-tokens` data (DOM-free, shared with the
 // mobile app), re-exported here; painting them as CSS variables is ui's own.
