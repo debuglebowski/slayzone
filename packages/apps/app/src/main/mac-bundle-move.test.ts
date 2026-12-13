@@ -40,7 +40,8 @@ function fakeHost(over: Partial<MoveHost> = {}) {
 
 describe('decideMacUpdate', () => {
   test('the committed config moves com.slayzone.app → zone.slay.app, team DRAYKWYC94', () => {
-    expect(MAC_BUNDLE_MOVE).toEqual(CFG)
+    // bridgeTag: the mover release later releases send old clients to.
+    expect(MAC_BUNDLE_MOVE).toEqual({ ...CFG, bridgeTag: 'v0.47.0' })
   })
 
   test('same bundle id → Squirrel', async () => {

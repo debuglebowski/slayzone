@@ -64,12 +64,20 @@ test('bundle id from electron-builder.yml: mac.appId wins over the top level', (
   expect(macBundleId(NEW_YML)).toBe('zone.slay.app')
 })
 
-test('the real electron-builder.yml still builds the old id (mover release)', () => {
+test('the real electron-builder.yml builds the new id, bridged to the mover release v0.47.0', () => {
   const yml = readFileSync(
     new URL('../../packages/apps/app/electron-builder.yml', import.meta.url),
     'utf8'
   )
-  expect(macBundleId(yml)).toBe('com.slayzone.app')
+  const config = JSON.parse(
+    readFileSync(
+      new URL('../../packages/apps/app/src/main/mac-bundle-move.json', import.meta.url),
+      'utf8'
+    )
+  )
+  expect(macBundleId(yml)).toBe(config.to)
+  // Without it the release refuses to build its feeds (old clients could not update).
+  expect(config.bridgeTag).toBe('v0.47.0')
 })
 
 test('old-id release: zone-latest-mac.yml = its own feed, latest-mac.yml untouched', () => {
