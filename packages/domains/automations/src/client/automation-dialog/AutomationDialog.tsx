@@ -33,6 +33,15 @@ import { ConditionSection } from './ConditionSection'
 import { ActionSection } from './ActionSection'
 import { recurringTrigger } from './RecurrenceFields'
 
+/** `save()` now (sync or async) as a promise; a synchronous throw rejects it. */
+function settle(save: () => void | Promise<void>): Promise<void> {
+  try {
+    return Promise.resolve(save())
+  } catch (error) {
+    return Promise.reject(error)
+  }
+}
+
 export function AutomationDialog({
   open,
   onOpenChange,
@@ -156,18 +165,23 @@ export function AutomationDialog({
     }
     setSaving(true)
     setSaveError(undefined)
-    try {
-      await onSave(
+    // Promise handlers, not try/finally: the React Compiler skips a component with a finally.
+    await settle(() =>
+      onSave(
         automation
           ? ({ id: automation.id, ...input } satisfies UpdateAutomationInput)
           : ({ project_id: projectId, ...input } satisfies CreateAutomationInput)
       )
-      onOpenChange(false)
-    } catch (error) {
-      setSaveError(error instanceof Error ? error.message : 'Automation could not be saved.')
-    } finally {
-      setSaving(false)
-    }
+    ).then(
+      () => {
+        setSaving(false)
+        onOpenChange(false)
+      },
+      (error: unknown) => {
+        setSaving(false)
+        setSaveError(error instanceof Error ? error.message : 'Automation could not be saved.')
+      }
+    )
   }
 
   return (

@@ -50,7 +50,13 @@
     "task.promoteMainAgent output": "A panel kind renamed with SuperSlay → Slay Mode ('superslay-*' → 'slay-mode-*', in the PanelKind union of a task's panel_layout). Those kinds live in Slay Mode's own layout (a setting), never in a task's; and a layout instance of a kind the reader does not know is dropped by parsePanelInstance, not an error.",
     "task.setBlocked output": "A panel kind renamed with SuperSlay → Slay Mode ('superslay-*' → 'slay-mode-*', in the PanelKind union of a task's panel_layout). Those kinds live in Slay Mode's own layout (a setting), never in a task's; and a layout instance of a kind the reader does not know is dropped by parsePanelInstance, not an error.",
     "task.snooze output": "A panel kind renamed with SuperSlay → Slay Mode ('superslay-*' → 'slay-mode-*', in the PanelKind union of a task's panel_layout). Those kinds live in Slay Mode's own layout (a setting), never in a task's; and a layout instance of a kind the reader does not know is dropped by parsePanelInstance, not an error.",
-    "task.triage output": "A panel kind renamed with SuperSlay → Slay Mode ('superslay-*' → 'slay-mode-*', in the PanelKind union of a task's panel_layout). Those kinds live in Slay Mode's own layout (a setting), never in a task's; and a layout instance of a kind the reader does not know is dropped by parsePanelInstance, not an error."
+    "task.triage output": "A panel kind renamed with SuperSlay → Slay Mode ('superslay-*' → 'slay-mode-*', in the PanelKind union of a task's panel_layout). Those kinds live in Slay Mode's own layout (a setting), never in a task's; and a layout instance of a kind the reader does not know is dropped by parsePanelInstance, not an error.",
+    "automations.create output": "TriggerType gained 'recurring' (recurring tasks). An older app's triggerDescription falls to `default: return ''`, so a recurring automation shows without its trigger text; nothing throws. Accepted: only the owner runs remote hubs.",
+    "automations.get output": "Same as automations.create output: TriggerType gained 'recurring'; an older app shows no trigger text for it.",
+    "automations.getByProject output": "Same as automations.create output: TriggerType gained 'recurring'; an older app shows no trigger text for it.",
+    "automations.resolveRef output": "Same as automations.create output: TriggerType gained 'recurring'; an older app shows no trigger text for it.",
+    "automations.toggle output": "Same as automations.create output: TriggerType gained 'recurring'; an older app shows no trigger text for it.",
+    "automations.update output": "Same as automations.create output: TriggerType gained 'recurring'; an older app shows no trigger text for it."
   },
   "newClient": {
     "task.getBlockerWaits added": "Gated: the Blocked by section reads it only when the hub has the 'blocker-waits' feature (hubHasFeature); on an older hub blockers show as before.",
