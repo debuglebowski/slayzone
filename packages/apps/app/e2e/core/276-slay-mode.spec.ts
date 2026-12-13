@@ -592,7 +592,7 @@ test.describe('Slay Mode', () => {
   })
 
   test('each opening shows another corner, every one exactly as tall', async ({ mainWindow }) => {
-    const CORNERS = ['ring', 'tile', 'combo', 'neon', 'blade', 'badge', 'stack', 'ember', 'prompt']
+    const CORNERS = ['ring', 'tile', 'combo', 'neon', 'blade', 'badge', 'stack', 'ember']
     const title = mainWindow.getByTestId('slay-mode-title')
     const seen: string[] = []
     for (let i = 0; i < 6; i++) {

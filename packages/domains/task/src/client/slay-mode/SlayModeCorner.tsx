@@ -1,5 +1,5 @@
 import { Swords } from 'lucide-react'
-import type { SlayModeCorner as Corner } from '@slayzone/tabs-state'
+import { type SlayModeCorner as Corner, toSlayModeCorner } from '@slayzone/tabs-state'
 import { useNow } from '@slayzone/ui'
 import { restProgress } from './SlayModeRest'
 import { SlayModeTip } from './SlayModeTip'
@@ -23,7 +23,7 @@ function cornerTip(corner: Corner, waiting: number, slain: number): string {
 }
 
 /**
- * Slay Mode's name, top left: one of nine looks (`corner`, a different one each time
+ * Slay Mode's name, top left: one of eight looks (`corner`, a different one each time
  * Slay Mode opens), each in the current task's project color and exactly as tall as
  * the others. Ring shows the rest meter (filling toward the next break), Badge the tasks waiting, Combo the
  * tasks slain. The looks are drawn in CSS (theme-css, `.smc-*`). Its tip says which,
@@ -41,9 +41,9 @@ export function SlayModeCorner({
   return <SlayModeCornerLook {...props} meter={restProgress(rest, useNow(1000))} />
 }
 
-/** The corner as drawn; `meter`: Ring's fill, 0–1. */
+/** The corner as drawn; `meter`: Ring's fill, 0–1. A look no longer offered draws Ring. */
 export function SlayModeCornerLook({
-  corner,
+  corner: look,
   meter,
   waiting,
   slain
@@ -53,6 +53,7 @@ export function SlayModeCornerLook({
   waiting: number
   slain: number
 }): React.JSX.Element {
+  const corner = toSlayModeCorner(look)
   return (
     <SlayModeTip tip={cornerTip(corner, waiting, slain)} shortcut="slay-mode">
       <span data-testid="slay-mode-title" data-corner={corner} className="ssc window-no-drag">
@@ -149,13 +150,6 @@ export function SlayModeCornerLook({
               </span>
               <span className="smc-ember-word">Slay Mode</span>
             </>
-          )}
-          {corner === 'prompt' && (
-            <span className="smc-prompt">
-              <span className="smc-prompt-sig">❯</span>
-              <span className="smc-prompt-txt">slay-mode</span>
-              <span className="smc-prompt-caret" />
-            </span>
           )}
         </span>
       </span>

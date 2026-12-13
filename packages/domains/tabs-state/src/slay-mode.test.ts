@@ -40,7 +40,8 @@ import {
   type SlayModeTask,
   type WaitingTask,
   nextSlayModeCorner,
-  SLAY_MODE_CORNERS
+  SLAY_MODE_CORNERS,
+  toSlayModeCorner
 } from './slay-mode'
 import { slayModePanelsOnScreen } from './slay-mode-layout'
 import { panelColumns } from './slay-mode-layout.testing'
@@ -891,7 +892,7 @@ describe('settings', () => {
 })
 
 describe('corner', () => {
-  it('is one of the nine, never the one shown last time', () => {
+  it('is one of the eight, never the one shown last time', () => {
     expect(SLAY_MODE_CORNERS).toEqual([
       'ring',
       'tile',
@@ -900,8 +901,7 @@ describe('corner', () => {
       'blade',
       'badge',
       'stack',
-      'ember',
-      'prompt'
+      'ember'
     ])
     for (const previous of SLAY_MODE_CORNERS)
       for (const r of [0, 0.3, 0.5, 0.999999]) {
@@ -913,14 +913,24 @@ describe('corner', () => {
 
   it('reaches every other corner', () => {
     const seen = new Set(
-      Array.from({ length: 8 }, (_, i) => nextSlayModeCorner('ring', () => i / 8))
+      Array.from({ length: 7 }, (_, i) => nextSlayModeCorner('ring', () => i / 7))
     )
     expect([...seen].sort()).toEqual(SLAY_MODE_CORNERS.filter((c) => c !== 'ring').sort())
   })
 
-  it('without a last one, any of the nine', () => {
+  it('without a last one, any of the eight', () => {
     expect(nextSlayModeCorner(null, () => 0)).toBe('ring')
-    expect(nextSlayModeCorner(null, () => 0.999999)).toBe('prompt')
+    expect(nextSlayModeCorner(null, () => 0.999999)).toBe('ember')
+  })
+
+  it('after a look no longer offered (the removed prompt), any of the eight', () => {
+    for (const r of [0, 0.5, 0.999999])
+      expect(SLAY_MODE_CORNERS).toContain(nextSlayModeCorner('prompt', () => r))
+  })
+
+  it('a look no longer offered shows as Ring', () => {
+    for (const c of SLAY_MODE_CORNERS) expect(toSlayModeCorner(c)).toBe(c)
+    for (const v of ['prompt', '', null, undefined, 3]) expect(toSlayModeCorner(v)).toBe('ring')
   })
 })
 

@@ -124,7 +124,7 @@ export const slayModeLengthLabel = (minutes: number): string =>
 export const SLAY_MODE_COUNTDOWN_MS = 3_000
 
 /**
- * The top-left corner Slay Mode shows its name in: one of nine looks, a different one
+ * The top-left corner Slay Mode shows its name in: one of eight looks, a different one
  * each time Slay Mode opens. Every one is as tall as the others.
  */
 export const SLAY_MODE_CORNERS = [
@@ -135,14 +135,23 @@ export const SLAY_MODE_CORNERS = [
   'blade',
   'badge',
   'stack',
-  'ember',
-  'prompt'
+  'ember'
 ] as const
 export type SlayModeCorner = (typeof SLAY_MODE_CORNERS)[number]
 
-/** The corner for this opening: any of the nine but `previous` (the last one shown). */
+/** A corner as drawn: a look no longer offered (e.g. the removed `prompt`) shows as Ring. */
+export function toSlayModeCorner(value: unknown): SlayModeCorner {
+  return (SLAY_MODE_CORNERS as readonly unknown[]).includes(value)
+    ? (value as SlayModeCorner)
+    : 'ring'
+}
+
+/**
+ * The corner for this opening: any of the eight but `previous` (the last one shown). A
+ * `previous` no longer offered (e.g. the removed `prompt`) excludes nothing.
+ */
 export function nextSlayModeCorner(
-  previous: SlayModeCorner | null,
+  previous: string | null,
   random: () => number = Math.random
 ): SlayModeCorner {
   const pool = SLAY_MODE_CORNERS.filter((c) => c !== previous)

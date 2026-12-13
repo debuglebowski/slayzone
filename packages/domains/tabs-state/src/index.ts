@@ -259,6 +259,7 @@ export {
   SLAY_MODE_SORT_FIELDS,
   SLAY_MODE_CORNERS,
   nextSlayModeCorner,
+  toSlayModeCorner,
   type SlayModeCorner,
   needsYouSince,
   nextInQueue,

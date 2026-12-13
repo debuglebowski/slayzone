@@ -1306,7 +1306,7 @@
   [data-slay-mode-body]::after { animation: none; }
 }
 
-/* Slay Mode's corner (SlayModeCorner.tsx): nine looks of its name, in the shown task's
+/* Slay Mode's corner (SlayModeCorner.tsx): eight looks of its name, in the shown task's
    project color (--slay-mode-glow), all exactly 32px tall — the header never moves. */
 .ssc {
   --smc-c: var(--slay-mode-glow, var(--ring));
@@ -1653,42 +1653,6 @@
   filter: drop-shadow(0 2px 8px color-mix(in oklab, var(--smc-c) 45%, transparent));
 }
 
-.smc-prompt {
-  display: inline-flex;
-  height: 30px;
-  align-items: center;
-  gap: 8px;
-  padding: 0 11px;
-  border: 1px solid color-mix(in oklab, var(--smc-c) 40%, var(--border));
-  border-radius: 8px;
-  font: 600 14px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
-  color: var(--foreground);
-  background: color-mix(in oklab, var(--smc-c) 8%, var(--surface-0));
-  box-shadow:
-    0 0 22px -8px var(--smc-c),
-    inset 0 0 12px -6px var(--smc-c);
-}
-.smc-prompt-sig {
-  color: var(--smc-c);
-  text-shadow: 0 0 8px var(--smc-c);
-}
-.smc-prompt-txt {
-  display: inline-block;
-  width: 9ch;
-  overflow: hidden;
-  white-space: nowrap;
-  animation: smc-type calc(36s / var(--smc-speed)) steps(9) infinite;
-}
-.smc-prompt-caret {
-  width: 8px;
-  height: 15px;
-  margin-left: -6px;
-  border-radius: 1px;
-  background: var(--smc-c);
-  box-shadow: 0 0 8px var(--smc-c);
-  animation: smc-blink 1.05s steps(1) infinite;
-}
-
 @keyframes smc-breathe {
   0%, 100% { opacity: 0.55; scale: 0.92; }
   50% { opacity: 1; scale: 1.08; }
@@ -1738,18 +1702,9 @@
   12% { opacity: 1; }
   100% { translate: var(--dx) -30px; scale: 0.2; opacity: 0; }
 }
-@keyframes smc-type {
-  0% { width: 0; }
-  25%, 85% { width: 9ch; }
-  95%, 100% { width: 0; }
-}
-@keyframes smc-blink {
-  50% { opacity: 0; }
-}
 @media (prefers-reduced-motion: reduce) {
   .ssc *, .ssc *::before, .ssc *::after { animation: none !important; }
   .smc-blade::after { display: none; }
-  .smc-prompt-txt { width: 9ch; }
 }
 
 /* ───────────── Slay Mode: all slain, the victory ─────────────
