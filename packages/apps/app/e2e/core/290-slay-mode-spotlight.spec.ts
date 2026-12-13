@@ -141,17 +141,10 @@ test.describe('Slay Mode spotlight', () => {
     await expect.poll(() => box(mainWindow, 'agent')).toEqual(agentBefore)
   })
 
-  test('the header toggle and the menu item switch it too', async ({ mainWindow }) => {
+  test('the header toggle switches it too', async ({ mainWindow }) => {
     await spotlightButton(mainWindow).click()
     await expectLit(mainWindow)
     await spotlightButton(mainWindow).click()
-    await expectLayout(mainWindow)
-
-    await mainWindow.getByTestId('slay-mode-menu').click()
-    await mainWindow.getByTestId('slay-mode-spotlight-toggle').click()
-    await expect(mainWindow.getByRole('menu')).toBeHidden()
-    await expectLit(mainWindow)
-    await press(mainWindow, 's')
     await expectLayout(mainWindow)
   })
 

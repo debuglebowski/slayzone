@@ -10,12 +10,23 @@ import {
 /** One key per entry of a row: ⇧Esc is one key, J K are two. */
 export type Row = { keys: string[]; label: string }
 
+/** The task's fields, each its own dialog (number keys pick, 0 clears). */
+const EDIT_TASK: Row[] = [
+  { keys: ['P'], label: 'Priority' },
+  { keys: ['X'], label: 'Size' },
+  { keys: ['C'], label: 'Status' },
+  { keys: ['#'], label: 'Tags' },
+  { keys: ['U'], label: 'Due date' }
+]
+
 const ON_SLAY_MODE: Row[] = [
   { keys: ['J', 'K'], label: 'Next / previous task' },
   { keys: ['A'], label: 'Acknowledge' },
   { keys: ['H'], label: 'Snooze' },
   { keys: ['B'], label: 'Blocked on… (back once it clears; acknowledges); all slain: a break' },
   { keys: ['D'], label: 'Done' },
+  { keys: ['N'], label: 'Not now: behind its group' },
+  { keys: ['R'], label: 'Clear not now' },
   { keys: ['Z', '⌘Z'], label: 'Undo the last action' },
   { keys: ['⇧Z', '⇧⌘Z'], label: 'Redo' },
   { keys: ['⏎'], label: 'Into the task' },
@@ -115,6 +126,9 @@ export function SlayModeKeysDialog({
             <Rows title="In the task" rows={inTask} />
             <div className="pt-2 text-xs leading-relaxed text-muted-foreground">
               Every other key goes to the task, and the task’s own shortcuts work as in its tab.
+            </div>
+            <div className="pt-4">
+              <Rows title="Edit the task" rows={EDIT_TASK} />
             </div>
             {eitherMode.length > 0 && (
               <div className="pt-4">

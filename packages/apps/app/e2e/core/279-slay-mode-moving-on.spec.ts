@@ -47,8 +47,9 @@ async function acknowledge(page: Page): Promise<void> {
 
 async function setAdvance(page: Page, advance: 'instant' | 'countdown' | 'manual') {
   await page.getByTestId('slay-mode-menu').click()
+  await page.getByTestId('slay-mode-advance-menu').click()
   await page.getByTestId(`slay-mode-advance-${advance}`).click()
-  await expect(page.getByRole('menu')).toBeHidden()
+  await expect(page.locator('[role="menu"]')).toHaveCount(0)
 }
 
 const mainState = (page: Page, taskId: string) =>

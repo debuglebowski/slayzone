@@ -889,19 +889,61 @@ function compareBy<T extends SlayModeTask>(
 }
 
 /**
+ * Sort fields that put tasks in groups (a few values, many tasks sharing each): Not now
+ * moves a task to the back of its group. The others (Time waiting, Smart, dates, title)
+ * only rank: hardly two tasks tie on them.
+ */
+const GROUPING_SORTS: ReadonlySet<SlayModeSortField> = new Set<SlayModeSortField>([
+  'reason',
+  'project',
+  'status',
+  'tags',
+  'agent',
+  'priority',
+  'estimate',
+  'pinned',
+  'open',
+  'overdue',
+  'controlled',
+  'subtask'
+])
+
+/**
+ * How many of `sorts`, from the first, put tasks in groups: Not now counts right after
+ * them (`slayModeQueue`). None: the whole queue is one group, so Not now goes last.
+ */
+export function notNowAt(sorts: readonly SlayModeSort[]): number {
+  const at = sorts.findIndex((rule) => !GROUPING_SORTS.has(rule.field))
+  return at === -1 ? sorts.length : at
+}
+
+/**
  * The waiting tasks Slay Mode takes you through, in its order: the ones its conditions
  * take, sorted rule after rule; ties: the longest waiting first (unknown times last),
- * then by id.
+ * then by id. `notNow`: tasks put back for this session (N), oldest first — each goes
+ * behind the other tasks of its group (the leading grouping rules, `notNowAt`), in the
+ * order they were put back.
  */
 export function slayModeQueue<T extends SlayModeTask>(
   waiting: readonly WaitingTask<T>[],
   settings: SlayModeRules,
-  facts: SlayModeFacts
+  facts: SlayModeFacts,
+  notNow: readonly string[] = []
 ): WaitingTask<T>[] {
   const taken = waiting.filter((w) => slayModeTakes(settings, w, facts))
   const tie = sortRule('waited')
+  const at = notNowAt(settings.sorts)
+  // Not put back: first (-1); put back: by when.
+  const deferred = new Map(notNow.map((id, i) => [id, i]))
+  const back = (w: WaitingTask<T>): number => deferred.get(w.task.id) ?? -1
   return taken.sort((a, b) => {
-    for (const rule of settings.sorts) {
+    for (let i = 0; i <= settings.sorts.length; i++) {
+      if (i === at && notNow.length) {
+        const d = back(a) - back(b)
+        if (d) return d
+      }
+      const rule = settings.sorts[i]
+      if (!rule) break
       const d = compareBy(rule, a, b, facts)
       if (d) return d
     }

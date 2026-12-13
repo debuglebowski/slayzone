@@ -169,7 +169,10 @@ test.describe('Slay Mode rest', () => {
 
       // The Timeline: the calendar's lane, Lunch a rest (the default rules).
       await mainWindow.getByTestId('slay-mode-toggle-timeline').click()
-      const lunch = mainWindow.getByTestId('timeline-event').filter({ hasText: 'Lunch' })
+      // The completed event can fall on the previous day when the suite runs after midnight.
+      await mainWindow.getByTestId('timeline-range').click()
+      await mainWindow.getByTestId('timeline-range-24h').click()
+      const lunch = mainWindow.getByTestId('timeline-calendar').getByTitle(/^Lunch ·/)
       await expect(lunch).toHaveAttribute('data-kind', 'rest')
       await mainWindow.getByTestId('slay-mode-toggle-timeline').click()
 

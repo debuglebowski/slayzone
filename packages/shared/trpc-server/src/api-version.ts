@@ -156,7 +156,10 @@ export const HUB_FEATURES = [
   'task-automations',
   /** `slack.*`: the hub's Slack app (tokens, main project, linked channels). An older hub
    *  has none: Settings › Slack says to update it. */
-  'slack-app'
+  'slack-app',
+  /** `history.slayMode.addEvents` accepts field edits and Not now queue actions.
+   *  The app keeps those entries in its window when the hub predates them. */
+  'slay-mode-history-edit-and-queue'
 ] as const
 export type HubFeature = (typeof HUB_FEATURES)[number]
 

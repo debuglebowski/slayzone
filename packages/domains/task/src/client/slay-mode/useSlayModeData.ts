@@ -28,6 +28,7 @@ import type { Tag } from '@slayzone/tags/shared'
 import { useTaskBlockers, useTerminalStateStore } from '@slayzone/terminal'
 import { useNow } from '@slayzone/ui'
 import { useBoardReports } from '../views/useBoardReports'
+import { useSlayMode } from './slayModeStore'
 
 /** setTimeout's longest delay; a later snooze re-arms when it fires. */
 const MAX_TIMEOUT_MS = 2 ** 31 - 1
@@ -35,7 +36,10 @@ const MAX_TIMEOUT_MS = 2 ** 31 - 1
 /** The board Slay Mode walks: every hub's tasks and projects, from the composing app. */
 export interface SlayModeBoard {
   tasks: readonly Task[]
-  projects: readonly Pick<Project, 'id' | 'name' | 'color' | 'columns_config' | 'sort_order'>[]
+  projects: readonly Pick<
+    Project,
+    'id' | 'name' | 'color' | 'columns_config' | 'sort_order' | 'estimate_scale'
+  >[]
   /** Every tag (the Tags condition and sort offer them); absent: none. */
   tags?: readonly Pick<Tag, 'id' | 'name' | 'color'>[]
   /** Each task's tag ids; absent: no task has tags. */
@@ -115,6 +119,8 @@ export function useSlayModeData(
     controls: (want.controls ?? true) && usesControlled(settings)
   })
   const tabs = useTabStore((s) => s.tabs)
+  // Not now (N): put back for this session.
+  const notNow = useSlayMode((s) => s.notNow)
   // "Waiting at least 30 min" and Overdue move with the clock; a minute is fine enough.
   const clock = useNow(60_000)
   const columnsOf = new Map(board.projects.map((p) => [p.id, p.columns_config]))
@@ -155,7 +161,7 @@ export function useSlayModeData(
       nextTurnTimeEstimateOf: (id) => byId.get(id)?.next_turn_time_estimate_minutes ?? null
     }
   }
-  const queue = slayModeQueue(waiting, settings, facts)
+  const queue = slayModeQueue(waiting, settings, facts, notNow)
   const { snoozed, blocked } = snoozedAndBlockedTasks(waitingInput, settings, facts)
   const away = new Set([...snoozed, ...blocked].map((t) => t.id))
   let workingCount = 0

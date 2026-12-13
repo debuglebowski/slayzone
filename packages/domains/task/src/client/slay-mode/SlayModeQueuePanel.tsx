@@ -36,6 +36,7 @@ import { describeBlocked, type BlockerLookup } from '../blocked-describe'
 import { describeSnooze } from '../snooze-describe'
 import { useTRPC } from '../trpc'
 import { useHubHasFeature } from '../useHubHasFeature'
+import { useSlayMode } from './slayModeStore'
 import type { SlayModeBoard } from './useSlayModeData'
 import { SlayModeTip } from './SlayModeTip'
 import { SmartChipRow, smartBreakdown, type SmartChips } from './smartChips'
@@ -373,6 +374,8 @@ function QueueRow({
   wakeKind: 'unsnooze' | 'unblock'
 }): React.JSX.Element {
   const state = useTerminalStateStore((s) => s.byId[mainAgentSessionId(task)])
+  // Set aside this session (N): shown dimmed, behind its group.
+  const notNow = useSlayMode((s) => s.notNow.includes(task.id))
   return (
     <ContextMenu>
       <SlayModeTip
@@ -381,6 +384,7 @@ function QueueRow({
           project?.name,
           `agent ${(getTerminalStateStyle(state)?.label ?? 'not started').toLowerCase()}`,
           age && `waiting ${age}`,
+          notNow && 'not now (R puts it back)',
           wait?.long,
           chips && smartBreakdown(chips)
         ]
@@ -397,13 +401,15 @@ function QueueRow({
             type="button"
             data-testid={`slay-mode-queue-row-${task.id}`}
             data-active={active ? '' : undefined}
+            data-not-now={notNow ? '' : undefined}
             aria-current={active ? 'true' : undefined}
             onClick={onPick}
             className={cn(
               'flex h-8 w-full items-center gap-2 rounded-md border border-transparent px-1.5 text-left text-sm transition-colors',
               active
                 ? 'bg-accent text-foreground in-data-[mode=control]:border-ring/55'
-                : 'text-muted-foreground hover:bg-accent/40 hover:text-foreground'
+                : 'text-muted-foreground hover:bg-accent/40 hover:text-foreground',
+              notNow && !active && 'opacity-50'
             )}
           >
             <TerminalProgressDot state={state} alwaysShow noTooltip size={8} activeSize={12} />

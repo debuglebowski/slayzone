@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { dropdownMenuKit, MountWhenOpened, safeClipboardWriteText, toast } from '@slayzone/ui'
 import {
   mainAgentSessionId,
@@ -24,7 +24,12 @@ import { useLiveSessionTaskIds, useSessionStateRaw } from '@slayzone/terminal/cl
 import { useTRPC, useTRPCClient } from './trpc'
 import { confirmTaskCompletion } from './completeOpenSubtasks'
 import { acknowledgeTasks, setTasksBlocked, snoozeTasks } from './taskActions'
-import { landedPatches, type TaskChange, type TaskChangePatch } from './slay-mode/taskChange'
+import {
+  landedPatches,
+  type TaskChange,
+  type TaskChangePatch,
+  type TaskEditField
+} from './slay-mode/taskChange'
 import { blockerLinksExtra, writeBlockerLinks } from './slay-mode/taskWake'
 import type { TaskActionOptions } from './slay-mode/slayModePage'
 import { TaskActionsMenuItems, type TaskActionsMenuItemsProps } from './TaskActionsMenuItems'
@@ -35,6 +40,17 @@ import type { TaskWatch } from './TaskWatchPicker'
 import { useHubHasFeature } from './useHubHasFeature'
 import { useOtherHubProjects, useProjectsOnTaskHub } from './MoveTaskDialog'
 import { useAgentPause } from './useAgentPause'
+
+/**
+ * A field set by hand (Slay Mode's P X C # U): its new value, and `label` — the value
+ * as shown (the history's "Priority: High"; null: cleared).
+ */
+export type TaskFieldEdit =
+  | { field: 'priority'; value: number; label: string }
+  | { field: 'size'; value: number | null; label: string | null }
+  | { field: 'due'; value: string | null; label: string | null }
+  | { field: 'status'; value: string; label: string }
+  | { field: 'tags'; initial: readonly string[]; value: readonly string[] }
 
 export interface TaskPageActionsInput {
   task: Task | null
@@ -94,6 +110,12 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
    * On a hub without 'blocked-until', toggles the flag as `setBlocked` does.
    */
   openBlocked: () => Promise<TaskChange | null>
+  /**
+   * Sets a field (`TaskFieldEdit`), as undo can take it back: an `edit` change. A
+   * completed status goes through Done's gate (open subtasks ask first) and is a `done`
+   * change. What it changed, once it landed (null: cancelled or failed).
+   */
+  editField: (edit: TaskFieldEdit, options?: TaskActionOptions) => Promise<TaskChange | null>
 } {
   const { task } = input
   const trpc = useTRPC()
@@ -104,6 +126,7 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
   const moveTargets = useProjectsOnTaskHub(projects, task ? [task.id] : [])
   const { mutateAsync: updateTask } = useMutation(trpc.task.update.mutationOptions())
   const { mutateAsync: setTagsForTask } = useMutation(trpc.tags.setForTask.mutationOptions())
+  const queryClient = useQueryClient()
   // The page runs in its task's hub scope: these reach the hub that owns the task.
   const { mutateAsync: shutdownAgents } = useMutation(trpc.pty.killTask.mutationOptions())
   // Undefined on a hub without 'agent-pause': no Pause item there.
@@ -130,7 +153,8 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
       acknowledgeable: false,
       markDone: async () => null,
       setBlocked: async () => null,
-      openBlocked: async () => null
+      openBlocked: async () => null,
+      editField: async () => null
     }
   const acknowledgeable = canAcknowledge(task, mainState, statusStage(task.status, input.columns))
   // Snoozed: neither unread nor unacknowledged (snooze.ts), so neither action is offered.
@@ -352,6 +376,75 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
       )
   }
 
+  /** The task's tags become `tagIds`: the write, and the page and its query told. */
+  const writeTags = async (tagIds: string[]): Promise<void> => {
+    await trpcClient.tags.setForTask.mutate({ taskId: task.id, tagIds })
+    input.onTagsChange(tagIds)
+    void queryClient.invalidateQueries(trpc.tags.getForTask.queryFilter({ taskId: task.id }))
+  }
+
+  const editField = async (
+    edit: TaskFieldEdit,
+    options?: TaskActionOptions
+  ): Promise<TaskChange | null> => {
+    const payload = (field: TaskEditField, to: string | null) => ({ field, to })
+    switch (edit.field) {
+      case 'priority':
+        trackTask(task.id, 'task_priority_changed', { priority: String(edit.value) })
+        return change('edit', { priority: edit.value }, payload('priority', edit.label))
+      case 'size':
+        return change('edit', { taskSizeEstimate: edit.value }, payload('size', edit.label))
+      case 'due':
+        if (edit.value) trackTask(task.id, 'due_date_set')
+        return change('edit', { dueDate: edit.value }, payload('due', edit.label))
+      case 'status':
+        // Completing: Done's gate, its subtasks and its tab (`setStatus`).
+        if (isCompletedStatus(edit.value, input.columns)) return setStatus(edit.value, options)
+        trackTask(task.id, 'task_status_changed', { from: task.status, to: edit.value })
+        return change('edit', { status: edit.value }, payload('status', edit.label))
+      case 'tags': {
+        const add = edit.value.filter((id) => !edit.initial.includes(id))
+        const remove = edit.initial.filter((id) => !edit.value.includes(id))
+        if (!add.length && !remove.length) return null
+        const read = async (): Promise<string[]> =>
+          (await trpcClient.tags.getForTask.query({ taskId: task.id })).map((tag) => tag.id)
+        // Apply the toggles to the latest assignment so a tag changed elsewhere stays put.
+        return read()
+          .then(async (before): Promise<TaskChange | null> => {
+            const added = add.filter((id) => !before.includes(id))
+            const removed = before.filter((id) => remove.includes(id))
+            if (!added.length && !removed.length) return null
+            const after = [...before.filter((id) => !removed.includes(id)), ...added]
+            await writeTags(after)
+            if (added.length) trackTask(task.id, 'tag_assigned')
+            return {
+              kind: 'edit',
+              taskId: task.id,
+              before: {},
+              after: {},
+              payload: { field: 'tags', added: added.length, removed: removed.length },
+              extra: {
+                holds: async (which) => {
+                  const expected = which === 'undo' ? after : before
+                  const current = await read()
+                  return (
+                    current.length === expected.length &&
+                    current.every((id) => expected.includes(id))
+                  )
+                },
+                undo: () => writeTags(before),
+                redo: () => writeTags(after)
+              }
+            }
+          })
+          .catch(() => {
+            toast.error("Couldn't change the task's tags")
+            return null
+          })
+      }
+    }
+  }
+
   const toggleTag = (tagId: string, checked: boolean): void => {
     if (checked) trackTask(task.id, 'tag_assigned')
     const next = checked
@@ -482,7 +575,16 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
     </>
   )
 
-  return { items, dialogs, acknowledge, acknowledgeable, markDone, setBlocked, openBlocked }
+  return {
+    items,
+    dialogs,
+    acknowledge,
+    acknowledgeable,
+    markDone,
+    setBlocked,
+    openBlocked,
+    editField
+  }
 }
 
 /**

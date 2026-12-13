@@ -162,7 +162,11 @@ vi.mock('@slayzone/projects-contracts', () => ({
   resolveRepoPath: () => ({ path: null, detected: false }),
   taskProjectRoot: () => projectRootMock.value,
   placementOn: () => null,
-  workComputerId: () => null
+  workComputerId: () => null,
+  parseEstimateScale: () => null,
+  estimateOptions: () => [],
+  formatEstimate: () => '',
+  getFirstCompletedStatus: () => 'done'
 }))
 
 // The real contracts (the panel layout model is pure) with a few fixed values.

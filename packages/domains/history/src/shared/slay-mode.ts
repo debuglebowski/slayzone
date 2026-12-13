@@ -18,6 +18,11 @@ export const SLAY_MODE_HISTORY_KINDS = [
   'block',
   'unblock',
   'done',
+  // A field set by hand (P X C # U): { field, to } — `to` as shown. Undoes.
+  'edit',
+  // Session-only queue changes (N and R); the clear records how many were set aside.
+  'not-now',
+  'clear-not-now',
   // A task shown: you moved on (J), back (K), picked it, or Slay Mode moved on.
   'show',
   // A task you answered: it stopped waiting on you (the session's slain count).

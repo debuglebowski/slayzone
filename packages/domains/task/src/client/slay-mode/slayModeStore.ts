@@ -76,6 +76,12 @@ export interface SlayModeState {
   emptySince: number
   /** The last time the last task in line was slain, and the look it played (`nextVictoryLook`). */
   victory: SlayModeVictory | null
+  /**
+   * Tasks put back this session (Not now, N), oldest first: each waits behind the other
+   * tasks of its group (`slayModeQueue`). Clear not now (R) empties it; so does a new
+   * session.
+   */
+  notNow: readonly string[]
 }
 
 export type SlayModeFocus = 'control' | 'task'
@@ -96,7 +102,8 @@ let state: SlayModeState = {
   triaging: false,
   corner: nextSlayModeCorner(null),
   emptySince: 0,
-  victory: null
+  victory: null,
+  notNow: []
 }
 const listeners = new Set<() => void>()
 const subscribe = (listener: () => void): (() => void) => {
@@ -147,12 +154,13 @@ export function closeSlayMode(): void {
 /** Follow the saved flag: opened (by you, or a launch restoring it) starts a session. */
 function mirrorOpen(open: boolean): void {
   if (open === state.open) return
-  if (!open) return setSlayModeState({ open: false, session: null })
+  if (!open) return setSlayModeState({ open: false, session: null, notNow: [] })
   setSlayModeState({
     open: true,
     following: true,
     mode: 'control',
     triaging: false,
+    notNow: [],
     corner: nextSlayModeCorner(state.corner),
     session: {
       id: crypto.randomUUID(),
@@ -164,6 +172,20 @@ function mirrorOpen(open: boolean): void {
 }
 mirrorOpen(useTabStore.getState().slayModeOpen)
 useTabStore.subscribe((s) => s.slayModeOpen, mirrorOpen)
+
+/** Every task set aside (N) back in line (R). */
+export function clearNotNow(): void {
+  setSlayModeState({ notNow: [] })
+}
+
+/** Not now (N): move `taskId` behind every task already set aside in its group. */
+export function setNotNow(taskId: string, back: boolean): void {
+  setSlayModeState((s) => {
+    if (back ? s.notNow.at(-1) === taskId : !s.notNow.includes(taskId)) return {}
+    const rest = s.notNow.filter((id) => id !== taskId)
+    return { notNow: back ? [...rest, taskId] : rest }
+  })
+}
 
 export function toggleSlayMode(): void {
   if (state.open) closeSlayMode()

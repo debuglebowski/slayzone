@@ -107,8 +107,9 @@ test.describe('Slay Mode header actions', () => {
     await mainWindow.keyboard.press('ControlOrMeta+Shift+S')
     await expect(slayMode(mainWindow)).toBeVisible()
     await mainWindow.getByTestId('slay-mode-menu').click()
+    await mainWindow.getByTestId('slay-mode-advance-menu').click()
     await mainWindow.getByTestId('slay-mode-advance-instant').click()
-    await expect(mainWindow.getByRole('menu')).toBeHidden()
+    await expect(mainWindow.locator('[role="menu"]')).toHaveCount(0)
   })
 
   test.afterAll(async ({ mainWindow }) => {
@@ -177,14 +178,14 @@ test.describe('Slay Mode header actions', () => {
     const shown = (await shownTaskId(mainWindow))!
     await action(mainWindow, 'snooze').click()
     const input = mainWindow.getByTestId('snooze-input')
-    await input.fill('in 2 days')
+    await input.fill('in 150 minutes')
     await input.press('Enter')
     await expect(value(mainWindow, 'waiting')).toHaveText('0')
     // Out of the queue, into the Queue panel's Snoozed group, with when it wakes.
     const snoozed = mainWindow.getByTestId('slay-mode-queue-snoozed')
     await unfold(snoozed)
     const row = snoozed.getByTestId(`slay-mode-queue-row-${shown}`)
-    await expect(row.getByTestId('slay-mode-queue-row-wait')).toHaveText('1d')
+    await expect(row.getByTestId('slay-mode-queue-row-wait')).toHaveText('2h')
     await expect(row.getByTestId('slay-mode-queue-row-wait')).toHaveAttribute(
       'aria-label',
       /^Snoozed until /

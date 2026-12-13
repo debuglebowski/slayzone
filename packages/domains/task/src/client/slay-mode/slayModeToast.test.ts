@@ -83,6 +83,35 @@ describe('Slay Mode action toasts: from what an action changed', () => {
   })
 })
 
+describe('Slay Mode action toasts: field edits and not now', () => {
+  const base = { taskId: 't1', before: {}, after: {}, kind: 'edit' as const }
+  it('a field set: its name and the value shown', () => {
+    const change = { ...base, payload: { field: 'priority', to: 'High' } }
+    expect(slayModeChangeText(change, 'Fix login', NOW)).toBe('Set priority of "Fix login" to High')
+  })
+
+  it('a field cleared', () => {
+    const change = { ...base, payload: { field: 'due', to: null } }
+    expect(slayModeChangeText(change, 'Fix login', NOW)).toBe('Cleared due date of "Fix login"')
+  })
+
+  it('tags: what was added and removed', () => {
+    const change = { ...base, payload: { field: 'tags', added: 2, removed: 1 } }
+    expect(slayModeChangeText(change, 'Fix login', NOW)).toBe(
+      'Tags of "Fix login": 2 added, 1 removed'
+    )
+  })
+
+  it('not now, and clearing it', () => {
+    expect(slayModeActionText({ kind: 'notnow', title: 'Fix login', now: NOW })).toBe(
+      'Not now: "Fix login" waits behind its group'
+    )
+    expect(slayModeActionText({ kind: 'clearnotnow', title: '', count: 3, now: NOW })).toBe(
+      '3 tasks back in line'
+    )
+  })
+})
+
 describe('Slay Mode action toasts: one at a time', () => {
   beforeEach(() => toast.mockClear())
 

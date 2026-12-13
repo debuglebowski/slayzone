@@ -58,4 +58,19 @@ describe('task changes (Slay Mode undo)', () => {
     expect(landedPatches(task, written, acked)).toEqual(expected)
     expect(landedPatches(task, written, null)).toEqual(expected)
   })
+
+  it('field edits: priority, size, due date undo, and refuse once changed since', () => {
+    const fields = { ...task, priority: 3, task_size_estimate: null, due_date: null }
+    expect(taskPatchOf(fields, { priority: 1 })).toEqual({ priority: 3 })
+    expect(taskPatchOf(fields, { taskSizeEstimate: 5 })).toEqual({ taskSizeEstimate: null })
+    expect(taskPatchOf(fields, { dueDate: '2026-12-20' })).toEqual({ dueDate: null })
+    expect(taskHolds({ ...fields, priority: 1 }, { priority: 1 })).toBe(true)
+    expect(taskHolds({ ...fields, priority: 2 }, { priority: 1 })).toBe(false)
+    expect(taskHolds({ ...fields, task_size_estimate: 8 }, { taskSizeEstimate: 5 })).toBe(false)
+    expect(taskHolds({ ...fields, due_date: '2026-12-21' }, { dueDate: '2026-12-20' })).toBe(false)
+  })
+
+  it('an edit writing no field (tags) holds', () => {
+    expect(taskHolds(task, {})).toBe(true)
+  })
 })
