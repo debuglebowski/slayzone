@@ -127,9 +127,10 @@ export function useTabLifecycle({
     for (const tab of prev) {
       if (tab.type !== 'task') continue
       if (!tabs.some((t) => t.type === 'task' && t.taskId === tab.taskId)) {
-        const hubId = hubIdByTask?.get(tab.taskId)
+        // Same key the page read it by: a task with no hub entry is the default hub's.
+        const hubId = hubIdByTask?.get(tab.taskId) ?? defaultHubId
         taskDetailCache.evict('taskDetail', tab.taskId, hubId)
-        const queryClient = fed?.resolve(hubId ?? defaultHubId)?.queryClient
+        const queryClient = fed?.resolve(hubId)?.queryClient
         if (queryClient) dropTaskScopedQueries(queryClient, tab.taskId)
       }
     }

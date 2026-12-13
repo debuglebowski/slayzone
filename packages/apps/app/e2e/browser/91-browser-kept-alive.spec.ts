@@ -25,6 +25,7 @@ import {
 import {
   ensureBrowserPanelHidden,
   ensureBrowserPanelVisible,
+  urlInput,
   getActiveViewId,
   getViewsForTask,
   testInvoke,
@@ -142,7 +143,8 @@ test.describe('Browser tabs kept alive off screen', () => {
     await mainWindow.keyboard.press('ControlOrMeta+Shift+S')
     await expect(superslay(mainWindow)).toBeVisible()
     await expect.poll(() => shownTaskId(mainWindow)).toBe(taskA)
-    await ensureBrowserPanelVisible(mainWindow)
+    // Its browser panel as the task saved it: on.
+    await expect(superslayPage(mainWindow, taskA).getByTestId('browser-tab-strip')).toBeVisible()
     viewId = await getActiveViewId(mainWindow, taskA)
     // A's agent opens the page.
     const nav = slay(taskA, 'tasks', 'browser', 'navigate', fixtureUrl)
@@ -153,6 +155,9 @@ test.describe('Browser tabs kept alive off screen', () => {
 
     // Acknowledge: A leaves the queue, SuperSlay moves on and unmounts A's page.
     await press(mainWindow, 'a')
+    // It asks first (294-superslay-confirm): ⏎ runs it.
+    await expect(mainWindow.getByTestId('superslay-confirm-ok')).toBeFocused()
+    await mainWindow.keyboard.press('Enter')
     await expect.poll(() => shownTaskId(mainWindow), { timeout: 15_000 }).not.toBe(taskA)
     await expect(superslayPage(mainWindow, taskA)).toHaveCount(0, { timeout: 15_000 })
 
@@ -177,7 +182,9 @@ test.describe('Browser tabs kept alive off screen', () => {
     await mainWindow.getByTestId('superslay-exit').click()
     await expect(superslay(mainWindow)).toBeHidden()
     await openTaskById(mainWindow, taskA)
-    await ensureBrowserPanelVisible(mainWindow)
+    // Its browser panel as the task saved it: on. (⌘B while the page still loads
+    // would close it once mounted, and a closed panel ends its browser.)
+    await expect(urlInput(mainWindow)).toBeVisible()
     expect(await getViewsForTask(mainWindow, taskA)).toEqual([viewId])
     expect(await js(mainWindow, viewId, 'window.__kept')).toBe(1)
     expect(await js(mainWindow, viewId, "document.getElementById('q').value")).toBe('typed')

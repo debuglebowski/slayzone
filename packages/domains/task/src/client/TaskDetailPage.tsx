@@ -772,8 +772,11 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     tabs: [{ id: 'default', url: 'about:blank', title: 'New Tab' }],
     activeTabId: 'default'
   }
+  // The live row's tabs first: the cached detail can date from the task's first open
+  // (a page mounted later, e.g. in SuperSlay, while its tab stayed open). The cached
+  // value still carries the sibling-browser fallback for a task with none saved.
   const [browserTabs, setBrowserTabs] = useState<BrowserTabsState>(
-    initialData?.browserTabs ?? defaultBrowserTabs
+    task?.browser_tabs ?? initialData?.browserTabs ?? defaultBrowserTabs
   )
 
   // Global panel configuration (which panels are enabled, custom web panels)

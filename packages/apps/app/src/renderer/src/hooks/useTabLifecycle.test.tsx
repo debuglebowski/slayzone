@@ -370,3 +370,33 @@ describe('useTabLifecycle — diagnostics', () => {
     expect(recordTimeline).not.toHaveBeenCalledWith('task_list_shrank', expect.anything())
   })
 })
+
+// A closed tab's cached task detail goes with it, under the key its page read it by:
+// a task with no hub entry is the default hub's. Left behind, the next page of the
+// task (SuperSlay, the tab reopened) started from it: browser tabs as they were when
+// the tab first opened (2026-12-13).
+describe('useTabLifecycle — cached task detail of a closed tab', () => {
+  it("evicts the default hub's entry for a task with no hub entry", async () => {
+    const { taskDetailCache } = await import('@slayzone/task/client/taskDetailCache')
+    const evict = vi.spyOn(taskDetailCache, 'evict')
+    useTabStore.setState({ tabs: [{ type: 'home' }, taskTab('t1')], activeTabIndex: 0 })
+    const props = (tabs: Tab[]): Props => ({
+      tasks: [task('t1')],
+      projects: [],
+      tabs,
+      setTerminalFocusRequests: () => {},
+      hubIdByProject: new Map(),
+      hubIdByTask: new Map(),
+      defaultHubId: LOCAL,
+      registeredHubIds: registered,
+      loadedHubIds: new Set([LOCAL]),
+      onTaskRecovered: recoveredTask
+    })
+    const view = renderHook((p: Props) => useTabLifecycle(p), {
+      initialProps: props(useTabStore.getState().tabs)
+    })
+    view.rerender(props([{ type: 'home' }]))
+    expect(evict).toHaveBeenCalledWith('taskDetail', 't1', LOCAL)
+    evict.mockRestore()
+  })
+})
