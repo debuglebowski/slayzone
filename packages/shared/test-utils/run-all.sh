@@ -766,6 +766,8 @@ run_harness packages/apps/app/src/main/lifecycle/quit-diagnostics.test.ts
 run_harness packages/apps/app/src/main/lifecycle/quit-reap-child.test.ts
 # No page can veto its unload (a veto silently cancelled the window close and the app quit).
 run_harness packages/apps/app/src/main/lifecycle/unload-veto.test.ts
+# The drain's re-quit runs in a later macrotask (an AppKit Cmd+Q lost the quit to the watchdog).
+run_harness packages/apps/app/src/main/lifecycle/quit-sequence.test.ts
 # Background update checks never leave a rejection unhandled (pilot: startup unhandled_rejection).
 run_harness packages/apps/app/src/main/auto-updater.test.ts
 run_harness packages/apps/app/src/main/mac-update-flow.test.ts

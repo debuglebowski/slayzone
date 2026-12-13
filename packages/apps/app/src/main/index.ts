@@ -636,6 +636,7 @@ import {
 import { drainDiagnosticsForQuit } from './lifecycle/quit-diagnostics'
 import { QUIT_CHILD_REAP_MS, reapChildForQuit } from './lifecycle/quit-reap-child'
 import { overrideUnloadVetoes } from './lifecycle/unload-veto'
+import { createQuitDrainGate, createQuitTrace } from './lifecycle/quit-sequence'
 import {
   acquireLockWithSelfHeal,
   lockOutcomeIsAcquired,
@@ -1281,7 +1282,6 @@ function ensureLocalComputerStarted(): Promise<void> {
   })
   return localComputerStartInFlight
 }
-let quitDrainComplete = false
 let quitSubprocessCleanupPromise: Promise<void> | null = null
 const QUIT_SUBPROCESS_TERM_GRACE_MS = 1500
 const QUIT_SUBPROCESS_HARD_TIMEOUT_MS = 5000
@@ -1304,6 +1304,39 @@ const QUIT_DIAGNOSTICS_DRAIN_MS = 2_000
 let willQuitTailStarted = false
 /** Set on the first `before-quit`; never cleared (a started quit always ends the process). */
 let quitRequested = false
+/** The quit's steps; the watchdog's event carries them, naming where a stalled quit stopped. */
+const quitTrace = createQuitTrace(() => Math.round(performance.now()))
+/**
+ * Holds the first before-quit while subprocesses drain, then quits again from a
+ * later macrotask (see lifecycle/quit-sequence.ts: a re-quit nested in AppKit's
+ * before-quit emit was overwritten, and every Cmd+Q hit the watchdog).
+ */
+const quitDrainGate = createQuitDrainGate({
+  drain: () => shutdownSubprocessesForQuit(),
+  requit: () => app.quit(),
+  trace: quitTrace
+})
+/** Every window, for the watchdog's event: what a stalled quit was still waiting on. */
+function describeOpenWindowsForQuit(): Array<Record<string, unknown>> {
+  return BrowserWindow.getAllWindows().map((win) => ({
+    id: win.id,
+    kind:
+      win === mainWindow
+        ? 'main'
+        : win === splashWindow
+          ? 'splash'
+          : isFloatingGlobalAgentPanelWebContents(win.webContents)
+            ? 'floating-agent-panel'
+            : 'other',
+    visible: win.isVisible(),
+    closable: win.isClosable()
+  }))
+}
+/** Trace one window's close during the quit (called once per window). */
+function traceWindowForQuit(win: BrowserWindow): void {
+  win.once('close', () => quitTrace.step('window.close', { windowId: win.id }))
+  win.once('closed', () => quitTrace.step('window.closed', { windowId: win.id }))
+}
 /*
  * Quit worst cases. Every term is a bound, derived where it is defined:
  *  - will-quit tail: reap the hub and the computer in parallel, ≤ QUIT_CHILD_REAP_MS
@@ -4796,6 +4829,9 @@ app
     app.on('activate', function () {
       // On macOS it's common to re-create a window in the app when the
       // dock icon is clicked and there are no other windows open.
+      if (quitRequested) {
+        quitTrace.step('activate', { windowCount: BrowserWindow.getAllWindows().length })
+      }
       if (BrowserWindow.getAllWindows().length === 0) createWindow()
       else presentWindow(mainWindow)
     })
@@ -5251,6 +5287,28 @@ app.on('web-contents-created', (_, wc) => {
 })
 
 app.on('window-all-closed', () => {
+  // Electron emits this only while no quit is in progress: during a quit the last
+  // window's close leads to will-quit instead. So once the quit drain is done (the
+  // re-quit has been issued) and before will-quit, it means Electron dropped the quit
+  // underneath us, and on macOS nothing would quit again until the watchdog. Record
+  // it and quit again; with no window left, nothing can cancel it. (While the drain
+  // still runs, the drain gate's own re-quit is still to come.)
+  if (quitRequested && quitDrainGate.isDrainComplete() && !willQuitTailStarted) {
+    quitTrace.step('window-all-closed.quit-lost')
+    try {
+      recordDiagnosticEvent({
+        level: 'warn',
+        source: 'main',
+        event: 'app.quit_lost',
+        message: 'All windows closed but the quit was no longer in progress; quitting again.',
+        payload: quitTrace.snapshot()
+      })
+    } catch {
+      /* diagnostics unavailable — the re-quit below still runs */
+    }
+    app.quit()
+    return
+  }
   if (process.platform !== 'darwin' || isViteDev) {
     app.quit()
   }
@@ -5293,6 +5351,13 @@ app.on('before-quit', (event) => {
   // From the first quit request on, a hub/computer that exits stays down: the
   // drain below can take seconds, and a respawn in that window outlives a quit
   // that stalls (see QUIT_WATCHDOG_MS).
+  if (!quitRequested) {
+    for (const win of BrowserWindow.getAllWindows()) traceWindowForQuit(win)
+    app.on('browser-window-created', (_event, win) => {
+      quitTrace.step('window.created', { windowId: win.id })
+      traceWindowForQuit(win)
+    })
+  }
   quitRequested = true
   // A staged bundle-id move starts now: the watchdog's app.exit below skips will-quit.
   onQuitCommitted()
@@ -5309,7 +5374,11 @@ app.on('before-quit', (event) => {
           source: 'main',
           event: 'app.quit_watchdog_fired',
           message: `Quit did not complete within ${QUIT_WATCHDOG_MS}ms; forced exit.`,
-          payload: { drainComplete: quitDrainComplete }
+          payload: {
+            drainComplete: quitDrainGate.isDrainComplete(),
+            ...quitTrace.snapshot(),
+            openWindows: describeOpenWindowsForQuit()
+          }
         })
       } catch {
         /* diagnostics unavailable — the console error above still records it */
@@ -5332,12 +5401,7 @@ app.on('before-quit', (event) => {
         .finally(() => app.exit(1))
     }, QUIT_WATCHDOG_MS)
   }
-  if (quitDrainComplete) return
-  event.preventDefault()
-  void shutdownSubprocessesForQuit().finally(() => {
-    quitDrainComplete = true
-    app.quit()
-  })
+  if (quitDrainGate.onBeforeQuit() === 'hold') event.preventDefault()
 })
 
 // Clean up database connection and active processes before quitting
@@ -5347,6 +5411,7 @@ app.on('will-quit', (event) => {
   quitWatchdog = null
   if (willQuitTailStarted) return
   willQuitTailStarted = true
+  quitTrace.step('will-quit')
   // Hold the quit for the async diagnostics tail, then quit again (not app.exit,
   // which would skip the `quit` event other listeners rely on).
   event.preventDefault()
@@ -5369,7 +5434,7 @@ app.on('will-quit', (event) => {
     level: 'info',
     source: 'main',
     event: 'app.will-quit.complete',
-    payload: { version: app.getVersion() }
+    payload: { version: app.getVersion(), ...quitTrace.snapshot() }
   })
   closeArtifactWatcher()
   closeGitWatcher()
