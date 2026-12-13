@@ -98,6 +98,18 @@ export const SUPERSLAY_SLIDES: ReadonlyArray<{ key: SuperSlaySlideStyle; label: 
   { key: 'off', label: 'Off' }
 ]
 
+/**
+ * Where the keys are as a task shows (entering SuperSlay, next / previous, a pick from
+ * the queue): on SuperSlay's controls until you go in (⏎), or in the task's question,
+ * chat or terminal at once.
+ */
+export type SuperSlayTaskFocus = 'unfocused' | 'focused'
+
+export const SUPERSLAY_TASK_FOCUSES: ReadonlyArray<{ key: SuperSlayTaskFocus; label: string }> = [
+  { key: 'unfocused', label: 'Unfocused' },
+  { key: 'focused', label: 'Focused' }
+]
+
 export const SUPERSLAY_ADVANCES: ReadonlyArray<{ key: SuperSlayAdvance; label: string }> = [
   { key: 'instant', label: 'At once' },
   { key: 'countdown', label: 'After 3 s' },
@@ -303,6 +315,11 @@ export interface SuperSlaySettings {
    * "Don't show again", or Settings › SuperSlay.
    */
   confirm: Record<SuperSlayConfirmAction, boolean>
+  /**
+   * How a task shows: unfocused (the keys SuperSlay's until ⏎) or focused (the keys in
+   * its question, chat or terminal). ⇧Esc and a click outside the task leave it either way.
+   */
+  taskFocus: SuperSlayTaskFocus
 }
 
 /** The header's actions SuperSlay asks about before running them. */
@@ -332,7 +349,8 @@ export const DEFAULT_SUPERSLAY_SETTINGS: SuperSlaySettings = {
   historyKeepDays: 0,
   spotlight: false,
   slide: 'vertical',
-  confirm: { acknowledge: true, done: true }
+  confirm: { acknowledge: true, done: true },
+  taskFocus: 'unfocused'
 }
 
 const oneOf = <K extends string>(
@@ -452,7 +470,8 @@ export function parseSuperSlaySettings(raw: string | null | undefined): SuperSla
         : d.historyKeepDays,
     spotlight: typeof value.spotlight === 'boolean' ? value.spotlight : d.spotlight,
     slide: oneOf(SUPERSLAY_SLIDES, value.slide, d.slide),
-    confirm: parseConfirm(value.confirm)
+    confirm: parseConfirm(value.confirm),
+    taskFocus: oneOf(SUPERSLAY_TASK_FOCUSES, value.taskFocus, d.taskFocus)
   }
 }
 

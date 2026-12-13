@@ -26,6 +26,7 @@ import {
 import {
   SUPERSLAY_ADVANCES,
   SUPERSLAY_SLIDES,
+  SUPERSLAY_TASK_FOCUSES,
   SUPERSLAY_CONFIRM_ACTIONS,
   SUPERSLAY_CONDITION_FIELDS,
   SUPERSLAY_REASONS,
@@ -327,8 +328,8 @@ export function SuperSlaySettingsPage(): React.JSX.Element {
             <Section
               id="moving"
               title="Moving on"
-              tip="When SuperSlay moves on to the next task, and how the next one comes in"
-              summary={`${SUPERSLAY_ADVANCES.find((a) => a.key === settings.advance)?.label} · slide ${SUPERSLAY_SLIDES.find((x) => x.key === settings.slide)?.label.toLowerCase()}`}
+              tip="When SuperSlay moves on to the next task, how the next one comes in, and whether it starts with the keys in it (Focused) or on SuperSlay's controls until ⏎ (Unfocused)"
+              summary={`${SUPERSLAY_ADVANCES.find((a) => a.key === settings.advance)?.label} · slide ${SUPERSLAY_SLIDES.find((x) => x.key === settings.slide)?.label.toLowerCase()} · ${SUPERSLAY_TASK_FOCUSES.find((x) => x.key === settings.taskFocus)?.label.toLowerCase()}`}
               defaultOpen={false}
             >
               <Line label="After you reply">
@@ -345,6 +346,14 @@ export function SuperSlaySettingsPage(): React.JSX.Element {
                   options={SUPERSLAY_SLIDES}
                   onChange={(slide) => update({ slide })}
                   testId="superslay-settings-slide"
+                />
+              </Line>
+              <Line label="Tasks start">
+                <Choice
+                  value={settings.taskFocus}
+                  options={SUPERSLAY_TASK_FOCUSES}
+                  onChange={(taskFocus) => update({ taskFocus })}
+                  testId="superslay-settings-task-focus"
                 />
               </Line>
             </Section>

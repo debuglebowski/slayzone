@@ -234,13 +234,41 @@ function focusWhenReady(root: Element | null, selector: string): void {
 }
 
 /**
+ * Focused (Settings › SuperSlay › Tasks start): the keys into `taskId`'s page (in
+ * SuperSlay `root`) once it is on screen with something to type in. Gives up when the
+ * keys went elsewhere (⇧Esc, a press outside, another task, a control of SuperSlay's, a
+ * dialog); nothing to type in by then: back on SuperSlay, as unfocused.
+ */
+function focusWhenShown(root: Element | null, taskId: string): void {
+  let frames = 0
+  const tryFocus = (): void => {
+    const { currentId, mode } = getSuperSlayState()
+    if (currentId !== taskId || mode !== 'task' || somethingAbove()) return
+    const panel = root?.querySelector(TASK_FRAME)
+    const page = panel?.querySelector(SHOWN_PAGE)
+    const active = document.activeElement
+    if (page?.getAttribute('data-task-id') === taskId) {
+      if (page.contains(active)) return
+      focusTaskPage(page)
+      if (page.contains(document.activeElement)) return
+    }
+    const parked = !active || active === document.body || active === root
+    if (!parked && !panel?.contains(active)) return
+    if (++frames <= 120) requestAnimationFrame(tryFocus)
+    else setSuperSlayState({ mode: 'control' })
+  }
+  requestAnimationFrame(tryFocus)
+}
+
+/**
  * SuperSlay, open: the window taken over by the tasks waiting on you, one whole task page
  * at a time, beside the queue, an agent of your choosing and (when shown) the Timeline —
  * panels you move, resize and switch on and off. Answer the task and it is slain;
  * SuperSlay moves on as "Move on after you reply" says.
  *
  * Keys come in two modes. Every task shows on SuperSlay's (control), nothing on its page
- * focused, however you got to it. On SuperSlay single keys steer: J / K, the
+ * focused, however you got to it — or, with Tasks start: Focused, in the task (its
+ * question, chat or terminal) as it shows. On SuperSlay single keys steer: J / K, the
  * header's task actions (A acknowledge, H snooze, B blocked, D done), Q T G L the panels,
  * O open the task's tab, M message your orchestrator (the Agent panel's task), ⏎ into the
  * task (or the control it has keyboard focus on), ? the shortcuts, Esc exit; the Unfocus
@@ -335,15 +363,17 @@ export function SuperSlayView({
   // Focus to SuperSlay, from a task page (the one going out of sight) or from nowhere.
   // `entering`: from anywhere outside it too (the tab under it). A control of its own
   // (the Agent panel's chat, the message bar, a queue row) keeps it, as does Settings.
-  const takeKeys = (entering: boolean): void => {
+  // False: the keys stay where they are.
+  const takeKeys = (entering: boolean): boolean => {
     const root = rootRef.current
     const active = document.activeElement
     const nowhere = !active || active === document.body
     const outside = !root?.contains(active) && !somethingAbove()
-    if (root && (nowhere || taskPanel()?.contains(active) || (entering && outside)))
-      root.focus({ preventScroll: true })
+    if (!root || !(nowhere || taskPanel()?.contains(active) || (entering && outside))) return false
+    root.focus({ preventScroll: true })
+    return true
   }
-  // Every task shows unfocused: the keys are SuperSlay's until you go into it (⏎).
+  // A task shows unfocused (the keys SuperSlay's until ⏎) or, set so, focused.
   // `via`: how you got there, for the history (none: entering, an undo showing its task).
   const goTo = useStableCallback(
     (taskId: string | null, entering?: boolean, via?: SuperSlayShowVia): void => {
@@ -351,6 +381,13 @@ export function SuperSlayView({
       if (via && taskId && taskId !== fromId) logSuperSlayShow(taskId, via)
       setCountdown(null)
       if (taskId) requestTaskPage(taskId, PLACE.id)
+      // Off the page going away first; focused, then into the one coming in — from the
+      // row you picked it by too (a press on the queue or the history).
+      const taken = takeKeys(!!entering)
+      const focused =
+        settings.taskFocus === 'focused' &&
+        !!taskId &&
+        (taken || (via === 'pick' && !somethingAbove()))
       const now = Date.now()
       // None left: the queue is empty from now; the last one leaving is the victory.
       const emptied = !taskId && (!!fromId || !!entering)
@@ -368,9 +405,12 @@ export function SuperSlayView({
         touchedId: null,
         queuedId: taskId && queueIds.includes(taskId) ? taskId : null,
         shownAt: now,
-        mode: 'control'
+        mode: focused ? 'task' : 'control'
       })
-      takeKeys(!!entering)
+      if (focused) {
+        if (!taken) rootRef.current?.focus({ preventScroll: true })
+        focusWhenShown(rootRef.current, taskId)
+      }
     }
   )
   // You acted on the shown task's page: its leaving the queue now is your doing.

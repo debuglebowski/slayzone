@@ -683,7 +683,8 @@ describe('settings', () => {
       agentTaskId: null,
       historyKeepDays: 0,
       spotlight: false,
-      slide: 'vertical'
+      slide: 'vertical',
+      taskFocus: 'unfocused'
     })
     expect(panelColumns(DEFAULT_SUPERSLAY_SETTINGS.layout)).toEqual([
       ['queue', 'shown'],
@@ -725,6 +726,7 @@ describe('settings', () => {
         leftOutTaskIds: ['t3', 7, 't3'],
         spotlight: 'yes',
         slide: 'diagonal',
+        taskFocus: 'inside',
         panels: {
           order: ['agent', 'nope', 'task', 'agent'],
           shown: ['task', 'timeline', 'nope'],
@@ -762,7 +764,8 @@ describe('settings', () => {
       historyKeepDays: 0,
       spotlight: false,
       slide: 'vertical',
-      confirm: { acknowledge: true, done: true }
+      confirm: { acknowledge: true, done: true },
+      taskFocus: 'unfocused'
     })
     expect(parseSuperSlaySettings('{"spotlight": true}').spotlight).toBe(true)
     // Asking before Acknowledge / Done: on unless turned off ("Don't show again").
@@ -778,6 +781,11 @@ describe('settings', () => {
     })
     expect(parseSuperSlaySettings('{"slide": "horizontal"}').slide).toBe('horizontal')
     expect(parseSuperSlaySettings('{"slide": "off"}').slide).toBe('off')
+    // Tasks start focused only when set so; anything else: unfocused.
+    expect(parseSuperSlaySettings('{"taskFocus": "focused"}').taskFocus).toBe('focused')
+    expect(parseSuperSlaySettings('{"taskFocus": "unfocused"}').taskFocus).toBe('unfocused')
+    expect(parseSuperSlaySettings('{"taskFocus": true}').taskFocus).toBe('unfocused')
+    expect(parseSuperSlaySettings('{"slide": "off"}').taskFocus).toBe('unfocused')
     // Panels kept before they were a layout: a column each.
     expect(panelColumns(parsed.layout)).toEqual([
       // Unknown and repeated panels dropped, missing ones after the rest. Widths in
