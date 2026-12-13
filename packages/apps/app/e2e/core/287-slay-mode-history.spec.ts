@@ -88,8 +88,9 @@ test.describe('Slay Mode history', () => {
     await mainWindow.keyboard.press('ControlOrMeta+Shift+S')
     await expect(slayMode(mainWindow)).toBeVisible()
     await mainWindow.getByTestId('slay-mode-menu').click()
+    await mainWindow.getByTestId('slay-mode-advance-menu').click()
     await mainWindow.getByTestId('slay-mode-advance-instant').click()
-    await expect(mainWindow.getByRole('menu')).toBeHidden()
+    await expect(mainWindow.locator('[role="menu"]')).toHaveCount(0)
   })
 
   test.afterAll(async ({ mainWindow }) => {

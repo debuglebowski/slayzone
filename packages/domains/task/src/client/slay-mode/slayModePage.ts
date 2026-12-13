@@ -1,6 +1,6 @@
 import { createContext, use, useEffect } from 'react'
 import { useStableCallback } from '@slayzone/ui'
-import type { TaskChange } from './taskChange'
+import type { TaskChange, TaskEditField } from './taskChange'
 
 export type { TaskChange, TaskChangePatch } from './taskChange'
 
@@ -11,7 +11,13 @@ export type { TaskChange, TaskChangePatch } from './taskChange'
  * registers each while it applies (its own Acknowledge and Snooze stay hidden while
  * Slay Mode holds the page); Slay Mode shows the button and runs it.
  */
-export type SlayModePageAction = 'acknowledge' | 'snooze' | 'block' | 'done'
+export type SlayModePageAction =
+  | 'acknowledge'
+  | 'snooze'
+  | 'block'
+  | 'done'
+  // The task's fields (P X C # U, its ⋯ menu): each opens its dialog (`useTaskFieldEdits`).
+  | TaskEditField
 
 /** How Slay Mode runs an action. */
 export interface TaskActionOptions {

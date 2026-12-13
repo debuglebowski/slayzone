@@ -7,15 +7,24 @@ import {
   type ReactNode
 } from 'react'
 import {
+  CalendarClock,
   ChevronLeft,
   ChevronRight,
   CircleCheck,
+  CircleDashed,
   CircleHelp,
   CornerUpLeft,
   Ellipsis,
   ExternalLink,
+  FastForward,
+  Flag,
+  Hash,
+  Hourglass,
   Keyboard,
+  ListEnd,
+  ListRestart,
   LogOut,
+  Ruler,
   ScanEye,
   Settings,
   Sword
@@ -52,9 +61,10 @@ import {
   type SlayModeSlideStyle
 } from '@slayzone/tabs-state'
 import type { Task } from '@slayzone/task-contracts'
+import { parseEstimateScale } from '@slayzone/projects-contracts'
 import {
+  buildStatusOptions,
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -62,6 +72,9 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuShortcut,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
   HIDDEN_PANE_CLASS,
   focusOwnsUndoKey,
@@ -113,7 +126,8 @@ import { SlayModeTaskActions } from './SlayModeTaskActions'
 import { SlayModeVictory } from './SlayModeVictory'
 import { nextVictoryLook } from './slayModeVictoryRules'
 import { unblockTask, unsnoozeTask } from './taskWake'
-import type { TaskChange } from './taskChange'
+import { TASK_EDIT_LABEL, type TaskChange, type TaskEditField } from './taskChange'
+import { taskFieldValue } from './useTaskFieldEdits'
 import { SlayModeTip } from './SlayModeTip'
 import {
   showSlayModeToast,
@@ -125,6 +139,7 @@ import type { SlayModeShowVia } from '@slayzone/history/shared'
 import { SlayModeHistoryPanel } from './SlayModeHistoryPanel'
 import {
   logSlayModeChange,
+  logSlayModeQueueChange,
   logSlayModeShow,
   noteSlayModeSettings,
   redoSlayMode,
@@ -132,8 +147,10 @@ import {
   undoSlayMode
 } from './slayModeHistory'
 import {
+  clearNotNow,
   closeSlayMode,
   getSlayModeState,
+  setNotNow,
   setSlayModeState,
   useSlayMode,
   type SlayModeFocus
@@ -211,10 +228,26 @@ const ACTION_KEYS: Record<string, SlayModePageAction> = {
   a: 'acknowledge',
   h: 'snooze',
   b: 'block',
-  d: 'done'
+  d: 'done',
+  // The task's fields: each its dialog.
+  p: 'priority',
+  x: 'size',
+  c: 'status',
+  '#': 'tags',
+  u: 'due'
 }
 /** The task frame's border across (border-3, both sides): the spotlight adds it to the page's width. */
 const TASK_FRAME_BORDER_X = 6
+
+/** The task's fields in the ⋯ menu, in order, with their keys. */
+const TASK_EDIT_FIELDS: readonly TaskEditField[] = ['priority', 'size', 'status', 'tags', 'due']
+const FIELD_MENU: Record<TaskEditField, { icon: ReactNode; key: string }> = {
+  priority: { icon: <Flag />, key: 'P' },
+  size: { icon: <Ruler />, key: 'X' },
+  status: { icon: <CircleDashed />, key: 'C' },
+  tags: { icon: <Hash />, key: '#' },
+  due: { icon: <CalendarClock />, key: 'U' }
+}
 
 const PANEL_KEYS: Record<string, SlayModePanel> = {
   q: 'queue',
@@ -302,6 +335,7 @@ export function SlayModeView({
   const current = currentId ? (board.tasks.find((t) => t.id === currentId) ?? null) : null
   const nextId = nextInQueue(queueIds, currentId)
   const prevId = prevInQueue(queueIds, currentId)
+  const canSetAside = !!current && queueIds.includes(current.id)
   // A move slides (`slayModeSlide.ts`): the page shown before stays on screen, inert,
   // while it goes out and the new one comes in; then it hides as any page not shown.
   const slide = useSlayMode((s) => s.slide)
@@ -345,6 +379,17 @@ export function SlayModeView({
   // The shown page's task actions, held in the header (A H B D).
   const [page] = useState(createSlayModePageBridge)
   const available = useSyncExternalStore(page.subscribe, page.available)
+  // The task's fields as the ⋯ menu shows them beside their items.
+  const currentProject = current ? board.projects.find((p) => p.id === current.project_id) : null
+  const fieldValues: Partial<Record<TaskEditField, string>> = {}
+  if (current) {
+    const of = {
+      statusOptions: buildStatusOptions(currentProject?.columns_config),
+      estimateScale: parseEstimateScale(currentProject?.estimate_scale),
+      taskTagIds: board.taskTags?.get(current.id) ?? []
+    }
+    for (const field of TASK_EDIT_FIELDS) fieldValues[field] = taskFieldValue(field, current, of)
+  }
   // The width the shown page reads best at (its agent alone): the spotlight's; else full.
   const pageWidth = useSyncExternalStore(page.subscribe, page.width)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -637,12 +682,14 @@ export function SlayModeView({
   }, [confirming, currentId, answerAsk])
   useEffect(() => () => answerAsk(false), [answerAsk])
   const runAction = useStableCallback((action: SlayModePageAction): void => {
-    touch()
+    if (!TASK_EDIT_FIELDS.some((field) => field === action)) touch()
     const sessionId = getSlayModeState().session?.id
     const shown = current
+    // The status picker only uses this confirmation when the chosen status completes the task.
+    const confirmAction = action === 'status' ? 'done' : action
     const confirm =
-      shown && isSlayModeConfirmAction(action) && settings.confirm[action]
-        ? () => ask({ action, taskId: shown.id, title: shown.title })
+      shown && isSlayModeConfirmAction(confirmAction) && settings.confirm[confirmAction]
+        ? () => ask({ action: confirmAction, taskId: shown.id, title: shown.title })
         : undefined
     const ran = page.run(action, { confirm })
     if (!ran) return
@@ -693,6 +740,43 @@ export function SlayModeView({
       set(!leave)
       say(leave ? 'unhide' : 'hide', taskId)
     })
+  })
+
+  // Not now (N): the task shown to the back of its group, this session; on to the next.
+  const notNow = useStableCallback((): void => {
+    if (!currentId || !canSetAside) return
+    const id = currentId
+    const next = nextId ?? queueIds.find((candidate) => candidate !== id)
+    const before = getSlayModeState().notNow
+    setNotNow(id, true)
+    const after = getSlayModeState().notNow
+    if (after !== before) {
+      const entryId = logSlayModeQueueChange({
+        taskId: id,
+        title: titleOf(id),
+        nextId: next,
+        before,
+        after
+      })
+      say('notnow', id, entryId ? () => void undoSlayMode(entryId) : undefined)
+    }
+    if (next) goTo(next, false, 'next')
+  })
+  // Clear not now (R): every task set aside back in line.
+  const notNowCount = useSlayMode((s) => s.notNow.length)
+  const clearNotNowAll = useStableCallback((): void => {
+    const before = getSlayModeState().notNow
+    if (!before.length) return showSlayModeToast('No tasks set aside (N)')
+    clearNotNow()
+    const entryId = logSlayModeQueueChange({
+      taskId: null,
+      before,
+      after: getSlayModeState().notNow
+    })
+    showSlayModeToast(
+      slayModeActionText({ kind: 'clearnotnow', title: '', count: before.length, now: new Date() }),
+      { undo: entryId ? () => void undoSlayMode(entryId) : undefined }
+    )
   })
 
   // Undo (Z) shows the task it put back.
@@ -812,6 +896,8 @@ export function SlayModeView({
       s: toggleSpotlight,
       // Triage mode: the Inbox, one by one.
       i: () => triage && setTriaging(true),
+      n: notNow,
+      r: clearNotNowAll,
       Enter: () => current && setMode('task'),
       '?': () => setKeysOpen(true)
     }
@@ -1079,8 +1165,13 @@ export function SlayModeView({
               setSlayModeState({ following: true })
             }}
             onOrder={(order) => update((s) => ({ sorts: withWaitedOrder(s.sorts, order) }))}
-            onTimeline={() => togglePanel('timeline')}
-            onSpotlight={toggleSpotlight}
+            fieldValues={fieldValues}
+            available={available}
+            onRun={runAction}
+            canSetAside={canSetAside}
+            onNotNow={notNow}
+            notNowCount={notNowCount}
+            onClearNotNow={clearNotNowAll}
             onKeys={() => setKeysOpen(true)}
             onGuide={() => setGuideOpen(true)}
             canMarkDone={!!current && available.has('done')}
@@ -1346,8 +1437,13 @@ function SlayModeMenu({
   onNext,
   onAdvance,
   onOrder,
-  onTimeline,
-  onSpotlight,
+  fieldValues,
+  available,
+  onRun,
+  canSetAside,
+  onNotNow,
+  notNowCount,
+  onClearNotNow,
   onKeys,
   onGuide,
   canMarkDone,
@@ -1364,8 +1460,16 @@ function SlayModeMenu({
   onNext: () => void
   onAdvance: (advance: SlayModeAdvance) => void
   onOrder: (order: SlayModeOrder) => void
-  onTimeline: () => void
-  onSpotlight: () => void
+  /** The task's fields as shown beside their items; empty: unset. */
+  fieldValues: Partial<Record<TaskEditField, string>>
+  /** The actions the shown page offers (its fields' dialogs among them). */
+  available: ReadonlySet<SlayModePageAction>
+  onRun: (action: SlayModePageAction) => void
+  canSetAside: boolean
+  onNotNow: () => void
+  /** How many tasks are set aside (Clear not now). */
+  notNowCount: number
+  onClearNotNow: () => void
   onKeys: () => void
   onGuide: () => void
   /** The shown page offers Done. */
@@ -1377,9 +1481,13 @@ function SlayModeMenu({
   const nextKeys = useShortcutDisplay('slay-mode-next')
   const openKeys = useShortcutDisplay('slay-mode-open-task')
   const doneKeys = useShortcutDisplay('complete-close-tab')
+  // The value shares the label's column. Shortcuts and chevrons share the right edge.
+  const key = 'col-start-3 justify-self-end'
+  const value = 'ml-auto min-w-0 truncate text-xs text-muted-foreground'
+  const sub = '[&>svg:last-child]:col-start-3 [&>svg:last-child]:justify-self-end'
   return (
     <DropdownMenu>
-      <SlayModeTip tip="More: moving on, order, shortcuts, settings">
+      <SlayModeTip tip="More: edit the task, the queue, shortcuts, settings">
         <DropdownMenuTrigger asChild>
           <button
             type="button"
@@ -1391,72 +1499,128 @@ function SlayModeMenu({
           </button>
         </DropdownMenuTrigger>
       </SlayModeTip>
-      <DropdownMenuContent align="end" className="w-60">
+      <DropdownMenuContent align="end" className="w-72 grid-cols-[auto_minmax(0,1fr)_auto]">
         <DropdownMenuItem disabled={!hasPrev} onSelect={onPrev}>
           <ChevronLeft />
           <span>Previous task</span>
-          {prevKeys && <DropdownMenuShortcut>{prevKeys}</DropdownMenuShortcut>}
+          {prevKeys && <DropdownMenuShortcut className={key}>{prevKeys}</DropdownMenuShortcut>}
         </DropdownMenuItem>
         <DropdownMenuItem disabled={!hasNext} onSelect={onNext} data-testid="slay-mode-next">
           <ChevronRight />
           <span>Next task</span>
-          {nextKeys && <DropdownMenuShortcut>{nextKeys}</DropdownMenuShortcut>}
+          {nextKeys && <DropdownMenuShortcut className={key}>{nextKeys}</DropdownMenuShortcut>}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuLabel>
-          Move on after you reply
-          {!following && <span className="ml-1 font-normal text-muted-foreground">· Staying</span>}
+        <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
+          This task
         </DropdownMenuLabel>
-        <DropdownMenuRadioGroup
-          value={following ? settings.advance : ''}
-          onValueChange={(v) => onAdvance(v as SlayModeAdvance)}
+        {TASK_EDIT_FIELDS.map((field) => (
+          <DropdownMenuItem
+            key={field}
+            disabled={!available.has(field)}
+            onSelect={() => onRun(field)}
+            data-testid={`slay-mode-edit-${field}`}
+          >
+            {FIELD_MENU[field].icon}
+            <span className="flex min-w-0 items-center gap-2">
+              <span className="shrink-0">{TASK_EDIT_LABEL[field]}…</span>
+              {fieldValues[field] && <span className={value}>{fieldValues[field]}</span>}
+            </span>
+            <DropdownMenuShortcut className={key}>{FIELD_MENU[field].key}</DropdownMenuShortcut>
+          </DropdownMenuItem>
+        ))}
+        <DropdownMenuItem
+          disabled={!canSetAside}
+          onSelect={onNotNow}
+          data-testid="slay-mode-not-now"
         >
-          {SLAY_MODE_ADVANCES.map((a) => (
-            <DropdownMenuRadioItem
-              key={a.key}
-              value={a.key}
-              data-testid={`slay-mode-advance-${a.key}`}
-            >
-              {a.label}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
+          <ListEnd />
+          <span>Not now</span>
+          <DropdownMenuShortcut className={key}>N</DropdownMenuShortcut>
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          disabled={!canMarkDone}
+          onSelect={onMarkDone}
+          data-testid="slay-mode-mark-done"
+        >
+          <CircleCheck />
+          <span>Mark done</span>
+          {doneKeys && <DropdownMenuShortcut className={key}>{doneKeys}</DropdownMenuShortcut>}
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          disabled={!current}
+          onSelect={onOpenTask}
+          data-testid="slay-mode-open-task"
+        >
+          <ExternalLink />
+          <span>Open in its tab</span>
+          {openKeys && <DropdownMenuShortcut className={key}>{openKeys}</DropdownMenuShortcut>}
+        </DropdownMenuItem>
         <DropdownMenuSeparator />
+        <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
+          Queue
+        </DropdownMenuLabel>
+        <DropdownMenuItem
+          disabled={notNowCount === 0}
+          onSelect={onClearNotNow}
+          data-testid="slay-mode-clear-not-now"
+        >
+          <ListRestart />
+          <span className="flex min-w-0 items-center gap-2">
+            <span>Clear not now</span>
+            {notNowCount > 0 && <span className={value}>{notNowCount}</span>}
+          </span>
+          <DropdownMenuShortcut className={key}>R</DropdownMenuShortcut>
+        </DropdownMenuItem>
         {/* The Time waiting rule's direction; picking one adds the rule when it's missing. */}
-        <DropdownMenuLabel>Time waiting</DropdownMenuLabel>
-        <DropdownMenuRadioGroup
-          value={waitedOrder(settings.sorts) ?? ''}
-          onValueChange={(v) => onOrder(v as SlayModeOrder)}
-        >
-          {SLAY_MODE_ORDERS.map((o) => (
-            <DropdownMenuRadioItem key={o.key} value={o.key}>
-              {o.label}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuCheckboxItem
-          checked={
-            !settings.spotlight && slayModePanelsOnScreen(settings.layout).includes('timeline')
-          }
-          onCheckedChange={onTimeline}
-          data-testid="slay-mode-timeline-toggle"
-        >
-          Timeline
-        </DropdownMenuCheckboxItem>
-        <DropdownMenuCheckboxItem
-          checked={settings.spotlight}
-          onCheckedChange={onSpotlight}
-          data-testid="slay-mode-spotlight-toggle"
-        >
-          Spotlight
-          <DropdownMenuShortcut>S</DropdownMenuShortcut>
-        </DropdownMenuCheckboxItem>
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger className={sub} data-testid="slay-mode-order-menu">
+            <Hourglass />
+            <span>Time waiting</span>
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent>
+            <DropdownMenuRadioGroup
+              value={waitedOrder(settings.sorts) ?? ''}
+              onValueChange={(v) => onOrder(v as SlayModeOrder)}
+            >
+              {SLAY_MODE_ORDERS.map((o) => (
+                <DropdownMenuRadioItem key={o.key} value={o.key}>
+                  {o.label}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger className={sub} data-testid="slay-mode-advance-menu">
+            <FastForward />
+            <span className="flex min-w-0 items-center gap-2">
+              <span>Move on after you reply</span>
+              {!following && <span className={value}>Staying</span>}
+            </span>
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent>
+            <DropdownMenuRadioGroup
+              value={following ? settings.advance : ''}
+              onValueChange={(v) => onAdvance(v as SlayModeAdvance)}
+            >
+              {SLAY_MODE_ADVANCES.map((a) => (
+                <DropdownMenuRadioItem
+                  key={a.key}
+                  value={a.key}
+                  data-testid={`slay-mode-advance-${a.key}`}
+                >
+                  {a.label}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={onKeys} data-testid="slay-mode-shortcuts">
           <Keyboard />
           <span>Shortcuts</span>
-          <DropdownMenuShortcut>?</DropdownMenuShortcut>
+          <DropdownMenuShortcut className={key}>?</DropdownMenuShortcut>
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={onGuide} data-testid="slay-mode-guide-menu">
           <CircleHelp />
@@ -1467,28 +1631,10 @@ function SlayModeMenu({
           <span>Slay Mode settings…</span>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem
-          disabled={!canMarkDone}
-          onSelect={onMarkDone}
-          data-testid="slay-mode-mark-done"
-        >
-          <CircleCheck />
-          <span>Mark task done</span>
-          {doneKeys && <DropdownMenuShortcut>{doneKeys}</DropdownMenuShortcut>}
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          disabled={!current}
-          onSelect={onOpenTask}
-          data-testid="slay-mode-open-task"
-        >
-          <ExternalLink />
-          <span>Open task</span>
-          {openKeys && <DropdownMenuShortcut>{openKeys}</DropdownMenuShortcut>}
-        </DropdownMenuItem>
         <DropdownMenuItem onSelect={closeSlayMode}>
           <LogOut />
           <span>Exit Slay Mode</span>
-          <DropdownMenuShortcut>Esc</DropdownMenuShortcut>
+          <DropdownMenuShortcut className={key}>Esc</DropdownMenuShortcut>
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

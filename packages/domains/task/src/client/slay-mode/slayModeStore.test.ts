@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { useTabStore } from '@slayzone/tabs-state'
-import { closeSlayMode, getSlayModeState, openSlayMode } from './slayModeStore'
+import {
+  clearNotNow,
+  closeSlayMode,
+  getSlayModeState,
+  openSlayMode,
+  setNotNow
+} from './slayModeStore'
 
 const loadSaved = (slayModeOpen: boolean): void =>
   useTabStore.getState()._loadState({
@@ -32,5 +38,31 @@ describe('Slay Mode open across restarts', () => {
     loadSaved(false)
     expect(getSlayModeState().open).toBe(false)
     expect(getSlayModeState().session).toBeNull()
+  })
+})
+
+describe('Not now (N, R): tasks set aside this session', () => {
+  beforeEach(() => closeSlayMode())
+
+  it('in the order set aside; again: to the back; back in line: gone', () => {
+    openSlayMode()
+    setNotNow('a', true)
+    setNotNow('b', true)
+    setNotNow('a', true)
+    expect(getSlayModeState().notNow).toEqual(['b', 'a'])
+    setNotNow('b', false)
+    expect(getSlayModeState().notNow).toEqual(['a'])
+  })
+
+  it('R clears them all; a new session starts with none', () => {
+    openSlayMode()
+    setNotNow('a', true)
+    setNotNow('b', true)
+    clearNotNow()
+    expect(getSlayModeState().notNow).toEqual([])
+    setNotNow('c', true)
+    closeSlayMode()
+    openSlayMode()
+    expect(getSlayModeState().notNow).toEqual([])
   })
 })

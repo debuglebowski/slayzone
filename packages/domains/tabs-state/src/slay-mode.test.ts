@@ -445,6 +445,55 @@ describe('slayModeQueue', () => {
     expect(ids(q)).toEqual(['a', 'c', 'b'])
   })
 
+  describe('not now', () => {
+    const byPriority = rules([], [sortRule('priority'), sortRule('waited')])
+    const list = [
+      w('h1', 10, { priority: 2 }),
+      w('h2', 20, { priority: 2 }),
+      w('m1', 5, { priority: 3 })
+    ]
+
+    it('goes behind the tasks of its group, above the next group', () => {
+      expect(ids(slayModeQueue(list, byPriority, facts()))).toEqual(['h1', 'h2', 'm1'])
+      expect(ids(slayModeQueue(list, byPriority, facts(), ['h1']))).toEqual(['h2', 'h1', 'm1'])
+    })
+
+    it('several: in the order they were put back', () => {
+      const more = [...list, w('h3', 30, { priority: 2 })]
+      expect(ids(slayModeQueue(more, byPriority, facts(), ['h2', 'h1']))).toEqual([
+        'h3',
+        'h2',
+        'h1',
+        'm1'
+      ])
+    })
+
+    it('counts after every grouping rule, before the first ranking one', () => {
+      const reasonThenPriority = rules(
+        [],
+        [sortRule('reason'), sortRule('priority'), sortRule('waited')]
+      )
+      const mixed = [
+        w('a', 10, { priority: 2 }, 'asks'),
+        w('b', 20, { priority: 2 }, 'asks'),
+        w('c', 5, { priority: 2 }, 'finished')
+      ]
+      expect(ids(slayModeQueue(mixed, reasonThenPriority, facts(), ['a']))).toEqual(['b', 'a', 'c'])
+    })
+
+    it('no grouping rule: the whole queue is one group, so it goes last', () => {
+      const waitedOnly = rules([], [sortRule('waited')])
+      expect(ids(slayModeQueue(list, waitedOnly, facts()))).toEqual(['m1', 'h1', 'h2'])
+      expect(ids(slayModeQueue(list, waitedOnly, facts(), ['m1']))).toEqual(['h1', 'h2', 'm1'])
+      const smartFirst = rules([], [sortRule('smart'), sortRule('priority')])
+      expect(ids(slayModeQueue(list, smartFirst, facts(), ['h1'])).at(-1)).toBe('h1')
+    })
+
+    it('no rules at all: last', () => {
+      expect(ids(slayModeQueue(list, rules(), facts(), ['m1'])).at(-1)).toBe('m1')
+    })
+  })
+
   describe('tasks left out', () => {
     it('a task left out is never taken, whatever the conditions', () => {
       const list = [w('a', 30), w('orch', 60), w('c', 10)]

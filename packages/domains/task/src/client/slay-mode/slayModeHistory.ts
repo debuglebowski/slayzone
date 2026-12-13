@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import {
   EMPTY_SESSION_META,
   type SlayModeHistoryEntry,
+  type SlayModeHistoryKind,
   type SlayModeSessionMeta,
   type SlayModeShowVia
 } from '@slayzone/history/shared'
@@ -16,8 +17,14 @@ import {
   subscribeSlayMode,
   type SlayModeSession
 } from './slayModeStore'
-import { taskHolds, type TaskChange, type TaskChangePatch } from './taskChange'
-import { hubKeepsSlayModeHistory } from './slayModeHistoryHub'
+import {
+  editFieldOf,
+  TASK_EDIT_LABEL,
+  taskHolds,
+  type TaskChange,
+  type TaskChangePatch
+} from './taskChange'
+import { hubKeepsSlayModeEditAndQueue, hubKeepsSlayModeHistory } from './slayModeHistoryHub'
 import { showSlayModeToast } from './slayModeToast'
 
 /**
@@ -86,13 +93,31 @@ function save(write: () => Promise<unknown>): void {
 
 const history = () => getTrpcClient().history.slayMode
 
+function hubKeepsKind(kind: SlayModeHistoryKind): boolean | Promise<boolean> {
+  return kind === 'edit' || kind === 'not-now' || kind === 'clear-not-now'
+    ? hubKeepsSlayModeEditAndQueue()
+    : true
+}
+
 taskUndoLog.onHistoryChange(({ added, updated }) => {
   if (added) {
-    save(() => history().addEvents.mutate({ sessionId: added.sessionId, events: [added.event] }))
+    const { sessionId, event } = added
+    save(async () => {
+      if (await hubKeepsKind(event.kind))
+        await history().addEvents.mutate({ sessionId, events: [event] })
+    })
   }
   if (updated?.length) {
-    const updates = updated.map(({ event: { id, undo, undoneAt } }) => ({ id, undo, undoneAt }))
-    save(() => history().setUndo.mutate({ updates }))
+    save(async () => {
+      const updates: Pick<SlayModeHistoryEntry, 'id' | 'undo' | 'undoneAt'>[] = []
+      for (const { event } of updated) {
+        if (await hubKeepsKind(event.kind)) {
+          const { id, undo, undoneAt } = event
+          updates.push({ id, undo, undoneAt })
+        }
+      }
+      if (updates.length) await history().setUndo.mutate({ updates })
+    })
   }
 })
 
@@ -180,7 +205,9 @@ export function logSlayModeChange(
   const client = getClientForTask(taskId)
   const task = { ...change, hubId }
   const replay = replayChange(client, sessionId, task)
-  const label = title ? `${VERBS[change.kind]} · ${title}` : VERBS[change.kind]
+  const field = change.kind === 'edit' ? editFieldOf(change.payload) : null
+  const verb = field ? TASK_EDIT_LABEL[field] : VERBS[change.kind]
+  const label = title ? `${verb} · ${title}` : verb
   const id = taskUndoLog.push(
     {
       label,
@@ -193,12 +220,44 @@ export function logSlayModeChange(
         await onBoard(taskId, which === 'undo' ? change.before : change.after)
         if (state.sessionId !== sessionId) return
         host?.show(taskId)
-        if (which === 'undo') await untallyUndone(sessionId, id, change)
+        if (which === 'undo' && change.kind !== 'edit') await untallyUndone(sessionId, id, change)
       }
     },
     { sessionId, kind: change.kind, taskId, payload: change.payload }
   )
   return id
+}
+
+/** Replay the session's queue order without writing to any task. */
+export function logSlayModeQueueChange({
+  taskId,
+  title,
+  nextId,
+  before,
+  after
+}: {
+  taskId: string | null
+  title?: string
+  nextId?: string | null
+  before: readonly string[]
+  after: readonly string[]
+}): string | null {
+  const { sessionId } = state
+  if (!sessionId) return null
+  const kind = taskId ? 'not-now' : 'clear-not-now'
+  return taskUndoLog.push(
+    {
+      label: taskId ? (title ? `Not now · ${title}` : 'Not now') : 'Clear not now',
+      tasks: [],
+      undo: () => setSlayModeState({ notNow: before }),
+      redo: () => setSlayModeState({ notNow: after }),
+      afterReplay: (which) => {
+        const showId = which === 'undo' ? taskId : nextId
+        if (showId && state.sessionId === sessionId && host?.getTask(showId)) host.show(showId)
+      }
+    },
+    { sessionId, kind, taskId, payload: taskId ? null : { count: before.length } }
+  )
 }
 
 // ── Following the session ───────────────────────────────────────────────────────
@@ -276,7 +335,8 @@ const VERBS: Record<TaskChange['kind'], string> = {
   unsnooze: 'Unsnooze',
   block: 'Blocked',
   unblock: 'Unblock',
-  done: 'Done'
+  done: 'Done',
+  edit: 'Edit'
 }
 
 const BOARD_WAIT_MS = 3000
@@ -363,15 +423,18 @@ function replayChange(
       if (fresh === undefined) throw new Error('Couldn’t read the task')
       return { stale: 'the task is gone' }
     }
-    if (!taskHolds(task, from)) return { stale: 'it changed since' }
+    if (!taskHolds(task, from) || (extra?.holds && !(await extra.holds(which))))
+      return { stale: 'it changed since' }
     if (
       which === 'redo' &&
+      change.kind !== 'edit' &&
       state.sessionId === sessionId &&
       getSlayModeState().currentId === taskId
     )
       setSlayModeState({ touchedId: taskId })
     if (fieldsWritten !== which) {
-      await client.task.update.mutate({ id: taskId, ...to })
+      // An edit of no field (tags): its `extra` is the write.
+      if (Object.keys(to).length) await client.task.update.mutate({ id: taskId, ...to })
       fieldsWritten = which
     }
     await extra?.[which]()

@@ -93,6 +93,7 @@ import {
   getDefaultStatus,
   getDoneStatus,
   isCompletedStatus,
+  parseEstimateScale,
   placementOn,
   resolveRepoPath,
   taskProjectRoot,
@@ -198,7 +199,8 @@ import {
   useSlayModePageWidth,
   SLAY_MODE_READING_WIDTH
 } from './slay-mode/slayModePage'
-import { landedPatches, type TaskChange } from './slay-mode/taskChange'
+import { landedPatches, type TaskChange, type TaskEditField } from './slay-mode/taskChange'
+import { useTaskFieldEdits } from './slay-mode/useTaskFieldEdits'
 import { ControlledBySubmenu } from './layout/header/ControlledByMenu'
 import { useLayoutSwitch, type LeftoverPanel } from './layout/useLayoutSwitch'
 import { SaveLayoutAsDialog } from './layouts/SaveLayoutAsDialog'
@@ -2691,6 +2693,10 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   const handleTagsChange = (newTagIds: string[]): void => {
     setTaskTagIds(newTagIds)
   }
+  const handleTagCreated = (tag: Tag): void => {
+    setTags((prev) => [...prev, tag])
+    window.dispatchEvent(new CustomEvent('slayzone:tag-created', { detail: tag }))
+  }
 
   const isArchived = !!task?.archived_at
 
@@ -2832,10 +2838,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     tags,
     taskTagIds,
     onTagsChange: handleTagsChange,
-    onTagCreated: (tag) => {
-      setTags((prev) => [...prev, tag])
-      window.dispatchEvent(new CustomEvent('slayzone:tag-created', { detail: tag }))
-    },
+    onTagCreated: handleTagCreated,
     onTaskUpdated: handleTaskUpdate,
     onMoveToProject: (id, mode) => {
       setMoveMode(mode)
@@ -2919,6 +2922,23 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
       : null,
     shortcutActive
   )
+  // The task's fields (P X C # U, Slay Mode's ⋯ menu): each its dialog. Slay Mode only.
+  const fieldEdits = useTaskFieldEdits({
+    task,
+    active: inSlayMode && slayModeEditable,
+    statusOptions,
+    estimateScale: parseEstimateScale(project?.estimate_scale),
+    tags,
+    taskTagIds,
+    onTagCreated: handleTagCreated,
+    editField: taskActions.editField
+  })
+  const fieldRun = (f: TaskEditField) => (slayModeEditable ? (fieldEdits.runs[f] ?? null) : null)
+  useSlayModePageAction('priority', fieldRun('priority'), false)
+  useSlayModePageAction('size', fieldRun('size'), false)
+  useSlayModePageAction('status', fieldRun('status'), false)
+  useSlayModePageAction('tags', fieldRun('tags'), false)
+  useSlayModePageAction('due', fieldRun('due'), false)
   // Slay Mode's spotlight (S): the agent alone at a reading width, with the panels'
   // padding (`#task-panels`, p-4 when not compact); anything beside it, full width.
   useSlayModePageWidth(
@@ -3115,6 +3135,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
         align={headerAlign}
       />
       {taskActions.dialogs}
+      {fieldEdits.dialog}
       {layoutSwitchDialog}
       <SaveLayoutAsDialog
         open={saveLayoutAsOpen}

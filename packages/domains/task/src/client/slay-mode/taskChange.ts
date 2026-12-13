@@ -10,14 +10,38 @@ export type TaskChangePatch = Pick<
   | 'blockedUntil'
   | 'snoozedUntil'
   | 'status'
+  | 'priority'
+  | 'taskSizeEstimate'
+  | 'dueDate'
 >
+
+/** The task field an `edit` changed (Slay Mode's P X C # U). */
+export type TaskEditField = 'priority' | 'size' | 'status' | 'tags' | 'due'
+
+/** Each field's name, as Slay Mode shows it. */
+export const TASK_EDIT_LABEL: Record<TaskEditField, string> = {
+  priority: 'Priority',
+  size: 'Size',
+  status: 'Status',
+  tags: 'Tags',
+  due: 'Due date'
+}
+
+/** The field an edit's payload names; null: none it knows. */
+export function editFieldOf(
+  payload: Record<string, unknown> | null | undefined
+): TaskEditField | null {
+  const f = payload?.field
+  return typeof f === 'string' && Object.hasOwn(TASK_EDIT_LABEL, f) ? (f as TaskEditField) : null
+}
 
 /**
  * What an action changed on its task, once it landed: the fields before and after, so
  * Slay Mode's history can undo it (write `before` back) and redo it (`after`).
  */
 export interface TaskChange {
-  kind: 'acknowledge' | 'snooze' | 'unsnooze' | 'block' | 'unblock' | 'done'
+  /** `edit`: a field set by hand (payload `{ field: TaskEditField, to }`, `to` shown). */
+  kind: 'acknowledge' | 'snooze' | 'unsnooze' | 'block' | 'unblock' | 'done' | 'edit'
   taskId: string
   before: TaskChangePatch
   after: TaskChangePatch
@@ -25,6 +49,8 @@ export interface TaskChange {
   payload?: Record<string, unknown>
   /** Other writes it made (Done: subtasks completed, the task unpinned), undone with it. */
   extra?: {
+    /** Whether the related records still have the values this replay expects. */
+    holds?: (which: 'undo' | 'redo') => Promise<boolean>
     undo: () => Promise<void>
     redo: () => Promise<void>
     /** Other tasks it completed: undone, they no longer count as done. */
@@ -41,7 +67,8 @@ type TaskFields = Pick<
   | 'blocked_until'
   | 'snoozed_until'
   | 'status'
->
+> &
+  Partial<Pick<Task, 'priority' | 'task_size_estimate' | 'due_date'>>
 
 /** Each patch field's value on `task` (the row's name for it). */
 const READ: { readonly [K in keyof Required<TaskChangePatch>]: (t: TaskFields) => unknown } = {
@@ -52,7 +79,10 @@ const READ: { readonly [K in keyof Required<TaskChangePatch>]: (t: TaskFields) =
   blockedComment: (t) => t.blocked_comment,
   blockedUntil: (t) => t.blocked_until ?? null,
   snoozedUntil: (t) => t.snoozed_until,
-  status: (t) => t.status
+  status: (t) => t.status,
+  priority: (t) => t.priority,
+  taskSizeEstimate: (t) => t.task_size_estimate ?? null,
+  dueDate: (t) => t.due_date ?? null
 }
 
 const same = (a: unknown, b: unknown): boolean =>
@@ -66,7 +96,10 @@ const COLUMN: { readonly [K in keyof Required<TaskChangePatch>]: keyof TaskField
   blockedComment: 'blocked_comment',
   blockedUntil: 'blocked_until',
   snoozedUntil: 'snoozed_until',
-  status: 'status'
+  status: 'status',
+  priority: 'priority',
+  taskSizeEstimate: 'task_size_estimate',
+  dueDate: 'due_date'
 }
 
 const keysOf = (patch: TaskChangePatch): Array<keyof TaskChangePatch> =>
@@ -114,7 +147,10 @@ const GUARDED: ReadonlyArray<keyof TaskChangePatch> = [
   'acknowledged',
   'isBlocked',
   'snoozedUntil',
-  'status'
+  'status',
+  'priority',
+  'taskSizeEstimate',
+  'dueDate'
 ]
 
 /**

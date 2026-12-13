@@ -1,6 +1,6 @@
 import { toast } from '@slayzone/ui'
 import { formatSnoozeAt } from '@slayzone/task-contracts/snooze-time'
-import type { TaskChange } from './taskChange'
+import { editFieldOf, TASK_EDIT_LABEL, type TaskChange } from './taskChange'
 
 /**
  * Slay Mode's toast: a line saying what you just did (Acknowledged "Fix login"), with
@@ -30,6 +30,10 @@ export type SlayModeToastKind =
   /** Hide from Slay Mode / Show in Slay Mode (`leftOutTaskIds`). */
   | 'hide'
   | 'unhide'
+  /** N: behind its group, this session. */
+  | 'notnow'
+  /** R: every not-now task back in line (`count`). */
+  | 'clearnotnow'
 
 export interface SlayModeToastInput {
   kind: SlayModeToastKind
@@ -41,6 +45,8 @@ export interface SlayModeToastInput {
   blockers?: number
   /** Done: the subtasks completed with it. */
   completed?: number
+  /** Clear not now: how many tasks. */
+  count?: number
 }
 
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`
@@ -73,7 +79,29 @@ export function slayModeActionText(input: SlayModeToastInput): string {
       return `Hid ${t} from Slay Mode`
     case 'unhide':
       return `${t} is back in Slay Mode`
+    case 'notnow':
+      return `Not now: ${t} waits behind its group`
+    case 'clearnotnow':
+      return `${plural(input.count ?? 0, 'task')} back in line`
+    case 'edit':
+      return `Edited ${t}`
   }
+}
+
+/** An edit (P X C # U): the field and what it is now. */
+function editText(change: TaskChange, title: string): string {
+  const t = slayModeToastTitle(title)
+  const p = change.payload ?? {}
+  const field = editFieldOf(p)
+  if (!field) return `Edited ${t}`
+  const name = TASK_EDIT_LABEL[field].toLowerCase()
+  if (field === 'tags') {
+    const added = typeof p.added === 'number' ? p.added : 0
+    const removed = typeof p.removed === 'number' ? p.removed : 0
+    const parts = [added && `${added} added`, removed && `${removed} removed`].filter(Boolean)
+    return parts.length ? `Tags of ${t}: ${parts.join(', ')}` : `Tags of ${t} unchanged`
+  }
+  return typeof p.to === 'string' ? `Set ${name} of ${t} to ${p.to}` : `Cleared ${name} of ${t}`
 }
 
 /** What `change` did to the task titled `title`, in a line. */
@@ -91,6 +119,8 @@ export function slayModeChangeText(change: TaskChange, title: string, now: Date)
       })
     case 'done':
       return slayModeActionText({ ...base, completed: change.extra?.completedIds?.length ?? 0 })
+    case 'edit':
+      return editText(change, title)
     default:
       return slayModeActionText(base)
   }

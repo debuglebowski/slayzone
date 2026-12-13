@@ -12,6 +12,9 @@ import {
   CircleCheck,
   CircleSlash,
   History,
+  ListEnd,
+  ListRestart,
+  Pencil,
   Redo2,
   Sword,
   Timer,
@@ -31,6 +34,7 @@ import {
   useSlayModeUndoTarget
 } from './slayModeHistory'
 import { hubKeepsSlayModeHistory } from './slayModeHistoryHub'
+import { editFieldOf, TASK_EDIT_LABEL } from './taskChange'
 import { useSlayMode, type SlayModeSession } from './slayModeStore'
 import type { SlayModeBoard } from './useSlayModeData'
 import { SlayModeTip } from './SlayModeTip'
@@ -550,6 +554,9 @@ const LOOK: Record<SlayModeHistoryEntry['kind'], { icon: ReactNode; tone: string
   block: { icon: <Ban className="size-3" />, tone: 'text-destructive' },
   unblock: { icon: <CircleSlash className="size-3" />, tone: 'text-muted-foreground' },
   done: { icon: <CircleCheck className="size-3" />, tone: 'text-success' },
+  edit: { icon: <Pencil className="size-3" />, tone: 'text-muted-foreground' },
+  'not-now': { icon: <ListEnd className="size-3" />, tone: 'text-muted-foreground' },
+  'clear-not-now': { icon: <ListRestart className="size-3" />, tone: 'text-muted-foreground' },
   show: { icon: <ArrowRight className="size-3" />, tone: 'text-muted-foreground' },
   slain: { icon: <Sword className="size-3" />, tone: 'text-info' },
   extend: { icon: <Timer className="size-3" />, tone: 'text-muted-foreground' }
@@ -577,8 +584,26 @@ function verb(entry: SlayModeHistoryEntry): string {
       return 'Unblocked'
     case 'done':
       return 'Done'
+    case 'edit': {
+      const field = editFieldOf(p)
+      if (!field) return 'Edited'
+      if (field === 'tags') {
+        const added = typeof p.added === 'number' ? p.added : 0
+        const removed = typeof p.removed === 'number' ? p.removed : 0
+        return `Tags +${added} −${removed}`
+      }
+      return typeof p.to === 'string'
+        ? `${TASK_EDIT_LABEL[field]}: ${p.to}`
+        : `${TASK_EDIT_LABEL[field]} cleared`
+    }
     case 'show':
       return 'Shown'
+    case 'not-now':
+      return 'Not now'
+    case 'clear-not-now':
+      return typeof p.count === 'number'
+        ? `${p.count} ${p.count === 1 ? 'task' : 'tasks'} back in line`
+        : 'Cleared'
     case 'slain':
       return 'Slain'
     case 'extend':
@@ -626,7 +651,13 @@ function EntryRow({
           hollow={undone}
         />
       }
-      title={entry.kind === 'extend' ? 'Session extended' : title}
+      title={
+        entry.kind === 'extend'
+          ? 'Session extended'
+          : entry.kind === 'clear-not-now'
+            ? 'Clear not now'
+            : title
+      }
       canShow={entry.kind !== 'extend' && canShow}
       onShow={onShow}
       first={first}
