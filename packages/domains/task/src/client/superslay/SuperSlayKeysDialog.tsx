@@ -94,7 +94,9 @@ export function SuperSlayKeysDialog({
   const messageKeys = useShortcutDisplay('superslay-message')
   const unfocusKeys = useShortcutDisplay('unfocus')
   const inTask: Row[] = [
-    ...(unfocusKeys ? [{ keys: [unfocusKeys], label: 'Back to SuperSlay' }] : []),
+    ...(unfocusKeys
+      ? [{ keys: [unfocusKeys], label: 'Back to SuperSlay (or click outside the task)' }]
+      : []),
     ...(messageKeys ? [{ keys: [messageKeys], label: 'Message your orchestrator' }] : [])
   ]
   const eitherMode = useEitherModeRows()

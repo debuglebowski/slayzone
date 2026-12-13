@@ -202,6 +202,9 @@ const AGENT_FRAME = `[data-panel-id="${superSlayInstanceId('agent')}"]`
 /** The message window (M), whose composer takes the keys as it opens. */
 const MESSAGE_FRAME = '[data-testid="superslay-message"]'
 
+/** A page with a keyboard of its own in SuperSlay's DOM (a browser view is not in it). */
+const FRAME_OWNER = 'iframe, webview'
+
 /** The keys of the header's task actions. */
 const ACTION_KEYS: Record<string, SuperSlayPageAction> = {
   a: 'acknowledge',
@@ -243,7 +246,8 @@ function focusWhenReady(root: Element | null, selector: string): void {
  * task (or the control it has keyboard focus on), ? the shortcuts, Esc exit; the Unfocus
  * key does nothing there, and no other key reaches the task. ⌘[ ⌘] ⌘O and ⌘⇧D (mark the task done) work in
  * both modes. In the task (after ⏎ or a click in it) every key is the task's but Unfocus
- * (⇧Esc), which only comes back (never goes in), and ⌘⇧O, the message window. The glow behind the panels is
+ * (⇧Esc), which only comes back (never goes in), and ⌘⇧O, the message window; a press
+ * anywhere outside the task comes back too. The glow behind the panels is
  * the task's project color, brighter while the keys are the task's.
  */
 export function SuperSlayView({
@@ -320,6 +324,10 @@ export function SuperSlayView({
   // or by a click, so ⏎ stays SuperSlay's. A press in progress marks the next focus.
   const pressing = useRef(false)
   const keyboardFocus = useRef<Element | null>(null)
+  // A browser view (its own web contents) holds the keyboard: the app relayed its focus.
+  const viewHasKeys = useRef(false)
+  // Presses the task's own page saw (`pressed`), a popup it opened included.
+  const [pressesInTask] = useState(() => new WeakSet<Event>())
   const taskPanel = (): Element | null => rootRef.current?.querySelector(TASK_FRAME) ?? null
   // The page on screen in the task panel (its neighbours stay mounted there, hidden).
   const shownPage = (): Element | null => taskPanel()?.querySelector(SHOWN_PAGE) ?? null
@@ -376,6 +384,37 @@ export function SuperSlayView({
     if (next === 'task') focusTaskPage(shownPage())
     else if (taskPanel()?.contains(document.activeElement))
       rootRef.current?.focus({ preventScroll: true })
+  })
+  // Out of the task, the keys back to SuperSlay (what ⇧Esc does, and a press anywhere outside
+  // the task). A browser view holding the keyboard gives it back to the app first; then
+  // SuperSlay itself takes focus (`focusSuperSlay`: ⇧Esc), or what was pressed does.
+  const leaveTask = useStableCallback((fromView: boolean, focusSuperSlay: boolean): void => {
+    setMode('control')
+    if (!fromView) return
+    viewHasKeys.current = false
+    void trpcClient.app.window.focusRenderer
+      .mutate()
+      .catch(() => undefined)
+      .then(() => {
+        if (focusSuperSlay) rootRef.current?.focus({ preventScroll: true })
+      })
+  })
+  // A press reaching SuperSlay, once every handler under it has had it: in the task (its
+  // panel, or a popup its page opened, a portal outside it in the DOM) it hands the task
+  // the keys; anywhere else (the header and its controls, a panel, the background) it
+  // leaves the task. The OS never hands over a press on the header's empty stretches, the
+  // window's drag region.
+  const pressed = useStableCallback((press: Event, target: Element): void => {
+    if (target.closest(TASK_FRAME) || pressesInTask.has(press)) {
+      if (getSuperSlayState().mode !== 'task') setSuperSlayState({ mode: 'task' })
+    } else if (getSuperSlayState().mode === 'task') leaveTask(viewHasKeys.current, false)
+    else if (taskPanel()?.contains(document.activeElement)) setMode('control')
+  })
+  // A page with a keyboard of its own (`el`: its panel, iframe or <webview>) took it.
+  const keyboardTaken = useStableCallback((el: Element): void => {
+    const inTask = !!el.closest(TASK_FRAME)
+    if (inTask !== (getSuperSlayState().mode === 'task'))
+      setSuperSlayState({ mode: inTask ? 'task' : 'control' })
   })
   // M / ⌘⇧O: the Agent panel, shown with its task, takes the line in its own composer;
   // else the message window opens, its composer focused.
@@ -684,16 +723,8 @@ export function SuperSlayView({
     // does nothing (⏎ goes in), taken so it reaches nothing under it.
     const unfocus = matchesShortcut(e, getKeys('unfocus'))
     if (getSuperSlayState().mode === 'task') {
-      if (unfocus)
-        return take(() => {
-          setMode('control')
-          // The keyboard is the browser panel's (its own web contents): take it back.
-          if (forwarded)
-            void trpcClient.app.window.focusRenderer
-              .mutate()
-              .catch(() => undefined)
-              .then(() => rootRef.current?.focus({ preventScroll: true }))
-        })
+      // A forwarded one: the keyboard is a browser view's (its own web contents).
+      if (unfocus) return take(() => leaveTask(forwarded, true))
       if (e.key === 'Escape' && messageOpen && !taskPanel()?.contains(document.activeElement))
         return take(closeMessage)
       return
@@ -751,6 +782,26 @@ export function SuperSlayView({
     // Keys are SuperSlay's: none reaches the task (a character, Backspace, an arrow, Tab).
     if (inTask) take(() => undefined)
   })
+  // A frame taking the keyboard by a press in it: the window blurs, the page still focused
+  // (in the frame). Its owner's focusin, which `onFocusCapture` reads, does not always come
+  // (not when the frame had it last). Read after every blur listener has run: one releases
+  // the element still named focused (`child-frame-focus`), the frame's owner named after.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const onBlur = (): void => {
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        const active = document.activeElement
+        if (!document.hasFocus() || !active?.matches(FRAME_OWNER)) return
+        if (rootRef.current?.contains(active)) keyboardTaken(active)
+      })
+    }
+    window.addEventListener('blur', onBlur)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('blur', onBlur)
+    }
+  }, [keyboardTaken])
   useEffect(() => {
     window.addEventListener('keydown', onKey, { capture: true })
     return () => window.removeEventListener('keydown', onKey, { capture: true })
@@ -794,27 +845,27 @@ export function SuperSlayView({
       data-spotlight={spotlight ? '' : undefined}
       data-triaging={triaging ? '' : undefined}
       style={{ '--superslay-glow': glow } as React.CSSProperties}
-      // A press in the task hands it the keys; anywhere else on SuperSlay takes them back.
+      // A press in the task hands it the keys; anywhere else on SuperSlay takes them back,
+      // as ⇧Esc does. Decided once the task's page has seen it too (`pressesInTask`): its
+      // capture runs after this one. Back (the Exit button in the task) does it on click.
       onPointerDownCapture={(e) => {
         pressing.current = true
-        if (!(e.target instanceof Element)) return
-        if (e.target.closest('[data-testid="superslay-exit"]')) return
-        const inside = !!e.target.closest(TASK_FRAME)
-        if (inside !== (getSuperSlayState().mode === 'task'))
-          setSuperSlayState({ mode: inside ? 'task' : 'control' })
+        const target = e.target
+        if (!(target instanceof Element)) return
+        if (target.closest('[data-testid="superslay-exit"]')) return
+        const press = e.nativeEvent
+        queueMicrotask(() => pressed(press, target))
       }}
       onFocusCapture={(e) => {
         keyboardFocus.current = pressing.current ? null : e.target
         pressing.current = false
-        // A page with a keyboard of its own took it in the task, by a press SuperSlay never
-        // sees: a browser view (the app relays it as a made-up focusin on its panel), an
-        // iframe or <webview>. Its keys never come here: they are the task's, ⇧Esc back.
-        if (
-          getSuperSlayState().mode === 'control' &&
-          e.target.closest(TASK_FRAME) &&
-          (!e.nativeEvent.isTrusted || e.target.matches('iframe, webview'))
-        )
-          setSuperSlayState({ mode: 'task' })
+        // A page with a keyboard of its own took it, by a press SuperSlay never sees: a
+        // browser view (the app relays it as a made-up focusin on its panel), an iframe or
+        // <webview>. In the task: its keys never come here, they are the task's (⇧Esc back).
+        // Outside the task: the press left it.
+        const relayed = !e.nativeEvent.isTrusted
+        viewHasKeys.current = relayed
+        if (relayed || e.target.matches(FRAME_OWNER)) keyboardTaken(e.target)
       }}
       className="absolute inset-0 z-20 flex flex-col bg-sidebar text-foreground outline-none"
     >
@@ -1037,6 +1088,7 @@ export function SuperSlayView({
                   if ((e.key.length === 1 && !e.metaKey && !e.ctrlKey) || e.key === 'Enter') touch()
                 }}
                 onPointerDownCapture={(e) => {
+                  pressesInTask.add(e.nativeEvent)
                   if (e.target instanceof Element && e.target.closest(ACTING)) touch()
                 }}
                 className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface-0"
