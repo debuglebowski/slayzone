@@ -1,5 +1,157 @@
 [
   {
+    "version": "0.47.0",
+    "date": "2026-12-13",
+    "tagline": "Needs you, sorted",
+    "items": [
+      {
+        "category": "feature",
+        "title": "Pull request panel",
+        "description": "A redesigned PR panel and PR chip in the task header: re-request review, mark drafts ready, see changes since your last review, and let a merged PR mark the task done (per project)."
+      },
+      {
+        "category": "feature",
+        "title": "Reviews view",
+        "description": "Pull requests waiting on your review, across all projects, in one view, with a notification when a new review request arrives."
+      },
+      {
+        "category": "feature",
+        "title": "Watch a PR",
+        "description": "Watching a task's PR wakes its agent when the PR changes, and moving the PR's phase can move the task's status."
+      },
+      {
+        "category": "feature",
+        "title": "Snooze, reimagined",
+        "description": "One snooze dialog: type a time like \"fri 9\" or \"3ish\" (English or Swedish), pick a preset, or snooze until other tasks reach a state; snoozed tasks wake back into Needs you."
+      },
+      {
+        "category": "feature",
+        "title": "Blocked tasks",
+        "description": "Mark a task blocked on other tasks or a reason, with a fallback time; it clears itself once the tasks it waits on get there."
+      },
+      {
+        "category": "feature",
+        "title": "Acknowledge and Needs you",
+        "description": "Acknowledge a task to take it out of Needs you until its agent moves again; the dock badge and phone pushes follow Needs you, newest first with its age."
+      },
+      {
+        "category": "feature",
+        "title": "Task estimates",
+        "description": "Agents keep a size, progress and turn-time estimate on their task, shown on its card."
+      },
+      {
+        "category": "feature",
+        "title": "Task findings",
+        "description": "SlayZone spots PRs, worktrees and links an agent made on its own, or a branch it switched in a shared folder, and offers to attach them to the task."
+      },
+      {
+        "category": "feature",
+        "title": "Triage",
+        "description": "A Triage status and view for incoming tasks; marking one a duplicate links both tasks."
+      },
+      {
+        "category": "feature",
+        "title": "Linked artifacts and refs",
+        "description": "Link artifacts between tasks, and reference tasks and more anywhere with @ suggestions and backlinks."
+      },
+      {
+        "category": "feature",
+        "title": "Connect the Claude app",
+        "description": "The Claude app can run SlayZone over MCP: tasks, agents and files by name, with approvals of their own; see and disconnect apps in Settings › Connected apps."
+      },
+      {
+        "category": "feature",
+        "title": "Pause agents",
+        "description": "Pause a task's agent and pick it up later; chat agents shut down while paused."
+      },
+      {
+        "category": "feature",
+        "title": "Answer questions in the composer",
+        "description": "Answer an agent's question right in the chat composer; answered questions collapse to the answer."
+      },
+      {
+        "category": "feature",
+        "title": "SuperSlay (Labs)",
+        "description": "A full-window mode that walks you through the tasks that need you one at a time, with keys for snooze, block and done, undo history, and rest breaks; turn it on in Settings › Labs."
+      },
+      {
+        "category": "improvement",
+        "title": "Complete with subtasks",
+        "description": "Marking a task done offers to complete its open subtasks too, and Done closes its tab everywhere."
+      },
+      {
+        "category": "improvement",
+        "title": "Richer sidebar task lists",
+        "description": "Fold status groups, show time on every row, nest subtasks, keep snoozed tasks in their own group, and choose where new arrivals land, with a glow."
+      },
+      {
+        "category": "improvement",
+        "title": "Tidier task header",
+        "description": "Parent and project chips sit after the title, header actions fold into pinnable ⋯ items, and compact agent panels drop their tab bar."
+      },
+      {
+        "category": "improvement",
+        "title": "Browser panel",
+        "description": "Zoom with the wheel, pin the browser menu, and keep tabs live while they're off screen."
+      },
+      {
+        "category": "improvement",
+        "title": "Settings regrouped",
+        "description": "Settings are grouped into Interface, Workflow, Panels and App, with a new task-view color scheme."
+      },
+      {
+        "category": "improvement",
+        "title": "Unread made simple",
+        "description": "Opening a task always clears its unread mark, and closing it acknowledges it."
+      },
+      {
+        "category": "improvement",
+        "title": "Your region's dates",
+        "description": "Dates and times follow your region's format."
+      },
+      {
+        "category": "improvement",
+        "title": "Closed issues archive tasks",
+        "description": "An issue closed in the linked tracker archives its task."
+      },
+      {
+        "category": "improvement",
+        "title": "New CLI commands",
+        "description": "slay tasks worktree creates and links a task worktree, slay tasks view shows the worktree and takes --json, and slay usage shows provider usage."
+      },
+      {
+        "category": "improvement",
+        "title": "Snappier switching",
+        "description": "Switching tasks and projects re-renders far less, and the PR panel shows without waiting on GitHub."
+      },
+      {
+        "category": "fix",
+        "title": "Agents survive worktree links",
+        "description": "Linking a worktree no longer kills the agent's running work."
+      },
+      {
+        "category": "fix",
+        "title": "Browser panel stays visible",
+        "description": "The browser panel no longer goes blank after an overlay and a task switch."
+      },
+      {
+        "category": "fix",
+        "title": "Back where you left off",
+        "description": "The last open tab reopens on launch, and chat keeps your scroll place when its history reloads."
+      },
+      {
+        "category": "fix",
+        "title": "Faster reconnect after sleep",
+        "description": "SlayZone reconnects right after your Mac wakes."
+      },
+      {
+        "category": "fix",
+        "title": "Clearer missing-worktree error",
+        "description": "A deleted worktree no longer reads as \"Claude Code isn't installed\"."
+      }
+    ]
+  },
+  {
     "version": "0.46.0",
     "date": "2026-12-03",
     "tagline": "Everything, redesigned",
