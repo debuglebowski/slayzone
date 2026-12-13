@@ -2,7 +2,7 @@
  * Agent groups (`agentGroup`, `@slayzone/task-contracts`): a stopped main agent the user
  * has not acknowledged needs you; Acknowledge moves the task to Idle; the main agent's
  * next user turn clears the acknowledgement, so its next stop needs you again. Read
- * through the ⚡ SuperSlay count (the tasks in Needs you) and the task header's
+ * through the ⚡ Slay Mode count (the tasks in Needs you) and the task header's
  * Acknowledge button.
  *
  * Snooze (`snooze.ts`): while snoozed a task is neither unread nor unacknowledged — out
@@ -15,16 +15,16 @@ import {
   expect,
   seed,
   resetApp,
-  enableSuperSlayLab,
+  enableSlayModeLab,
   openTaskById,
   TEST_PROJECT_PATH
 } from '../fixtures/electron'
 import { getMainSessionId, waitForPtySession } from '../fixtures/terminal'
 
-const PINS = ['new', 'superslay', 'search']
+const PINS = ['new', 'slay-mode', 'search']
 
-const superslayCount = (page: Page) =>
-  page.locator('[data-sidebar="footer"]').getByTestId('footer-superslay')
+const slayModeCount = (page: Page) =>
+  page.locator('[data-sidebar="footer"]').getByTestId('footer-slay-mode')
 const acknowledge = (page: Page, taskId: string) =>
   page.locator(`[data-task-pane-id="${taskId}"]:not([inert])`).getByTestId('acknowledge')
 
@@ -113,9 +113,9 @@ test.describe('Acknowledge and the agent groups', () => {
   let taskId = ''
 
   test.beforeAll(async ({ mainWindow }) => {
-    // The ⚡ badge is SuperSlay's, a labs feature; the flag is this device's, so set it
+    // The ⚡ badge is Slay Mode's, a labs feature; the flag is this device's, so set it
     // before the reset.
-    await enableSuperSlayLab(mainWindow)
+    await enableSlayModeLab(mainWindow)
     await resetApp(mainWindow)
     const s = seed(mainWindow)
     const project = await s.createProject({
@@ -167,14 +167,14 @@ test.describe('Acknowledge and the agent groups', () => {
       .toBe('idle')
 
     // Stopped, not acknowledged: Needs you.
-    await expect(superslayCount(mainWindow)).toHaveText('1')
+    await expect(slayModeCount(mainWindow)).toHaveText('1')
     await expect(acknowledge(mainWindow, taskId)).toBeVisible()
 
     // Acknowledge: Idle. The button goes; nothing waits on you.
     await acknowledge(mainWindow, taskId).click()
     await expect.poll(async () => (await dbRow(electronApp, taskId)).acknowledged).toBe(1)
     await expect(acknowledge(mainWindow, taskId)).toBeHidden()
-    await expect(superslayCount(mainWindow)).toHaveText('')
+    await expect(slayModeCount(mainWindow)).toHaveText('')
 
     // The main agent starts a user turn (→ running) and stops (→ idle): the turn
     // cleared the acknowledgement, so the stop needs you again — and it is unread.
@@ -191,7 +191,7 @@ test.describe('Acknowledge and the agent groups', () => {
     await expect.poll(async () => (await dbRow(electronApp, taskId)).acknowledged).toBe(0)
     await hubTransition(electronApp, sid, 'idle', 'running')
     await expect.poll(async () => (await dbRow(electronApp, taskId)).needs_attention).toBe(1)
-    await expect(superslayCount(mainWindow)).toHaveText('1')
+    await expect(slayModeCount(mainWindow)).toHaveText('1')
     await expect(acknowledge(mainWindow, taskId)).toBeVisible()
 
     // Acknowledging clears the unread mark too.
@@ -199,7 +199,7 @@ test.describe('Acknowledge and the agent groups', () => {
     await expect
       .poll(() => dbRow(electronApp, taskId))
       .toEqual({ acknowledged: 1, needs_attention: 0 })
-    await expect(superslayCount(mainWindow)).toHaveText('')
+    await expect(slayModeCount(mainWindow)).toHaveText('')
   })
 
   test('snoozed: out of Needs you, no unread diamond; waking puts both back', async ({
@@ -235,7 +235,7 @@ test.describe('Acknowledge and the agent groups', () => {
       needsAttention: true,
       acknowledged: false
     })
-    await expect(superslayCount(mainWindow)).toHaveText('1')
+    await expect(slayModeCount(mainWindow)).toHaveText('1')
     await expect(sidebarTab(mainWindow, 'Snoozed turn')).toHaveAccessibleName(
       'Idle Snoozed turn Unread'
     )
@@ -247,7 +247,7 @@ test.describe('Acknowledge and the agent groups', () => {
       id: snoozy.id,
       snoozedUntil: new Date(wakeAt).toISOString()
     })
-    await expect(superslayCount(mainWindow)).toHaveText('')
+    await expect(slayModeCount(mainWindow)).toHaveText('')
     await expect(sidebarTab(mainWindow, 'Snoozed turn')).toHaveAccessibleName('Idle Snoozed turn')
     expect(await treeUnreadBadge(mainWindow, snoozy.id)).toBe(false)
     expect(await dbRow(electronApp, snoozy.id)).toEqual({
@@ -262,7 +262,7 @@ test.describe('Acknowledge and the agent groups', () => {
       acknowledged: 0,
       needs_attention: 1
     })
-    await expect(superslayCount(mainWindow)).toHaveText('1')
+    await expect(slayModeCount(mainWindow)).toHaveText('1')
     await expect(sidebarTab(mainWindow, 'Snoozed turn')).toHaveAccessibleName(
       'Idle Snoozed turn Unread'
     )
@@ -274,7 +274,7 @@ test.describe('Acknowledge and the agent groups', () => {
       needsAttention: false,
       acknowledged: true
     })
-    await expect(superslayCount(mainWindow)).toHaveText('')
+    await expect(slayModeCount(mainWindow)).toHaveText('')
     await s.updateTask({
       id: snoozy.id,
       snoozedUntil: new Date(Date.now() + 3_600_000).toISOString()
@@ -283,7 +283,7 @@ test.describe('Acknowledge and the agent groups', () => {
     await expect
       .poll(() => dbRow(electronApp, snoozy.id))
       .toEqual({ acknowledged: 0, needs_attention: 1 })
-    await expect(superslayCount(mainWindow)).toHaveText('1')
+    await expect(slayModeCount(mainWindow)).toHaveText('1')
     await expect(sidebarTab(mainWindow, 'Snoozed turn')).toHaveAccessibleName(
       'Idle Snoozed turn Unread'
     )

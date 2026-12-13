@@ -1,5 +1,5 @@
 // Status lookups run per task, per render (the palette's "Blocked by" list, the app
-// badge, SuperSlay's queue): resolving a project's columns must not re-validate (clone,
+// badge, Slay Mode's queue): resolving a project's columns must not re-validate (clone,
 // sort, check) the same config on every call. Results stay fresh copies, as before.
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import {

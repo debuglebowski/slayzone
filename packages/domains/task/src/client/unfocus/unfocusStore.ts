@@ -5,7 +5,7 @@ import { scopeTracker } from '@slayzone/ui'
 import { focusTaskPage } from '../taskPageFocus'
 
 /**
- * Unfocused (the Unfocus key, ⇧Esc, outside SuperSlay): focus is out of every panel and
+ * Unfocused (the Unfocus key, ⇧Esc, outside Slay Mode): focus is out of every panel and
  * single keys act on the task the window shows (`UnfocusHost`). Remembers what had focus,
  * to put it back.
  */

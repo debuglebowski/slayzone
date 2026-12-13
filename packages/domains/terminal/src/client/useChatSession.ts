@@ -1197,7 +1197,7 @@ export function useChatSession(opts: UseChatSessionOpts): UseChatSessionResult {
       // `user-sent` is renderer-only; never persisted.
       dispatchLocal({ type: 'user-sent', id, text: userMessageText(content), content })
       // Working from now, not once the agent reports its turn (~1 s later): every
-      // surface — SuperSlay moving on, the task's group, its dot — reads it at once.
+      // surface — Slay Mode moving on, the task's group, its dot — reads it at once.
       const sessionId = `${opts.taskId}:${opts.tabId}`
       const states = useTerminalStateStore.getState()
       states.assumeTurnStarted(sessionId)

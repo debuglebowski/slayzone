@@ -10,7 +10,7 @@ export { CompleteTaskNotFoundError, CompletionRefusedError }
 
 /**
  * Marking tasks done. EVERY "mark done" entry point takes this path — the desktop's
- * ⌘⇧D, SuperSlay's Done, a status menu or a drag into a completed column, the CLI's
+ * ⌘⇧D, Slay Mode's Done, a status menu or a drag into a completed column, the CLI's
  * `slay tasks done`, MCP, the PR-merge watcher — so they cannot drift apart again:
  *
  *  - the status: the column the caller names, when it is one of the task's project's

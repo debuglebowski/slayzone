@@ -130,7 +130,7 @@ export const appRouter = router({
   pty: ptyRouter,
   // The signed-in user's phones for push notifications (plans/mobile-push-notifications.md).
   push: pushRouter,
-  // SuperSlay's breaks: the signed-in user's rest log and the rest state from it.
+  // Slay Mode's breaks: the signed-in user's rest log and the rest state from it.
   rest: restRouter,
   computers: computersRouter,
   settings: settingsRouter,
@@ -143,7 +143,7 @@ export const appRouter = router({
   reports: reportsRouter,
   // Task findings: what an agent did outside SlayZone, offered for linking.
   findings: findingsRouter,
-  // A message typed to a task's agent without its page (SuperSlay's message window).
+  // A message typed to a task's agent without its page (Slay Mode's message window).
   agentMessage: agentMessageRouter,
   // Who controls which task (orchestrators, phase 4).
   controls: controlsRouter,

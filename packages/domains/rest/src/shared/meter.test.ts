@@ -60,7 +60,7 @@ describe('meterLevel', () => {
     expect(meterLevel(input([full, iv('break', 70, 90)], 90))).toBe(0)
   })
 
-  test('time outside SuperSlay, with no break, leaves it where it was', () => {
+  test('time outside Slay Mode, with no break, leaves it where it was', () => {
     expect(meterLevel(input([iv('slaying', 0, 35)], 300))).toBeCloseTo(0.5)
   })
 

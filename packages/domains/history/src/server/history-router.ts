@@ -1,15 +1,15 @@
 import { z } from 'zod'
 import { listActivityEventsForTask, listAutomationActionRuns } from './recorder'
 import { router, publicProcedure, type TrpcContext } from '@slayzone/trpc-server'
-import { SUPERSLAY_HISTORY_KINDS, SUPERSLAY_UNDO_STATES } from '../shared/superslay'
+import { SLAY_MODE_HISTORY_KINDS, SLAY_MODE_UNDO_STATES } from '../shared/slay-mode'
 import {
-  addSuperSlayEvents,
-  listSuperSlaySessions,
-  pruneSuperSlayHistory,
-  setSuperSlayUndo,
-  startSuperSlaySession,
-  updateSuperSlaySession
-} from './superslay-store'
+  addSlayModeEvents,
+  listSlayModeSessions,
+  pruneSlayModeHistory,
+  setSlayModeUndo,
+  startSlayModeSession,
+  updateSlayModeSession
+} from './slay-mode-store'
 
 const cursorInput = z.object({ createdAt: z.string(), id: z.string() })
 
@@ -33,12 +33,12 @@ const sessionMeta = z.object({
   projectIds: z.array(z.string()).max(500)
 })
 
-const undoState = z.enum(SUPERSLAY_UNDO_STATES).nullable()
+const undoState = z.enum(SLAY_MODE_UNDO_STATES).nullable()
 
 const entry = z.object({
   id: z.string().min(1).max(100),
   at: z.number(),
-  kind: z.enum(SUPERSLAY_HISTORY_KINDS),
+  kind: z.enum(SLAY_MODE_HISTORY_KINDS),
   taskId: z.string().max(100).nullable(),
   payload: z.record(z.string(), z.unknown()).nullable(),
   undo: undoState,
@@ -48,11 +48,11 @@ const entry = z.object({
 /** The user the request is from (a hub without login: null, the one user). */
 const userOf = (ctx: TrpcContext): string | null => ctx.principal?.userId ?? null
 
-/** SuperSlay's history, per user (`@slayzone/history` shared/superslay.ts). */
-const superslayRouter = router({
+/** Slay Mode's history, per user (`@slayzone/history` shared/slay-mode.ts). */
+const slayModeRouter = router({
   startSession: publicProcedure
     .input(z.object({ id: z.string().min(1).max(100), startedAt: z.number(), meta: sessionMeta }))
-    .mutation(({ ctx, input }) => startSuperSlaySession(ctx.db, userOf(ctx), input)),
+    .mutation(({ ctx, input }) => startSlayModeSession(ctx.db, userOf(ctx), input)),
 
   updateSession: publicProcedure
     .input(
@@ -62,12 +62,12 @@ const superslayRouter = router({
         endedAt: z.number().nullable().optional()
       })
     )
-    .mutation(({ ctx, input }) => updateSuperSlaySession(ctx.db, userOf(ctx), input)),
+    .mutation(({ ctx, input }) => updateSlayModeSession(ctx.db, userOf(ctx), input)),
 
   addEvents: publicProcedure
     .input(z.object({ sessionId: z.string(), events: z.array(entry).max(200) }))
     .mutation(({ ctx, input }) =>
-      addSuperSlayEvents(ctx.db, userOf(ctx), input.sessionId, input.events)
+      addSlayModeEvents(ctx.db, userOf(ctx), input.sessionId, input.events)
     ),
 
   setUndo: publicProcedure
@@ -78,7 +78,7 @@ const superslayRouter = router({
           .max(200)
       })
     )
-    .mutation(({ ctx, input }) => setSuperSlayUndo(ctx.db, userOf(ctx), input.updates)),
+    .mutation(({ ctx, input }) => setSlayModeUndo(ctx.db, userOf(ctx), input.updates)),
 
   listSessions: publicProcedure
     .input(
@@ -86,16 +86,16 @@ const superslayRouter = router({
         .object({ before: z.number().nullish(), limit: z.number().min(1).max(100).optional() })
         .optional()
     )
-    .query(({ ctx, input }) => listSuperSlaySessions(ctx.db, userOf(ctx), input ?? {})),
+    .query(({ ctx, input }) => listSlayModeSessions(ctx.db, userOf(ctx), input ?? {})),
 
   /** Drops sessions older than `keepDays` days (0: keeps all); how many went. */
   prune: publicProcedure
     .input(z.object({ keepDays: z.number().min(0) }))
-    .mutation(({ ctx, input }) => pruneSuperSlayHistory(ctx.db, userOf(ctx), input.keepDays))
+    .mutation(({ ctx, input }) => pruneSlayModeHistory(ctx.db, userOf(ctx), input.keepDays))
 })
 
 export const historyRouter = router({
-  superslay: superslayRouter,
+  slayMode: slayModeRouter,
 
   listForTask: publicProcedure
     .input(listForTaskInput)

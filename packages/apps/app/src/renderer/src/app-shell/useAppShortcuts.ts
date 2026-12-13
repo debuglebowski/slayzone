@@ -25,7 +25,7 @@ import { defaultProjectRoot } from '@slayzone/projects-contracts'
 import { useHomePanel } from '@slayzone/home/client'
 import { useVisibleTabs } from '@/hooks/useVisibleTabs'
 import { usePanelConfig } from '@slayzone/task/client/usePanelConfig'
-import { useSuperSlay, viewCommands } from '@slayzone/task/client'
+import { useSlayMode, viewCommands } from '@slayzone/task/client'
 import { type GlobalAgentPanelState, type AgentStatusState } from '@slayzone/agent-panels'
 
 /** The active tab, read when a key fires — the shell does not re-render on a tab switch. */
@@ -127,10 +127,10 @@ export function useAppShortcuts(deps: AppShortcutsDeps): void {
   const { homeEditorRef, homeGitPanelRef, pendingHomeEditorFileRef, pendingHomeSearchToggleRef } =
     homePanel
 
-  // SuperSlay covers the whole shell: a key acting on what lies under it (its tabs, Home,
+  // Slay Mode covers the whole shell: a key acting on what lies under it (its tabs, Home,
   // the side panels) would change what you cannot see. Those keys are off while it is
   // open; new task, undo and redo stay (their dialog and toast show above it).
-  const covered = useSuperSlay((s) => s.open)
+  const covered = useSlayMode((s) => s.open)
   const shown = !covered
 
   // Overrides come from the hub/client config; read them once the shell mounts.
@@ -308,7 +308,7 @@ export function useAppShortcuts(deps: AppShortcutsDeps): void {
     { active: shown }
   )
 
-  // Under SuperSlay the key marks the task SuperSlay shows done (`SuperSlayView`).
+  // Under Slay Mode the key marks the task Slay Mode shows done (`SlayModeView`).
   useKeyBinding(
     useBoundKeys('complete-close-tab'),
     () => {

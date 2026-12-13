@@ -3,7 +3,7 @@
  * unacknowledged and untouched, whether its agent started or not. Untouched: no unread
  * mark (nothing to read), its agent settling at its prompt changes nothing. It leaves
  * Needs you only by Acknowledge (or a real turn of its agent). Read through the ⚡
- * SuperSlay count (the tasks in Needs you) and the task header's Acknowledge button.
+ * Slay Mode count (the tasks in Needs you) and the task header's Acknowledge button.
  */
 import type { ElectronApplication, Page } from '@playwright/test'
 import {
@@ -11,14 +11,14 @@ import {
   expect,
   seed,
   resetApp,
-  enableSuperSlayLab,
+  enableSlayModeLab,
   openTaskById,
   TEST_PROJECT_PATH
 } from '../fixtures/electron'
 import { getMainSessionId, waitForPtySession } from '../fixtures/terminal'
 
-const superslayCount = (page: Page) =>
-  page.locator('[data-sidebar="footer"]').getByTestId('footer-superslay')
+const slayModeCount = (page: Page) =>
+  page.locator('[data-sidebar="footer"]').getByTestId('footer-slay-mode')
 const acknowledge = (page: Page, taskId: string) =>
   page.locator(`[data-task-pane-id="${taskId}"]:not([inert])`).getByTestId('acknowledge')
 
@@ -51,15 +51,15 @@ async function mainState(page: Page, sid: string): Promise<string | undefined> {
 
 test.describe('A new task starts in Needs you', () => {
   test.beforeAll(async ({ mainWindow }) => {
-    // The ⚡ count is SuperSlay's, a labs feature; the flag is this device's.
-    await enableSuperSlayLab(mainWindow)
+    // The ⚡ count is Slay Mode's, a labs feature; the flag is this device's.
+    await enableSlayModeLab(mainWindow)
     await resetApp(mainWindow)
     await mainWindow.evaluate(
       (p) =>
         (
           window as unknown as { __slayzone_tabStore: { setState: (s: unknown) => void } }
         ).__slayzone_tabStore.setState({ sidebarFooterPins: p }),
-      ['new', 'superslay', 'search']
+      ['new', 'slay-mode', 'search']
     )
   })
 
@@ -91,7 +91,7 @@ test.describe('A new task starts in Needs you', () => {
     const fresh = { acknowledged: 0, needs_attention: 0, untouched: 1 }
     expect(await flags(electronApp, never.id)).toEqual(fresh)
     expect(await flags(electronApp, opened.id)).toEqual(fresh)
-    await expect(superslayCount(mainWindow)).toHaveText('2')
+    await expect(slayModeCount(mainWindow)).toHaveText('2')
 
     // Its agent starts and settles at its prompt (a plain shell): still Needs you,
     // still nothing to read.
@@ -99,7 +99,7 @@ test.describe('A new task starts in Needs you', () => {
     await openTaskById(mainWindow, opened.id)
     await waitForPtySession(mainWindow, sid)
     await expect.poll(() => mainState(mainWindow, sid)).toBe('idle')
-    await expect(superslayCount(mainWindow)).toHaveText('2')
+    await expect(slayModeCount(mainWindow)).toHaveText('2')
     expect(await flags(electronApp, opened.id)).toEqual(fresh)
 
     // Acknowledge: out of Needs you, no longer untouched.
@@ -109,13 +109,13 @@ test.describe('A new task starts in Needs you', () => {
       .poll(() => flags(electronApp, opened.id))
       .toEqual({ acknowledged: 1, needs_attention: 0, untouched: 0 })
     await expect(acknowledge(mainWindow, opened.id)).toBeHidden()
-    await expect(superslayCount(mainWindow)).toHaveText('1')
+    await expect(slayModeCount(mainWindow)).toHaveText('1')
 
     // The one never opened: no agent, still Needs you until acknowledged.
     await openTaskById(mainWindow, never.id)
     await expect(acknowledge(mainWindow, never.id)).toBeVisible()
     await acknowledge(mainWindow, never.id).click()
     await expect.poll(async () => (await flags(electronApp, never.id)).acknowledged).toBe(1)
-    await expect(superslayCount(mainWindow)).toHaveText('')
+    await expect(slayModeCount(mainWindow)).toHaveText('')
   })
 })

@@ -166,19 +166,19 @@ export {
   type TaskStatusChange
 } from './completeOpenSubtasks'
 export { CompleteTaskDialog } from './CompleteTaskDialog'
-export { SuperSlayHost } from './superslay/SuperSlayHost'
-export type { SuperSlayTriageActions } from './superslay/SuperSlayTriage'
+export { SlayModeHost } from './slay-mode/SlayModeHost'
+export type { SlayModeTriageActions } from './slay-mode/SlayModeTriage'
 export { UnfocusHost } from './unfocus/UnfocusHost'
-export { SuperSlaySettingsPage } from './superslay/SuperSlaySettingsPage'
-export { RestSettingsPage } from './superslay/RestSettingsPage'
-export { SuperSlayBoardContext, type SuperSlayBoard } from './superslay/useSuperSlayData'
+export { SlayModeSettingsPage } from './slay-mode/SlayModeSettingsPage'
+export { RestSettingsPage } from './slay-mode/RestSettingsPage'
+export { SlayModeBoardContext, type SlayModeBoard } from './slay-mode/useSlayModeData'
 export {
-  closeSuperSlay,
-  openSuperSlay,
-  toggleSuperSlay,
-  useSuperSlay,
-  useSuperSlayButton
-} from './superslay/superSlayStore'
+  closeSlayMode,
+  openSlayMode,
+  toggleSlayMode,
+  useSlayMode,
+  useSlayModeButton
+} from './slay-mode/slayModeStore'
 export {
   acknowledgeTasks,
   setTasksBlocked,

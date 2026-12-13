@@ -193,12 +193,12 @@ import { TaskMenu, type WindowAction } from './layout/header/TaskMenu'
 import { AcknowledgeButton } from './layout/header/AcknowledgeButton'
 import { SnoozeButton } from './layout/header/SnoozeButton'
 import {
-  useInSuperSlay,
-  useSuperSlayPageAction,
-  useSuperSlayPageWidth,
-  SUPERSLAY_READING_WIDTH
-} from './superslay/superSlayPage'
-import { landedPatches, type TaskChange } from './superslay/taskChange'
+  useInSlayMode,
+  useSlayModePageAction,
+  useSlayModePageWidth,
+  SLAY_MODE_READING_WIDTH
+} from './slay-mode/slayModePage'
+import { landedPatches, type TaskChange } from './slay-mode/taskChange'
 import { ControlledBySubmenu } from './layout/header/ControlledByMenu'
 import { useLayoutSwitch, type LeftoverPanel } from './layout/useLayoutSwitch'
 import { SaveLayoutAsDialog } from './layouts/SaveLayoutAsDialog'
@@ -419,7 +419,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
 
   // Owns keyboard shortcuts; falls back to isActive so non-explode callers need not set it.
   // A page hosted outside its tab does not: they are the tab's (⌘W would close it), or
-  // the view's around a Portal. A place over the tabs that claims them (SuperSlay) takes
+  // the view's around a Portal. A place over the tabs that claims them (Slay Mode) takes
   // them from the tab it covers (taskKeysOwner.ts).
   const taskKeysOwner = useTaskKeysOwner()
   const shortcutActive = ownsTaskKeys(
@@ -697,7 +697,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   const [duplicateDialogOpen, setDuplicateDialogOpen] = useState(false)
   const [archiveDialogOpen, setArchiveDialogOpen] = useState(false)
   // The task's one snooze dialog: the header's Snooze, the ⋮ menu's Snooze…, Cmd+K's
-  // Snooze…, the status menu's Snooze, the Details' Snooze card and SuperSlay's H.
+  // Snooze…, the status menu's Snooze, the Details' Snooze card and Slay Mode's H.
   const [snoozeDialogOpen, setSnoozeDialogOpen] = useState(false)
   const openSnooze = (): void => setSnoozeDialogOpen(true)
 
@@ -773,7 +773,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     activeTabId: 'default'
   }
   // The live row's tabs first: the cached detail can date from the task's first open
-  // (a page mounted later, e.g. in SuperSlay, while its tab stayed open). The cached
+  // (a page mounted later, e.g. in Slay Mode, while its tab stayed open). The cached
   // value still carries the sibling-browser fallback for a task with none saved.
   const [browserTabs, setBrowserTabs] = useState<BrowserTabsState>(
     task?.browser_tabs ?? initialData?.browserTabs ?? defaultBrowserTabs
@@ -2848,7 +2848,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     onDelete: () => setDeleteDialogOpen(true),
     onSetPinned: onSetTaskPinned
   })
-  // Snooze from SuperSlay's header (H): the dialog's outcome, for SuperSlay's history —
+  // Snooze from Slay Mode's header (H): the dialog's outcome, for Slay Mode's history —
   // what it changed, or null once it closed without a snooze.
   const snoozeOutcome = useRef<{
     resolve: (change: TaskChange | null) => void
@@ -2860,13 +2860,13 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     snoozeOutcome.current = null
     outcome?.resolve(change)
   }
-  const snoozeForSuperSlay = (): Promise<TaskChange | null> =>
+  const snoozeForSlayMode = (): Promise<TaskChange | null> =>
     new Promise((resolve) => {
       settleSnooze(null)
       snoozeOutcome.current = { resolve, chosen: false }
       setSnoozeDialogOpen(true)
     })
-  /** A snooze written from the dialog: SuperSlay hears what it changed. */
+  /** A snooze written from the dialog: Slay Mode hears what it changed. */
   // `from`: the task as it was before the write. With what the hub changed along with it
   // (unsnoozing wakes the task: unread, unacknowledged), so undo restores that too.
   const snoozed = (kind: 'snooze' | 'unsnooze', from: Task, updated: Task | null): void => {
@@ -2898,36 +2898,32 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   // Acknowledge: while the stopped agent still needs you (Needs you → Idle). Opening
   // the task already cleared its unread mark.
   const showAcknowledge = !!task && taskActions.acknowledgeable && canEdit && !embedded
-  // Shown by SuperSlay: its header holds Acknowledge and Snooze (A, H), not this page —
+  // Shown by Slay Mode: its header holds Acknowledge and Snooze (A, H), not this page —
   // Snooze for any task you may edit, the queue's tasks waiting on a question too. In a
   // tab, the page that owns the task keys offers the same to the unfocused keys (⇧Esc).
-  const inSuperSlay = useInSuperSlay()
-  useSuperSlayPageAction(
+  const inSlayMode = useInSlayMode()
+  useSlayModePageAction(
     'acknowledge',
     showAcknowledge ? taskActions.acknowledge : null,
     shortcutActive
   )
-  const superSlayEditable = !!task && canEdit && !embedded
-  useSuperSlayPageAction('snooze', superSlayEditable ? snoozeForSuperSlay : null, shortcutActive)
+  const slayModeEditable = !!task && canEdit && !embedded
+  useSlayModePageAction('snooze', slayModeEditable ? snoozeForSlayMode : null, shortcutActive)
   // Blocked (B) opens the Blocked dialog: what the task is blocked on (tasks, a note,
   // when to look again); blocking also acknowledges, so the task stops waiting.
-  useSuperSlayPageAction(
-    'block',
-    superSlayEditable ? taskActions.openBlocked : null,
-    shortcutActive
-  )
-  useSuperSlayPageAction(
+  useSlayModePageAction('block', slayModeEditable ? taskActions.openBlocked : null, shortcutActive)
+  useSlayModePageAction(
     'done',
-    superSlayEditable && !isCompletedStatus(task.status, project?.columns_config)
+    slayModeEditable && !isCompletedStatus(task.status, project?.columns_config)
       ? taskActions.markDone
       : null,
     shortcutActive
   )
-  // SuperSlay's spotlight (S): the agent alone at a reading width, with the panels'
+  // Slay Mode's spotlight (S): the agent alone at a reading width, with the panels'
   // padding (`#task-panels`, p-4 when not compact); anything beside it, full width.
-  useSuperSlayPageWidth(
+  useSlayModePageWidth(
     onlyAgentOnScreen(taskLayout.layout)
-      ? SUPERSLAY_READING_WIDTH + (compact ? 0 : PANELS_PADDING_X)
+      ? SLAY_MODE_READING_WIDTH + (compact ? 0 : PANELS_PADDING_X)
       : null
   )
 
@@ -3018,12 +3014,12 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     return null
   }
   const markReadButton =
-    showAcknowledge && !inSuperSlay ? (
+    showAcknowledge && !inSlayMode ? (
       <AcknowledgeButton onAcknowledge={() => void taskActions.acknowledge()} />
     ) : null
   // Snooze, beside Acknowledge (shown with it): the other way to deal with the task for now.
   const snoozeButton =
-    showAcknowledge && !inSuperSlay ? <SnoozeButton snooze={task} onOpen={openSnooze} /> : null
+    showAcknowledge && !inSlayMode ? <SnoozeButton snooze={task} onOpen={openSnooze} /> : null
   const titleRowPanels = (
     <div className="flex items-center gap-1 min-w-0">
       <GroupToggles

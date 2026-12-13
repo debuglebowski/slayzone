@@ -16,7 +16,7 @@ import {
 
 /**
  * Keeps a user's calendar events fresh on the hub: what Google has for the window around
- * now replaces what was fetched before. Runs when SuperSlay opens (stale only), then
+ * now replaces what was fetched before. Runs when Slay Mode opens (stale only), then
  * every `CALENDAR_SYNC_MS` while the user's rest state is watched.
  */
 
@@ -26,7 +26,7 @@ export const CALENDAR_PAST_MS = 7 * 24 * 60 * 60_000 + 60 * 60_000
 export const CALENDAR_AHEAD_MS = 36 * 60 * 60_000
 /** How often a watched user's calendar is fetched again. */
 export const CALENDAR_SYNC_MS = 5 * 60_000
-/** Opening SuperSlay fetches again only if the last fetch is older than this. */
+/** Opening Slay Mode fetches again only if the last fetch is older than this. */
 export const CALENDAR_STALE_MS = 60_000
 
 const accessTokens = new Map<string, { token: string; expiresAt: number }>()

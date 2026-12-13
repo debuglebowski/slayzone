@@ -123,33 +123,33 @@ describe('back/forward shortcut defaults follow the platform convention', () => 
   })
 })
 
-describe('SuperSlay shortcuts', () => {
-  it('entering SuperSlay (⇧⌘S) and the Artifacts sidebar (⇧⌘X) take keys no other default has', async () => {
+describe('Slay Mode shortcuts', () => {
+  it('entering Slay Mode (⇧⌘S) and the Artifacts sidebar (⇧⌘X) take keys no other default has', async () => {
     for (const platform of ['mac', 'other'] as const) {
       const d = await defaultsOn(platform)
-      expect(d.superslay).toBe('mod+shift+s')
+      expect(d['slay-mode']).toBe('mod+shift+s')
       expect(d['artifacts-toggle-sidebar']).toBe('mod+shift+x')
-      for (const own of ['superslay', 'artifacts-toggle-sidebar']) {
+      for (const own of ['slay-mode', 'artifacts-toggle-sidebar']) {
         const clash = Object.entries(d).filter(([id, k]) => id !== own && k === d[own])
         expect(clash).toEqual([])
       }
     }
   })
 
-  it('previous / next task and open task inside SuperSlay: ⌘[ ⌘] ⌘O', async () => {
+  it('previous / next task and open task inside Slay Mode: ⌘[ ⌘] ⌘O', async () => {
     const d = await defaultsOn('mac')
-    expect([d['superslay-prev'], d['superslay-next'], d['superslay-open-task']]).toEqual([
+    expect([d['slay-mode-prev'], d['slay-mode-next'], d['slay-mode-open-task']]).toEqual([
       'mod+bracketleft',
       'mod+bracketright',
       'mod+o'
     ])
   })
 
-  it('message your orchestrator inside SuperSlay: ⌘⇧O, taken by nothing else', async () => {
+  it('message your orchestrator inside Slay Mode: ⌘⇧O, taken by nothing else', async () => {
     const d = await defaultsOn('mac')
-    expect(d['superslay-message']).toBe('mod+shift+o')
+    expect(d['slay-mode-message']).toBe('mod+shift+o')
     expect(
-      Object.entries(d).filter(([id, k]) => id !== 'superslay-message' && k === 'mod+shift+o')
+      Object.entries(d).filter(([id, k]) => id !== 'slay-mode-message' && k === 'mod+shift+o')
     ).toEqual([])
   })
 })

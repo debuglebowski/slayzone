@@ -1932,7 +1932,7 @@ export function composeServer(opts: {
     }
   }
   bootBestEffort('credential-migration', runCredentialMigration)
-  // Google Calendar's refresh tokens (SuperSlay rest) are integration credentials too.
+  // Google Calendar's refresh tokens (Slay Mode rest) are integration credentials too.
   setCalendarCredentials({
     store: (ref, token) => storeCredential(db, ref, token),
     read: (ref) => findCredential(db, ref),
@@ -2640,7 +2640,7 @@ export function composeServer(opts: {
   // The user asked for the agent, so a cold one is started.
   // Its branch actions run git on the task's computer, scoped to the task, and make
   // the task's worktree the way `slay tasks worktree --existing` does.
-  // SuperSlay's message window: what you type goes to the task's agent; a stopped one
+  // Slay Mode's message window: what you type goes to the task's agent; a stopped one
   // is left alone (starting a terminal agent would open its task in the app).
   setAgentMessageRouterDeps({
     send: (taskId, text, messageId, attachments) =>

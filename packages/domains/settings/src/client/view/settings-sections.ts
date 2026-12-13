@@ -76,18 +76,18 @@ export const FIXED_SECTIONS: FixedSection[] = [
           'space use spaces experimental lens sidebar blocks builder tasks projects views heading divider switcher tree preset group agent status recent dense filter display needs you'
       },
       {
-        route: prefs('superslay'),
-        label: 'SuperSlay',
-        testId: 'settings-nav-superslay',
-        lab: 'superSlay',
+        route: prefs('slay-mode'),
+        label: 'Slay Mode',
+        testId: 'settings-nav-slay-mode',
+        lab: 'slayMode',
         keywords:
-          'superslay super slay focus queue waiting needs you asks questions next task advance countdown session timer length slain done order oldest newest orchestrated'
+          'slay mode superslay super slay focus queue waiting needs you asks questions next task advance countdown session timer length slain done order oldest newest orchestrated'
       },
       {
         route: prefs('rest'),
         label: 'Rest',
         testId: 'settings-nav-rest',
-        lab: 'superSlay',
+        lab: 'slayMode',
         keywords:
           'rest break breaks pause pomodoro smart meter rhythm tired walk stretch eyes meditate workout lunch calendar meeting nudge session length'
       }

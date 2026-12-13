@@ -6,7 +6,7 @@ import {
   laterUntilOf,
   localMinuteAt,
   REST_STALE_MS,
-  restFromSuperSlaySetting,
+  restFromSlayModeSetting,
   restStats,
   type RestLogEntry
 } from './log'
@@ -25,16 +25,16 @@ const entry = (patch: Partial<RestLogEntry>): RestLogEntry => ({
   ...patch
 })
 
-describe('restFromSuperSlaySetting', () => {
+describe('restFromSlayModeSetting', () => {
   it('the rest key; before rhythms the session length; nothing: the defaults', () => {
-    expect(restFromSuperSlaySetting('{"rest":{"rhythm":"off"}}').rhythm).toBe('off')
-    expect(restFromSuperSlaySetting('{"sessionMinutes":50}')).toMatchObject({
+    expect(restFromSlayModeSetting('{"rest":{"rhythm":"off"}}').rhythm).toBe('off')
+    expect(restFromSlayModeSetting('{"sessionMinutes":50}')).toMatchObject({
       rhythm: 'pomodoro',
       pomodoro: { workMinutes: 50 }
     })
-    expect(restFromSuperSlaySetting(null)).toEqual(DEFAULT_REST_SETTINGS)
-    expect(restFromSuperSlaySetting('[')).toEqual(DEFAULT_REST_SETTINGS)
-    expect(restFromSuperSlaySetting('[1]')).toEqual(DEFAULT_REST_SETTINGS)
+    expect(restFromSlayModeSetting(null)).toEqual(DEFAULT_REST_SETTINGS)
+    expect(restFromSlayModeSetting('[')).toEqual(DEFAULT_REST_SETTINGS)
+    expect(restFromSlayModeSetting('[1]')).toEqual(DEFAULT_REST_SETTINGS)
   })
 })
 

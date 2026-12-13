@@ -53,7 +53,7 @@ export interface RestState {
 
 const blocks = (e: ClassifiedEvent): boolean => e.kind === 'meeting' || e.kind === 'focus'
 
-/** Where SuperSlay's rest stands now: the meter or clock, a break due, the calendar around it. */
+/** Where Slay Mode's rest stands now: the meter or clock, a break due, the calendar around it. */
 export function restState(input: RestStateInput): RestState {
   const { settings, now } = input
   const events = input.events.filter((e) => e.kind !== 'ignore')

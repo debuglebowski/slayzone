@@ -160,7 +160,7 @@ export const HUB_CREDENTIALS_ENV = {
 } as const
 
 /**
- * The Google OAuth client the hub connects users' Google Calendars with (SuperSlay's
+ * The Google OAuth client the hub connects users' Google Calendars with (Slay Mode's
  * rest, `@slayzone/rest` server `google-calendar.ts`): a "Desktop app" client, the user
  * signing in through their browser and a loopback redirect on their computer. Unset:
  * the hub offers no calendar. The desktop app hands its own hub the client its build

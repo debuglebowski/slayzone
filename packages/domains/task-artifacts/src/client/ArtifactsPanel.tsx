@@ -279,7 +279,7 @@ export const ArtifactsPanel = forwardRef<ArtifactsPanelHandle, ArtifactsPanelPro
     })
     const toggleSidebar = useStableCallback(() => commitSidebar({ visible: !sidebarShown }))
     // ⇧⌘X is the page's to route (task page, view): only the panel it targets toggles —
-    // not every mounted one (SuperSlay's covered tab, a second artifacts panel).
+    // not every mounted one (Slay Mode's covered tab, a second artifacts panel).
     const sidebarShortcut = useShortcutDisplay('artifacts-toggle-sidebar')
     const [findOpen, setFindOpen] = useState(false)
     const [findQuery, setFindQuery] = useState('')

@@ -532,7 +532,7 @@ import { resolveAppConvexUrl } from './convex-deployment'
 declare const __SLAYZONE_CONVEX_URL__: string | undefined
 declare const __SLAYZONE_GOOGLE_CLIENT_ID__: string | undefined
 declare const __SLAYZONE_GOOGLE_CLIENT_SECRET__: string | undefined
-/** The Google OAuth client this build carries (calendar, SuperSlay's rest); null: none. */
+/** The Google OAuth client this build carries (calendar, Slay Mode's rest); null: none. */
 const BUILD_GOOGLE_CLIENT = ((): { clientId: string; clientSecret: string } | null => {
   const clientId =
     typeof __SLAYZONE_GOOGLE_CLIENT_ID__ === 'string' ? __SLAYZONE_GOOGLE_CLIENT_ID__.trim() : ''
@@ -2426,7 +2426,7 @@ app
       }
     })
     // A window dragged (its title bar, a drag region: presses the page never sees) tells
-    // its own renderers, e.g. SuperSlay leaves the task. macOS / Windows: once as the drag
+    // its own renderers, e.g. Slay Mode leaves the task. macOS / Windows: once as the drag
     // starts; Linux has no will-move, its `move` comes as it moves.
     const watchWindowDrag = (win: BrowserWindow): void => {
       const dragged = (): void => {

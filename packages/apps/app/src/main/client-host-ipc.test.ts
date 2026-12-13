@@ -51,7 +51,7 @@ beforeEach(() => {
     'settings.snapshot': vi.fn(() => ({
       theme: 'dark' as const,
       effectiveTheme: 'dark' as const,
-      labs: { testsPanel: false, loopMode: false, superSlay: false },
+      labs: { testsPanel: false, loopMode: false, slayMode: false },
       shortcuts: {},
       shortcutsOwnedByDevice: false,
       systemLocale: null

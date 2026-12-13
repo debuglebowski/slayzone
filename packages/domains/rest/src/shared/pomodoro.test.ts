@@ -41,7 +41,7 @@ describe('pomodoroState', () => {
     expect(pomodoroState(input([iv('slaying', 0, null)], 40)).untilBreakMs).toBe(0)
   })
 
-  test('time outside SuperSlay does not count', () => {
+  test('time outside Slay Mode does not count', () => {
     expect(pomodoroState(input([iv('slaying', 0, 10), iv('slaying', 60, null)], 65)).workedMs).toBe(
       15 * MIN
     )

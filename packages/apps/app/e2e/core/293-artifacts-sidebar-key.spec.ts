@@ -3,7 +3,7 @@
  * looking at, wherever focus is: a sidebar row, the artifact's code editor, the task's
  * terminal, an HTML artifact (its own frame: main relays the key), the second of two
  * artifacts panels in one task (the focused one, not the other), and a task shown in
- * SuperSlay over a tab whose artifacts panel is open (the page shown, not the tab under),
+ * Slay Mode over a tab whose artifacts panel is open (the page shown, not the tab under),
  * and a browser panel's page (main forwards it).
  *
  * Keys are real: `sendInputEvent` runs main's `before-input-event` and Chromium's own
@@ -15,7 +15,7 @@ import {
   expect,
   seed,
   resetApp,
-  enableSuperSlayLab,
+  enableSlayModeLab,
   openTaskById,
   TEST_PROJECT_PATH
 } from '../fixtures/electron'
@@ -258,16 +258,16 @@ test.describe('⇧⌘X toggles the artifacts sidebar wherever focus is', () => {
     await expectToggles(arts, forward, async () => undefined)
   })
 
-  test('SuperSlay: the task shown toggles, not the tab under it', async ({
+  test('Slay Mode: the task shown toggles, not the tab under it', async ({
     electronApp,
     mainWindow
   }) => {
-    await enableSuperSlayLab(mainWindow)
-    await seed(mainWindow).setSetting('superslay', JSON.stringify({ advance: 'manual' }))
-    // The tab SuperSlay covers: its artifacts panel open, sidebar shown.
-    const underId = await openTask(mainWindow, 'Under SuperSlay')
+    await enableSlayModeLab(mainWindow)
+    await seed(mainWindow).setSetting('slay-mode', JSON.stringify({ advance: 'manual' }))
+    // The tab Slay Mode covers: its artifacts panel open, sidebar shown.
+    const underId = await openTask(mainWindow, 'Under Slay Mode')
     await seed(mainWindow).updateTask({ id: underId, status: 'todo' })
-    // The one task waiting: shown in SuperSlay with its own artifacts panel.
+    // The one task waiting: shown in Slay Mode with its own artifacts panel.
     const waitingId = await openTask(mainWindow, 'Waiting one')
     const s = seed(mainWindow)
     await s.updateTask({ id: waitingId, status: 'in_progress' })
@@ -277,8 +277,8 @@ test.describe('⇧⌘X toggles the artifacts sidebar wherever focus is', () => {
     const under = panel(mainWindow, 'artifacts')
     await expect(sidebarOf(under)).toBeVisible({ timeout: 10_000 })
 
-    await mainWindow.keyboard.press(shortcutKey('superslay'))
-    const shown = mainWindow.getByTestId('superslay-task')
+    await mainWindow.keyboard.press(shortcutKey('slay-mode'))
+    const shown = mainWindow.getByTestId('slay-mode-task')
     await expect(shown).toHaveAttribute('data-task-id', waitingId, { timeout: 15_000 })
     const shownArts = shown.locator('[data-panel-id="artifacts"]')
     await expect(rowOf(shownArts, 'code.ts')).toBeVisible({ timeout: 10_000 })
@@ -286,10 +286,10 @@ test.describe('⇧⌘X toggles the artifacts sidebar wherever focus is', () => {
     await expectToggles(
       shownArts,
       () => pressNative(electronApp),
-      () => mainWindow.getByTestId('superslay').focus()
+      () => mainWindow.getByTestId('slay-mode').focus()
     )
 
-    await mainWindow.getByTestId('superslay-exit').click()
+    await mainWindow.getByTestId('slay-mode-exit').click()
     await expect(
       sidebarOf(panel(mainWindow, 'artifacts')),
       'the tab under kept its sidebar'

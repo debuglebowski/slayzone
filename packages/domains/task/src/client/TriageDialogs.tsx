@@ -1,5 +1,5 @@
 /**
- * The Triage dialogs, shared by the Triage view (`@slayzone/tasks` triage) and SuperSlay's
+ * The Triage dialogs, shared by the Triage view (`@slayzone/tasks` triage) and Slay Mode's
  * Triage mode: Decline (an optional reason, kept in the task's history) and Mark as
  * duplicate (pick the original). Snooze is `SnoozeDialog`.
  */

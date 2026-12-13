@@ -145,7 +145,7 @@ describe('confirmTaskCompletion', () => {
     expect(updateMany).toHaveBeenCalledWith({ ids: ['b1'], updates: { status: 'done' } })
   })
 
-  it("SuperSlay's confirm: asked when the dialog doesn't ask; no: nothing proceeds", async () => {
+  it("Slay Mode's confirm: asked when the dialog doesn't ask; no: nothing proceeds", async () => {
     const { client } = fakeClient()
     const confirm = vi.fn(async () => false)
     const gate = await confirmTaskCompletion(
@@ -164,7 +164,7 @@ describe('confirmTaskCompletion', () => {
     ).toBe(true)
   })
 
-  it("SuperSlay's confirm: not asked while the dialog asks (it confirms itself)", async () => {
+  it("Slay Mode's confirm: not asked while the dialog asks (it confirms itself)", async () => {
     const { client } = fakeClient()
     const confirm = vi.fn(async () => true)
     const stop = answerDialog(() => ({ kind: 'complete', subtaskIds: [], unpin: false }))

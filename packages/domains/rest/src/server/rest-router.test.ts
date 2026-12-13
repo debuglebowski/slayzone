@@ -1,7 +1,7 @@
 /**
- * rest: SuperSlay's rest log per user — entries opened, heard from and closed, other
+ * rest: Slay Mode's rest log per user — entries opened, heard from and closed, other
  * users' never seen or changed — and the rest state the hub computes from it and the
- * user's SuperSlay setting, pushed again when the log changes.
+ * user's Slay Mode setting, pushed again when the log changes.
  *
  * Run with: ELECTRON_RUN_AS_NODE=1 ./node_modules/.bin/electron ./node_modules/vitest/vitest.mjs run \
  *   --config packages/shared/test-utils/vitest.harness.config.ts \
@@ -121,7 +121,7 @@ describe('rest.state', () => {
     await SettingsService.forDatabase(h.slayDb)
       .forUser(id)
       .set(
-        'superslay',
+        'slay-mode',
         JSON.stringify({ rest: { rhythm: 'smart', smart: { fullAfterMinutes: 60 } } })
       )
     const now = Date.now()
@@ -138,7 +138,7 @@ describe('rest.state', () => {
     await SettingsService.forDatabase(h.slayDb)
       .forUser(id)
       .set(
-        'superslay',
+        'slay-mode',
         JSON.stringify({ rest: { rhythm: 'smart', smart: { fullAfterMinutes: 60 } } })
       )
     const now = Date.now()
@@ -152,7 +152,7 @@ describe('rest.state', () => {
     const id = user()
     await SettingsService.forDatabase(h.slayDb)
       .forUser(id)
-      .set('superslay', JSON.stringify({ sessionMinutes: 0 }))
+      .set('slay-mode', JSON.stringify({ sessionMinutes: 0 }))
     const { state } = await callerFor(id).state({ timeZone: 'UTC' })
     expect(state).toMatchObject({ rhythm: 'off', level: null, due: null })
   })

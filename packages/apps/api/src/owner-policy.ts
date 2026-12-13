@@ -608,8 +608,8 @@ const OWN_VIEWS =
   "the caller's own views (`viewState`, per user, T-16): the view id is looked up among theirs only (`view_artifact_owners` keyed by their user id)"
 const OWN_TABS =
   "the caller's own open-tab rows (`open_task_tabs`, keyed by their user id): an id that is not one of them changes nothing"
-const OWN_SUPERSLAY =
-  "the caller's own SuperSlay history (`superslay_sessions` / `superslay_events`, keyed by their user id): another user's session or entry id reads and changes nothing; an entry holds a task id only, never task content"
+const OWN_SLAY_MODE =
+  "the caller's own Slay Mode history (`slay_mode_sessions` / `slay_mode_events`, keyed by their user id): another user's session or entry id reads and changes nothing; an entry holds a task id only, never task content"
 const OWN_REST =
   "the caller's own rest log, rest state and calendar (`rest_log`, the calendar tables and the refresh-token ref, keyed by their user id): nothing of another user's is named or reached"
 
@@ -625,12 +625,12 @@ const searchHits: OutputFilter = async (data, scope) =>
 const chatOpts = checked(tab('tabId'), task('taskId'))
 
 /**
- * `history.superslay.listSessions` (`{ sessions: [{ titles: { [taskId]: title } }] }`):
+ * `history.slayMode.listSessions` (`{ sessions: [{ titles: { [taskId]: title } }] }`):
  * the caller's own history, but an entry's task id is whatever their client sent, and
  * the hub fills `titles` from its own task rows. Each title is kept only for a task the
  * caller may see, so naming someone else's task id in an entry reveals nothing.
  */
-const superslayTitles: OutputFilter = async (data, scope) => {
+const slayModeTitles: OutputFilter = async (data, scope) => {
   if (!isRecord(data) || !Array.isArray(data.sessions)) return data
   const sessions: unknown[] = []
   for (const session of data.sessions) {
@@ -1207,13 +1207,13 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
 
   // ── history, usage ──
   'history.listForTask': checked(task('taskId')),
-  // ── SuperSlay's history ── the caller's own (user_id = the caller).
-  'history.superslay.addEvents': none(OWN_SUPERSLAY),
-  'history.superslay.listSessions': listed(superslayTitles),
-  'history.superslay.prune': none(OWN_SUPERSLAY),
-  'history.superslay.setUndo': none(OWN_SUPERSLAY),
-  'history.superslay.startSession': none(OWN_SUPERSLAY),
-  'history.superslay.updateSession': none(OWN_SUPERSLAY),
+  // ── Slay Mode's history ── the caller's own (user_id = the caller).
+  'history.slayMode.addEvents': none(OWN_SLAY_MODE),
+  'history.slayMode.listSessions': listed(slayModeTitles),
+  'history.slayMode.prune': none(OWN_SLAY_MODE),
+  'history.slayMode.setUndo': none(OWN_SLAY_MODE),
+  'history.slayMode.startSession': none(OWN_SLAY_MODE),
+  'history.slayMode.updateSession': none(OWN_SLAY_MODE),
   'reports.listForTask': checked(task('taskId')),
   'reports.add': checked(task('taskId')),
   // Across tasks: only the rows of tasks the caller may see.
@@ -1415,7 +1415,7 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
     groups
   ),
 
-  // ── rest ── SuperSlay's rest: the caller's own log, state and calendar.
+  // ── rest ── Slay Mode's rest: the caller's own log, state and calendar.
   'rest.calendar.app': none(`${META}: the Google app this hub signs in with`),
   'rest.calendar.calendars': none(OWN_REST),
   'rest.calendar.clearApp': none(`${META}: the hub's Google app (admin only)`),

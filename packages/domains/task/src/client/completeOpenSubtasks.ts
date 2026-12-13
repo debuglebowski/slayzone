@@ -47,7 +47,7 @@ export interface CompletionGate {
   afterComplete: () => Promise<CompletionUndo | null>
 }
 
-/** Undoing what `afterComplete` did (SuperSlay's history), and doing it again. */
+/** Undoing what `afterComplete` did (Slay Mode's history), and doing it again. */
 export interface CompletionUndo {
   undo: () => Promise<void>
   redo: () => Promise<void>
@@ -275,7 +275,7 @@ export async function confirmTaskCompletion(
   opts: {
     closesTab?: boolean
     /**
-     * Asked when the Complete dialog does not ask (it confirms by itself): SuperSlay's
+     * Asked when the Complete dialog does not ask (it confirms by itself): Slay Mode's
      * confirm. False: cancelled. Only when a task is being completed.
      */
     confirm?: () => Promise<boolean>

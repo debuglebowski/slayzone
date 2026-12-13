@@ -31,8 +31,8 @@ import { isTaskSnoozed, type Task } from '@slayzone/task-contracts'
 import type { ColumnConfig } from '@slayzone/projects-contracts'
 import type { Tag } from '@slayzone/tags/shared'
 import type { OtherHubProjects } from './MoveTaskDialog'
-import { useSuperSlay } from './superslay/superSlayStore'
-import { useSuperSlayLeftOut } from './superslay/useSuperSlaySettings'
+import { useSlayMode } from './slay-mode/slayModeStore'
+import { useSlayModeLeftOut } from './slay-mode/useSlayModeSettings'
 
 const PRIORITY_LABELS: Record<number, string> = {
   1: 'Urgent',
@@ -107,8 +107,8 @@ export interface TaskActionsMenuItemsProps {
  */
 export function TaskActionsMenuItems(props: TaskActionsMenuItemsProps): React.JSX.Element {
   const { kit: M, task, columns } = props
-  // A shell hosts SuperSlay: tasks can be left out of its queue.
-  const superSlay = useSuperSlay((s) => s.available)
+  // A shell hosts Slay Mode: tasks can be left out of its queue.
+  const slayMode = useSlayMode((s) => s.available)
   const onPauseAgent = task.agent_id === 'terminal' ? undefined : props.onPauseAgent
   const copyMenu = (
     <M.Sub>
@@ -280,7 +280,7 @@ export function TaskActionsMenuItems(props: TaskActionsMenuItemsProps): React.JS
         </M.SubContent>
       </M.Sub>
 
-      {(props.onTogglePin || superSlay) && (
+      {(props.onTogglePin || slayMode) && (
         <>
           <M.Separator />
           {props.onTogglePin && (
@@ -293,9 +293,9 @@ export function TaskActionsMenuItems(props: TaskActionsMenuItemsProps): React.JS
               {props.isPinned ? 'Unpin' : 'Pin'}
             </M.Item>
           )}
-          {/* Hide from SuperSlay — never in its queue (an orchestrator, say), until
-              shown again. Offered where a shell hosts SuperSlay. */}
-          {superSlay && <SuperSlayHiddenItem kit={M} taskId={task.id} />}
+          {/* Hide from Slay Mode — never in its queue (an orchestrator, say), until
+              shown again. Offered where a shell hosts Slay Mode. */}
+          {slayMode && <SlayModeHiddenItem kit={M} taskId={task.id} />}
         </>
       )}
 
@@ -395,16 +395,16 @@ export function TaskActionsMenuItems(props: TaskActionsMenuItemsProps): React.JS
 }
 
 /**
- * "Hide from SuperSlay" / "Show in SuperSlay": the task out of or back in SuperSlay's
+ * "Hide from Slay Mode" / "Show in Slay Mode": the task out of or back in Slay Mode's
  * queue (its per-user `leftOutTaskIds`). Mounted with the open menu only, so a board's
  * cards read the setting only when one's menu opens.
  */
-function SuperSlayHiddenItem({ kit: M, taskId }: { kit: MenuKit; taskId: string }) {
-  const { leftOut, setLeftOut } = useSuperSlayLeftOut(taskId)
+function SlayModeHiddenItem({ kit: M, taskId }: { kit: MenuKit; taskId: string }) {
+  const { leftOut, setLeftOut } = useSlayModeLeftOut(taskId)
   return (
-    <M.Item onSelect={() => setLeftOut()} data-testid="task-actions-superslay">
+    <M.Item onSelect={() => setLeftOut()} data-testid="task-actions-slay-mode">
       {leftOut ? <Zap className="mr-2 size-3.5" /> : <ZapOff className="mr-2 size-3.5" />}
-      {leftOut ? 'Show in SuperSlay' : 'Hide from SuperSlay'}
+      {leftOut ? 'Show in Slay Mode' : 'Hide from Slay Mode'}
     </M.Item>
   )
 }

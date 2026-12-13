@@ -282,12 +282,12 @@ export function clientHostInvoke(page: Page, method: string, args: unknown[] = [
 }
 
 /**
- * Turn the SuperSlay labs flag on (or off): every spec that uses SuperSlay calls this
+ * Turn the Slay Mode labs flag on (or off): every spec that uses Slay Mode calls this
  * in `beforeAll`, before `resetApp` (the flag is this device's own, in the client
  * store — a reset keeps it, so a spec that turned it off must not leak into the next).
  */
-export async function enableSuperSlayLab(page: Page, on = true): Promise<void> {
-  await clientHostInvoke(page, 'labs.set', ['superSlay', on])
+export async function enableSlayModeLab(page: Page, on = true): Promise<void> {
+  await clientHostInvoke(page, 'labs.set', ['slayMode', on])
 }
 
 /**

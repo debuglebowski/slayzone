@@ -424,7 +424,7 @@ export function useChatComposer({
   // Auto-focus composer when this task tab becomes active (mount-while-active
   // or inactive→active transition). Tab content stays mounted with display:none
   // when inactive, so a mount-only autoFocus would miss tab switches.
-  // Not where the panes keep off focus until asked (SuperSlay, pane-auto-focus).
+  // Not where the panes keep off focus until asked (Slay Mode, pane-auto-focus).
   const paneAutoFocus = usePaneAutoFocus()
   const mayAutoFocus = useEffectEvent(() => paneAutoFocus)
   useEffect(() => {

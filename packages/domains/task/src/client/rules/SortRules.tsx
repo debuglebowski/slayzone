@@ -46,7 +46,7 @@ import type { ValueOption } from './ConditionBuilder'
  * Priority, then Time waiting"), each a chip (field · how · ×), dragged by its grip into
  * another order. A `rank` field picks the values that go first in a checkbox list
  * (checked come first, top to bottom; dragged into their order); a `value` or `flag`
- * field flips between its two directions; a `custom` field (SuperSlay's Smart) edits
+ * field flips between its two directions; a `custom` field (Slay Mode's Smart) edits
  * itself with the rule set's own `customHow`.
  */
 

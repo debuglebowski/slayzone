@@ -119,6 +119,12 @@ export const CLIENT_SETTINGS_KEYS = [
   'cli_migration_dialog_shown'
 ] as const
 
+/**
+ * A labs flag's name before a rename: read when the new name is unset, so the flag
+ * stays as switched. The old name stays in the file (a downgrade still reads it).
+ */
+const LEGACY_LAB_FLAGS: Partial<Record<LabFlag, string>> = { slayMode: 'superSlay' }
+
 const asBool = (v: unknown): boolean | undefined =>
   typeof v === 'boolean' ? v : v === '1' ? true : v === '0' ? false : undefined
 
@@ -146,7 +152,9 @@ function coerce(raw: Record<string, unknown>): ClientSettings {
   if (raw.shortcutsOwnedByDevice === true) out.shortcutsOwnedByDevice = true
   if (raw.labs && typeof raw.labs === 'object') {
     const l = raw.labs as Record<string, unknown>
-    out.labs = Object.fromEntries(LAB_FLAGS.map((f) => [f, asBool(l[f])]))
+    out.labs = Object.fromEntries(
+      LAB_FLAGS.map((f) => [f, asBool(l[f]) ?? asBool(l[LEGACY_LAB_FLAGS[f] ?? ''])])
+    )
   }
   if (raw.floatingAgentPanel && typeof raw.floatingAgentPanel === 'object') {
     const f = raw.floatingAgentPanel as Record<string, unknown>

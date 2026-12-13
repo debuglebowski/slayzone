@@ -811,12 +811,12 @@ export interface Task {
   task_size_estimate?: number | null
   /**
    * Who set `task_size_estimate`: a person (`user`) or the task's agent (`agent`,
-   * sizing it for SuperSlay's Smart rule). An agent never overwrites a person's. Null:
+   * sizing it for Slay Mode's Smart rule). An agent never overwrites a person's. Null:
    * no estimate. Optional: an older hub has no column.
    */
   task_size_estimate_source?: TaskSizeEstimateSource | null
   /**
-   * Minutes the agent's next turn takes once you answer its current wait (SuperSlay's
+   * Minutes the agent's next turn takes once you answer its current wait (Slay Mode's
    * Smart rule: Unblocks). Set by the agent (`slay tasks update
    * --next-turn-time-estimate`); as that turn starts the hub moves it to
    * `current_turn_time_estimate_at`. Null: unsaid. Optional: an older hub has no column.
@@ -955,7 +955,7 @@ export interface Task {
   /**
    * A new task nobody touched yet: created unacknowledged (so in Needs you), and
    * neither acknowledged since nor a real turn of its main agent run. It has nothing
-   * to read (never unread for it), tells no phone, and SuperSlay names it "New". Set
+   * to read (never unread for it), tells no phone, and Slay Mode names it "New". Set
    * by the hub at create, cleared by it; never sent by a client. Optional: an older
    * hub has no column (absent: not untouched). Accepting a task from triage sets it
    * again (`accepted_at`).

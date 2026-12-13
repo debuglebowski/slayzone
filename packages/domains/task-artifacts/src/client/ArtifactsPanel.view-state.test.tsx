@@ -779,7 +779,7 @@ const toggleSidebar = () => act(() => handle.current?.toggleSidebar())
 
 // ⇧⌘X is routed by the page around the panel (TaskDetailPage, ViewPage) to the panel
 // it targets. A panel listening itself toggled with every other mounted one, and the
-// first listener ate the key: SuperSlay's covered tab toggled, not the task shown.
+// first listener ate the key: Slay Mode's covered tab toggled, not the task shown.
 describe('ArtifactsPanel sidebar toggle', () => {
   it('toggles the sidebar in both directions through its handle', async () => {
     await mountLoaded()

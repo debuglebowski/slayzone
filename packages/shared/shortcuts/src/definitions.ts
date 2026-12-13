@@ -67,7 +67,7 @@ export const shortcutDefinitions: ShortcutDefinition[] = [
   },
   {
     // Focus out of every panel: single keys then act on the task (A H B D, J K), ⏎ or
-    // the key again puts focus back. On SuperSlay: one way, from the task back to its keys
+    // the key again puts focus back. On Slay Mode: one way, from the task back to its keys
     // (⏎ goes in).
     // Handled ahead of the panels (capture), so it works in a terminal or editor too.
     id: 'unfocus',
@@ -91,9 +91,9 @@ export const shortcutDefinitions: ShortcutDefinition[] = [
     scope: 'global'
   },
   {
-    // ⇧⌘S: S for SuperSlay. Until then the Artifacts sidebar's (now ⇧⌘X).
-    id: 'superslay',
-    label: 'SuperSlay',
+    // ⇧⌘S: S for Slay Mode. Until then the Artifacts sidebar's (now ⇧⌘X).
+    id: 'slay-mode',
+    label: 'Slay Mode',
     group: 'General',
     defaultKeys: 'mod+shift+s',
     scope: 'global'
@@ -153,33 +153,33 @@ export const shortcutDefinitions: ShortcutDefinition[] = [
     customizable: false
   },
 
-  // SuperSlay (while it is open; its own key handler, ahead of the task underneath)
+  // Slay Mode (while it is open; its own key handler, ahead of the task underneath)
   {
-    id: 'superslay-prev',
+    id: 'slay-mode-prev',
     label: 'Previous Task',
-    group: 'SuperSlay',
+    group: 'Slay Mode',
     defaultKeys: 'mod+bracketleft',
     scope: 'global'
   },
   {
-    id: 'superslay-next',
+    id: 'slay-mode-next',
     label: 'Next Task',
-    group: 'SuperSlay',
+    group: 'Slay Mode',
     defaultKeys: 'mod+bracketright',
     scope: 'global'
   },
   {
-    id: 'superslay-open-task',
+    id: 'slay-mode-open-task',
     label: 'Open Task',
-    group: 'SuperSlay',
+    group: 'Slay Mode',
     defaultKeys: 'mod+o',
     scope: 'global'
   },
   {
-    // A line to the Agent panel's task (your orchestrator) without its panel; M on SuperSlay.
-    id: 'superslay-message',
+    // A line to the Agent panel's task (your orchestrator) without its panel; M on Slay Mode.
+    id: 'slay-mode-message',
     label: 'Message Orchestrator',
-    group: 'SuperSlay',
+    group: 'Slay Mode',
     defaultKeys: 'mod+shift+o',
     scope: 'global'
   },
@@ -472,7 +472,7 @@ export const shortcutDefinitions: ShortcutDefinition[] = [
     id: 'artifacts-toggle-sidebar',
     label: 'Toggle Artifacts Sidebar',
     group: 'Artifacts',
-    // ⇧⌘S went to SuperSlay.
+    // ⇧⌘S went to Slay Mode.
     defaultKeys: 'mod+shift+x',
     scope: 'task'
   },
@@ -545,7 +545,13 @@ export function yieldsToText(id: string, keys: string | null): boolean {
 /** Legacy shortcut IDs renamed; user overrides under the old id should be
  *  rewritten to the new id on load so customizations are preserved. */
 export const SHORTCUT_ID_RENAMES: { from: string; to: string }[] = [
-  { from: 'agent-panel', to: 'global-agent-panel' }
+  { from: 'agent-panel', to: 'global-agent-panel' },
+  // SuperSlay became Slay Mode.
+  { from: 'superslay', to: 'slay-mode' },
+  { from: 'superslay-prev', to: 'slay-mode-prev' },
+  { from: 'superslay-next', to: 'slay-mode-next' },
+  { from: 'superslay-open-task', to: 'slay-mode-open-task' },
+  { from: 'superslay-message', to: 'slay-mode-message' }
 ]
 
 /** Legacy default key combos that should be cleared from user overrides on load,

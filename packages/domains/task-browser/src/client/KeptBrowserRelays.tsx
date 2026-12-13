@@ -8,8 +8,8 @@ import { useBrowserRelayHost } from './useBrowserRelayHost'
  * `slay tasks browser` for tabs no panel shows: the ones the browser-view keeper holds
  * parked (`browser-view-keeper.ts`). One relay host per such task, on its hub, the
  * way a mounted browser panel serves its own tabs — so a task's agent keeps driving
- * its browser (navigate, read, click, screenshot) while SuperSlay shows another task,
- * or after SuperSlay closed. Once a panel shows the task again, its own relay takes
+ * its browser (navigate, read, click, screenshot) while Slay Mode shows another task,
+ * or after Slay Mode closed. Once a panel shows the task again, its own relay takes
  * over and this one goes. Mount once per window; renders nothing.
  */
 export function KeptBrowserRelays(): React.JSX.Element | null {

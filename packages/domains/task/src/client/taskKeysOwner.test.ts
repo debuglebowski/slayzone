@@ -17,12 +17,12 @@ describe('task keys owner', () => {
 
   it('unclaimed: a page owns what it would on its own', () => {
     expect(ownsTaskKeys(null, 'task-tab', true, true)).toBe(true)
-    expect(ownsTaskKeys(null, 'superslay', true, false)).toBe(false)
+    expect(ownsTaskKeys(null, 'slay-mode', true, false)).toBe(false)
   })
 
   it('claimed: only the claiming place, while active', () => {
-    expect(ownsTaskKeys('superslay', 'superslay', true, false)).toBe(true)
-    expect(ownsTaskKeys('superslay', 'superslay', false, false)).toBe(false)
-    expect(ownsTaskKeys('superslay', 'task-tab', true, true)).toBe(false)
+    expect(ownsTaskKeys('slay-mode', 'slay-mode', true, false)).toBe(true)
+    expect(ownsTaskKeys('slay-mode', 'slay-mode', false, false)).toBe(false)
+    expect(ownsTaskKeys('slay-mode', 'task-tab', true, true)).toBe(false)
   })
 })

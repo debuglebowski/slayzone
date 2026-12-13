@@ -5,7 +5,7 @@ import { getClientForTask, type TaskTrpcClient } from './trpc'
 
 /**
  * The task actions the user takes by name — Acknowledge, Blocked, Snooze, Archive — one
- * call each for every entry point in the app (SuperSlay, the task page and its menus, the
+ * call each for every entry point in the app (Slay Mode, the task page and its menus, the
  * context and bulk menus, the board's keys and drags, the palette, the sidebar), single
  * or bulk alike. Each reaches the hub that owns each task, runs that hub's one op for it
  * (`task.acknowledge` / `setBlocked` / `snooze` / `archive`), records the one telemetry

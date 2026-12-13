@@ -496,12 +496,12 @@ export const TRPC_ADMIN_POLICY: Record<string, AccessClass> = {
   'fileEditor.writeFile': 'user',
   'history.getAutomationActionRuns': 'user',
   'history.listForTask': 'user',
-  'history.superslay.addEvents': 'user',
-  'history.superslay.listSessions': 'user',
-  'history.superslay.prune': 'user',
-  'history.superslay.setUndo': 'user',
-  'history.superslay.startSession': 'user',
-  'history.superslay.updateSession': 'user',
+  'history.slayMode.addEvents': 'user',
+  'history.slayMode.listSessions': 'user',
+  'history.slayMode.prune': 'user',
+  'history.slayMode.setUndo': 'user',
+  'history.slayMode.startSession': 'user',
+  'history.slayMode.updateSession': 'user',
   'reports.listForTask': 'user',
   'reports.add': 'user',
   'reports.asks': 'user',
@@ -609,7 +609,7 @@ export const TRPC_ADMIN_POLICY: Record<string, AccessClass> = {
   'notify.onEmbeddedServerFailed': 'user',
   'notify.onSettingsChanged': 'user',
   'notify.onTasksChanged': 'user',
-  // SuperSlay's rest: each account's own log, state and calendar.
+  // Slay Mode's rest: each account's own log, state and calendar.
   'rest.calendar.app': 'user',
   'rest.calendar.calendars': 'user',
   // The hub's Google app (its client secret) is hub-wide config: admin only.

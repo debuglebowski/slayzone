@@ -783,6 +783,7 @@
     2026-12-13T07:41:32.320Z
 .slayzone/stable/hub/artifacts/71ebf0ab-7ee6-47d9-9f97-2a3a206a3859/b74ba092-d9a0-48d8-961b-e60a9d5c27df.md  (text)
     notes
+.slayzone/stable/hub/backups/slayzone.data.<run-time>.migration.sqlite  (database backup)
 .slayzone/stable/hub/blobs/44/4e0fffbd825e9610ff5b199485707a0c895339ae80c15cc8a8aee41b106fda  (text)
     notes
 .slayzone/stable/hub/hub.credentials-key.enc  (text)
@@ -1969,6 +1970,7 @@ computers/c3/computer.state.json  (json)
         "computerId": "1a84edcb-a32d-49a7-915a-030a60c03e8f"
       }
     }
+hubs/hub2/backups/slayzone.data.<run-time>.migration.sqlite  (database backup)
 hubs/hub2/hub.lock  (text)
     
 hubs/hub2/hub.state.json  (json)

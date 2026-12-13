@@ -66,7 +66,7 @@ export function tasksCommand(): Command {
     )
     .option(
       '--agent-task-size-estimate <value>',
-      "Like --task-size-estimate, as the task's agent sizing it (for SuperSlay's Smart order)"
+      "Like --task-size-estimate, as the task's agent sizing it (for Slay Mode's Smart order)"
     )
     .addOption(new Option('--estimate <value>', 'Old name of --task-size-estimate').hideHelp())
     .addOption(
@@ -160,7 +160,7 @@ export function tasksCommand(): Command {
     .option('--no-current-turn-time-estimate', 'Clear the current turn time estimate')
     .option(
       '--next-turn-time-estimate <duration>',
-      "How long your next turn takes once the user answers your current wait: 45, 90m, 1.5h (SuperSlay's Smart order); becomes the current turn's countdown when it starts"
+      "How long your next turn takes once the user answers your current wait: 45, 90m, 1.5h (Slay Mode's Smart order); becomes the current turn's countdown when it starts"
     )
     .option('--no-next-turn-time-estimate', 'Clear the next turn time estimate')
     .addOption(new Option('--estimate <value>', 'Old name of --task-size-estimate').hideHelp())

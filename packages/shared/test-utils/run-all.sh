@@ -116,13 +116,13 @@ run_harness packages/domains/task/src/server/artifact-watcher.test.ts
 run_harness packages/domains/task/src/server/artifact-watcher.linux.test.ts
 run_harness packages/domains/task/src/client/views/viewPanelCommands.test.ts
 run_vitest_files 'views: Settings › Views page' packages/domains/task/src/client/views/ViewsSettingsPage.test.tsx
-# SuperSlay settings: a change before the stored value loads waits for it (spotlight kept).
-run_vitest_files 'SuperSlay settings: changes wait for the stored value' \
-  packages/domains/task/src/client/superslay/useSuperSlaySettings.test.tsx
-run_vitest_files 'SuperSlay history: undo/redo order, task changes, page actions' \
-  packages/domains/task/src/client/superslay/superSlayHistory.test.ts \
-  packages/domains/task/src/client/superslay/taskChange.test.ts \
-  packages/domains/task/src/client/superslay/superSlayPage.test.ts
+# Slay Mode settings: a change before the stored value loads waits for it (spotlight kept).
+run_vitest_files 'Slay Mode settings: changes wait for the stored value' \
+  packages/domains/task/src/client/slay-mode/useSlayModeSettings.test.tsx
+run_vitest_files 'Slay Mode history: undo/redo order, task changes, page actions' \
+  packages/domains/task/src/client/slay-mode/slayModeHistory.test.ts \
+  packages/domains/task/src/client/slay-mode/taskChange.test.ts \
+  packages/domains/task/src/client/slay-mode/slayModePage.test.ts
 # v147 first-class agent-session entity — new resolver parity vs the v145 ledger.
 # Entity-model B — one-row-per-spawn session lifecycle (spawn→confirm→dead→bind).
 # v151 `in-band-clear` origin — CHECK-widening table rebuild. Guards the data copy
@@ -454,11 +454,11 @@ run_harness packages/domains/task-contracts/src/agent-group.test.ts
 run_harness packages/domains/task-contracts/src/snooze.test.ts
 run_harness packages/domains/task-contracts/src/snooze-text.test.ts
 run_harness packages/domains/task-contracts/src/snooze-time.test.ts
-# A blocked task's block in words (SuperSlay's Queue panel, Blocked group).
+# A blocked task's block in words (Slay Mode's Queue panel, Blocked group).
 run_harness packages/domains/task/src/client/blocked-describe.test.ts
-run_vitest_files 'SuperSlay queue panel: Snoozed + Blocked groups, Unsnooze / Unblock' \
-  packages/domains/task/src/client/superslay/SuperSlayQueuePanel.test.tsx \
-  packages/domains/task/src/client/superslay/taskWake.test.ts
+run_vitest_files 'Slay Mode queue panel: Snoozed + Blocked groups, Unsnooze / Unblock' \
+  packages/domains/task/src/client/slay-mode/SlayModeQueuePanel.test.tsx \
+  packages/domains/task/src/client/slay-mode/taskWake.test.ts
 run_vitest_files 'snooze: dialog + header button' \
   packages/domains/task/src/client/SnoozeDialog.test.tsx \
   packages/domains/task/src/client/layout/header/SnoozeButton.test.tsx
@@ -740,6 +740,7 @@ run_harness packages/shared/db-migrations/src/v235-artifact-owners-migration.tes
 run_harness packages/shared/db-migrations/src/v241-task-estimates-migration.test.ts
 # v261: task progress/size/turn-time estimates get clear names (data kept).
 run_harness packages/shared/db-migrations/src/v261-task-estimate-names-migration.test.ts
+run_harness packages/shared/db-migrations/src/v264-slay-mode-rename-migration.test.ts
 run_harness packages/domains/task/src/server/task-estimate-names.test.ts
 # v242: tasks.duplicate_of_id (triage Mark duplicate), cleared when the original is purged.
 run_harness packages/shared/db-migrations/src/v242-task-duplicate-of-migration.test.ts
@@ -983,7 +984,7 @@ run_harness packages/apps/api/src/routers/history.test.ts
 # history.listForTask answers an app only the event kinds it can draw (`kinds`; an older
 # app, which throws on an unknown kind, gets LEGACY_ACTIVITY_EVENT_KINDS).
 run_harness packages/domains/history/src/server/history-router.test.ts
-run_harness packages/domains/history/src/server/superslay-router.test.ts
+run_harness packages/domains/history/src/server/slay-mode-router.test.ts
 # Browser relay: which client owns a task's tabs + slay browser request/reply — no DB
 run_harness packages/domains/task-browser/src/server/browser-relay.test.ts
 run_harness packages/domains/task-browser/src/shared/browser-partition.test.ts
@@ -2331,14 +2332,14 @@ run_vitest_files 'tasks: estimates, Complete dialog, Acknowledge, places, projec
   packages/domains/task/src/client/places.test.tsx \
   packages/domains/task/src/client/useOtherHubProjects.test.tsx
 
-# Sidebar: project folders per space, separators in the space switcher, SuperSlay queue
+# Sidebar: project folders per space, separators in the space switcher, Slay Mode queue
 # and footer pins.
 run_harness packages/domains/tabs-state/src/project-folders.test.ts
 run_harness packages/domains/tabs-state/src/project-folders-store.test.ts
 run_harness packages/domains/tabs-state/src/space-separators.test.ts
 run_harness packages/domains/sidebar/src/spaces/separator-drop.test.ts
-run_harness packages/domains/tabs-state/src/superslay.test.ts
-run_harness packages/domains/task/src/client/superslay/superSlayStore.test.ts
+run_harness packages/domains/tabs-state/src/slay-mode.test.ts
+run_harness packages/domains/task/src/client/slay-mode/slayModeStore.test.ts
 run_harness packages/domains/task/src/client/unfocus/cycleTasks.test.ts
 run_vitest_files 'rules: sort rules edited, quick changes all land' \
   packages/domains/task/src/client/rules/SortRules.test.tsx
@@ -2367,7 +2368,7 @@ run_vitest_files 'hub feature gates: triage, artifact links, agent pause' \
 # e2e: a private Xvfb when Linux has no display (fixtures/virtual-display.ts).
 run_harness packages/apps/app/e2e/fixtures/virtual-display.test.ts
 
-# Rest (SuperSlay breaks): calendar rules, the meter, the Pomodoro clock, break picking, the state.
+# Rest (Slay Mode breaks): calendar rules, the meter, the Pomodoro clock, break picking, the state.
 run_harness packages/domains/rest/src/shared/calendar.test.ts
 run_harness packages/domains/rest/src/shared/meter.test.ts
 run_harness packages/domains/rest/src/shared/pomodoro.test.ts
@@ -2378,26 +2379,26 @@ run_harness packages/domains/rest/src/shared/simulate.test.ts
 run_harness packages/domains/rest/src/shared/log.test.ts
 run_harness packages/domains/rest/src/server/rest-router.test.ts
 run_harness packages/domains/rest/src/server/calendar-router.test.ts
-run_harness packages/domains/task/src/client/superslay/restLogger.test.ts
-run_harness packages/domains/task/src/client/superslay/restLabels.test.ts
-run_harness packages/domains/task/src/client/superslay/superSlayVictoryRules.test.ts
+run_harness packages/domains/task/src/client/slay-mode/restLogger.test.ts
+run_harness packages/domains/task/src/client/slay-mode/restLabels.test.ts
+run_harness packages/domains/task/src/client/slay-mode/slayModeVictoryRules.test.ts
 
 # Everything registered above runs here, in concurrent lanes (see runners.sh): the node
 # harness runs, ONE vitest run over every run_vitest_files group, and the package runs.
-# SuperSlay (layout, smart queue, messages to agents, guide, tips, toasts), snooze until
+# Slay Mode (layout, smart queue, messages to agents, guide, tips, toasts), snooze until
 # other tasks reach a state, blocker waits, task paths over REST, federation.
 run_harness packages/apps/api/src/http/rest-api/federation.test.ts
 run_harness packages/apps/api/src/http/rest-api/tasks/paths.test.ts
 run_harness packages/apps/api/src/http/rest-api/tasks/snooze.test.ts
 run_harness packages/apps/cli/src/federation.test.ts
 run_harness packages/apps/cli/test/snooze-rest.test.ts
-run_harness packages/domains/tabs-state/src/superslay-layout.test.ts
-run_harness packages/domains/tabs-state/src/superslay-smart.test.ts
+run_harness packages/domains/tabs-state/src/slay-mode-layout.test.ts
+run_harness packages/domains/tabs-state/src/slay-mode-smart.test.ts
 run_harness packages/domains/task/src/client/snooze-describe.test.ts
-run_harness packages/domains/task/src/client/superslay/superSlayGuidePages.test.ts
-run_harness packages/domains/task/src/client/superslay/superSlayMessages.test.ts
-run_harness packages/domains/task/src/client/superslay/superSlaySlide.test.ts
-run_harness packages/domains/task/src/client/superslay/superSlayToast.test.ts
+run_harness packages/domains/task/src/client/slay-mode/slayModeGuidePages.test.ts
+run_harness packages/domains/task/src/client/slay-mode/slayModeMessages.test.ts
+run_harness packages/domains/task/src/client/slay-mode/slayModeSlide.test.ts
+run_harness packages/domains/task/src/client/slay-mode/slayModeToast.test.ts
 run_harness packages/domains/task/src/server/agent-message-router.test.ts
 run_harness packages/domains/task/src/server/blocker-waits.test.ts
 run_harness packages/domains/task/src/server/new-task-needs-you.test.ts
@@ -2409,14 +2410,14 @@ run_harness packages/shared/db-migrations/src/v249-blocker-waits-migration.test.
 run_harness packages/shared/db-migrations/src/v251-blocked-until-migration.test.ts
 run_harness packages/shared/db-migrations/src/v252-task-untouched-migration.test.ts
 run_harness packages/shared/db-migrations/src/v254-smart-queue-migration.test.ts
-run_harness packages/shared/db-migrations/src/v257-superslay-events-fence-migration.test.ts
+run_harness packages/shared/db-migrations/src/v257-slay-mode-events-fence-migration.test.ts
 run_harness packages/shared/db-migrations/src/v259-snooze-waits-to-blockers-migration.test.ts
 run_harness packages/shared/workflow/src/columns.cache.test.ts
-run_vitest_files 'SuperSlay + snooze: Blocked dialog, watch state, tips, messages hook, stable app refs' \
+run_vitest_files 'Slay Mode + snooze: Blocked dialog, watch state, tips, messages hook, stable app refs' \
   packages/apps/app/src/renderer/src/app-shell/AppRefs.stable.test.tsx \
   packages/domains/task/src/client/BlockedDialog.test.tsx \
-  packages/domains/task/src/client/superslay/superSlayMessages.hook.test.tsx \
-  packages/domains/task/src/client/superslay/SuperSlayTip.test.tsx \
+  packages/domains/task/src/client/slay-mode/slayModeMessages.hook.test.tsx \
+  packages/domains/task/src/client/slay-mode/SlayModeTip.test.tsx \
   packages/domains/task/src/client/WatchStateSelect.test.tsx \
   packages/domains/task/src/client/keysAbove.test.ts
 

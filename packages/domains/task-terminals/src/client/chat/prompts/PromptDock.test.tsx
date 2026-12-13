@@ -434,7 +434,7 @@ describe('taking focus', () => {
     expect(inDock()).toBe(true)
   })
 
-  it('not where the panes keep off focus (SuperSlay before ⏎), nor as that host lets them', () => {
+  it('not where the panes keep off focus (Slay Mode before ⏎), nor as that host lets them', () => {
     const { rerender } = render(dock(false, [BASH]))
     expect(inDock()).toBe(false)
     // The host letting them (⏎ into the task) brings no new prompt: nothing moves.

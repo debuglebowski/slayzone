@@ -18,7 +18,7 @@ const rendered = (el: Element): boolean =>
 
 /**
  * A Radix dialog, menu, select or popover is open, or Settings covers the window: Esc and
- * the single-key modes' keys (SuperSlay's, the unfocused keys) belong to them.
+ * the single-key modes' keys (Slay Mode's, the unfocused keys) belong to them.
  *
  * Given the key: a popover that holds no focus (a hover card, a nudge) is above only for
  * Esc, which closes it; every other key goes on past it. Without a key (a press, a focus

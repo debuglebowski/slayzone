@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react'
 
 /**
- * A host that shows an agent's latest output each time it shows its pane (SuperSlay):
+ * A host that shows an agent's latest output each time it shows its pane (Slay Mode):
  * the key of the current show, a new one per show. A chat or terminal shown under a
  * new key goes to its end — the newest message, the last line — however it was
  * scrolled, and opens there rather than at a saved place. Null (the default, a task's
@@ -28,7 +28,7 @@ const SHOW_LATEST_MAX_HOLD_MS = 5_000
 /** What the user does to move the view: the hold lets go at once. */
 const USER_INPUT = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const
 
-/** The element, or one it sits in, is animating (a page sliding in: SuperSlay's slide). */
+/** The element, or one it sits in, is animating (a page sliding in: Slay Mode's slide). */
 function animatingAround(el: HTMLElement): boolean {
   for (let node: HTMLElement | null = el; node; node = node.parentElement) {
     if (typeof node.getAnimations !== 'function') return false

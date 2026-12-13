@@ -193,7 +193,7 @@ export function BoostPill() {
         side="bottom"
         align="end"
         className="w-80 p-5 space-y-7"
-        // A hover card: opening or closing it moves no focus (the terminal, SuperSlay keep their keys).
+        // A hover card: opening or closing it moves no focus (the terminal, Slay Mode keep their keys).
         onOpenAutoFocus={(e) => e.preventDefault()}
         onCloseAutoFocus={(e) => e.preventDefault()}
         onMouseEnter={handleEnter}

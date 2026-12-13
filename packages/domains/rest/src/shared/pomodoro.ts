@@ -18,7 +18,7 @@ export interface PomodoroState {
 }
 
 /**
- * The clock: slaying minutes since the last break (time outside SuperSlay, and idle
+ * The clock: slaying minutes since the last break (time outside Slay Mode, and idle
  * past `awayAfterMinutes`, not counted). A break starts it again, and so does idle as
  * long as a short break. Every `longEvery`-th break is long; a rest as long as the long
  * break starts that count again.

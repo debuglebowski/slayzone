@@ -21,7 +21,7 @@ import {
 
 /**
  * Where a task's agent stands, from the user's point of view: the shared agent group
- * (`agentGroup`, `@slayzone/task-contracts` agent-group.ts — the one rule SuperSlay,
+ * (`agentGroup`, `@slayzone/task-contracts` agent-group.ts — the one rule Slay Mode,
  * the app badge and the rest follow too).
  */
 export type AgentBucket = AgentGroup

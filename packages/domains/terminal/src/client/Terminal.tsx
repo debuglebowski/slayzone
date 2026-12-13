@@ -826,7 +826,7 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
     }
   }, [sessionId, subscribe, subscribeExit, getCrashOutput, cleanupTask, catchUp])
 
-  // A host that shows each agent at its latest (`ShowLatestContext`, SuperSlay): a show
+  // A host that shows each agent at its latest (`ShowLatestContext`, Slay Mode): a show
   // goes to the last line, wherever the view was scrolled, and stays there while the
   // show settles (a refit to the pane's new place reflows the lines) — and again once
   // the catch-up below wrote what came in while it was hidden.

@@ -312,7 +312,7 @@ describe('sendToTaskAgent without a cold start', () => {
   })
 })
 
-// SuperSlay's message window with files: a chat that takes files gets them as blocks
+// Slay Mode's message window with files: a chat that takes files gets them as blocks
 // before the text; every other agent takes images as paths in the text.
 describe('sendToTaskAgent with files', () => {
   const shot = {

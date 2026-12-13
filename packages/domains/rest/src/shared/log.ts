@@ -4,12 +4,12 @@ import { MIN } from './timeline'
 import type { ClassifiedEvent, RestInterval, RestSettings } from './types'
 
 /**
- * The per-user setting rest settings live in: SuperSlay's (`@slayzone/tabs-state`
- * `SuperSlaySettings.rest`), so one write saves both.
+ * The per-user setting rest settings live in: Slay Mode's (`@slayzone/tabs-state`
+ * `SlayModeSettings.rest`), so one write saves both.
  */
-export const REST_SETTING_KEY = 'superslay'
+export const REST_SETTING_KEY = 'slay-mode'
 
-/** The rest settings inside SuperSlay's stored setting (already parsed JSON). */
+/** The rest settings inside Slay Mode's stored setting (already parsed JSON). */
 export function restFromSettingValue(value: Record<string, unknown>): RestSettings {
   // Saved before rhythms: the session length as one.
   return 'rest' in value
@@ -17,8 +17,8 @@ export function restFromSettingValue(value: Record<string, unknown>): RestSettin
     : restFromLegacySession(value.sessionMinutes)
 }
 
-/** The rest settings from SuperSlay's stored setting (raw JSON); nothing usable: the defaults. */
-export function restFromSuperSlaySetting(raw: string | null | undefined): RestSettings {
+/** The rest settings from Slay Mode's stored setting (raw JSON); nothing usable: the defaults. */
+export function restFromSlayModeSetting(raw: string | null | undefined): RestSettings {
   let value: unknown = null
   try {
     value = raw ? JSON.parse(raw) : null
@@ -35,7 +35,7 @@ export function restFromSuperSlaySetting(raw: string | null | undefined): RestSe
 // ── The log ─────────────────────────────────────────────────────────────────────
 
 /**
- * What the hub logs per user: `slaying` (SuperSlay open), `break` (one taken), `away`
+ * What the hub logs per user: `slaying` (Slay Mode open), `break` (one taken), `away`
  * (the computer idle, desktop only), `skipped` (a due break put off: `end` is until when).
  */
 export type RestLogKind = 'slaying' | 'break' | 'away' | 'skipped'

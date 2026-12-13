@@ -641,23 +641,23 @@ describe('launch restores where the user left off', () => {
     expect(s.activeView, 'last overlay restored').toBe('context')
   })
 
-  test('a launch reopens SuperSlay when it was open, and saves whether it is', () => {
+  test('a launch reopens Slay Mode when it was open, and saves whether it is', () => {
     store.getState()._loadState({
       tabs: [{ type: 'home' }],
       activeTabIndex: 0,
-      superSlayOpen: true,
+      slayModeOpen: true,
       selectedProjectId: ''
     })
-    expect(store.getState().superSlayOpen, 'SuperSlay restored').toBe(true)
-    store.getState().setSuperSlayOpen(false)
-    expect(persistedViewState(store.getState()).superSlayOpen).toBe(false)
+    expect(store.getState().slayModeOpen, 'Slay Mode restored').toBe(true)
+    store.getState().setSlayModeOpen(false)
+    expect(persistedViewState(store.getState()).slayModeOpen).toBe(false)
     store.getState()._loadState({
       tabs: [{ type: 'home' }],
       activeTabIndex: 0,
-      superSlayOpen: 'yes' as never,
+      slayModeOpen: 'yes' as never,
       selectedProjectId: ''
     })
-    expect(store.getState().superSlayOpen, 'anything but true: closed').toBe(false)
+    expect(store.getState().slayModeOpen, 'anything but true: closed').toBe(false)
   })
 
   test('an out-of-range or unknown saved position falls back safely', () => {

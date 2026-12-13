@@ -106,11 +106,11 @@ const KIND_SIZE_IDS: Record<PanelKind, string> = {
   automations: 'settings',
   prs: 'git',
   triage: 'git',
-  // SuperSlay sizes its own columns (`superSlayLayout` in @slayzone/tabs-state).
-  'superslay-queue': 'settings',
-  'superslay-task': 'browser',
-  'superslay-agent': 'terminal',
-  'superslay-history': 'settings'
+  // Slay Mode sizes its own columns (`slayModeLayout` in @slayzone/tabs-state).
+  'slay-mode-queue': 'settings',
+  'slay-mode-task': 'browser',
+  'slay-mode-agent': 'terminal',
+  'slay-mode-history': 'settings'
 }
 
 /**

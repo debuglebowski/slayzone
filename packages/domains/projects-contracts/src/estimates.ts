@@ -8,7 +8,7 @@
 export const ESTIMATE_SCALES = ['exponential', 'fibonacci', 'linear', 'tshirt'] as const
 export type EstimateScale = (typeof ESTIMATE_SCALES)[number]
 
-/** The scale a new project starts on: T-shirt sizes, which SuperSlay's Smart rule reads. */
+/** The scale a new project starts on: T-shirt sizes, which Slay Mode's Smart rule reads. */
 export const DEFAULT_ESTIMATE_SCALE: EstimateScale = 'tshirt'
 
 export interface EstimateOption {

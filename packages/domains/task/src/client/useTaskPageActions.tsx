@@ -24,9 +24,9 @@ import { useLiveSessionTaskIds, useSessionStateRaw } from '@slayzone/terminal/cl
 import { useTRPC, useTRPCClient } from './trpc'
 import { confirmTaskCompletion } from './completeOpenSubtasks'
 import { acknowledgeTasks, setTasksBlocked, snoozeTasks } from './taskActions'
-import { landedPatches, type TaskChange, type TaskChangePatch } from './superslay/taskChange'
-import { blockerLinksExtra, writeBlockerLinks } from './superslay/taskWake'
-import type { TaskActionOptions } from './superslay/superSlayPage'
+import { landedPatches, type TaskChange, type TaskChangePatch } from './slay-mode/taskChange'
+import { blockerLinksExtra, writeBlockerLinks } from './slay-mode/taskWake'
+import type { TaskActionOptions } from './slay-mode/slayModePage'
 import { TaskActionsMenuItems, type TaskActionsMenuItemsProps } from './TaskActionsMenuItems'
 import { BlockerDialog } from './BlockerDialog'
 import { BlockedCommentDialog } from './BlockedCommentDialog'
@@ -88,7 +88,7 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
    */
   setBlocked: (blocked: boolean) => Promise<TaskChange | null>
   /**
-   * The Blocked dialog (SuperSlay's B): what the task is blocked on — tasks, each until
+   * The Blocked dialog (Slay Mode's B): what the task is blocked on — tasks, each until
    * a state, and/or a note; blocked by hand, when to look again. Blocking acknowledges
    * it when it can be, as `setBlocked` does. What it changed (null: closed without one).
    * On a hub without 'blocked-until', toggles the flag as `setBlocked` does.
@@ -150,7 +150,7 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
   }
 
   /**
-   * `update`, as a change SuperSlay's history can undo: `after` written, `before` the
+   * `update`, as a change Slay Mode's history can undo: `after` written, `before` the
    * task's values of the same fields. Null when the write failed (its toast said so).
    */
   const change = (

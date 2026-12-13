@@ -13,7 +13,7 @@ export function mainAgentSessionId(task: Pick<Task, 'id' | 'main_agent_tab_id'>)
 
 /**
  * Where a task's agent stands, from the user's point of view — the ONE rule every
- * surface groups by (sidebar Tasks blocks, SuperSlay, the app badge, …).
+ * surface groups by (sidebar Tasks blocks, Slay Mode, the app badge, …).
  *
  * The group follows the task's MAIN agent only; subagents, Monitors and background
  * jobs never change it. One exception: a clear blocker from ANY agent (main or

@@ -582,7 +582,7 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
       }
     })
 
-    // A host showing each agent at its latest (SuperSlay): its key of the current show.
+    // A host showing each agent at its latest (Slay Mode): its key of the current show.
     const showLatestKey = useShowLatest()
     // Where the timeline was scrolled survives remounts and reloads (per tab).
     const scrollMemory = useChatScrollMemory({

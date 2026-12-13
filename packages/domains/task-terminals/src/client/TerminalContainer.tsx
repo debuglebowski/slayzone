@@ -268,7 +268,7 @@ export const TerminalContainer = forwardRef<TerminalContainerHandle, TerminalCon
     // tab view still inert during the deferred swap). The handoff verifies each
     // attempt landed inside this container and keeps the claim alive for
     // whichever side (activation / pane attach) can complete it.
-    // Whether the panes take focus by themselves (SuperSlay keeps it until ⏎).
+    // Whether the panes take focus by themselves (Slay Mode keeps it until ⏎).
     const paneAutoFocus = usePaneAutoFocus()
     const mayAutoFocus = useEffectEvent(() => paneAutoFocus)
     const [focusHandoff] = useState(() => createContainerFocusHandoff(isActive && paneAutoFocus))

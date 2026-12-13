@@ -7,7 +7,7 @@
 /** The More entries pinned to the tree toolbar's footer until the user changes them. */
 export const DEFAULT_SIDEBAR_FOOTER_PINS: readonly string[] = [
   'new',
-  'superslay',
+  'slay-mode',
   'search',
   'usage-analytics',
   'leaderboard'
@@ -29,7 +29,7 @@ export function parsePins(raw: unknown, defaults: readonly string[]): string[] {
 
 /**
  * The saved pins, plus each default pin this user was never offered (one a later
- * release added, SuperSlay's ⚡) at its default place — after the nearest default before
+ * release added, Slay Mode's ⚡) at its default place — after the nearest default before
  * it that is pinned, else first — and the defaults offered so far. A default the user
  * unpinned stays unpinned: it was offered. Nothing saved: the defaults.
  */

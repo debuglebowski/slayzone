@@ -1,5 +1,5 @@
 /**
- * `agentMessage.send` (SuperSlay's message window): what you type reaches a task's
+ * `agentMessage.send` (Slay Mode's message window): what you type reaches a task's
  * agent as typed, under the id you gave it — a chat agent queues it (the reply names
  * the queue's tab, where the id waits until the agent takes it), a terminal takes it
  * at once. An agent that cannot take it says why.

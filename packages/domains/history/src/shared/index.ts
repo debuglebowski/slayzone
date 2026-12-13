@@ -1,2 +1,2 @@
 export * from './types'
-export * from './superslay'
+export * from './slay-mode'

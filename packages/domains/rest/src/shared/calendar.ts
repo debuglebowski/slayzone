@@ -35,7 +35,7 @@ function holds(c: CalendarCondition, e: CalendarEvent): boolean {
 }
 
 /**
- * What an event is to SuperSlay. Titled a break's calendar name: that break, planned
+ * What an event is to Slay Mode. Titled a break's calendar name: that break, planned
  * (a rest). Else the first rule whose conditions all hold. Else a meeting.
  */
 export function classifyEvent(

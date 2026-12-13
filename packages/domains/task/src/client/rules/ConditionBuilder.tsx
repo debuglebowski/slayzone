@@ -36,7 +36,7 @@ import {
 } from '@slayzone/tabs-state'
 
 /**
- * A rule set's conditions, edited (a Tasks block's "Show tasks where", SuperSlay's "Take
+ * A rule set's conditions, edited (a Tasks block's "Show tasks where", Slay Mode's "Take
  * tasks where"): each condition a chip (field · is / is not · values · ×), joined by
  * "and" / "or"; a group of conditions sits in a panel of its own, one level under the
  * top. What the fields are comes from the rule set (`RuleFields`). `useConditionEditor`

@@ -1,8 +1,8 @@
 /**
- * Unfocus (`unfocus`, ⇧Esc): outside SuperSlay, the key takes focus out of every panel
+ * Unfocus (`unfocus`, ⇧Esc): outside Slay Mode, the key takes focus out of every panel
  * and single keys steer — A acknowledges, J / K go to the next / previous task waiting
- * on you, ⏎ (or the key again) puts focus back where it was. SuperSlay's labs flag off:
- * unfocus needs no SuperSlay.
+ * on you, ⏎ (or the key again) puts focus back where it was. Slay Mode's labs flag off:
+ * unfocus needs no Slay Mode.
  */
 import type { ElectronApplication, Page } from '@playwright/test'
 import { test, expect, seed, resetApp, openTaskById, TEST_PROJECT_PATH } from '../fixtures/electron'

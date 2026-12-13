@@ -373,7 +373,7 @@ describe('useTabLifecycle — diagnostics', () => {
 
 // A closed tab's cached task detail goes with it, under the key its page read it by:
 // a task with no hub entry is the default hub's. Left behind, the next page of the
-// task (SuperSlay, the tab reopened) started from it: browser tabs as they were when
+// task (Slay Mode, the tab reopened) started from it: browser tabs as they were when
 // the tab first opened (2026-12-13).
 describe('useTabLifecycle — cached task detail of a closed tab', () => {
   it("evicts the default hub's entry for a task with no hub entry", async () => {

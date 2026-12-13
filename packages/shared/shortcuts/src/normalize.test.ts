@@ -2,6 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { normalizeShortcutOverrides } from './normalize'
 
 describe('normalizeShortcutOverrides', () => {
+  it('renames the SuperSlay shortcut ids to Slay Mode, rebinds kept', () => {
+    const r = normalizeShortcutOverrides({ superslay: 'mod+k', 'superslay-message': null })
+    expect(r.overrides).toEqual({ 'slay-mode': 'mod+k', 'slay-mode-message': null })
+    expect(r.changed).toBe(true)
+  })
+
   it('rewrites a renamed id to its new id', () => {
     const r = normalizeShortcutOverrides({ 'agent-panel': 'mod+k' })
     expect(r.overrides).toEqual({ 'global-agent-panel': 'mod+k' })

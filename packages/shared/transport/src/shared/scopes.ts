@@ -592,14 +592,14 @@ export const SCOPE_POLICY: Record<string, ProcedureScope> = {
   'fileEditor.writeFile': 'files',
   'history.getAutomationActionRuns': 'read',
   'history.listForTask': 'read',
-  // SuperSlay's history (per user, keyed by the caller's id): reading it is `read`;
+  // Slay Mode's history (per user, keyed by the caller's id): reading it is `read`;
   // recording the caller's own actions into it is a write, so `tasks`.
-  'history.superslay.addEvents': 'tasks',
-  'history.superslay.listSessions': 'read',
-  'history.superslay.prune': 'tasks',
-  'history.superslay.setUndo': 'tasks',
-  'history.superslay.startSession': 'tasks',
-  'history.superslay.updateSession': 'tasks',
+  'history.slayMode.addEvents': 'tasks',
+  'history.slayMode.listSessions': 'read',
+  'history.slayMode.prune': 'tasks',
+  'history.slayMode.setUndo': 'tasks',
+  'history.slayMode.startSession': 'tasks',
+  'history.slayMode.updateSession': 'tasks',
   'reports.listForTask': 'read',
   'reports.add': 'tasks',
   'reports.asks': 'read',
@@ -621,7 +621,7 @@ export const SCOPE_POLICY: Record<string, ProcedureScope> = {
   'timeline.lanes': 'read',
   // The review inbox. `list` runs gh as the caller's computer's GitHub account (like
   // every `worktrees.*` gh call): full only. The repo map and task links are reads.
-  // SuperSlay's rest (per user, keyed by the caller's id). Reading the caller's rest
+  // Slay Mode's rest (per user, keyed by the caller's id). Reading the caller's rest
   // state, log and calendar is `read`; writing their log or fetching their calendar is
   // `tasks`. Connecting a calendar stores a Google refresh token on the hub and
   // picking which calendars it reads is account access: full sign-ins only (like

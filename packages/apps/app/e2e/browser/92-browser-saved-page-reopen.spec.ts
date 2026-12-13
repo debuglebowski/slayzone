@@ -1,6 +1,6 @@
 /**
  * A task's browser tabs are saved with the task: its page opened again — as a tab,
- * or in SuperSlay — shows the page the browser was last on, not a blank New Tab.
+ * or in Slay Mode — shows the page the browser was last on, not a blank New Tab.
  */
 import type { Page } from '@playwright/test'
 import { spawnSync } from 'child_process'
@@ -12,7 +12,7 @@ import {
   expect,
   seed,
   resetApp,
-  enableSuperSlayLab,
+  enableSlayModeLab,
   openTaskById,
   cliRoot,
   cliEnv,
@@ -31,8 +31,8 @@ import { getMainSessionId, waitForPtySession } from '../fixtures/terminal'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const SLAY_JS = path.resolve(__dirname, '..', '..', '..', 'cli', 'dist', 'slay.js')
 
-const superslay = (page: Page) => page.getByTestId('superslay')
-const shownTaskId = (page: Page) => page.getByTestId('superslay-task').getAttribute('data-task-id')
+const slayMode = (page: Page) => page.getByTestId('slay-mode')
+const shownTaskId = (page: Page) => page.getByTestId('slay-mode-task').getAttribute('data-task-id')
 
 const mainState = (page: Page, taskId: string) =>
   page.evaluate(
@@ -74,7 +74,7 @@ test.describe('Browser saved page, page opened again', () => {
   async function taskOnPage(page: Page, title: string): Promise<[string, string]> {
     const s = seed(page)
     // Opened before the board has it: its tab closes while the task is still missing
-    // from the board's hub map (the 2026-12-13 SuperSlay blank New Tab).
+    // from the board's hub map (the 2026-12-13 Slay Mode blank New Tab).
     const t = await s.createTask({ projectId, title, status: 'todo', agentId: 'terminal' })
     await openTaskById(page, t.id)
     await waitForPtySession(page, getMainSessionId(t.id))
@@ -98,31 +98,31 @@ test.describe('Browser saved page, page opened again', () => {
     return [id, name]
   }
 
-  /** Waiting on you, shown in SuperSlay. */
-  async function showInSuperSlay(page: Page, taskId: string): Promise<void> {
+  /** Waiting on you, shown in Slay Mode. */
+  async function showInSlayMode(page: Page, taskId: string): Promise<void> {
     const s = seed(page)
     await s.updateTask({ id: taskId, needsAttention: true, acknowledged: false })
     await s.refreshData()
     await page.keyboard.press('ControlOrMeta+Shift+S')
-    await expect(superslay(page)).toBeVisible()
+    await expect(slayMode(page)).toBeVisible()
     await expect.poll(() => shownTaskId(page)).toBe(taskId)
   }
 
-  /** Done waiting, SuperSlay left. */
-  async function leaveSuperSlay(page: Page, taskId: string): Promise<void> {
+  /** Done waiting, Slay Mode left. */
+  async function leaveSlayMode(page: Page, taskId: string): Promise<void> {
     const s = seed(page)
     await s.updateTask({ id: taskId, needsAttention: false, acknowledged: true })
     await s.refreshData()
-    await page.getByTestId('superslay-exit').click()
-    await expect(superslay(page)).toBeHidden()
+    await page.getByTestId('slay-mode-exit').click()
+    await expect(slayMode(page)).toBeHidden()
   }
 
   test.beforeAll(async ({ electronApp, mainWindow }) => {
     if (!fs.existsSync(SLAY_JS)) {
       throw new Error(`CLI not built. Run: pnpm --filter @slayzone/cli build\nExpected: ${SLAY_JS}`)
     }
-    // SuperSlay is a labs feature; the flag is this device's, so set it before the reset.
-    await enableSuperSlayLab(mainWindow)
+    // Slay Mode is a labs feature; the flag is this device's, so set it before the reset.
+    await enableSlayModeLab(mainWindow)
     await resetApp(mainWindow)
     root = await cliRoot(electronApp)
     const s = seed(mainWindow)
@@ -138,7 +138,7 @@ test.describe('Browser saved page, page opened again', () => {
   })
 
   test.afterAll(async ({ mainWindow }) => {
-    await seed(mainWindow).setSetting('superslay', '{}')
+    await seed(mainWindow).setSetting('slay-mode', '{}')
   })
 
   test('reopened as a tab, the browser shows its saved page', async ({ mainWindow }) => {
@@ -148,14 +148,14 @@ test.describe('Browser saved page, page opened again', () => {
     await waitForLoadComplete(mainWindow, await getActiveViewId(mainWindow, taskId), name)
   })
 
-  test('shown in SuperSlay, the browser shows its saved page', async ({ mainWindow }) => {
-    const [taskId, name] = await taskOnPageThenClosed(mainWindow, 'In SuperSlay')
-    await showInSuperSlay(mainWindow, taskId)
+  test('shown in Slay Mode, the browser shows its saved page', async ({ mainWindow }) => {
+    const [taskId, name] = await taskOnPageThenClosed(mainWindow, 'In Slay Mode')
+    await showInSlayMode(mainWindow, taskId)
     await waitForLoadComplete(mainWindow, await getActiveViewId(mainWindow, taskId), name)
-    await leaveSuperSlay(mainWindow, taskId)
+    await leaveSlayMode(mainWindow, taskId)
   })
 
-  test('its tab still open, SuperSlay shows the browser tabs it has now', async ({
+  test('its tab still open, Slay Mode shows the browser tabs it has now', async ({
     mainWindow
   }) => {
     // Its tab stays open: the page's cached detail (from its first open) stays too.
@@ -164,12 +164,12 @@ test.describe('Browser saved page, page opened again', () => {
     await expect(tabEntries(mainWindow)).toHaveCount(2)
     await expect.poll(async () => (await getViewsForTask(mainWindow, taskId)).length).toBe(2)
     await openTaskById(mainWindow, idleId)
-    await showInSuperSlay(mainWindow, taskId)
+    await showInSlayMode(mainWindow, taskId)
     await expect(
       mainWindow.locator(
-        `[data-superslay-page="${taskId}"] [data-testid="browser-tab-strip"] [role="button"]:not(:has(.lucide-plus))`
+        `[data-slay-mode-page="${taskId}"] [data-testid="browser-tab-strip"] [role="button"]:not(:has(.lucide-plus))`
       )
     ).toHaveCount(2)
-    await leaveSuperSlay(mainWindow, taskId)
+    await leaveSlayMode(mainWindow, taskId)
   })
 })

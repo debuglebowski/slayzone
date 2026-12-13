@@ -119,7 +119,7 @@ export function groupByRecent(tasks: readonly Task[], now: Date): ListGroup<Rece
   return groups
 }
 
-/** Since when (epoch ms) `task` needs you: `@slayzone/tabs-state` `superslay.ts`. */
+/** Since when (epoch ms) `task` needs you: `@slayzone/tabs-state` `slay-mode.ts`. */
 export { needsYouSince }
 
 /**

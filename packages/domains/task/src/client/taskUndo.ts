@@ -1,7 +1,7 @@
 import type {
-  SuperSlayHistoryEntry,
-  SuperSlayHistoryKind,
-  SuperSlayUndoState
+  SlayModeHistoryEntry,
+  SlayModeHistoryKind,
+  SlayModeUndoState
 } from '@slayzone/history/shared'
 
 export type TaskUndoDirection = 'undo' | 'redo'
@@ -23,21 +23,21 @@ export interface TaskUndoAction {
 
 interface SessionEventInput {
   sessionId: string
-  kind: SuperSlayHistoryKind
+  kind: SlayModeHistoryKind
   taskId: string | null
   payload?: Record<string, unknown> | null
 }
 
 interface SessionEvent {
   sessionId: string
-  event: SuperSlayHistoryEntry
+  event: SlayModeHistoryEntry
 }
 
 interface Entry {
   id: string
   action?: TaskUndoAction
   history?: SessionEvent
-  undo: SuperSlayUndoState | null
+  undo: SlayModeUndoState | null
   undoOrder: number
 }
 
@@ -58,7 +58,7 @@ interface ReplayAttempt {
 }
 
 const BOARD_LIMIT = 20
-const NO_EVENTS: readonly SuperSlayHistoryEntry[] = []
+const NO_EVENTS: readonly SlayModeHistoryEntry[] = []
 
 export function createTaskUndoLog() {
   let entries: Entry[] = []
@@ -68,7 +68,7 @@ export function createTaskUndoLog() {
   let redoing: string | undefined
   const listeners = new Set<() => void>()
   const historyListeners = new Set<(change: LogChange) => void>()
-  const historyBySession = new Map<string, readonly SuperSlayHistoryEntry[]>()
+  const historyBySession = new Map<string, readonly SlayModeHistoryEntry[]>()
 
   function publish(change?: LogChange): void {
     if (change) {
@@ -78,7 +78,7 @@ export function createTaskUndoLog() {
     for (const listener of listeners) listener()
   }
 
-  function withUndo(entry: Entry, undo: SuperSlayUndoState | null, order = 0): Entry {
+  function withUndo(entry: Entry, undo: SlayModeUndoState | null, order = 0): Entry {
     const history = entry.history
     return {
       ...entry,
@@ -96,7 +96,7 @@ export function createTaskUndoLog() {
     }
   }
 
-  function mark(id: string, undo: SuperSlayUndoState | null): void {
+  function mark(id: string, undo: SlayModeUndoState | null): void {
     const index = entries.findIndex((entry) => entry.id === id)
     if (index < 0) return
     const entry = withUndo(entries[index], undo, undo === 'undone' ? ++undoOrder : 0)
@@ -179,7 +179,7 @@ export function createTaskUndoLog() {
     push: (action: TaskUndoAction, history?: SessionEventInput): string => append(action, history),
     event: (
       sessionId: string,
-      kind: SuperSlayHistoryKind,
+      kind: SlayModeHistoryKind,
       taskId: string | null,
       payload?: Record<string, unknown> | null
     ): string => append(undefined, { sessionId, kind, taskId, payload }),
@@ -189,7 +189,7 @@ export function createTaskUndoLog() {
       historyBySession.delete(sessionId)
       publish()
     },
-    sessionEvents(sessionId: string | null): readonly SuperSlayHistoryEntry[] {
+    sessionEvents(sessionId: string | null): readonly SlayModeHistoryEntry[] {
       if (!sessionId) return NO_EVENTS
       const cached = historyBySession.get(sessionId)
       if (cached) return cached
@@ -221,7 +221,7 @@ export function createTaskUndoLog() {
   }
 }
 
-// Renderer module lifetime. Home, project views and SuperSlay share this instance.
+// Renderer module lifetime. Home, project views and Slay Mode share this instance.
 export const taskUndoLog = createTaskUndoLog()
 
 export interface TaskUndoAPI {

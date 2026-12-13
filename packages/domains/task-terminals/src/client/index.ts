@@ -17,7 +17,7 @@ export {
 } from './chat/artifacts/TurnArtifacts'
 export { useTaskTerminals } from './useTaskTerminals'
 export { PaneAutoFocusContext } from './pane-auto-focus'
-// Panes shown at their latest on every show (SuperSlay).
+// Panes shown at their latest on every show (Slay Mode).
 export { ShowLatestContext } from '@slayzone/terminal/client'
 export { AgentHeaderSlotContext } from './agent-header-slot'
 export {
@@ -28,7 +28,7 @@ export {
   type TerminalGroupsApi
 } from './useTerminalGroupsApi'
 export { CHAT_SUPPORTED_MODES, isChatSupported } from '../shared/chat-modes'
-// A chat composer's files, for another composer of a task's agent (SuperSlay's message window).
+// A chat composer's files, for another composer of a task's agent (Slay Mode's message window).
 export {
   useChatAttachments,
   type PendingAttachment,

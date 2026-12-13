@@ -1,5 +1,5 @@
 /**
- * What SuperSlay's Smart rule reads off a task (v254):
+ * What Slay Mode's Smart rule reads off a task (v254):
  * - `task_size_estimate_source`: who set the estimate. An agent sizes a task (`taskSizeEstimateBy:
  *   'agent'`) but never overwrites a person's estimate; a person's always wins.
  * - `next_turn_time_estimate_minutes`: how long the agent says it works alone once you answer its

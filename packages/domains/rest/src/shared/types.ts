@@ -3,7 +3,7 @@
  * minutes, as the settings show them.
  */
 
-/** How SuperSlay paces breaks: none, a fixed clock, or the rest meter. */
+/** How Slay Mode paces breaks: none, a fixed clock, or the rest meter. */
 export type RestRhythm = 'off' | 'pomodoro' | 'smart'
 
 export interface PomodoroLevers {
@@ -77,7 +77,7 @@ export interface CalendarEvent {
   allDay: boolean
 }
 
-/** What a calendar event is to SuperSlay. Fixed: the user's rules pick one per event. */
+/** What a calendar event is to Slay Mode. Fixed: the user's rules pick one per event. */
 export type CalendarKind = 'meeting' | 'focus' | 'rest' | 'off' | 'ignore'
 
 export type CalendarCondition =
@@ -98,7 +98,7 @@ export interface CalendarRule {
   kind: CalendarKind
 }
 
-/** An event with what it is to SuperSlay; a planned break names its break. */
+/** An event with what it is to Slay Mode; a planned break names its break. */
 export interface ClassifiedEvent extends CalendarEvent {
   kind: CalendarKind
   breakId: string | null
@@ -108,7 +108,7 @@ export interface ClassifiedEvent extends CalendarEvent {
 
 /**
  * What the user did, as the hub logs it. `end` null: still going (until `now`).
- * `slaying`: SuperSlay open. `break`: a break taken. `away`: the computer idle.
+ * `slaying`: Slay Mode open. `break`: a break taken. `away`: the computer idle.
  */
 export interface RestInterval {
   kind: 'slaying' | 'break' | 'away'
@@ -130,7 +130,7 @@ export interface RestSettings {
   smart: SmartLevers
   show: BreakShow
   breakBeforeMeeting: BreakBeforeMeeting
-  /** Minutes before a meeting (or a planned rest) SuperSlay says it is coming. */
+  /** Minutes before a meeting (or a planned rest) Slay Mode says it is coming. */
   warnMinutes: number
   breaks: BreakDef[]
   calendarRules: CalendarRule[]

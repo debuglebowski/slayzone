@@ -2,6 +2,7 @@ import Database from 'better-sqlite3'
 import { CONTENT_ERASURE_SCHEMA, CONTENT_ERASURE_ARTIFACT_FENCES } from './content-erasure-schema'
 import { installContentErasureFences } from './content-erasure-fences'
 import { migrateArtifactOwners } from './v235-artifact-owners'
+import { migrateSlayModeRename } from './v264-slay-mode-rename'
 // eslint-disable-next-line no-restricted-imports -- boot-time DB migration, finishes before the hub serves anything.
 import { spawnSync } from 'node:child_process'
 import { gitCommand } from '@slayzone/platform/resolve-command'
@@ -6760,6 +6761,14 @@ export const migrations: Migration[] = [
       `)
       // The new task_id column makes linked automations subject to erasure fences.
       installContentErasureFences(db)
+    }
+  },
+  {
+    // SuperSlay is now Slay Mode: its history tables, its setting and the ids saved in
+    // settings and history (`v264-slay-mode-rename.ts`).
+    version: 264,
+    up: (db) => {
+      migrateSlayModeRename(db)
     }
   }
 ]

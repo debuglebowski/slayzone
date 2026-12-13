@@ -17,9 +17,9 @@ export interface MeterInput {
 type Mode = 'fill' | 'meeting' | 'rest' | 'hold'
 
 /**
- * What the meter does at `t`. A break or being away rests you. Slaying (SuperSlay open)
+ * What the meter does at `t`. A break or being away rests you. Slaying (Slay Mode open)
  * fills it, slower in a meeting. A rest event rests you unless you slay through it.
- * Anything else (SuperSlay closed, no break) leaves it.
+ * Anything else (Slay Mode closed, no break) leaves it.
  */
 function modeAt(
   t: number,

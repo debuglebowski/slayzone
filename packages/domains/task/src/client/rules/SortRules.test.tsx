@@ -2,7 +2,7 @@
 /**
  * Sort rules, edited: a rank rule's checkbox list, a direction flip, a rule added and
  * removed. Changes are made from the newest rules, so quick clicks all land even when
- * the owner re-renders late (SuperSlay's settings re-render after the query cache).
+ * the owner re-renders late (Slay Mode's settings re-render after the query cache).
  */
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { useRef, useState } from 'react'
@@ -37,7 +37,7 @@ beforeAll(() => {
 })
 afterEach(cleanup)
 
-/** An owner that applies changes the way SuperSlay's settings do: to its newest value, re-rendering later. */
+/** An owner that applies changes the way Slay Mode's settings do: to its newest value, re-rendering later. */
 function Owner({
   initial,
   onRules

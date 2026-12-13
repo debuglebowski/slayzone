@@ -61,14 +61,14 @@ export type AgentState = (typeof AGENT_STATES)[number]
 
 /**
  * A condition's operator. List: any of (`is`) / none of (`not`) the values. Flag: is /
- * is not. Number (a single value, e.g. SuperSlay's minutes waiting): at least (`gte`) /
+ * is not. Number (a single value, e.g. Slay Mode's minutes waiting): at least (`gte`) /
  * under (`lt`).
  */
 export type ConditionOp = 'is' | 'not' | 'gte' | 'lt'
 
 /**
  * One condition over some set of fields `F`: a Tasks block's (`ConditionField`) or
- * another rule set's (SuperSlay's). The tree shape and the editor are shared.
+ * another rule set's (Slay Mode's). The tree shape and the editor are shared.
  */
 export interface ConditionOf<F extends string> {
   field: F

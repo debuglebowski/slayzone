@@ -83,7 +83,7 @@ export const BrowserTabPlaceholder = forwardRef<
     hidden,
     isResizing,
     offScreen,
-    // A task's browser tab: alive while no panel shows it (SuperSlay moving on, the page
+    // A task's browser tab: alive while no panel shows it (Slay Mode moving on, the page
     // moving between places) until the tab closes for good.
     keep: true
   })

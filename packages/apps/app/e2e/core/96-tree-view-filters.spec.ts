@@ -3,7 +3,7 @@ import {
   expect,
   seed,
   resetApp,
-  enableSuperSlayLab,
+  enableSlayModeLab,
   openSettingsRoute,
   closeSettingsView
 } from '../fixtures/electron'
@@ -15,7 +15,7 @@ import type { Locator, Page } from '@playwright/test'
 const patchStore = patchTreeStore
 
 // The tree toolbar's footer pins until changed (`DEFAULT_SIDEBAR_FOOTER_PINS`).
-const DEFAULT_PINS = ['new', 'superslay', 'search', 'usage-analytics', 'leaderboard']
+const DEFAULT_PINS = ['new', 'slay-mode', 'search', 'usage-analytics', 'leaderboard']
 
 // Pin state is a task-intrinsic column (`tasks.pinned` / `pin_order`), not
 // view-store state — drive it through the DB. Passing `[]` unpins everything.
@@ -84,8 +84,8 @@ test.describe('TreeView setting combinations', () => {
   let tempInProgress: string
 
   test.beforeAll(async ({ mainWindow }) => {
-    // SuperSlay is a labs feature; the flag is this device's, so set it before the reset.
-    await enableSuperSlayLab(mainWindow)
+    // Slay Mode is a labs feature; the flag is this device's, so set it before the reset.
+    await enableSlayModeLab(mainWindow)
     await resetApp(mainWindow)
     // The project tree alone, so each task row shows once.
     await showProjectsTreeOnly(mainWindow)
@@ -303,7 +303,7 @@ test.describe('TreeView setting combinations', () => {
     }
   })
 
-  test('New, SuperSlay, Search, Usage Analytics and Leaderboard are pinned by default', async ({
+  test('New, Slay Mode, Search, Usage Analytics and Leaderboard are pinned by default', async ({
     mainWindow
   }) => {
     const pins = await mainWindow.evaluate(
@@ -324,11 +324,11 @@ test.describe('TreeView setting combinations', () => {
         Array.from(row.querySelectorAll('button')).map((b) => b.getAttribute('aria-label'))
       )
     expect(order.filter((n) => n !== null && n !== 'Space')).toEqual(
-      expect.arrayContaining(['New', 'SuperSlay', 'Search', 'Usage Analytics', 'View', 'More'])
+      expect.arrayContaining(['New', 'Slay Mode', 'Search', 'Usage Analytics', 'View', 'More'])
     )
     const at = (n: string) => order.indexOf(n)
-    expect(at('New')).toBeLessThan(at('SuperSlay'))
-    expect(at('SuperSlay')).toBeLessThan(at('Search'))
+    expect(at('New')).toBeLessThan(at('Slay Mode'))
+    expect(at('Slay Mode')).toBeLessThan(at('Search'))
     expect(at('Search')).toBeLessThan(at('Usage Analytics'))
     expect(at('Usage Analytics')).toBeLessThan(at('View'))
     expect(at('View')).toBeLessThan(at('More'))
@@ -388,9 +388,9 @@ test.describe('TreeView setting combinations', () => {
         }
         await mainWindow.mouse.up()
       }
-      // New (a menu button) drags too: onto Usage Analytics, past SuperSlay and Search.
+      // New (a menu button) drags too: onto Usage Analytics, past Slay Mode and Search.
       await drag(newButton, usage)
-      await expect.poll(footerOrder).toEqual(['superslay', 'search', 'usage-analytics', 'new'])
+      await expect.poll(footerOrder).toEqual(['slay-mode', 'search', 'usage-analytics', 'new'])
       // Its menu didn't open on the press.
       await expect(mainWindow.getByRole('menuitem', { name: 'New folder' })).toHaveCount(0)
       // dnd-kit blocks a drop's click for 50ms with one shared document listener, which
@@ -399,9 +399,9 @@ test.describe('TreeView setting combinations', () => {
       await mainWindow.waitForTimeout(100)
       // Usage Analytics onto Search: it lands before it.
       await drag(usage, footer.getByTestId('footer-pin-search'))
-      await expect.poll(footerOrder).toEqual(['superslay', 'usage-analytics', 'search', 'new'])
+      await expect.poll(footerOrder).toEqual(['slay-mode', 'usage-analytics', 'search', 'new'])
       expect(await getPins()).toEqual([
-        'superslay',
+        'slay-mode',
         'usage-analytics',
         'search',
         'new',
@@ -427,7 +427,7 @@ test.describe('TreeView setting combinations', () => {
       await setPins([...(await getPins()), 'whats-new'])
       await expect
         .poll(footerOrder)
-        .toEqual(['superslay', 'usage-analytics', 'search', 'new', 'whats-new'])
+        .toEqual(['slay-mode', 'usage-analytics', 'search', 'new', 'whats-new'])
     } finally {
       await setPins(DEFAULT_PINS)
     }

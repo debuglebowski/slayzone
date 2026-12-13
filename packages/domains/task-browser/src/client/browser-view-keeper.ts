@@ -5,8 +5,8 @@ import { getBrowserHost, type BrowserHostClient } from './browser-host'
  *
  * A tab's web view used to live exactly as long as its panel component: unmounting
  * the panel destroyed it. A task page leaves the window far more often than its tab
- * closes — SuperSlay moving on to the next task, a page moving between its tab and a
- * Portal or SuperSlay, explode mode, a hub reconnecting — and each time the page, its
+ * closes — Slay Mode moving on to the next task, a page moving between its tab and a
+ * Portal or Slay Mode, explode mode, a hub reconnecting — and each time the page, its
  * login and what the user typed were lost, and the task's agent could no longer drive
  * its browser (`slay tasks browser`) until a panel showed it again.
  *

@@ -8,7 +8,7 @@ import {
   cn,
   useShortcutDisplay
 } from '@slayzone/ui'
-import { toggleSuperSlay, useSuperSlayButton } from '@slayzone/task/client'
+import { toggleSlayMode, useSlayModeButton } from '@slayzone/task/client'
 import { useDialogStore } from '@slayzone/dialogs'
 import type { ReactNode } from 'react'
 import type { Task } from '@slayzone/task-contracts'
@@ -61,7 +61,7 @@ export function SidebarFooterIcons({
       {actions}
       <TerminalStatusPopover tasks={tasks} onTaskClick={onTaskClick} side={tooltipSide} />
       {sharedSlot?.({ layout, tooltipSide })}
-      <SuperSlayButton layout={layout} tooltipSide={tooltipSide} />
+      <SlayModeButton layout={layout} tooltipSide={tooltipSide} />
 
       {onboardingChecklist && (
         <GettingStartedPopover
@@ -148,26 +148,26 @@ export function SidebarFooterIcons({
   )
 }
 
-/** ⚡ SuperSlay, with the count of tasks it would take you through; none where no shell hosts it. */
-function SuperSlayButton({
+/** ⚡ Slay Mode, with the count of tasks it would take you through; none where no shell hosts it. */
+function SlayModeButton({
   layout,
   tooltipSide
 }: {
   layout: 'vertical' | 'horizontal'
   tooltipSide: 'top' | 'right'
 }): React.JSX.Element | null {
-  const { available, count, open } = useSuperSlayButton(true)
-  const shortcut = useShortcutDisplay('superslay')
+  const { available, count, open } = useSlayModeButton(true)
+  const shortcut = useShortcutDisplay('slay-mode')
   if (!available) return null
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <button
           type="button"
-          aria-label="SuperSlay"
+          aria-label="Slay Mode"
           aria-pressed={open}
-          onClick={toggleSuperSlay}
-          data-testid="footer-superslay"
+          onClick={toggleSlayMode}
+          data-testid="footer-slay-mode"
           className={cn(
             'relative inline-flex items-center justify-center rounded-lg transition-colors',
             layout === 'horizontal' ? 'size-10' : 'h-11 w-11',
@@ -183,7 +183,7 @@ function SuperSlayButton({
         </button>
       </TooltipTrigger>
       <TooltipContent side={tooltipSide}>
-        SuperSlay{shortcut ? ` (${shortcut})` : ''}
+        Slay Mode{shortcut ? ` (${shortcut})` : ''}
       </TooltipContent>
     </Tooltip>
   )

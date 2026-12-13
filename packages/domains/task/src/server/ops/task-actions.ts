@@ -5,7 +5,7 @@ import { updateManyTasksOp } from './update-many.js'
 
 /**
  * The task actions the user takes by name — Acknowledge, Blocked, Snooze — each ONE op
- * every entry point calls (the app's buttons, menus, keys and SuperSlay, mobile, the CLI,
+ * every entry point calls (the app's buttons, menus, keys and Slay Mode, mobile, the CLI,
  * REST, MCP), single or bulk alike. What each does to the rest of the task (attention,
  * unread, the time a block lifts) is `updateTask`'s rules, so no caller assembles it.
  * Done is `completeTasksOp` (./complete.ts); archive `archiveTasksOp` (./archive-many.ts).

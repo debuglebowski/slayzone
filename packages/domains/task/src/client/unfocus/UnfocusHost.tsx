@@ -15,17 +15,17 @@ import {
 } from '@slayzone/ui'
 import { somethingAbove } from '../keysAbove'
 import { useTRPCClient } from '../trpc'
-import { getSuperSlayState, useSuperSlay } from '../superslay/superSlayStore'
-import { unfocusPage, type SuperSlayPageAction } from '../superslay/superSlayPage'
-import { Key, Rows, type Row } from '../superslay/SuperSlayKeysDialog'
-import { SuperSlayTaskActions } from '../superslay/SuperSlayTaskActions'
-import { useSuperSlayData, type SuperSlayBoard } from '../superslay/useSuperSlayData'
-import { useSuperSlaySettings } from '../superslay/useSuperSlaySettings'
+import { getSlayModeState, useSlayMode } from '../slay-mode/slayModeStore'
+import { unfocusPage, type SlayModePageAction } from '../slay-mode/slayModePage'
+import { Key, Rows, type Row } from '../slay-mode/SlayModeKeysDialog'
+import { SlayModeTaskActions } from '../slay-mode/SlayModeTaskActions'
+import { useSlayModeData, type SlayModeBoard } from '../slay-mode/useSlayModeData'
+import { useSlayModeSettings } from '../slay-mode/useSlayModeSettings'
 import { cycleTasks } from './cycleTasks'
 import { isUnfocused, refocus, toggleUnfocus, useUnfocused } from './unfocusStore'
 
-/** The keys of the task's actions: the same as SuperSlay's header. */
-const ACTION_KEYS: Record<string, SuperSlayPageAction> = {
+/** The keys of the task's actions: the same as Slay Mode's header. */
+const ACTION_KEYS: Record<string, SlayModePageAction> = {
   a: 'acknowledge',
   h: 'snooze',
   b: 'block',
@@ -43,22 +43,22 @@ function activeTaskId(): string | null {
 }
 
 /**
- * Unfocus outside SuperSlay (the Unfocus key, ⇧Esc): focus out of every panel; single keys
+ * Unfocus outside Slay Mode (the Unfocus key, ⇧Esc): focus out of every panel; single keys
  * act on the task the window shows — A acknowledge, H snooze, B blocked, D done (its page's
- * own actions, `superSlayPage.ts`), J / K the next / previous task waiting on you (SuperSlay's
+ * own actions, `slayModePage.ts`), J / K the next / previous task waiting on you (Slay Mode's
  * queue when its lab is on, else every task waiting), ⏎ or the key again back where focus
  * was, ? the keys. A click anywhere, or focus taken by something else, ends it. While
- * SuperSlay is open its own keys hold the key. Mounted once per window, inside the
+ * Slay Mode is open its own keys hold the key. Mounted once per window, inside the
  * contexts a view's task page needs.
  */
-export function UnfocusHost({ board }: { board: SuperSlayBoard }): React.JSX.Element | null {
+export function UnfocusHost({ board }: { board: SlayModeBoard }): React.JSX.Element | null {
   const on = useUnfocused()
 
   // Off: only the key itself, ahead of the panels (a terminal or editor keeps no key from it).
   useEffect(() => {
     if (on) return
     const onKey = (e: KeyboardEvent): void => {
-      if (getSuperSlayState().open || somethingAbove(e) || isModalDialogOpen(e)) return
+      if (getSlayModeState().open || somethingAbove(e) || isModalDialogOpen(e)) return
       const { isRecording, getKeys } = useShortcutStore.getState()
       if (isRecording || !matchesShortcut(e, getKeys('unfocus'))) return
       e.preventDefault()
@@ -69,23 +69,23 @@ export function UnfocusHost({ board }: { board: SuperSlayBoard }): React.JSX.Ele
     return () => window.removeEventListener('keydown', onKey, { capture: true })
   }, [on])
 
-  // SuperSlay opening takes the keys: unfocused ends, focus stays as SuperSlay sets it.
-  const superSlayOpen = useSuperSlay((s) => s.open)
+  // Slay Mode opening takes the keys: unfocused ends, focus stays as Slay Mode sets it.
+  const slayModeOpen = useSlayMode((s) => s.open)
   useEffect(() => {
-    if (on && superSlayOpen) refocus(false)
-  }, [on, superSlayOpen])
+    if (on && slayModeOpen) refocus(false)
+  }, [on, slayModeOpen])
 
   return on ? <UnfocusBar board={board} /> : null
 }
 
-function UnfocusBar({ board }: { board: SuperSlayBoard }): React.JSX.Element {
+function UnfocusBar({ board }: { board: SlayModeBoard }): React.JSX.Element {
   const ref = useRef<HTMLDivElement>(null)
   const [keysOpen, setKeysOpen] = useState(false)
-  const superSlayLab = !!useClientSettings()?.labs.superSlay
-  const { settings } = useSuperSlaySettings()
-  const data = useSuperSlayData(board, settings)
-  // SuperSlay's order when you use it; else every task waiting on you, in board order.
-  const waitingIds = (superSlayLab ? data.queue : data.waiting).map((w) => w.task.id)
+  const slayModeLab = !!useClientSettings()?.labs.slayMode
+  const { settings } = useSlayModeSettings()
+  const data = useSlayModeData(board, settings)
+  // Slay Mode's order when you use it; else every task waiting on you, in board order.
+  const waitingIds = (slayModeLab ? data.queue : data.waiting).map((w) => w.task.id)
   const shownId = useTabStore((s) => {
     const tab = s.tabs[s.activeTabIndex]
     return tab?.type === 'task' ? tab.taskId : null
@@ -177,7 +177,7 @@ function UnfocusBar({ board }: { board: SuperSlayBoard }): React.JSX.Element {
         className="fixed bottom-6 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-lg border border-ring/55 bg-popover px-2 py-1.5 text-xs text-muted-foreground shadow-2xl outline-none"
       >
         <span className="pl-1 font-medium text-foreground">Unfocused</span>
-        <SuperSlayTaskActions
+        <SlayModeTaskActions
           available={available}
           blocked={blocked}
           onRun={(action) => unfocusPage.run(action)}

@@ -9,18 +9,18 @@ const action = (label: string): TaskUndoAction => ({
 })
 
 describe('task undo log', () => {
-  it('orders board and SuperSlay actions together and publishes session undo state', async () => {
+  it('orders board and Slay Mode actions together and publishes session undo state', async () => {
     const log = createTaskUndoLog()
     const board = action('board')
-    const superSlay = action('SuperSlay')
+    const slayMode = action('Slay Mode')
     const boardId = log.push(board)
     const sessionId = 'session'
-    const id = log.push(superSlay, { sessionId, kind: 'done', taskId: 'SuperSlay' })
+    const id = log.push(slayMode, { sessionId, kind: 'done', taskId: 'Slay Mode' })
     log.event(sessionId, 'show', 'next', { via: 'auto' })
 
     expect(await log.step('undo', boardId)).toMatchObject({ status: 'different' })
     expect(await log.step('undo')).toMatchObject({ status: 'applied', id })
-    expect(superSlay.undo).toHaveBeenCalledOnce()
+    expect(slayMode.undo).toHaveBeenCalledOnce()
     expect(log.sessionEvents(sessionId)[0]).toMatchObject({ id, undo: 'undone' })
     expect(await log.step('undo', boardId)).toMatchObject({ status: 'applied', id: boardId })
     expect(await log.step('redo')).toMatchObject({ status: 'applied', id: boardId })
@@ -31,7 +31,7 @@ describe('task undo log', () => {
   it('expires only the ending session and finalizes redo on a new action from either surface', async () => {
     const log = createTaskUndoLog()
     const sessionId = 'session'
-    const id = log.push(action('SuperSlay'), { sessionId, kind: 'done', taskId: 'SuperSlay' })
+    const id = log.push(action('Slay Mode'), { sessionId, kind: 'done', taskId: 'Slay Mode' })
     await log.step('undo', id)
     const boardId = log.push(action('board'))
     expect(log.sessionEvents(sessionId)[0]).toMatchObject({ id, undo: 'final' })
@@ -69,8 +69,8 @@ describe('task undo log', () => {
     const redo = vi.fn(() => new Promise<void>((resolve) => (land = resolve)))
     const sessionId = 'session'
     const id = log.push(
-      { ...action('SuperSlay'), redo },
-      { sessionId, kind: 'done', taskId: 'SuperSlay' }
+      { ...action('Slay Mode'), redo },
+      { sessionId, kind: 'done', taskId: 'Slay Mode' }
     )
     await log.step('undo', id)
     const redoing = log.step('redo', id)
@@ -86,11 +86,11 @@ describe('task undo log', () => {
     expect(log.target('undo')?.id).toBe(id)
   })
 
-  it('keeps twenty board actions without truncating the SuperSlay session', async () => {
+  it('keeps twenty board actions without truncating the Slay Mode session', async () => {
     const log = createTaskUndoLog()
     const first = log.push(action('first board edit'))
     const sessionId = 'session'
-    const id = log.push(action('SuperSlay'), { sessionId, kind: 'done', taskId: 'SuperSlay' })
+    const id = log.push(action('Slay Mode'), { sessionId, kind: 'done', taskId: 'Slay Mode' })
     for (let i = 0; i < 20; i++) log.push(action(`board ${i}`))
     for (let i = 0; i < 20; i++) await log.step('undo')
 

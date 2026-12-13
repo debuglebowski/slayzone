@@ -1,6 +1,6 @@
 /**
  * A task's browser tabs outlive the panel that shows them (`browser-view-keeper.ts`):
- * when no page renders the task — SuperSlay moved on, the page moved places — its web
+ * when no page renders the task — Slay Mode moved on, the page moved places — its web
  * views are parked live, not destroyed. They come back as they were (same view: page,
  * typed text, no reload) and the task's agent drives them meanwhile (`slay tasks
  * browser`). Closing the browser panel or the task's tab ends them.
@@ -16,7 +16,7 @@ import {
   expect,
   seed,
   resetApp,
-  enableSuperSlayLab,
+  enableSlayModeLab,
   openTaskById,
   cliRoot,
   cliEnv,
@@ -35,10 +35,10 @@ import { getMainSessionId, waitForPtySession } from '../fixtures/terminal'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const SLAY_JS = path.resolve(__dirname, '..', '..', '..', 'cli', 'dist', 'slay.js')
 
-const superslay = (page: Page) => page.getByTestId('superslay')
-const shownTaskId = (page: Page) => page.getByTestId('superslay-task').getAttribute('data-task-id')
-const superslayPage = (page: Page, taskId: string) =>
-  page.locator(`[data-superslay-page="${taskId}"]`)
+const slayMode = (page: Page) => page.getByTestId('slay-mode')
+const shownTaskId = (page: Page) => page.getByTestId('slay-mode-task').getAttribute('data-task-id')
+const slayModePage = (page: Page, taskId: string) =>
+  page.locator(`[data-slay-mode-page="${taskId}"]`)
 
 const mainState = (page: Page, taskId: string) =>
   page.evaluate(
@@ -62,13 +62,13 @@ const closeTaskTab = (page: Page, taskId: string) =>
       .closeTabByTaskId(id)
   }, taskId)
 
-/** A key on SuperSlay's own control (⇧Esc takes the keys back from the task first). */
+/** A key on Slay Mode's own control (⇧Esc takes the keys back from the task first). */
 async function press(page: Page, key: string): Promise<void> {
-  if ((await superslay(page).getAttribute('data-mode')) === 'task') {
+  if ((await slayMode(page).getAttribute('data-mode')) === 'task') {
     await page.keyboard.press('Shift+Escape')
-    await expect(superslay(page)).toHaveAttribute('data-mode', 'control')
+    await expect(slayMode(page)).toHaveAttribute('data-mode', 'control')
   }
-  await page.getByTestId('superslay-exit').focus()
+  await page.getByTestId('slay-mode-exit').focus()
   await page.keyboard.press(key)
 }
 
@@ -93,8 +93,8 @@ test.describe('Browser tabs kept alive off screen', () => {
     if (!fs.existsSync(SLAY_JS)) {
       throw new Error(`CLI not built. Run: pnpm --filter @slayzone/cli build\nExpected: ${SLAY_JS}`)
     }
-    // SuperSlay is a labs feature; the flag is this device's, so set it before the reset.
-    await enableSuperSlayLab(mainWindow)
+    // Slay Mode is a labs feature; the flag is this device's, so set it before the reset.
+    await enableSlayModeLab(mainWindow)
     await resetApp(mainWindow)
     root = await cliRoot(electronApp)
     // Under the test project (in $HOME): a file outside it is refused.
@@ -114,17 +114,17 @@ test.describe('Browser tabs kept alive off screen', () => {
     const b = await task('Kept B')
     const idle = await task('Not waiting')
     taskA = a.id
-    // Stopped shells, so both wait on you in SuperSlay; A has waited longest.
+    // Stopped shells, so both wait on you in Slay Mode; A has waited longest.
     for (const t of [a, b]) {
       await openTaskById(mainWindow, t.id)
       await waitForPtySession(mainWindow, getMainSessionId(t.id))
       await expect.poll(() => mainState(mainWindow, t.id)).toBe('idle')
     }
-    // A's browser panel on: SuperSlay shows it with the task.
+    // A's browser panel on: Slay Mode shows it with the task.
     await openTaskById(mainWindow, a.id)
     await ensureBrowserPanelVisible(mainWindow)
 
-    // Neither open as a tab: SuperSlay alone renders them. Closing the tab ends A's views.
+    // Neither open as a tab: Slay Mode alone renders them. Closing the tab ends A's views.
     await openTaskById(mainWindow, idle.id)
     await closeTaskTab(mainWindow, a.id)
     await closeTaskTab(mainWindow, b.id)
@@ -135,15 +135,15 @@ test.describe('Browser tabs kept alive off screen', () => {
   })
 
   test.afterAll(async ({ mainWindow }) => {
-    await seed(mainWindow).setSetting('superslay', '{}')
+    await seed(mainWindow).setSetting('slay-mode', '{}')
   })
 
-  test('SuperSlay moving past a task parks its browser, live', async ({ mainWindow }) => {
+  test('Slay Mode moving past a task parks its browser, live', async ({ mainWindow }) => {
     await mainWindow.keyboard.press('ControlOrMeta+Shift+S')
-    await expect(superslay(mainWindow)).toBeVisible()
+    await expect(slayMode(mainWindow)).toBeVisible()
     await expect.poll(() => shownTaskId(mainWindow)).toBe(taskA)
     // Its browser panel as the task saved it: on.
-    await expect(superslayPage(mainWindow, taskA).getByTestId('browser-tab-strip')).toBeVisible()
+    await expect(slayModePage(mainWindow, taskA).getByTestId('browser-tab-strip')).toBeVisible()
     viewId = await getActiveViewId(mainWindow, taskA)
     // A's agent opens the page.
     const nav = slay(taskA, 'tasks', 'browser', 'navigate', fixtureUrl)
@@ -152,13 +152,13 @@ test.describe('Browser tabs kept alive off screen', () => {
     // Typed text, and a mark a reload would wipe.
     await js(mainWindow, viewId, "document.getElementById('q').value = 'typed'; window.__kept = 1")
 
-    // Acknowledge: A leaves the queue, SuperSlay moves on and unmounts A's page.
+    // Acknowledge: A leaves the queue, Slay Mode moves on and unmounts A's page.
     await press(mainWindow, 'a')
-    // It asks first (294-superslay-confirm): ⏎ runs it.
-    await expect(mainWindow.getByTestId('superslay-confirm-ok')).toBeFocused()
+    // It asks first (294-slay-mode-confirm): ⏎ runs it.
+    await expect(mainWindow.getByTestId('slay-mode-confirm-ok')).toBeFocused()
     await mainWindow.keyboard.press('Enter')
     await expect.poll(() => shownTaskId(mainWindow), { timeout: 15_000 }).not.toBe(taskA)
-    await expect(superslayPage(mainWindow, taskA)).toHaveCount(0, { timeout: 15_000 })
+    await expect(slayModePage(mainWindow, taskA)).toHaveCount(0, { timeout: 15_000 })
 
     expect(await getViewsForTask(mainWindow, taskA)).toEqual([viewId])
     expect(await js(mainWindow, viewId, 'window.__kept')).toBe(1)
@@ -178,8 +178,8 @@ test.describe('Browser tabs kept alive off screen', () => {
   test('the task shown again takes the same view back: no reload, text kept', async ({
     mainWindow
   }) => {
-    await mainWindow.getByTestId('superslay-exit').click()
-    await expect(superslay(mainWindow)).toBeHidden()
+    await mainWindow.getByTestId('slay-mode-exit').click()
+    await expect(slayMode(mainWindow)).toBeHidden()
     await openTaskById(mainWindow, taskA)
     await ensureBrowserPanelVisible(mainWindow)
     expect(await getViewsForTask(mainWindow, taskA)).toEqual([viewId])

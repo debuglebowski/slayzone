@@ -12,7 +12,7 @@ import {
   REST_LOG_KINDS,
   REST_LOOKBACK_MS,
   REST_SETTING_KEY,
-  restFromSuperSlaySetting,
+  restFromSlayModeSetting,
   type RestState
 } from '../shared'
 import { closeRestEntry, listRestLog, openRestEntry, touchRestEntries } from './rest-log-store'
@@ -49,7 +49,7 @@ import {
 } from './google-calendar'
 
 /**
- * `rest`: SuperSlay's rest log per user (`rest-log-store.ts`) and where their rest
+ * `rest`: Slay Mode's rest log per user (`rest-log-store.ts`) and where their rest
  * stands, computed here from the log and their settings (`computeRestState`) and
  * pushed to every client of theirs (`onState`).
  */
@@ -93,7 +93,7 @@ async function stateFor(ctx: TrpcContext, tz: string): Promise<RestStateAt> {
     listRestLog(ctx.db, user, now - REST_LOOKBACK_MS),
     listCalendarEvents(ctx.db, user, now - REST_LOOKBACK_MS, now + CALENDAR_AHEAD_MS)
   ])
-  const settings = restFromSuperSlaySetting(raw)
+  const settings = restFromSlayModeSetting(raw)
   return {
     at: now,
     state: computeRestState({
@@ -338,7 +338,7 @@ export const restRouter = router({
   state: publicProcedure.input(timeZone).query(({ ctx, input }) => stateFor(ctx, input.timeZone)),
 
   /**
-   * The caller's rest state now, then again whenever their log, calendar or SuperSlay's
+   * The caller's rest state now, then again whenever their log, calendar or Slay Mode's
    * setting changes, and every `REST_STATE_TICK_MS`. While watched, their calendar is
    * fetched (now if stale, then every `CALENDAR_SYNC_MS`).
    */

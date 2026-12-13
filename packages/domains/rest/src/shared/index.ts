@@ -43,7 +43,7 @@ export {
   REST_SETTING_KEY,
   REST_STALE_MS,
   restFromSettingValue,
-  restFromSuperSlaySetting,
+  restFromSlayModeSetting,
   restStats,
   type ComputeRestInput,
   type RestLogEntry,

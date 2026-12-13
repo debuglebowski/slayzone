@@ -2,7 +2,7 @@
  * A new task stands in Needs you until the user acknowledges it or starts a real turn
  * of its agent (`agentGroup`, @slayzone/task-contracts): it is created unacknowledged
  * and `untouched`. Untouched: nothing to read (no unread dot), nothing to tell a phone,
- * SuperSlay's reason "New". An integration's bulk import (its first sync, a manual
+ * Slay Mode's reason "New". An integration's bulk import (its first sync, a manual
  * import) starts acknowledged instead.
  * Run with: vitest (packages/shared/test-utils/vitest.harness.config.ts).
  */

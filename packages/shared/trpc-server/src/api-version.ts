@@ -113,7 +113,7 @@ export const HUB_FEATURES = [
    *  popover's links). An older hub drops the time and has no such procedure: the app
    *  marks the task blocked as before there. */
   'blocked-until',
-  /** `agentMessage.send`: type to a task's agent without its page (SuperSlay's message
+  /** `agentMessage.send`: type to a task's agent without its page (Slay Mode's message
    *  window), the message named so its wait in a chat agent's queue can be followed. */
   'agent-message',
   /** `hub.connections.list` / `revoke`: the account's AI-app connections (the Claude
@@ -121,22 +121,22 @@ export const HUB_FEATURES = [
   'mcp-connections',
   /** `agentMessage.send` takes `attachments` (sent before the text) and
    *  `agentMessage.target` says where a message goes (the chat tab files upload to, the
-   *  mode that says how they travel): SuperSlay's message window attaches images. An
+   *  mode that says how they travel): Slay Mode's message window attaches images. An
    *  older hub drops `attachments`, so the window offers none there. */
   'agent-message-files',
-  /** `history.superslay.*`: SuperSlay sessions and their entries kept on the hub (the
+  /** `history.slayMode.*`: Slay Mode sessions and their entries kept on the hub (the
    *  History panel's past sessions, Keep history's prune). An older hub keeps none: the
    *  session running stays in its window and the panel lists no earlier ones. */
-  'superslay-history',
+  'slay-mode-history',
   /** `pty.onWaitingOn`: what an agent waits on the user for, pushed as it changes (and
    *  `waitingOn` / `awaitingUser` in `pty.sessionList`). An older hub has neither: the
    *  app does not subscribe there and nothing shows as waiting. */
   'agent-waiting-on',
-  /** `rest.log.*` / `rest.state` / `rest.onState`: SuperSlay's rest log on the hub and
+  /** `rest.log.*` / `rest.state` / `rest.onState`: Slay Mode's rest log on the hub and
    *  the rest state it pushes (the meter, breaks due). An older hub has neither: the app
    *  logs no rest there and shows no meter or break. */
   'rest',
-  /** `rest.calendar.*`: Google Calendar (read only) for SuperSlay's rest. An older hub has
+  /** `rest.calendar.*`: Google Calendar (read only) for Slay Mode's rest. An older hub has
    *  none: Settings › Rest shows no Calendar section there. */
   'rest-calendar',
   /** `task.acknowledge` / `task.setBlocked` / `task.snooze`: the named task actions, one

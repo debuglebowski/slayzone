@@ -517,7 +517,7 @@ function commit(db: Database, p: { id: string }): ErasureManifest {
         'task_workspaces',
         'open_task_tabs',
         'push_devices',
-        // Their rest log (SuperSlay's breaks).
+        // Their rest log (Slay Mode's breaks).
         'rest_log'
       ])
         if (exists(db, table))
@@ -533,12 +533,12 @@ function commit(db: Database, p: { id: string }): ErasureManifest {
           `integration:credential:google-calendar:${m.scope.userId}`
         )
       }
-      // Their SuperSlay history: every session, with what happened in it.
-      if (exists(db, 'superslay_sessions')) {
+      // Their Slay Mode history: every session, with what happened in it.
+      if (exists(db, 'slay_mode_sessions')) {
         db.prepare(
-          'DELETE FROM superslay_events WHERE session_id IN (SELECT id FROM superslay_sessions WHERE user_id=?)'
+          'DELETE FROM slay_mode_events WHERE session_id IN (SELECT id FROM slay_mode_sessions WHERE user_id=?)'
         ).run(m.scope.userId)
-        db.prepare('DELETE FROM superslay_sessions WHERE user_id=?').run(m.scope.userId)
+        db.prepare('DELETE FROM slay_mode_sessions WHERE user_id=?').run(m.scope.userId)
       }
     }
     const removed = new Set([...m.taskIds, ...m.projectIds])

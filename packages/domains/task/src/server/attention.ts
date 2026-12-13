@@ -64,7 +64,7 @@ import { updateTask } from './ops/shared.js'
  *
  * Turn time estimates (MAIN session only): `* → running` in a real turn moves the next
  * turn's (`next_turn_time_estimate_minutes`, said for the wait now over) to the current
- * turn's: `current_turn_time_estimate_at` = now + those minutes (SuperSlay's "Next one
+ * turn's: `current_turn_time_estimate_at` = now + those minutes (Slay Mode's "Next one
  * likely back in"). The main agent's turn ending clears `current_turn_time_estimate_at`
  * (only subagents left, `→ background`, keeps it).
  *

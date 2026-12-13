@@ -131,10 +131,10 @@ import { WorkspaceDirPicker } from '@slayzone/file-editor/client/WorkspaceDirPic
 // Extracted hooks (self-contained, clean interfaces)
 import { useHomePanel } from '@slayzone/home/client'
 import {
-  SuperSlayBoardContext,
-  SuperSlayHost,
+  SlayModeBoardContext,
+  SlayModeHost,
   UnfocusHost,
-  useSuperSlay,
+  useSlayMode,
   ViewBoardContext,
   ViewNotifier,
   ViewPage,
@@ -1359,7 +1359,7 @@ function App(): React.JSX.Element {
   useEffect(() => installSettingsEventBridge({ projects: true }), [])
 
   // What a view's task pages and panels read: the board, a task page's actions, the
-  // selected project's folder. Shared by the Home tab's view and SuperSlay.
+  // selected project's folder. Shared by the Home tab's view and Slay Mode.
   const withViewContexts = (children: React.ReactNode): React.JSX.Element => (
     <BoardDataContext value={tasksData}>
       <TaskPageActionsContext
@@ -1386,11 +1386,11 @@ function App(): React.JSX.Element {
       </TaskPageActionsContext>
     </BoardDataContext>
   )
-  // SuperSlay's queue and Settings › SuperSlay's counts: the board, across hubs.
-  const superSlayBoard = { tasks, projects, tags, taskTags, blockedTaskIds }
-  // SuperSlay's Triage mode: an action goes to the task's own hub, its answer onto the board.
+  // Slay Mode's queue and Settings › Slay Mode's counts: the board, across hubs.
+  const slayModeBoard = { tasks, projects, tags, taskTags, blockedTaskIds }
+  // Slay Mode's Triage mode: an action goes to the task's own hub, its answer onto the board.
   const triageHubs = { hubIdOf: (taskId: string) => hubIdByTask.get(taskId) ?? null, updateTask }
-  const superSlayTriage = {
+  const slayModeTriage = {
     triage: useTriageAction(triageHubs),
     undo: useTriageUndo(triageHubs)
   }
@@ -1472,11 +1472,11 @@ function App(): React.JSX.Element {
     void trpcClient.app.window.setTrafficLightPosition.mutate({ pos })
   }, [sidebarView, trpcClient])
   // The macOS window buttons: shown as the sidebar wants (zen mode, auto-hide), and hidden
-  // while SuperSlay covers the window — its title sits where they would be. Settings opened
-  // over SuperSlay gets them back.
-  const superSlayOpen = useSuperSlay((s) => s.open)
+  // while Slay Mode covers the window — its title sits where they would be. Settings opened
+  // over Slay Mode gets them back.
+  const slayModeOpen = useSlayMode((s) => s.open)
   const [sidebarWindowButtons, setSidebarWindowButtons] = useState(true)
-  const windowButtonsVisible = sidebarWindowButtons && (!superSlayOpen || settingsViewOpen)
+  const windowButtonsVisible = sidebarWindowButtons && (!slayModeOpen || settingsViewOpen)
   useEffect(() => {
     void trpcClient.app.window.setWindowButtonVisibility.mutate({ visible: windowButtonsVisible })
   }, [windowButtonsVisible, trpcClient])
@@ -1977,14 +1977,14 @@ function App(): React.JSX.Element {
               </div>
             </div>
 
-            {/* SuperSlay: the waiting tasks one after another, full-window under Settings. */}
+            {/* Slay Mode: the waiting tasks one after another, full-window under Settings. */}
             {/* Unfocus (⇧Esc): every panel unfocused, single keys act on the task. */}
-            {withViewContexts(<UnfocusHost board={superSlayBoard} />)}
+            {withViewContexts(<UnfocusHost board={slayModeBoard} />)}
 
             {withViewContexts(
-              <SuperSlayHost
-                board={superSlayBoard}
-                triage={superSlayTriage}
+              <SlayModeHost
+                board={slayModeBoard}
+                triage={slayModeTriage}
                 usage={<UsagePopover data={usageData} onRefresh={refreshUsage} align="start" />}
               />
             )}
@@ -1996,9 +1996,9 @@ function App(): React.JSX.Element {
             {settingsViewOpen && (
               <Suspense fallback={null}>
                 {/* Settings › Views names the views' projects and picks from them;
-                  Settings › SuperSlay counts the waiting tasks. */}
+                  Settings › Slay Mode counts the waiting tasks. */}
                 <ViewBoardContext value={viewBoard}>
-                  <SuperSlayBoardContext value={superSlayBoard}>
+                  <SlayModeBoardContext value={slayModeBoard}>
                     <SettingsView
                       appBadgeProjects={projects}
                       projects={projects}
@@ -2011,7 +2011,7 @@ function App(): React.JSX.Element {
                         )
                       }}
                     />
-                  </SuperSlayBoardContext>
+                  </SlayModeBoardContext>
                 </ViewBoardContext>
               </Suspense>
             )}

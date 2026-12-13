@@ -103,7 +103,7 @@ const container = (panelTabId?: string): React.JSX.Element => (
   />
 )
 
-/** A host's header with its slot, the agent under it (SuperSlay's Agent panel). */
+/** A host's header with its slot, the agent under it (Slay Mode's Agent panel). */
 function Host({ panelTabId }: { panelTabId?: string }): React.JSX.Element {
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   return (

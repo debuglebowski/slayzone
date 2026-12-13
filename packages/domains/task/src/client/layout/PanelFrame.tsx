@@ -41,7 +41,7 @@ export interface PanelFrameProps {
   chrome?: boolean
   /**
    * More classes on the frame's own box while it stands alone (its rounded border; not
-   * a pane of a split): SuperSlay's task draws a thicker one.
+   * a pane of a split): Slay Mode's task draws a thicker one.
    */
   frameClassName?: string
   /** Width + flex order; defaults to the strip's resolved width and order for `panelId`. */

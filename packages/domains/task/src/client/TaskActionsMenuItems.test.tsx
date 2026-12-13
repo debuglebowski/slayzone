@@ -8,10 +8,10 @@ import type { Task } from '@slayzone/task-contracts'
 import { dropdownMenuKit, TooltipProvider } from '@slayzone/ui'
 import { TaskActionsMenuItems, type TaskActionsMenuItemsProps } from './TaskActionsMenuItems'
 import { TaskMenu } from './layout/header/TaskMenu'
-import { setSuperSlayState } from './superslay/superSlayStore'
+import { setSlayModeState } from './slay-mode/slayModeStore'
 
 const leftOut = vi.hoisted(() => ({ leftOut: false, setLeftOut: vi.fn() }))
-vi.mock('./superslay/useSuperSlaySettings', () => ({ useSuperSlayLeftOut: () => leftOut }))
+vi.mock('./slay-mode/useSlayModeSettings', () => ({ useSlayModeLeftOut: () => leftOut }))
 
 const task = {
   id: 't1',
@@ -65,7 +65,7 @@ function open(props: Partial<TaskActionsMenuItemsProps> = {}) {
 
 afterEach(() => {
   cleanup()
-  setSuperSlayState({ available: false })
+  setSlayModeState({ available: false })
   leftOut.leftOut = false
 })
 
@@ -129,22 +129,22 @@ describe('TaskActionsMenuItems in the ⋮ task menu', () => {
     expect(onShutdownAgent).toHaveBeenCalled()
   })
 
-  it('Hide from SuperSlay, and show again: offered where a shell hosts SuperSlay', async () => {
+  it('Hide from Slay Mode, and show again: offered where a shell hosts Slay Mode', async () => {
     open()
     await screen.findByTestId('task-actions-pin')
-    expect(screen.queryByTestId('task-actions-superslay')).toBeNull()
+    expect(screen.queryByTestId('task-actions-slay-mode')).toBeNull()
     cleanup()
-    setSuperSlayState({ available: true })
+    setSlayModeState({ available: true })
     open()
-    const item = await screen.findByTestId('task-actions-superslay')
-    expect(item.textContent).toContain('Hide from SuperSlay')
+    const item = await screen.findByTestId('task-actions-slay-mode')
+    expect(item.textContent).toContain('Hide from Slay Mode')
     fireEvent.click(item)
     expect(leftOut.setLeftOut).toHaveBeenCalledWith()
     cleanup()
     leftOut.leftOut = true
     open()
-    expect((await screen.findByTestId('task-actions-superslay')).textContent).toContain(
-      'Show in SuperSlay'
+    expect((await screen.findByTestId('task-actions-slay-mode')).textContent).toContain(
+      'Show in Slay Mode'
     )
   })
 

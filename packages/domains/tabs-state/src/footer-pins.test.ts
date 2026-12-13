@@ -9,18 +9,18 @@ describe('footerPinsWithNewDefaults', () => {
     })
   })
 
-  it('SuperSlay is pinned by default, right after New', () => {
-    expect(DEFAULT_SIDEBAR_FOOTER_PINS.slice(0, 2)).toEqual(['new', 'superslay'])
+  it('Slay Mode is pinned by default, right after New', () => {
+    expect(DEFAULT_SIDEBAR_FOOTER_PINS.slice(0, 2)).toEqual(['new', 'slay-mode'])
   })
 
-  it('pins saved before SuperSlay: it is added once, after New', () => {
+  it('pins saved before Slay Mode: it is added once, after New', () => {
     const out = footerPinsWithNewDefaults(['search', 'new', 'layout'], undefined)
-    expect(out.pins).toEqual(['search', 'new', 'superslay', 'layout'])
-    expect(out.offered).toContain('superslay')
+    expect(out.pins).toEqual(['search', 'new', 'slay-mode', 'layout'])
+    expect(out.offered).toContain('slay-mode')
   })
 
   it('New not pinned: it goes first', () => {
-    expect(footerPinsWithNewDefaults(['search'], undefined).pins).toEqual(['superslay', 'search'])
+    expect(footerPinsWithNewDefaults(['search'], undefined).pins).toEqual(['slay-mode', 'search'])
   })
 
   it('a default the user unpinned after it was offered stays unpinned', () => {
@@ -29,8 +29,8 @@ describe('footerPinsWithNewDefaults', () => {
   })
 
   it('a default already pinned is not added twice', () => {
-    expect(footerPinsWithNewDefaults(['superslay', 'new'], undefined).pins).toEqual([
-      'superslay',
+    expect(footerPinsWithNewDefaults(['slay-mode', 'new'], undefined).pins).toEqual([
+      'slay-mode',
       'new'
     ])
   })

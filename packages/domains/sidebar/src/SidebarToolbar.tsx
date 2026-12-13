@@ -36,7 +36,7 @@ import {
   useShortcutDisplay
 } from '@slayzone/ui'
 import { useDialogStore } from '@slayzone/dialogs'
-import { toggleSuperSlay, useSuperSlayButton } from '@slayzone/task/client'
+import { toggleSlayMode, useSlayModeButton } from '@slayzone/task/client'
 import { primaryProjectsBlock, useTabStore, type Space } from '@slayzone/tabs-state'
 import type { Project } from '@slayzone/projects-contracts'
 import type { Tag } from '@slayzone/tags/shared'
@@ -113,9 +113,9 @@ export function SidebarToolbar({
   const spacesEnabled = useTabStore((s) => s.spacesEnabled)
   const switcher = useTabStore((s) => s.spaceSwitcher)
   const pins = useTabStore((s) => s.sidebarFooterPins)
-  // Offered only where a shell hosts SuperSlay (it needs the app's task page).
-  const superSlay = useSuperSlayButton(pins.includes('superslay'))
-  const superSlayShortcut = useShortcutDisplay('superslay')
+  // Offered only where a shell hosts Slay Mode (it needs the app's task page).
+  const slayMode = useSlayModeButton(pins.includes('slay-mode'))
+  const slayModeShortcut = useShortcutDisplay('slay-mode')
   // Show all projects: the shown space's Projects block (none: no entry).
   const projectsBlock = primaryProjectsBlock(space)
   const showAll = projectsBlock?.config.projects === 'all'
@@ -178,17 +178,17 @@ export function SidebarToolbar({
           icon: CirclePlus,
           onSelect: () => useDialogStore.getState().openCreateProject()
         },
-    ...(superSlay.available
+    ...(slayMode.available
       ? [
           {
-            id: 'superslay',
+            id: 'slay-mode',
             section: 'create',
-            label: 'SuperSlay',
+            label: 'Slay Mode',
             icon: Zap,
-            count: superSlay.count,
-            checked: superSlay.open,
-            shortcut: superSlayShortcut,
-            onSelect: toggleSuperSlay
+            count: slayMode.count,
+            checked: slayMode.open,
+            shortcut: slayModeShortcut,
+            onSelect: toggleSlayMode
           }
         ]
       : []),

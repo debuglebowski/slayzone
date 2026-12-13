@@ -1,5 +1,5 @@
 /**
- * v254: SuperSlay's Smart rule.
+ * v254: Slay Mode's Smart rule.
  * - `tasks.next_run_minutes`: how long the task's agent says it works alone once you
  *   answer its current wait; null: unsaid. Cleared when the agent runs again.
  * - `tasks.estimate_source`: who set the estimate ('user' | 'agent'); an agent never

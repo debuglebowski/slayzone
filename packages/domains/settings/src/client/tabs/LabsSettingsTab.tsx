@@ -24,9 +24,9 @@ const LABS_FEATURES: ReadonlyArray<{
     description: 'Repeat a prompt until acceptance criteria are met'
   },
   {
-    key: 'superSlay',
-    id: 'labs_superslay',
-    label: 'SuperSlay',
+    key: 'slayMode',
+    id: 'labs_slay_mode',
+    label: 'Slay Mode',
     description: 'Take the tasks waiting on you one after another, full-window (⚡ in the sidebar)'
   }
 ]

@@ -96,7 +96,7 @@ export function parseColumnsConfig(raw: unknown): ColumnConfig[] | null {
 
 /**
  * A config's resolved columns, validated once per config array. Status lookups run per
- * task per render (the palette's "Blocked by" list, the app badge, SuperSlay's queue);
+ * task per render (the palette's "Blocked by" list, the app badge, Slay Mode's queue);
  * re-validating — clone, sort, check — on every call made them the hot path of a task
  * switch. Configs are immutable values (project data): a changed config is a new array.
  * Internal and read-only; everything exported hands out copies.

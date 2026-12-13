@@ -47,8 +47,8 @@ import {
   useNow
 } from '@slayzone/ui'
 import type { ClassifiedEvent } from '@slayzone/rest'
-import { useCalendarEvents } from '../superslay/useCalendarEvents'
-import { useSuperSlaySettings } from '../superslay/useSuperSlaySettings'
+import { useCalendarEvents } from '../slay-mode/useCalendarEvents'
+import { useSlayModeSettings } from '../slay-mode/useSlayModeSettings'
 import { useAcrossHubs } from './acrossHubs'
 import { HubTooOld } from '../HubTooOld'
 import { PanelFrame } from '../layout/PanelFrame'
@@ -214,7 +214,7 @@ function Lane({
   )
 }
 
-/** A calendar event's look, by what it is to SuperSlay (Settings › Rest's rules). */
+/** A calendar event's look, by what it is to Slay Mode (Settings › Rest's rules). */
 const EVENT_BAR: Record<Exclude<ClassifiedEvent['kind'], 'ignore'>, string> = {
   meeting: 'bg-muted-foreground/20 border border-muted-foreground/45 text-foreground/80',
   focus: 'bg-agent/15 border border-agent/50 text-agent',
@@ -232,11 +232,11 @@ const CALENDAR_ROUND_MS = 5 * 60_000
 
 /**
  * The user's calendar as the Timeline's first lane (Google Calendar, connected in
- * Settings › Rest): each event in the range, as what it is to SuperSlay. Nothing
+ * Settings › Rest): each event in the range, as what it is to Slay Mode. Nothing
  * without a calendar or with no events in the range.
  */
 function CalendarLane({ t }: { t: DerivedTimeline }): React.JSX.Element | null {
-  const { settings } = useSuperSlaySettings()
+  const { settings } = useSlayModeSettings()
   const { from, to } = t.window
   const span = to - from
   const events = useCalendarEvents(

@@ -3,7 +3,7 @@ import { useEffect, useSyncExternalStore } from 'react'
 /**
  * Which task page in this window owns the task keys (panel keys, layouts, ⌘W, the
  * palette's task commands). Unclaimed: the active tab's page, as usual. A place that
- * shows a task page over the tabs (SuperSlay) claims them while it is up: its page takes
+ * shows a task page over the tabs (Slay Mode) claims them while it is up: its page takes
  * the keys and the page of the tab it covers lets them be. The latest claim wins.
  */
 

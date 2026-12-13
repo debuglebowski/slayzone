@@ -313,15 +313,15 @@ test.describe('Chat prompt lifecycle', () => {
       }
     })
     const sid = `${t.taskId}:${t.tabId}`
-    // The ⚡ SuperSlay count: the tasks in Needs you.
+    // The ⚡ Slay Mode count: the tasks in Needs you.
     await t.page.evaluate(
       (p) =>
         (
           window as unknown as { __slayzone_tabStore: { setState: (s: unknown) => void } }
         ).__slayzone_tabStore.setState({ sidebarFooterPins: p }),
-      ['new', 'superslay', 'search']
+      ['new', 'slay-mode', 'search']
     )
-    const needsYou = t.page.locator('[data-sidebar="footer"]').getByTestId('footer-superslay')
+    const needsYou = t.page.locator('[data-sidebar="footer"]').getByTestId('footer-slay-mode')
     const waiting = () =>
       t.page.evaluate(
         (id) =>

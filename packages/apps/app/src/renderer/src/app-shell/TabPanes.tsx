@@ -454,7 +454,7 @@ function TaskPaneBody({
   const holdForTerminal = useTerminalFirstHolding(taskId)
   // A view's Portal panel may hold the task's page in this window: then the tab says where.
   const pagePlace = useTaskPagePlace(taskId, TASK_TAB_PLACE)
-  // The page coming back to a hidden tab (SuperSlay let go of a page it kept ready, a
+  // The page coming back to a hidden tab (Slay Mode let go of a page it kept ready, a
   // Portal closed) remounts it once the browser is idle, not inside the move that let
   // go. Giving it up stays immediate: one place mounts a page at a time.
   const regained = useLagWhileHidden(pagePlace.holds, onScreen)

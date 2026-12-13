@@ -43,7 +43,7 @@ export function setAgentMessageRouterDeps(next: AgentMessageRouterDeps): void {
 }
 
 /**
- * `agentMessage.*`: type to a task's agent without its page (SuperSlay's message
+ * `agentMessage.*`: type to a task's agent without its page (Slay Mode's message
  * window). The client names the message (`messageId`) so it can follow it: a chat
  * agent's message waits in its queue until taken.
  */

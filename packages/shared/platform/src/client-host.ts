@@ -23,7 +23,7 @@
 export type ThemePreference = 'light' | 'dark' | 'system'
 export type EffectiveTheme = 'dark' | 'light'
 /** Every labs flag (Settings › Labs): this device's own, off unless turned on. */
-export const LAB_FLAGS = ['testsPanel', 'loopMode', 'superSlay'] as const
+export const LAB_FLAGS = ['testsPanel', 'loopMode', 'slayMode'] as const
 export type LabFlag = (typeof LAB_FLAGS)[number]
 export type ShortcutOverrideMap = Record<string, string | null>
 export type ZoomCommand = 'in' | 'out' | 'reset'
@@ -87,7 +87,7 @@ export interface ClientHostMethods {
   'update.check': () => void
   /**
    * Seconds since the person last used this computer (keyboard, mouse); null where the
-   * shell cannot tell (web, chromium). SuperSlay's rest log counts long idle as away.
+   * shell cannot tell (web, chromium). Slay Mode's rest log counts long idle as away.
    */
   'idle.seconds': () => number | null
   /**

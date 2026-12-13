@@ -3,7 +3,7 @@ import { createContext, useContext } from 'react'
 /**
  * Whether a task's panes take focus by themselves: a terminal or chat as its page shows
  * or attaches, a new question or prompt as it comes. True (the default) in a task's
- * tab. A host that keeps the keys itself until you go into the task (SuperSlay) gives
+ * tab. A host that keeps the keys itself until you go into the task (Slay Mode) gives
  * false; it focuses the pane when you do. A focus you ask for (a click, a split, a
  * request) never waits on it.
  */

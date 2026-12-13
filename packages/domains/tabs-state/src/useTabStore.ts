@@ -226,10 +226,10 @@ export interface TabState {
   openTabsSync: Record<string, string[]>
   projectScopedTabs: boolean
   /**
-   * SuperSlay covers the window (`@slayzone/task` `superSlayStore` mirrors it): saved,
+   * Slay Mode covers the window (`@slayzone/task` `slayModeStore` mirrors it): saved,
    * so a launch or reload reopens it, as it does the last tab and overlay.
    */
-  superSlayOpen: boolean
+  slayModeOpen: boolean
   isLoaded: boolean
   // Registry id of the currently selected sidebar view (default 'projects').
   sidebarView: string
@@ -320,7 +320,7 @@ export interface TabState {
   // Pure tab actions
   setActiveTabIndex: (index: number) => void
   setActiveView: (view: ActiveView) => void
-  setSuperSlayOpen: (open: boolean) => void
+  setSlayModeOpen: (open: boolean) => void
   setSelectedProjectId: (id: string) => void
   // `opts.home` forces the project's home/kanban tab (used by the Home icon),
   // bypassing the restore-last-active-tab behavior used by rail/folder/search.
@@ -462,7 +462,7 @@ export interface TabState {
     tabs: Tab[]
     activeTabIndex: number
     activeView?: ActiveView
-    superSlayOpen?: boolean
+    slayModeOpen?: boolean
     selectedProjectId: string
     projectScopedTabs?: boolean
     sidebarView?: string
@@ -557,7 +557,7 @@ export const useTabStore = create<TabState>()(
     tabs: [{ type: 'home' }],
     activeTabIndex: 0,
     activeView: 'tabs' as ActiveView,
-    superSlayOpen: false,
+    slayModeOpen: false,
     selectedProjectId: '',
     closedTabs: [],
     openTabsSync: {},
@@ -601,7 +601,7 @@ export const useTabStore = create<TabState>()(
 
     setActiveView: (view) => set({ activeView: view }),
 
-    setSuperSlayOpen: (open) => set({ superSlayOpen: open }),
+    setSlayModeOpen: (open) => set({ slayModeOpen: open }),
 
     setSelectedProjectId: (id) => set({ selectedProjectId: id }),
 
@@ -1071,7 +1071,7 @@ export const useTabStore = create<TabState>()(
         tabs: validTabs,
         activeTabIndex: clampedIndex,
         activeView,
-        superSlayOpen: state.superSlayOpen === true,
+        slayModeOpen: state.slayModeOpen === true,
         selectedProjectId:
           typeof state.selectedProjectId === 'string' ? state.selectedProjectId : '',
         projectScopedTabs: !!state.projectScopedTabs,
@@ -1422,7 +1422,7 @@ export function persistedViewState(state: TabState) {
     tabs: state.tabs,
     activeTabIndex: state.activeTabIndex,
     activeView: state.activeView,
-    superSlayOpen: state.superSlayOpen,
+    slayModeOpen: state.slayModeOpen,
     selectedProjectId: state.selectedProjectId,
     projectScopedTabs: state.projectScopedTabs,
     sidebarView: state.sidebarView,

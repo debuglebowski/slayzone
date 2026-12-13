@@ -87,7 +87,7 @@ export type LayoutEditFn = (current: TaskLayout) => TaskLayout | null
 /**
  * The layout ops of `ViewLayoutApi` over any layout state: `edit` applies one to the
  * current layout, saving it when `persist` (a live drag only re-renders). A view keeps
- * its layout itself (`useViewLayout`); SuperSlay keeps its in its settings.
+ * its layout itself (`useViewLayout`); Slay Mode keeps its in its settings.
  */
 export function useLayoutEditApi(
   layout: TaskLayout,
