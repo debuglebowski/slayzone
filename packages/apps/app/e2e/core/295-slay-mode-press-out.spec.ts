@@ -8,9 +8,12 @@
  * Slay Mode's (in the task, ? would be the terminal's).
  *
  * The header's empty stretches are the window's drag region, whose presses the OS keeps
- * for moving the window and never hands the page (a Playwright click there would reach
- * it all the same, so proves nothing). Dragging the window by them leaves the task: main
- * tells the window as the drag starts (its BrowserWindow's `will-move`, emitted here).
+ * for moving the window and never hands the page (a Playwright click there reaches it all
+ * the same, so proves nothing alone). In the task they are not (`-webkit-app-region:
+ * no-drag`, which also cancels the tab bar's drag region under Slay Mode): a click there
+ * leaves the task, and the window drags again from them once out. Dragging the window by
+ * another drag region leaves the task too: main tells the window as the drag starts (its
+ * BrowserWindow's `will-move`, emitted here).
  */
 import type { Locator, Page } from '@playwright/test'
 import {
@@ -193,6 +196,24 @@ test.describe('Slay Mode: a press outside the task leaves it', () => {
     await mainWindow.keyboard.press('Escape')
     await expect(mainWindow.getByRole('menu')).toBeHidden()
     await keysAreSlayModes(mainWindow)
+  })
+
+  test('the header’s empty stretches: no drag region in the task, a click there leaves it', async ({
+    mainWindow
+  }) => {
+    await openSlayMode(mainWindow)
+    const header = slayMode(mainWindow).locator('header').first()
+    const region = () =>
+      header.evaluate((el) => getComputedStyle(el).getPropertyValue('-webkit-app-region'))
+    expect(await region()).toBe('drag')
+    await intoTask(mainWindow)
+    expect(await region()).toBe('no-drag')
+    // Its middle: between the counts and the right side's buttons, nothing there.
+    const stats = (await mainWindow.getByTestId('slay-mode-stats').boundingBox())!
+    const box = (await header.boundingBox())!
+    await mainWindow.mouse.click(stats.x + stats.width + 12, box.y + 6)
+    await keysAreSlayModes(mainWindow)
+    expect(await region()).toBe('drag')
   })
 
   test('dragging the window (by the header’s drag region) leaves the task', async ({

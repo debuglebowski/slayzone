@@ -443,16 +443,16 @@ export function SlayModeView({
   // A press reaching Slay Mode, once every handler under it has had it: in the task (its
   // panel, or a popup its page opened, a portal outside it in the DOM) it hands the task
   // the keys; anywhere else (the header and its controls, a panel, the background) it
-  // leaves the task. The OS never hands over a press on the header's empty stretches, the
-  // window's drag region: dragging the window by them leaves it (`window-will-move`).
+  // leaves the task. The header's empty stretches too: in the task they are no drag region
+  // (the OS never hands the page a press on one), so their presses come here.
   const pressed = useStableCallback((press: Event, target: Element): void => {
     if (target.closest(TASK_FRAME) || pressesInTask.has(press)) {
       if (getSlayModeState().mode !== 'task') setSlayModeState({ mode: 'task' })
     } else if (getSlayModeState().mode === 'task') leaveTask(viewHasKeys.current, false)
     else if (taskPanel()?.contains(document.activeElement)) setMode('control')
   })
-  // The window dragged (by the header's empty stretches, whose presses never come here):
-  // out of the task too.
+  // The window dragged (by a drag region, whose presses never come here): out of the task
+  // too. In the task the header is none, but the window may still move by another.
   useClientHostEvent('window-will-move', () => {
     if (getSlayModeState().mode === 'task') leaveTask(viewHasKeys.current, true)
   })
@@ -919,7 +919,13 @@ export function SlayModeView({
         // Starts at the window's left edge: the app hides the macOS window buttons while Slay Mode is open.
         // The right side never narrower than its buttons: too little room moves the counts
         // left rather than under them.
-        className="window-drag-region grid shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(max-content,1fr)] items-center gap-4 px-4 pt-4 pb-3"
+        // Its empty stretches drag the window, but not in the task: there a press on them
+        // leaves it (the OS never hands the page a press on a drag region). No-drag, not
+        // just no drag: it also cancels the tab bar's drag region under Slay Mode.
+        className={cn(
+          inTask ? 'window-no-drag' : 'window-drag-region',
+          'grid shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(max-content,1fr)] items-center gap-4 px-4 pt-4 pb-3'
+        )}
       >
         <div className="flex min-w-0 items-center gap-4">
           <SlayModeCorner
