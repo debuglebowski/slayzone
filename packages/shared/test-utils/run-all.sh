@@ -195,6 +195,8 @@ run_harness packages/apps/hub/src/local-computer-roots.test.ts
 run_harness packages/apps/hub/src/computer-placement.test.ts
 run_harness packages/apps/hub/src/direct-link.test.ts
 run_harness packages/apps/hub/src/trpc-connections.test.ts
+# /trpc heartbeat: pings, terminates a socket silent for the /computers window.
+run_harness packages/apps/hub/src/trpc-socket-heartbeat.test.ts
 # An open /trpc socket fenced by persisted IdP-role state changed by another runtime.
 run_harness packages/apps/hub/src/trpc-live-fence.test.ts
 # The IdP-role mode through native hub routes + the shared contract's acceptance suite.
@@ -1821,6 +1823,8 @@ run_vitest_files "vitest (jsdom client suites)" \
   packages/shared/transport/src/client/electron-bootstrap.test.ts \
   packages/shared/editor/src/use-artifact-upload.test.tsx \
   packages/shared/transport/src/client/connectDeadlineLink.test.ts \
+  packages/shared/transport/src/client/shareSubscriptionsLink.test.ts \
+  packages/shared/transport/src/client/shareSubscriptions.ws.test.ts \
   packages/shared/transport/src/client/connectPacing.test.ts \
   packages/shared/transport/src/client/connectHandshake.test.ts \
   packages/shared/transport/src/client/wsReconnect.test.ts \
@@ -2087,6 +2091,7 @@ run_vitest_files "vitest (jsdom client suites)" \
   packages/domains/computer-transport/src/server/exec-proxies-chat.test.ts \
   packages/apps/api/src/host-paths.test.ts \
   packages/apps/api/src/scopes.test.ts \
+  packages/apps/api/src/subscription-sharing.test.ts \
   packages/apps/api/src/settings-admin.test.ts \
   packages/apps/api/src/trpc.test.ts \
   packages/shared/trpc-server/src/trpc-transformer.test.ts \

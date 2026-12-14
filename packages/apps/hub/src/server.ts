@@ -125,6 +125,7 @@ import {
 import type { ServerHandle, StartServerConfig } from './index.js'
 import { withSecurityHeaders } from './security-headers.js'
 import { createWarmWindowSockets } from './warm-window-sockets.js'
+import { createTrpcSocketHeartbeat } from './trpc-socket-heartbeat.js'
 import { createHubFloodGuard, refuseUpgrade } from './flood-limits.js'
 import { createHubCliRelay, relayOwnerAccount } from './cli-relay'
 
@@ -891,6 +892,31 @@ export async function startServer(cfg: StartServerConfig = {}): Promise<ServerHa
     extra: { dataRoot, automationEngine: composition.automationEngine, slack: composition.slack }
   })
   const wssHandler = applyWSSHandler({ wss, router: appRouter, createContext: createTrpcContext })
+  // Pings every /trpc socket and terminates one silent for the heartbeat window, so a
+  // half-dead socket no longer keeps its subscriptions and the hub's listeners (see
+  // trpc-socket-heartbeat.ts; matches /computers). A reaped socket leaves one
+  // diagnostic line: its account, its client address, how long it was silent.
+  const trpcSocketPeers = new WeakMap<WebSocket, { ip: string | null }>()
+  const trpcHeartbeat = createTrpcSocketHeartbeat<WebSocket>({
+    onReap: (socket, silentMs) => {
+      const peer = trpcSocketPeers.get(socket)
+      recordDiagnosticEvent({
+        level: 'warn',
+        source: 'server',
+        event: 'trpc.socket_reaped',
+        message: `terminated a /trpc socket silent for ${String(silentMs)}ms`,
+        payload: {
+          actor: composition.trpcConnections.userOf(socket),
+          ip: peer?.ip ?? null,
+          silentMs
+        }
+      })
+    }
+  })
+  wss.on('connection', (socket: WebSocket, req: IncomingMessage) => {
+    trpcSocketPeers.set(socket, { ip: clientAddress(req) })
+    trpcHeartbeat.track(socket)
+  })
 
   // PORT RESOLUTION. An explicit port (cfg / SLAYZONE_HUB_LISTEN_ADDRESS) binds verbatim
   // and fails loud on collision — that loudness is the point of the fixed
@@ -1091,6 +1117,7 @@ export async function startServer(cfg: StartServerConfig = {}): Promise<ServerHa
       } catch {
         /* ignore */
       }
+      trpcHeartbeat.stop()
       try {
         wss.close()
       } catch {

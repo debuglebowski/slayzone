@@ -377,7 +377,8 @@ export interface HubComputerGateway {
   readonly maxFrameBytes: number
 }
 
-const DEFAULT_HEARTBEAT_TIMEOUT_MS = 45_000
+/** How long `/computers` (and `/trpc`, hub trpc-socket-heartbeat.ts) waits on a silent socket. */
+export const DEFAULT_HEARTBEAT_TIMEOUT_MS = 45_000
 // Kept at 10 s under the flood limits (T-26): the caps, not the timeout, bound what idle
 // sockets can hold (16 per address for at most 10 s, each a strike when it lapses), while
 // a shorter one would start failing a slow computer's first frame — a laptop just woken,

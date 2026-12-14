@@ -76,6 +76,8 @@ export interface TrpcConnectionRegistry {
   revalidateAll(): Promise<number>
   /** Open tracked sockets, of one user or all. */
   count(userId?: string): number
+  /** The account a tracked socket signed in as; null when it is not tracked. */
+  userOf(socket: TrackedSocket): string | null
   /**
    * IdP-role mode: the account's evidence deadline (Unix ms; null = none). From then on
    * every tracked socket — and every one tracked later — closes at that deadline unless
@@ -216,6 +218,9 @@ export function createTrpcConnectionRegistry(
       let n = 0
       for (const entry of sockets.values()) if (entry.userId === userId) n++
       return n
+    },
+    userOf(socket) {
+      return sockets.get(socket)?.userId ?? null
     },
     setDeadline(fn) {
       deadlineOf = fn
