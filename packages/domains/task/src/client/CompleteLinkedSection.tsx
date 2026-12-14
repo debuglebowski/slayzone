@@ -193,7 +193,8 @@ function WorktreeRow({
         <span className="shrink-0">Remove worktree</span>
         <span className="min-w-0 truncate font-mono text-xs text-muted-foreground" title={w.path}>
           {name}
-          {w.branch ? ` · ${w.branch}` : ' · detached'}
+          {/* A folder named after its branch shows the name once. */}
+          {!w.branch ? ' · detached' : w.branch !== name ? ` · ${w.branch}` : null}
         </span>
       </label>
       {w.shared && (
