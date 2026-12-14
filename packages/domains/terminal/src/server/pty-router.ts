@@ -227,12 +227,19 @@ export const ptyRouter = router({
   // Warm-process gate: this window's full per-project open-task-tab snapshot,
   // keyed by ctx.windowId (same webContents id the IPC path reads off
   // event.sender). Window-close cleanup: the hub clears it once the window's last
-  // socket stays closed (apps/hub warm-window-sockets.ts).
+  // socket stays closed (apps/hub warm-window-sockets.ts). `focusedProjectId`: the
+  // project of the window's active task tab, which ranks projects for a computer
+  // whose warm pool cannot hold them all (absent from renderers before it).
   warmSetProjectTabCounts: publicProcedure
-    .input(z.object({ counts: z.record(z.string(), z.number()) }))
+    .input(
+      z.object({
+        counts: z.record(z.string(), z.number()),
+        focusedProjectId: z.string().min(1).nullable().optional()
+      })
+    )
     .mutation(({ ctx, input }) => {
       if (ctx.windowId == null) throw new Error('windowId required')
-      ops().warmSetProjectTabCounts(ctx.windowId, input.counts)
+      ops().warmSetProjectTabCounts(ctx.windowId, input.counts, input.focusedProjectId)
     }),
 
   // Streaming subscriptions — mirror the dual-emitted pty events (pty-manager

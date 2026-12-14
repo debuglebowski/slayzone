@@ -274,6 +274,7 @@ import {
   createDbWarmPoolDataOps,
   reapOrphanWarms,
   reconcileWarmPool,
+  warmCapacityChanged,
   reserveWarmTaskId,
   onGlobalStateChange,
   hasSessionUserInput,
@@ -414,7 +415,8 @@ import {
   mayWaitForAgentAdmission,
   projectListResultSchema,
   projectOriginResultSchema,
-  projectSetPathResultSchema
+  projectSetPathResultSchema,
+  parseComputerHealth
 } from '@slayzone/computer-transport/shared'
 import {
   createHubComputerGateway,
@@ -491,6 +493,7 @@ import { createTrpcConnectionRegistry, type TrpcConnectionRegistry } from './trp
 import { createUserAccessRevoker, type UserAccessRevoker } from './user-access.js'
 import { getDatabasePathFromEnv } from './db.js'
 import { resolveAuthDbPath } from './auth-db.js'
+import { createWarmPoolReports } from './warm-pool-reports.js'
 import { createPtyEnricher, tabsEvents } from '@slayzone/task-terminals/server'
 // Loads the TxnRegistry augmentation that types this file's `db.namedTxn` calls.
 import type {} from '@slayzone/api/txns'
@@ -1347,6 +1350,19 @@ export function composeServer(opts: {
     )
       void refreshPrewarm()
   })
+  // Each computer's warm pool (size, use) from its heartbeats: the pool warms no
+  // more there than it allows. Seeded from the saved reports so a hub restart does
+  // not warm blind until the first heartbeat.
+  const warmPoolReports = createWarmPoolReports({ onChange: warmCapacityChanged })
+  bootBestEffort('warm-pool-reports', async () => {
+    const rows = await db.all<{ id: string; health_json: string | null }>(
+      'SELECT id, health_json FROM computers WHERE revoked_at IS NULL'
+    )
+    for (const row of rows) {
+      const health = parseComputerHealth(row.health_json)
+      if (health) warmPoolReports.seed(row.id, health)
+    }
+  })
   initWarmProcessManager({
     db,
     ops: createDbWarmPoolDataOps(db, sessionStore),
@@ -1362,6 +1378,7 @@ export function composeServer(opts: {
     // project's default binding through the SAME resolver a spawn uses, so a warm
     // agent is never booted on a machine no task will land on.
     resolveComputerId: (projectId) => resolveComputerForProject(projectId),
+    warmCapacity: (computerId) => warmPoolReports.capacity(computerId),
     spawnsAllowed: () => !warmHeldForRestore
   })
 
@@ -2916,6 +2933,7 @@ export function composeServer(opts: {
     })
     const computerGateway = createHubComputerGateway({
       onComputerHealth: (computerId, health, receivedAt) => {
+        warmPoolReports.record(computerId, health)
         void db
           .run(
             'UPDATE computers SET health_json=?, last_seen_at=? WHERE id=? AND revoked_at IS NULL AND (last_seen_at IS NULL OR last_seen_at<=?)',

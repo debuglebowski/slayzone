@@ -376,6 +376,17 @@ export function closeHubClient(id: string): boolean {
   return true
 }
 
+/**
+ * The socket behind a client this runtime made (the boot singleton or a hub's), or
+ * null for any other. Lets code that holds only a client follow its connection, e.g.
+ * to resend state a hub forgets when its socket drops.
+ */
+export function socketOf(client: unknown): HubSocket | null {
+  if (client != null && client === vanillaClientSingleton) return wsClientSingleton
+  for (const entry of hubClients.values()) if (entry.client === client) return entry.wsClient
+  return null
+}
+
 /** Every hub client created so far (default + any federated remotes). Used by
  *  cross-hub fan-out (e.g. the terminal-state reconcile unions all hubs' live
  *  session lists). Order is insertion order (default hub first). */

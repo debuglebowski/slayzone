@@ -33,7 +33,12 @@ import {
 import { listSessions, getSessionState, listChatSessionEntries } from './session-registry'
 import { createDbPtySpawnLookups, mapAgentRow, type PtySpawnLookups } from './pty-data-ops'
 import type { TaskSessionStore } from './task-session-store'
-import { claimWarmShell, getWarmStatus, setProjectTabCounts } from './warm-process-manager'
+import {
+  claimWarmShell,
+  getWarmStatus,
+  setProjectTabCounts,
+  warmAdoptionSettled
+} from './warm-process-manager'
 import { resolveSpawnTarget } from './spawn-target'
 import { awaitPtyOperation, getPtyBackend, onPtyBackendChange } from './pty-backend'
 import { createKeyedSerializer } from './keyed-serializer'
@@ -423,7 +428,7 @@ export function createPtyOps(db: SlayzoneDb, taskStore: TaskSessionStore) {
       }
     }
 
-    return createPty({
+    const created = createPty({
       win: targetWin,
       sessionId: opts.sessionId,
       ...(replace ? { takeOver: false } : {}),
@@ -448,6 +453,13 @@ export function createPtyOps(db: SlayzoneDb, taskStore: TaskSessionStore) {
       adoptPty: warmClaim ?? undefined,
       ...(opts.attach ? { attach: opts.attach } : {})
     })
+    // The claimed warm agent holds its pool slot until the computer has rekeyed it
+    // (or the adoption failed): only then may the pool re-arm on that computer.
+    const claimedFor = warmClaim ? taskId : null
+    if (claimedFor) {
+      void created.catch(() => undefined).then(() => warmAdoptionSettled(claimedFor))
+    }
+    return created
   }
 
   // Sessions a previous hub run left running on a computer: adopted into their
@@ -606,8 +618,11 @@ export function createPtyOps(db: SlayzoneDb, taskStore: TaskSessionStore) {
 
   // Warm-process gate: a window's full per-project open-task-tab snapshot.
   // Idempotent (full snapshot each time) so dropped messages self-heal.
-  const warmSetProjectTabCounts = (windowId: number, counts: Record<string, number>): void =>
-    setProjectTabCounts(windowId, counts)
+  const warmSetProjectTabCounts = (
+    windowId: number,
+    counts: Record<string, number>,
+    focusedProjectId?: string | null
+  ): void => setProjectTabCounts(windowId, counts, focusedProjectId)
 
   return {
     agentsList,

@@ -37,9 +37,8 @@ vi.mock('@slayzone/trpc-server/wire', () => ({ wireSuperjson: {} }))
 vi.mock('./connectDeadlineLink', () => ({ connectDeadlineLink: vi.fn(() => ({})) }))
 vi.mock('./compactBytesLink', () => ({ compactBytesLink: vi.fn(() => ({})) }))
 
-const { getOrCreateHubClient, closeHubClient, getHubClient, _resetHubClients } = await import(
-  './runtime'
-)
+const { getOrCreateHubClient, closeHubClient, getHubClient, _resetHubClients, socketOf } =
+  await import('./runtime')
 
 const URL_A = 'ws://127.0.0.1:9001/trpc'
 
@@ -122,5 +121,15 @@ describe('closeHubClient', () => {
     expect(closeHubClient('local')).toBe(false)
     expect(closed).toHaveLength(0)
     expect(getHubClient('local')).toBe(local)
+  })
+})
+
+describe('socketOf', () => {
+  it('finds the socket behind a hub client, and none for a client it did not make', () => {
+    const remote = getOrCreateHubClient({ id: 'remote-s', url: URL_A, token: 't' })
+    expect(socketOf(remote.client)).toBe(remote.wsClient)
+    expect(socketOf({})).toBeNull()
+    closeHubClient('remote-s')
+    expect(socketOf(remote.client)).toBeNull()
   })
 })

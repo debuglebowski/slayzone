@@ -471,3 +471,32 @@ test('memory reclamation asks the hub with reason pressure, also with idle-close
     vi.useRealTimers()
   }
 })
+
+test('the health report carries the warm pool size and how much of it is used', async () => {
+  vi.useFakeTimers().setSystemTime(10 * 60_000)
+  const health = (managed: boolean) =>
+    createComputerHealth({
+      managed,
+      config: { warmPoolSize: 3 },
+      isolation: null,
+      chats: () => [],
+      sampleMemory: async () => ({
+        memory: { memoryTotal: 100, memoryAvailable: 90, memoryPressure: 0 },
+        nativePressure: false
+      }),
+      onAdmissionEvent() {},
+      log() {}
+    })
+  const managed = health(true)
+  const unmanaged = health(false)
+  try {
+    await vi.advanceTimersByTimeAsync(0)
+    expect(managed.snapshot()).toMatchObject({ warmPoolSize: 3, warmPoolUsed: 0 })
+    // The desktop app's own computer bounds nothing: no size.
+    expect(unmanaged.snapshot()).toMatchObject({ warmPoolSize: null, warmPoolUsed: 0 })
+  } finally {
+    managed.stop()
+    unmanaged.stop()
+    vi.useRealTimers()
+  }
+})

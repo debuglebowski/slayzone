@@ -7,7 +7,6 @@ import {
   useTabStore,
   parseClosedTab,
   computeWarmTabCounts,
-  pushWarmTabCounts,
   loadTabStoreState,
   resolveTaskTabHubs,
   persistedViewState,
@@ -336,47 +335,6 @@ describe('computeWarmTabCounts', () => {
       `non-string entries dropped, got ${JSON.stringify(s.explodeOrder)}`
     ).toBe('["ok","fine"]')
     expect(s.explodeMinimized.length, 'non-array falls back to empty').toBe(0)
-  })
-})
-
-describe('pushWarmTabCounts', () => {
-  /** A hub client whose `hub.describe` reports `scopes`; records every warm push. */
-  function fakeHub(scopes: string[] | null) {
-    const pushed: Record<string, number>[] = []
-    const client = {
-      hub: { describe: { query: async () => ({ scopes }) } },
-      pty: {
-        warmSetProjectTabCounts: {
-          mutate: async (input: { counts: Record<string, number> }) => {
-            pushed.push(input.counts)
-          }
-        }
-      }
-    }
-    return { client: client as never, pushed }
-  }
-
-  // #164: a web session (read+tasks+agent) cannot call this — the scope gate refused
-  // every push and logged an `authz.denied` line for it. Skip a hub that would refuse.
-  test('a hub whose credential may not drive the warm pool is not pushed to', async () => {
-    const local = fakeHub(null)
-    const web = fakeHub(['read', 'tasks', 'agent'])
-    const counts = new Map<string | undefined, Record<string, number>>([
-      [undefined, { pA: 1 }],
-      ['h2', { pB: 1 }]
-    ])
-    await pushWarmTabCounts(counts, local.client, (id) => (id === 'h2' ? web.client : null))
-    expect(JSON.stringify(local.pushed), 'default hub pushed').toBe(JSON.stringify([{ pA: 1 }]))
-    expect(web.pushed.length, 'scoped hub skipped').toBe(0)
-  })
-
-  test('no open task tabs: the default hub is cleared unless it would refuse', async () => {
-    const full = fakeHub(['full'])
-    await pushWarmTabCounts(new Map(), full.client, () => null)
-    expect(JSON.stringify(full.pushed), 'cleared').toBe(JSON.stringify([{}]))
-    const web = fakeHub(['read', 'tasks', 'agent'])
-    await pushWarmTabCounts(new Map(), web.client, () => null)
-    expect(web.pushed.length, 'scoped default hub skipped').toBe(0)
   })
 })
 

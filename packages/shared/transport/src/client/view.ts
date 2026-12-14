@@ -9,6 +9,7 @@ import {
   getHubClient,
   listHubClients,
   initTrpcClient,
+  socketOf,
   type HubSocket,
   type RuntimeWsClient
 } from './runtime'
@@ -60,6 +61,8 @@ export interface TrpcView<TRouter extends AnyTRPCRouter> {
   getTrpcClient: () => TRPCClient<TRouter>
   getHubClient: (id: string) => TypedHubWsClient<TRouter> | null
   listHubClients: () => TypedHubWsClient<TRouter>[]
+  /** The socket behind a client of this runtime (see `socketOf` in ./runtime). */
+  socketOf: (client: TRPCClient<TRouter>) => HubSocket | null
   getClientForHub: (hubId: MaybeId, fallback?: TRPCClient<TRouter>) => TRPCClient<TRouter>
   getClientForProject: (projectId: MaybeId) => TRPCClient<TRouter>
   getClientForTask: (taskId: MaybeId) => TRPCClient<TRouter>
@@ -74,6 +77,7 @@ const runtimeView = Object.freeze({
   getTrpcClient,
   getHubClient,
   listHubClients,
+  socketOf,
   getClientForHub,
   getClientForProject,
   getClientForTask,

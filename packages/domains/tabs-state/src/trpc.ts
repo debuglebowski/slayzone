@@ -10,7 +10,7 @@ import type { OpenTabsMounts } from './server'
  * typed against only the routers tabs-state calls: `settings`, `taskTerminals`, `pty`,
  * `openTabs`.
  */
-export const { getTrpcClient, getHubClient, listHubClients } = typedTrpc<
+export const { getTrpcClient, getHubClient, listHubClients, socketOf } = typedTrpc<
   SettingsMounts & TaskTerminalsMounts & PtyMounts & OpenTabsMounts
 >()
 
