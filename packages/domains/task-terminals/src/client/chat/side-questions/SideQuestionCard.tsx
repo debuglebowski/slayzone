@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { Loader2, MessageCircleMore, X } from 'lucide-react'
-import { GhMarkdown } from '@slayzone/markdown/client'
+import { ChatMarkdown } from '../links/ChatMarkdown'
 import type { SideExchange } from './useSideQuestions'
 
 /**
@@ -64,7 +64,7 @@ export function SideQuestionCard({
               {e.status === 'answered' &&
                 (e.answer ? (
                   <div className="text-sm leading-relaxed [&_p]:my-2 [&_p:first-child]:mt-0 [&_p:last-child]:mb-0 [&_pre]:my-3 [&_ul]:my-2 [&_ol]:my-2 [&_code]:font-mono [&_code]:text-[0.85em]">
-                    <GhMarkdown>{e.answer}</GhMarkdown>
+                    <ChatMarkdown>{e.answer}</ChatMarkdown>
                   </div>
                 ) : (
                   <span className="text-xs text-muted-foreground">No answer.</span>

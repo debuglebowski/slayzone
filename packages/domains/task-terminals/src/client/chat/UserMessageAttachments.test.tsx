@@ -131,7 +131,10 @@ describe('path-based image messages', () => {
     const text = 'Plain **text**\n![remote](https://example.com/image.png)'
     render(<UserMessageContent text={text} />)
     expect(screen.queryByRole('img')).toBeNull()
-    expect(screen.getByText(/Plain/).textContent).toBe(text)
+    // The URL is a link chip (its short form); the rest is the text as written.
+    const card = screen.getByTestId('chat-user-message-card')
+    expect(card.textContent).toBe('Plain **text**\n![remote](example.com/image.png)')
+    expect(card.querySelector('a')?.getAttribute('href')).toBe('https://example.com/image.png')
   })
 })
 

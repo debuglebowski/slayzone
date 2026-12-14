@@ -49,16 +49,20 @@ export interface MarkdownExtensions {
   remarkPlugins?: NonNullable<Options['remarkPlugins']>
   /** Element overrides on top of the built-in ones (stable, like `remarkPlugins`). */
   components?: Options['components']
+  /** Rehype plugins, run after raw HTML is parsed (stable, like `remarkPlugins`). */
+  rehypePlugins?: NonNullable<Options['rehypePlugins']>
 }
 
 const GFM_REFS = [remarkGfm, remarkRefs]
 const GFM_ONLY = [remarkGfm]
+const RAW = [rehypeRaw]
 
 export function Markdown({
   children,
   attachSourceLines,
   refs = true,
   remarkPlugins,
+  rehypePlugins,
   components: extraComponents
 }: {
   children: string
@@ -76,7 +80,7 @@ export function Markdown({
   return (
     <ReactMarkdown
       remarkPlugins={remarkPlugins ? [...builtIn, ...remarkPlugins] : builtIn}
-      rehypePlugins={[rehypeRaw]}
+      rehypePlugins={rehypePlugins ? [...RAW, ...rehypePlugins] : RAW}
       components={components}
       urlTransform={markdownUrlTransform}
     >

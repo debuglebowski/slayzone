@@ -54,6 +54,7 @@ export const kanagawa: UnifiedThemeDefinition = {
       infoForeground: '#7e9cd8',
       infoEmphasis: '#6783be',
       infoContrast: '#1f1f28',
+      link: '#7e9cd8',
       agent: '#957fb8',
       agentForeground: '#957fb8',
       agentEmphasis: '#7d679f',

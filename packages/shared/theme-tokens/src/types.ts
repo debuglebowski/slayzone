@@ -62,6 +62,8 @@ export interface ChromeColors {
   infoForeground: string
   infoEmphasis: string
   infoContrast: string
+  /** Hyperlinks in rendered text (chat messages, previews): readable on `background` and on the surfaces. */
+  link: string
   /** The AI agent's identity colour (avatars, agent activity), provider-neutral. */
   agent: string
   agentForeground: string

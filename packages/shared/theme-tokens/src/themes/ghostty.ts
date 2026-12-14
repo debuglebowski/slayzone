@@ -54,6 +54,7 @@ export const ghostty: UnifiedThemeDefinition = {
       infoForeground: '#88a1bb',
       infoEmphasis: '#7089a2',
       infoContrast: '#282c34',
+      link: '#61afef',
       agent: '#ad95b8',
       agentForeground: '#ad95b8',
       agentEmphasis: '#947d9f',

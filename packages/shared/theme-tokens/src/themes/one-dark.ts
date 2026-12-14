@@ -54,6 +54,7 @@ export const oneDark: UnifiedThemeDefinition = {
       infoForeground: '#61afef',
       infoEmphasis: '#4796d4',
       infoContrast: '#282c34',
+      link: '#61afef',
       agent: '#c678dd',
       agentForeground: '#c678dd',
       agentEmphasis: '#ac5fc3',

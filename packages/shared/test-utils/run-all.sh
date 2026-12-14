@@ -1968,6 +1968,9 @@ run_vitest_files "vitest (jsdom client suites)" \
   packages/domains/task-terminals/src/client/chat/AssistantAnswer.test.tsx \
   packages/domains/task-terminals/src/client/chat/codex-file-citations.test.tsx \
   packages/domains/task-terminals/src/client/chat/chat-link.test.ts \
+  packages/domains/task-terminals/src/client/chat/links/link-view.test.ts \
+  packages/domains/task-terminals/src/client/chat/links/rehype-code-urls.test.ts \
+  packages/domains/task-terminals/src/client/chat/links/chat-links.test.tsx \
   packages/domains/task-terminals/src/client/chat/useChatSearch.test.tsx \
   packages/domains/task-terminals/src/client/chat/useChatDisplay.test.tsx \
   packages/domains/task-terminals/src/client/chat/tool-activity.test.ts \

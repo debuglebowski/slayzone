@@ -54,6 +54,7 @@ export const nord: UnifiedThemeDefinition = {
       infoForeground: '#81a1c1',
       infoEmphasis: '#6989a8',
       infoContrast: '#2e3440',
+      link: '#88c0d0',
       agent: '#b48ead',
       agentForeground: '#b791b0',
       agentEmphasis: '#9b7694',

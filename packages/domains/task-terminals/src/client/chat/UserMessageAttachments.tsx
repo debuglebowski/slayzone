@@ -4,6 +4,7 @@ import { formatAttachmentSize, type ChatAttachment } from '@slayzone/terminal-co
 import { useChatView } from './ChatViewContext'
 import { RefText } from '@slayzone/refs/client'
 import { HighlightedText } from './HighlightedText'
+import { ChatLinkedText } from './links/ChatLinkedText'
 import { toArtifactFileUrl, toSlzFileUrl } from '@slayzone/platform/slz-file-url'
 import { useHubId } from '@slayzone/transport/client'
 import { AttachmentHoverPreview } from './attachments/AttachmentHoverPreview'
@@ -39,7 +40,12 @@ export function UserMessageContent({
           data-testid="chat-user-message-card"
           className="max-w-full min-w-0 rounded-lg bg-primary/10 px-3 py-2 text-sm text-foreground whitespace-pre-wrap break-words"
         >
-          <RefText text={messageText} renderText={(s) => <HighlightedText text={s} />} />
+          <RefText
+            text={messageText}
+            renderText={(s) => (
+              <ChatLinkedText text={s} renderText={(t) => <HighlightedText text={t} />} />
+            )}
+          />
           {children}
         </div>
       )}

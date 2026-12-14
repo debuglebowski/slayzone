@@ -54,6 +54,7 @@ export const gruvbox: UnifiedThemeDefinition = {
       infoForeground: '#83a598',
       infoEmphasis: '#2c6d70',
       infoContrast: '#ffffff',
+      link: '#83a598',
       agent: '#b16286',
       agentForeground: '#d3869b',
       agentEmphasis: '#974b6e',

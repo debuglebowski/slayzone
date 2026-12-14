@@ -25,6 +25,7 @@ const PROSE_CLASSES = `prose prose-sm [font-size:var(--text-sm)] dark:prose-inve
 export function GhMarkdown({
   children,
   remarkPlugins,
+  rehypePlugins,
   components,
   className
 }: {
@@ -34,7 +35,7 @@ export function GhMarkdown({
 } & MarkdownExtensions) {
   return (
     <div className={className ? `${PROSE_CLASSES} ${className}` : PROSE_CLASSES}>
-      <Markdown remarkPlugins={remarkPlugins} components={components}>
+      <Markdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={components}>
         {children}
       </Markdown>
     </div>

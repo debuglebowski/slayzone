@@ -57,6 +57,7 @@ const chromeVarMap: [string, keyof ChromeColors][] = [
   ['--info-foreground', 'infoForeground'],
   ['--info-emphasis', 'infoEmphasis'],
   ['--info-contrast', 'infoContrast'],
+  ['--link', 'link'],
   ['--agent', 'agent'],
   ['--agent-foreground', 'agentForeground'],
   ['--agent-emphasis', 'agentEmphasis'],

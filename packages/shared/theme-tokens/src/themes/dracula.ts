@@ -54,6 +54,7 @@ export const dracula: UnifiedThemeDefinition = {
       infoForeground: '#bd93f9',
       infoEmphasis: '#a47ade',
       infoContrast: '#282a36',
+      link: '#8be9fd',
       agent: '#ff79c6',
       agentForeground: '#ff79c6',
       agentEmphasis: '#e35fad',
