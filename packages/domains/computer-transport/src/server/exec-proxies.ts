@@ -42,7 +42,11 @@
  */
 
 import { randomUUID } from 'node:crypto'
-import { awaitPtyOperation, type PtyAdoptionLease } from '@slayzone/terminal/pty-backend'
+import {
+  awaitPtyOperation,
+  type PtyAdoptionLease,
+  WarmPoolFullError
+} from '@slayzone/terminal/pty-backend'
 import type { ProcessBackend, ProcHandle, ProcSpawnSpec } from '@slayzone/processes/server'
 import type { LocalWorkspaceFs, WorkspaceFsAdapters } from '@slayzone/file-editor/server'
 import type { WorktreeExecAdapters } from '@slayzone/task/server'
@@ -119,7 +123,8 @@ import {
   ptyWarmSpawnResultSchema,
   computerSetAllowedRootsResultSchema,
   isCwdMissingError,
-  isProjectNotPlacedError
+  isProjectNotPlacedError,
+  isWarmPoolFullError
 } from '../shared/frames'
 import { RpcDisposedError, RpcError, RpcTimeoutError } from '../shared/rpc'
 import { isComputerFrameTooLarge } from '@slayzone/platform/computer-frame-limit'
@@ -1203,16 +1208,24 @@ export function createRoutingPtyBackend(options: RoutingPtyBackendOptions): PtyB
       // agent is starting (its admission queue's `warm` lane), which after a
       // workspace restore can take a while. A timeout would abandon a warm agent
       // the computer is about to start; a lost connection still rejects.
-      const res = await gateway.request(
-        computerId,
-        HubToComputerMethods.ptyWarmSpawn,
-        {
-          ...spec,
-          env: pickHubPtyEnv(spec.env),
-          computerShell: true
-        },
-        0
-      )
+      const res = await gateway
+        .request(
+          computerId,
+          HubToComputerMethods.ptyWarmSpawn,
+          {
+            ...spec,
+            env: pickHubPtyEnv(spec.env),
+            computerShell: true
+          },
+          0
+        )
+        .catch((err: unknown) => {
+          // The pool holds off a full computer; every other refusal stays as it came.
+          if (isWarmPoolFullError(err)) {
+            throw new WarmPoolFullError((err as Error).message, { cause: err })
+          }
+          throw err
+        })
       return ptyWarmSpawnResultSchema.parse(res)
     },
 

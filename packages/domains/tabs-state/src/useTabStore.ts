@@ -1,8 +1,16 @@
 import { create } from 'zustand'
 import { subscribeWithSelector } from 'zustand/middleware'
 import { shallow } from 'zustand/shallow'
-import { getHubIdForTask, hubAllows, useHubRegistryStore } from '@slayzone/transport/client'
-import { getHubClient, getTrpcClient, type TabsStateTrpcClient } from './trpc'
+import { getHubIdForTask, useHubRegistryStore } from '@slayzone/transport/client'
+import { getHubClient, getTrpcClient, socketOf } from './trpc'
+import {
+  computeWarmFocus,
+  computeWarmTabCounts,
+  createWarmPusher,
+  type WarmPusher
+} from './warm-push'
+
+export { computeWarmTabCounts } from './warm-push'
 import { startOpenTabsSync } from './open-tabs-sync'
 import { DEFAULT_SIDEBAR_FOOTER_PINS, footerPinsWithNewDefaults, parsePins } from './footer-pins'
 import type { LayoutLeftoversPreference, TaskStatus } from '@slayzone/task-contracts'
@@ -1505,96 +1513,48 @@ useTabStore.subscribe(
   { equalityFn: shallow }
 )
 
-// Warm-process gate: push this window's per-project open-task-tab counts to main so it
-// keeps exactly one warm agent shell ready per project that has ≥1 open tab. Full snapshot
-// each time (idempotent on the main side), debounced to coalesce rapid tab churn.
+// Warm-process gate: report this window's open-task-tab counts per project, and the
+// project it is focused on, to each hub (./warm-push). Debounced to coalesce tab churn
+// (and a quick focus flip); a hub is pushed only what changed for it.
 let _warmDebounceTimer: ReturnType<typeof setTimeout> | null = null
+let _warmPusher: WarmPusher | null = null
 
-/**
- * This window's open-task-tab counts per project, grouped by the hub that owns
- * each project — or `null` when they cannot be computed yet.
- *
- * Multi-hub: a project's warm shell must be pre-spawned on the hub that OWNS it,
- * so counts are grouped by owning hub and each hub is pushed its own slice. The
- * project→hub map rides `_taskLookup.projects[].hubId` (App fills it); absent →
- * default hub, so single-hub pushes exactly one snapshot = byte-identical.
- *
- * `null` while restored task tabs exist but the task lookup has not loaded yet
- * (renderer boot or reload): counts computed then are all zero, and the hub would
- * tear down every warm agent only to boot them all again a moment later, when
- * the lookup lands and re-fires the push.
- */
-export function computeWarmTabCounts(
-  tabs: Tab[],
-  lookup: TaskLookup
-): Map<string | undefined, Record<string, number>> | null {
-  if (lookup.tasks.length === 0 && tabs.some((tab) => tab.type === 'task')) return null
-  const hubOfProject = new Map(lookup.projects.map((p) => [p.id, p.hubId]))
-  const countsByHub = new Map<string | undefined, Record<string, number>>()
-  for (const tab of tabs) {
-    if (tab.type !== 'task') continue
-    const projectId = lookup.tasks.find((t) => t.id === tab.taskId)?.project_id
-    if (!projectId) continue
-    const hubId = hubOfProject.get(projectId)
-    const counts = countsByHub.get(hubId) ?? {}
-    counts[projectId] = (counts[projectId] ?? 0) + 1
-    countsByHub.set(hubId, counts)
-  }
-  return countsByHub
-}
-
-const WARM_PATH = 'pty.warmSetProjectTabCounts'
-
-/**
- * Push each hub its slice of {@link computeWarmTabCounts}. A hub this connection may
- * not drive the warm pool on (a web session, #164: its scope gate refuses the call)
- * is skipped — warm shells only serve `pty.create`, which that session cannot call.
- */
-export async function pushWarmTabCounts(
-  countsByHub: Map<string | undefined, Record<string, number>>,
-  defaultClient: TabsStateTrpcClient,
-  hubClientOf: (hubId: string) => TabsStateTrpcClient | null
-): Promise<void> {
-  const push = async (client: TabsStateTrpcClient, counts: Record<string, number>) => {
-    if (!(await hubAllows(client, WARM_PATH))) return
-    await client.pty.warmSetProjectTabCounts.mutate({ counts }).catch(() => {
-      // Warm-pool hint only: a hub that is down just misses this snapshot, and the
-      // next tab change re-pushes the full one.
+function scheduleWarmPush(): void {
+  if (typeof window === 'undefined') return
+  const { tabs, _taskLookup, activeTabIndex, activeView } = useTabStore.getState()
+  const countsByHub = computeWarmTabCounts(tabs, _taskLookup)
+  if (!countsByHub) return
+  const focus = computeWarmFocus(tabs, activeTabIndex, activeView, _taskLookup)
+  if (_warmDebounceTimer) clearTimeout(_warmDebounceTimer)
+  _warmDebounceTimer = setTimeout(() => {
+    // getTrpcClient throws until initTrpcClient runs (main.tsx boot). The only
+    // firing that can land that early is the module-scope hydration push, whose
+    // counts are empty (no _taskLookup yet) — safe to drop; the next tab change
+    // re-pushes the full snapshot.
+    try {
+      getTrpcClient()
+    } catch {
+      return /* tRPC client not ready (boot) */
+    }
+    _warmPusher ??= createWarmPusher({
+      defaultClient: getTrpcClient,
+      hubClientOf: (id) => getHubClient(id)?.client ?? null,
+      socketOf,
+      onReconnect: scheduleWarmPush
     })
-  }
-  // Push every hub that has open tabs; also push an EMPTY snapshot to hubs that had
-  // counts before but no longer do is unnecessary — main is idempotent per-window
-  // and each hub only tracks its own projects.
-  const pushes = [...countsByHub].map(([hubId, counts]) =>
-    push((hubId && hubClientOf(hubId)) || defaultClient, counts)
-  )
-  // No open task tabs at all → clear the default hub's counts (preserves the prior
-  // single-hub behavior of pushing an empty snapshot). Losing it only leaves a stale
-  // warm hint until the next tab change.
-  if (countsByHub.size === 0) pushes.push(push(defaultClient, {}))
-  await Promise.all(pushes)
+    void _warmPusher.push(countsByHub, focus)
+  }, 150)
 }
 
+// `_taskLookup` is a new object on every task-list refetch: the pusher drops a
+// snapshot a hub already has, so those cost nothing past the debounce.
 useTabStore.subscribe(
-  (state) => ({ tabs: state.tabs, _taskLookup: state._taskLookup }),
-  ({ tabs, _taskLookup }) => {
-    if (typeof window === 'undefined') return
-    const countsByHub = computeWarmTabCounts(tabs, _taskLookup)
-    if (!countsByHub) return
-    if (_warmDebounceTimer) clearTimeout(_warmDebounceTimer)
-    _warmDebounceTimer = setTimeout(() => {
-      // getTrpcClient throws until initTrpcClient runs (main.tsx boot). The only
-      // firing that can land that early is the module-scope hydration push, whose
-      // counts are empty (no _taskLookup yet) — safe to drop; the next tab change
-      // re-pushes the full snapshot.
-      let defaultClient: TabsStateTrpcClient
-      try {
-        defaultClient = getTrpcClient()
-      } catch {
-        return /* tRPC client not ready (boot) */
-      }
-      void pushWarmTabCounts(countsByHub, defaultClient, (id) => getHubClient(id)?.client ?? null)
-    }, 150)
-  },
+  (state) => ({
+    tabs: state.tabs,
+    _taskLookup: state._taskLookup,
+    activeTabIndex: state.activeTabIndex,
+    activeView: state.activeView
+  }),
+  scheduleWarmPush,
   { equalityFn: shallow }
 )

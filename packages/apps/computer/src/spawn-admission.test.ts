@@ -363,3 +363,31 @@ describe('spawn admission', () => {
     expect(defaultAdmissionConcurrency(64)).toBe(4)
   })
 })
+
+describe('warm pool report', () => {
+  it('reports its size and the warm agents holding or waiting for a slot', () => {
+    const admission = createSpawnAdmission({
+      resources: () => ({ cap: 10, warmPoolSize: 2, pressure: false }),
+      warmQuietMs: 0
+    })
+    expect(admission.warmPool()).toEqual({ size: 2, used: 0 })
+    admission.enqueue('warm', (slot) => {
+      slot.track(10)
+      slot.release()
+    })
+    expect(admission.warmPool()).toEqual({ size: 2, used: 1 })
+    expect(admission.acceptsWarm()).toBe(true)
+    admission.enqueue('warm', (slot) => {
+      slot.track(11)
+      slot.release()
+    })
+    expect(admission.warmPool()).toEqual({ size: 2, used: 2 })
+    expect(admission.acceptsWarm()).toBe(false)
+  })
+
+  it('an unmanaged admission has no warm limit (size null)', () => {
+    const admission = createSpawnAdmission({})
+    expect(admission.warmPool()).toEqual({ size: null, used: 0 })
+    expect(admission.acceptsWarm()).toBe(true)
+  })
+})

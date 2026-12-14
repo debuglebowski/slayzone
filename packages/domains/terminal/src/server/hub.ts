@@ -133,6 +133,7 @@ export {
   initWarmProcessManager,
   reconcileWarmPool,
   reapOrphanWarms,
+  warmCapacityChanged,
   reserveWarmTaskId,
   teardownAllWarm,
   unadoptedWarmAgent

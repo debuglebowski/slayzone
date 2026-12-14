@@ -42,7 +42,7 @@ import { z } from 'zod'
 import { textEditSchema, textRevisionSchema } from '@slayzone/file-editor/shared'
 import { directAddressSchema } from './direct'
 import { FRAME_TOO_LARGE_CODE } from './frame-limit'
-import { RpcError } from './rpc'
+import { JSON_RPC_INTERNAL_ERROR, RpcError } from './rpc'
 
 /**
  * Computer process exit code meaning "the hub no longer recognizes this computer".
@@ -133,8 +133,38 @@ export const ComputerTransportErrorCodes = {
    * output detection, runs as another mode or task, or another start of it is in
    * flight. Not transient for that attempt; the message says which.
    */
-  sessionNotAdoptable: -32009
+  sessionNotAdoptable: -32009,
+  /**
+   * `pty.warmSpawn` refused: this computer's warm pool (`agentResources.warmPoolSize`)
+   * already holds or is starting as many warm agents as it allows. Transient: a slot
+   * frees when a warm agent is adopted or killed, which the computer's health report
+   * (`warmPoolUsed`) shows. Computers from before this code answer
+   * {@link LEGACY_WARM_POOL_FULL_MESSAGE} under the generic code instead.
+   */
+  warmPoolFull: -32010
 } as const
+
+/**
+ * What a computer from before `warmPoolFull` says when its warm pool is full (under
+ * the generic `-32000`). Matched only to recognise such a computer's refusal; never
+ * sent any more.
+ */
+export const LEGACY_WARM_POOL_FULL_MESSAGE = 'This computer\u2019s warm pool is full'
+
+/** The refusal a computer raises when its warm pool has no room for another agent. */
+export function warmPoolFullError(size: number): RpcError {
+  return new RpcError(
+    ComputerTransportErrorCodes.warmPoolFull,
+    `This computer\u2019s warm pool is full (${size} warm agent${size === 1 ? '' : 's'} allowed)`
+  )
+}
+
+/** Is `err` a full-warm-pool refusal, from a current computer or one from before the code? */
+export function isWarmPoolFullError(err: unknown): boolean {
+  if (!(err instanceof RpcError)) return false
+  if (err.code === ComputerTransportErrorCodes.warmPoolFull) return true
+  return err.code === JSON_RPC_INTERNAL_ERROR && err.message === LEGACY_WARM_POOL_FULL_MESSAGE
+}
 
 /** Is `err` a frame-limit refusal (an `RpcError` with `frameTooLarge`)? */
 export function isFrameTooLargeError(err: unknown): err is RpcError {
@@ -443,6 +473,14 @@ export const computerHealthSchema = z.object({
    * from computers before it existed, which all managed memory.
    */
   managed: z.boolean().optional(),
+  /**
+   * How many warm agents this computer allows (`agentResources.warmPoolSize`), across
+   * every hub it serves. `null` = no limit (an unmanaged computer). Absent = a
+   * computer from before the report: its limit is unknown until it refuses one.
+   */
+  warmPoolSize: z.number().int().nonnegative().nullable().optional(),
+  /** Warm agents holding or waiting for a pool slot right now, across every hub. */
+  warmPoolUsed: z.number().int().nonnegative().optional(),
   oomIsolation: z.boolean()
 })
 export type ComputerHealth = z.infer<typeof computerHealthSchema>

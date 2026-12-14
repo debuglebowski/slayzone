@@ -1501,7 +1501,7 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
   // `taskId` (optional): Doctor also asks that task's computer about its node-pty install.
   'pty.validate': checked(taskRunner('taskId')),
   'pty.setShellOverride': none(`${HUB_CONFIG}: the shell override`),
-  'pty.warmSetProjectTabCounts': checked(projOwner('counts{}')),
+  'pty.warmSetProjectTabCounts': checked(projOwner('counts{}'), projOwner('focusedProjectId')),
   'pty.onData': streamed(on('sessionId', 'session')),
   'pty.onStateChange': streamed(on('sessionId', 'session')),
   'pty.onOutputAvailability': streamed(on('sessionId', 'session')),

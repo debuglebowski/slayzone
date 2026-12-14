@@ -400,6 +400,8 @@ run_harness packages/shared/workflow/src/columns.test.ts
 run_harness packages/shared/workflow/src/triage.test.ts
 # Tab store — Home-icon nav forces home/kanban tab across project switch.
 run_harness packages/domains/tabs-state/src/useTabStore.test.ts
+# Warm-pool report: pushed per hub only when it changes; focus; resent on reconnect.
+run_harness packages/domains/tabs-state/src/warm-push.test.ts
 run_harness packages/domains/tabs-state/src/spaces.test.ts
 run_harness packages/domains/tabs-state/src/spaces-migration.test.ts
 run_harness packages/domains/tabs-state/src/views.test.ts
@@ -536,6 +538,8 @@ run_harness_node packages/shared/platform/src/computer-launcher.test.ts
 run_harness_node packages/domains/computer-runtime/src/runtime.test.ts
 # A closed window's warm-pool tab counts are dropped (after a reconnect grace).
 run_harness packages/apps/hub/src/warm-window-sockets.test.ts
+# Each computer's warm pool (size, used) from its heartbeats; a change re-plans the pool.
+run_harness packages/apps/hub/src/warm-pool-reports.test.ts
 run_harness packages/apps/hub/src/web-assets.test.ts
 run_harness packages/apps/hub/src/export-frame.test.ts
 # Hub port block — hubs bind a KNOWN range so `slay hub ls` can find them (P3).
