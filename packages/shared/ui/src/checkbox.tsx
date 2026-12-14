@@ -9,9 +9,10 @@ type CheckboxProps = React.ComponentProps<typeof CheckboxPrimitive.Root>
 const boxClasses = [
   // Shape + resting (unchecked) look.
   'peer size-4 shrink-0 rounded-[4px] border border-input shadow-xs outline-none transition-shadow dark:bg-input/30',
-  // Checked and indeterminate share the primary fill.
-  'data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground',
-  'data-[state=indeterminate]:border-primary data-[state=indeterminate]:bg-primary data-[state=indeterminate]:text-primary-foreground',
+  // Checked and indeterminate share the primary fill. The `dark:` repeats are needed:
+  // `dark:bg-input/30` has the same specificity and comes later, so it would win.
+  'data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground dark:data-[state=checked]:bg-primary',
+  'data-[state=indeterminate]:border-primary data-[state=indeterminate]:bg-primary data-[state=indeterminate]:text-primary-foreground dark:data-[state=indeterminate]:bg-primary',
   // Keyboard focus.
   'focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50',
   // Validation.

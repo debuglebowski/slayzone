@@ -254,6 +254,9 @@ describe('CompleteTaskDialog', () => {
       const { answer } = ask({ subtasks: [], links: links(wt(), pr()) })
       expect(box('complete-worktree-p').getAttribute('data-state')).toBe('checked')
       expect(screen.getByTestId('complete-pr-p').textContent).toContain('#7')
+      expect(screen.getByTestId('complete-worktree-p').textContent).toBe(
+        'Remove worktreep · feat-x'
+      )
       fireEvent.click(main())
       await expect(answer).resolves.toEqual({
         kind: 'complete',
@@ -282,6 +285,11 @@ describe('CompleteTaskDialog', () => {
       await expect(answer).resolves.toMatchObject({
         linked: [{ taskId: 'p', removeWorktree: true, discardChanges: true, pr: 'keep' }]
       })
+    })
+
+    it('a folder named after its branch shows the name once', () => {
+      ask({ subtasks: [], links: links(wt({ path: '/wt/feat-x' }), null) })
+      expect(screen.getByTestId('complete-worktree-p').textContent).toBe('Remove worktreefeat-x')
     })
 
     it('merge is offered only for a mergeable PR', () => {
