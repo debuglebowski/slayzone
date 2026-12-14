@@ -8,7 +8,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./wire": "./src/wire-bytes.ts",
-    "./api-version": "./src/api-version.ts"
+    "./api-version": "./src/api-version.ts",
+    "./connection-auth": "./src/connection-auth.ts"
   },
   "scripts": {
     "typecheck": "tsgo --noEmit"

@@ -27,6 +27,14 @@ import { trpcTransformer } from './trpc-transformer'
 import { ADMIN_ONLY, roleAllows } from './access-class'
 import { adminOnlyTrpcError, isAdminOnlyError } from './admin-gate'
 import { registeredAppCodes } from './app-codes'
+import {
+  AUTH_REQUIRED,
+  AUTH_UNAVAILABLE,
+  SESSION_ENDED,
+  SIGNED_OUT,
+  SignInRefusal,
+  signInRefusalCode
+} from './connection-auth'
 import { assertClientApiServed, isClientTooOldError } from './client-api-gate'
 import { CLIENT_TOO_OLD } from './api-version'
 import { procedurePolicy, registeredProcedurePolicy } from './procedure-policy'
@@ -55,7 +63,9 @@ const t = initTRPC.context<TrpcContext>().create({
       // A domain's own refusal, registered by the module defining its error (see
       // app-codes.ts) — e.g. a refused join-token mint (T-20, `@slayzone/api`'s
       // join-token-policy.ts): `JOIN_TOKEN_OWNER_REQUIRED`, `…_TTL_TOO_LONG`, ….
-      ...registeredAppCodes(error.cause)
+      ...registeredAppCodes(error.cause),
+      // Why a call was refused for sign-in (connection-auth.ts).
+      ...(signInRefusalCode(error.cause) ? { appCode: signInRefusalCode(error.cause) } : {})
     }
   })
 })
@@ -130,7 +140,12 @@ function withSecurityContext(sc: SecurityContext, data: unknown, signal?: AbortS
 
 /** The error a connection whose principal no longer stands gets (operation or output). */
 function notLiveError(): TRPCError {
-  return new TRPCError({ code: 'UNAUTHORIZED', message: 'session no longer valid; sign in again' })
+  const message = 'session no longer valid; sign in again'
+  return new TRPCError({
+    code: 'UNAUTHORIZED',
+    message,
+    cause: new SignInRefusal(SESSION_ENDED, message)
+  })
 }
 
 /**
@@ -255,11 +270,24 @@ function auditDenied(path: string, detail: Record<string, unknown>): void {
  */
 const authGate = t.middleware(({ ctx, next, path }) => {
   if (getAuthGate() && !ctx.principal) {
-    auditDenied(path, { reason: 'unauthenticated' })
-    throw new TRPCError({ code: 'UNAUTHORIZED', message: 'hub requires authentication' })
+    const refusal = signInRefusalOf(ctx.connectionAuth)
+    auditDenied(path, { reason: 'unauthenticated', credential: ctx.connectionAuth ?? 'none' })
+    // A refused credential: the hub's socket context may close this socket (once the
+    // refusal below is on its way) for a client that asked for it.
+    if (ctx.connectionAuth === 'refused') ctx.onAuthRefused?.()
+    throw new TRPCError({ code: 'UNAUTHORIZED', message: refusal.message, cause: refusal })
   }
   return next()
 })
+
+/** What a call on a socket without a principal is told (connection-auth.ts). */
+function signInRefusalOf(connectionAuth: TrpcContext['connectionAuth']): SignInRefusal {
+  if (connectionAuth === 'refused')
+    return new SignInRefusal(SIGNED_OUT, 'signed out of this hub; sign in again')
+  if (connectionAuth === 'unavailable')
+    return new SignInRefusal(AUTH_UNAVAILABLE, 'hub could not check the sign-in yet; retrying')
+  return new SignInRefusal(AUTH_REQUIRED, 'hub requires authentication')
+}
 
 /**
  * Capability scope gate — see `@slayzone/transport/scopes` for the full design; the

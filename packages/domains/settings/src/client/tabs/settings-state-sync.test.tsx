@@ -60,6 +60,10 @@ const setClientLabs = (next: Labs): void => {
 }
 let clientHostCalls: unknown[][] = []
 vi.mock('@slayzone/transport/client', () => ({
+  // Diagnostics → Hub connections: no hub socket closed in this test.
+  hubSocketCloses: () => [],
+  subscribeHubSocketCloses: () => () => undefined,
+  useHubRegistryStore: (select: (s: { hubs: [] }) => unknown) => select({ hubs: [] }),
   useTRPC: () => trpc,
   useTRPCClient: () => ({}),
   useSubscription: () => undefined,

@@ -67,6 +67,13 @@ const api: ElectronAPI = {
         defaultHubId: string
       }>,
     getHubTokens: () => ipcRenderer.invoke('app:get-hub-tokens') as Promise<Record<string, string>>,
+    onHubTokensChanged: (listener) => {
+      const handler = (_e: unknown, payload: { hubId: string }): void => listener(payload.hubId)
+      ipcRenderer.on('app:hub-tokens-changed', handler)
+      return () => {
+        ipcRenderer.removeListener('app:hub-tokens-changed', handler)
+      }
+    },
     checkHubSession: (payload: { hubId: string; url: string }) =>
       ipcRenderer.invoke('app:check-hub-session', payload) as Promise<
         | { state: 'valid'; email: string | null }

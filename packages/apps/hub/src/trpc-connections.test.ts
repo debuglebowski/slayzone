@@ -122,3 +122,97 @@ test('without setDeadline (mode off) no deadline timer exists: unchanged behavio
   clock.advanceTo(clock.now + 10 * 3_600_000)
   expect(s.open).toBe(true)
 })
+
+// ── A socket whose credential could not be checked (`trackPending`) ─────────────────
+
+/** A socket whose `close` listener the test fires. */
+function closableSocket() {
+  const s = socket()
+  let onClose: (() => void) | null = null
+  s.once = (_event, listener) => {
+    onClose = listener
+    return s
+  }
+  return Object.assign(s, { fireClose: () => onClose?.() })
+}
+
+const flush = () => new Promise<void>((r) => setTimeout(r, 0))
+
+test('pending: re-checked at 30s, then doubling to a 15 min cap, until it resolves', async () => {
+  const clock = fakeClock()
+  const registry = createTrpcConnectionRegistry({ timers: clock.timers })
+  const s = closableSocket()
+  const checks: number[] = []
+  const start = clock.now
+  registry.trackPending(s, {
+    recheck: async () => {
+      checks.push(clock.now - start)
+      return 'unavailable'
+    },
+    onProven: () => undefined,
+    onRefused: () => undefined
+  })
+  for (const at of [30, 90, 210, 450, 930, 1830, 2730]) {
+    clock.advanceTo(start + at * 1000)
+    await flush()
+  }
+  expect(checks).toEqual([30, 90, 210, 450, 930, 1830, 2730].map((sec) => sec * 1000))
+  expect(registry.pendingCount()).toBe(1)
+})
+
+test('pending → proven: onProven once, no longer tracked; the socket is not closed', async () => {
+  const clock = fakeClock()
+  const registry = createTrpcConnectionRegistry({ timers: clock.timers })
+  const s = closableSocket()
+  let proven = 0
+  registry.trackPending(s, {
+    recheck: async () => 'principal',
+    onProven: () => proven++,
+    onRefused: () => undefined
+  })
+  clock.advanceTo(clock.now + 30_000)
+  await flush()
+  expect(proven).toBe(1)
+  expect(s.open).toBe(true)
+  expect(registry.pendingCount()).toBe(0)
+})
+
+test('pending → refused: onRefused once, no longer tracked', async () => {
+  const clock = fakeClock()
+  const registry = createTrpcConnectionRegistry({ timers: clock.timers })
+  const s = closableSocket()
+  let refused = 0
+  registry.trackPending(s, {
+    recheck: async () => 'refused',
+    onProven: () => undefined,
+    onRefused: () => refused++
+  })
+  clock.advanceTo(clock.now + 30_000)
+  await flush()
+  expect(refused).toBe(1)
+  expect(registry.pendingCount()).toBe(0)
+})
+
+test('pending: a recheck that throws counts as unavailable; a closed socket is forgotten', async () => {
+  const clock = fakeClock()
+  const registry = createTrpcConnectionRegistry({ timers: clock.timers })
+  const s = closableSocket()
+  let checks = 0
+  registry.trackPending(s, {
+    recheck: async () => {
+      checks++
+      throw new Error('SQLITE_BUSY')
+    },
+    onProven: () => undefined,
+    onRefused: () => undefined
+  })
+  clock.advanceTo(clock.now + 30_000)
+  await flush()
+  expect(checks).toBe(1)
+  expect(registry.pendingCount()).toBe(1)
+  s.fireClose()
+  expect(registry.pendingCount()).toBe(0)
+  clock.advanceTo(clock.now + 60_000)
+  await flush()
+  expect(checks).toBe(1)
+})

@@ -35,7 +35,9 @@ import {
   authorizeExternalSession,
   findHubAccount,
   type HubAuth,
-  isEntraSsoAuth
+  idpRefusalKind,
+  isEntraSsoAuth,
+  type SessionVerifyFailure
 } from '@slayzone/hub-auth/server'
 import type { HubRole } from '@slayzone/hub-auth'
 import type { Scope } from '@slayzone/api'
@@ -302,17 +304,51 @@ export async function resolveWebSession(
   db: SlayzoneDb,
   token: string
 ): Promise<WebSessionPrincipal | null> {
+  const result = await resolveWebSessionDetailed(auth, db, token)
+  return result.ok ? result.principal : null
+}
+
+/**
+ * {@link resolveWebSession}, saying WHY a token did not resolve (hub-auth
+ * `SessionVerifyFailure`): `invalid` — the row or its account is gone, or the IdP refused
+ * it; `unavailable` — a store threw or the IdP gate failed internally. Never throws.
+ */
+export async function resolveWebSessionResult(
+  auth: HubAuth | null,
+  db: SlayzoneDb,
+  token: string
+): Promise<
+  { ok: true; principal: WebSessionPrincipal } | { ok: false; failure: SessionVerifyFailure }
+> {
+  try {
+    return await resolveWebSessionDetailed(auth, db, token)
+  } catch {
+    return { ok: false, failure: 'unavailable' }
+  }
+}
+
+async function resolveWebSessionDetailed(
+  auth: HubAuth | null,
+  db: SlayzoneDb,
+  token: string
+): Promise<
+  { ok: true; principal: WebSessionPrincipal } | { ok: false; failure: SessionVerifyFailure }
+> {
+  const invalid = { ok: false, failure: 'invalid' } as const
   const result = await verifyWebSessionToken(db, token, Date.now(), webSessionLifetimeFor(auth))
-  if (!result.ok || !auth) return null
+  if (!result.ok || !auth) return invalid
   const account = await findHubAccount(auth, result.userId)
-  if (!account || account.disabled) return null
+  if (!account || account.disabled) return invalid
   const idp = await authorizeExternalSession(auth, result.userId, result.createdAt)
-  if (!idp.ok) return null
+  if (!idp.ok) return { ok: false, failure: idpRefusalKind(idp.reason) }
   return {
-    userId: result.userId,
-    role: idp.role ?? account.role,
-    scopes: result.scopes,
-    session: { createdAtMs: result.createdAt }
+    ok: true,
+    principal: {
+      userId: result.userId,
+      role: idp.role ?? account.role,
+      scopes: result.scopes,
+      session: { createdAtMs: result.createdAt }
+    }
   }
 }
 

@@ -47,6 +47,7 @@
     "@slayzone/terminal": "workspace:*",
     "@slayzone/terminal-contracts": "workspace:*",
     "@slayzone/test-panel": "workspace:*",
+    "@slayzone/trpc-server": "workspace:*",
     "@slayzone/types": "workspace:*",
     "@slayzone/usage-analytics": "workspace:*",
     "@slayzone/worktrees": "workspace:*",

@@ -21,11 +21,59 @@ function toWebHeaders(headers: Headers | IncomingHttpHeaders): Headers {
 }
 
 /**
+ * Why a credential did not verify:
+ *   - `invalid`: it does not stand for an account now and will not by itself — no such
+ *     session (expired, signed out, revoked), a disabled account, a session from another
+ *     activation epoch, or the IdP refused the account. The person must sign in again.
+ *   - `unavailable`: it could not be checked right now — the session store threw, or the
+ *     IdP gate failed internally or lost a race to a newer sign-in. Asking again later
+ *     may succeed.
+ */
+export type SessionVerifyFailure = 'invalid' | 'unavailable'
+
+export type SessionVerifyResult =
+  | { ok: true; context: HubAuthContext }
+  | { ok: false; failure: SessionVerifyFailure }
+
+/**
+ * Which {@link SessionVerifyFailure} an IdP-gate refusal is. Every reason but two is a
+ * verdict on the account (and the gate already revoked what it had to). `error` (the
+ * gate itself failed: storage, a thrown callback) and `superseded` (a newer sign-in won
+ * the race; this session was not judged) say nothing about it.
+ */
+export function idpRefusalKind(
+  reason: Extract<IdpAuthorization, { ok: false }>['reason']
+): SessionVerifyFailure {
+  return reason === 'error' || reason === 'superseded' ? 'unavailable' : 'invalid'
+}
+
+/**
+ * {@link verifySession}, saying WHY a credential did not verify
+ * ({@link SessionVerifyFailure}). Never throws: a throw from the session store is
+ * `unavailable`.
+ */
+export async function verifySessionResult(
+  auth: HubAuth,
+  headers: Headers | IncomingHttpHeaders,
+  opts: {
+    /** Never renew the session's expiry (better-auth renews one used near its end). */
+    disableRefresh?: boolean
+  } = {}
+): Promise<SessionVerifyResult> {
+  try {
+    return await verifySessionDetailed(auth, headers, opts)
+  } catch {
+    return { ok: false, failure: 'unavailable' }
+  }
+}
+
+/**
  * Plain session verify usable outside express. Resolves a session from
  * request headers — session cookie or `Authorization: Bearer <token>` (bearer
  * plugin). Returns null when there is no valid session, or when its account is
  * disabled: disabling revokes the account's sessions, and this refuses one that
- * exists anyway (see account.ts).
+ * exists anyway (see account.ts). Throws what the session store throws
+ * ({@link verifySessionResult} tells the two apart).
  *
  * IdP-role mode (./idp-roles.ts): also null unless the session belongs to the current
  * activation epoch and the account's role evidence is fresh — revalidated at the issuer
@@ -40,29 +88,40 @@ export async function verifySession(
     disableRefresh?: boolean
   } = {}
 ): Promise<HubAuthContext | null> {
+  const result = await verifySessionDetailed(auth, headers, opts)
+  return result.ok ? result.context : null
+}
+
+/** The one implementation behind both verifies; throws what the session store throws. */
+async function verifySessionDetailed(
+  auth: HubAuth,
+  headers: Headers | IncomingHttpHeaders,
+  opts: { disableRefresh?: boolean }
+): Promise<SessionVerifyResult> {
+  const invalid = { ok: false, failure: 'invalid' } as const
   const result = await auth.api.getSession({
     headers: toWebHeaders(headers),
     ...(opts.disableRefresh ? { query: { disableRefresh: true } } : {})
   })
-  if (!result) return null
+  if (!result) return invalid
   const user = result.user as typeof result.user & Record<string, unknown>
-  if (isDisabled(user)) return null
+  if (isDisabled(user)) return invalid
   let role = readRole(user.role)
   const idp = idpRolesOf(auth)
   // A process whose view of the mode is not the persisted one (still running with it
   // off after another boot turned it on, or an older config) authorizes nobody.
-  if (!idp && !idpModeFenceOk(auth)) return null
+  if (!idp && !idpModeFenceOk(auth)) return invalid
   if (idp) {
     const epoch = (result.session as Record<string, unknown>).idpEpoch
     const verdict = await idp.authorize(user.id, {
       createdAtMs: new Date(result.session.createdAt).getTime(),
       epoch: typeof epoch === 'number' ? epoch : null
     })
-    if (!verdict.ok) return null
+    if (!verdict.ok) return { ok: false, failure: idpRefusalKind(verdict.reason) }
     role = verdict.role
   }
   const orgId = (result.session.activeOrganizationId as string | null | undefined) ?? null
-  return { userId: user.id, role, orgId, session: result.session }
+  return { ok: true, context: { userId: user.id, role, orgId, session: result.session } }
 }
 
 /**

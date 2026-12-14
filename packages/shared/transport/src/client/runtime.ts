@@ -10,14 +10,17 @@ import {
 import type { AnyTRPCRouter } from '@trpc/server'
 import { behaviorSubject } from '@trpc/server/observable'
 import { wireSuperjson } from '@slayzone/trpc-server/wire'
+import { AUTH_CLOSE_PARAM } from '@slayzone/trpc-server/connection-auth'
 import { compactBytesLink } from './compactBytesLink'
 import { type ConnectionStateSource, connectDeadlineLink } from './connectDeadlineLink'
-import { hubReadsCompactBytes, knownApiIncompatibility } from './hubCapabilities'
+import { createHubAuthHold, type HubAuthHold } from './hubAuthHold'
+import { hubReadsCompactBytes, knownApiIncompatibility, rememberDescribe } from './hubCapabilities'
 import { hubCompatLink } from './hubCompatLink'
 import { createConnectPacer, getHubConnectProbe } from './connectPacing'
 import { createWatchedWebSocket, type HandshakeTiming } from './connectHandshake'
 import { connectTraceFor } from './connectTrace'
 import { type HostResumeSource, watchHostResume } from './hostResume'
+import { watchHubSocketClose } from './hubSocketLog'
 import { createSocketLiveness } from './socketLiveness'
 
 /**
@@ -54,8 +57,22 @@ export type CreateTrpcClientOpts = {
    * The hub reads it in createContext and verifies it only when it advertises
    * `authRequired` (remote hubs). Omitted / undefined for the local loopback hub
    * → no connectionParams frame → byte-identical to the pre-auth client.
+   *
+   * A function is read at every connect: `connectionParams` goes once per socket, so
+   * a changed token reaches the hub on the next socket (`reconnectNow()`). A socket
+   * that read a token which changed before it served is replaced again.
    */
-  token?: string
+  token?: string | (() => string | undefined)
+  /**
+   * Hold this hub's calls while it holds no sign-in for this app, and send them once
+   * it does (`hubAuthHold.ts`). The socket always sends `connectionParams` (token or
+   * not) with {@link AUTH_CLOSE_PARAM}, asking the hub to close a socket whose sign-in
+   * it refused instead of refusing every call on it. Federated hubs
+   * (`getOrCreateHubClient`); never the boot client.
+   */
+  signInHold?: boolean
+  /** The federation's id for this hub, for the socket close log (`hubSocketLog.ts`). */
+  hubId?: string
   /**
    * Override how long an operation may wait for this hub's socket to open
    * before it fails as unreachable (see `connectDeadlineLink`). Tests pass a
@@ -104,7 +121,10 @@ export function createTrpcWsClient(opts: CreateTrpcClientOpts) {
     wsUrl: opts.url,
     probe: getHubConnectProbe,
     trace,
-    onOpen: liveness.adopt,
+    onOpen: (ws) => {
+      liveness.adopt(ws)
+      watchHubSocketClose(ws, { hubId: opts.hubId ?? null, url: opts.url })
+    },
     onAbort: (reason) => {
       if (reason === 'hedge') pacer.noteHubAnswered()
       else pacer.noteHandshakeTimedOut()
@@ -114,6 +134,20 @@ export function createTrpcWsClient(opts: CreateTrpcClientOpts) {
     },
     ...opts.handshakeTiming
   })
+  const readToken = typeof opts.token === 'function' ? opts.token : () => opts.token as string
+  // The token the latest socket presented, read at its connect.
+  let presentedToken: string | undefined
+  const hold: HubAuthHold | null = opts.signInHold
+    ? createHubAuthHold({
+        // Over the socket serving calls now; every answer is also the one the capability
+        // checks read (scopes change with the credential).
+        describe: () =>
+          (self as unknown as HubDescribeClient).hub.describe.query().then((answer) => {
+            if (self) rememberDescribe(self, answer)
+            return answer
+          })
+      })
+    : null
   const wsClient = createWSClient({
     ...(WatchedWebSocket ? { WebSocket: WatchedWebSocket } : {}),
     // Every socket names this client's API version (`clientApi`): a hub that no longer
@@ -121,12 +155,32 @@ export function createTrpcWsClient(opts: CreateTrpcClientOpts) {
     url: async () => withClientApi(await pacer.url()),
     retryDelayMs: pacer.retryDelayMs,
     onOpen: pacer.onOpen,
-    onClose: pacer.onCloseOrError,
+    onActive: () => {
+      // A token that changed while this socket connected: one more socket carries it.
+      if (hold && presentedToken !== readToken()) wsClient.reconnectNow()
+      hold?.onActive()
+    },
+    onClose: (cause) => {
+      pacer.onCloseOrError()
+      hold?.onClose(cause?.code)
+    },
     onError: pacer.onCloseOrError,
     keepAlive: { enabled: true, ...(opts.keepAlive ?? HUB_KEEPALIVE) },
-    // Only attach connectionParams when a token is present — an absent token
-    // keeps the connect frame identical to the untokened (local) path.
-    ...(opts.token ? { connectionParams: async () => ({ token: opts.token as string }) } : {})
+    ...(hold
+      ? {
+          connectionParams: async () => {
+            presentedToken = readToken()
+            return {
+              ...(presentedToken ? { token: presentedToken } : {}),
+              [AUTH_CLOSE_PARAM]: '1'
+            }
+          }
+        }
+      : // Only attach connectionParams when a token is present — an absent token
+        // keeps the connect frame identical to the untokened (local) path.
+        opts.token
+        ? { connectionParams: async () => ({ token: readToken() }) }
+        : {})
   })
   // The link asks THIS client's hub (`hub.describe`) — the client exists by the time
   // any operation runs, so the late binding never reads null.
@@ -134,6 +188,9 @@ export function createTrpcWsClient(opts: CreateTrpcClientOpts) {
   const client = createTRPCClient<AnyTRPCRouter>({
     links: [
       ...(opts.links ?? []),
+      // Calls wait while the hub holds no sign-in for this app (hubAuthHold.ts). After
+      // the caller's links: a call they resolve elsewhere never waits on this hub.
+      ...(hold ? [hold.link] : []),
       // Nothing but `hub.describe` to a hub known to be API-incompatible, and a missing
       // procedure on an older hub reads "update the hub" (hubCompatLink.ts).
       hubCompatLink({ incompatibility: () => (self ? knownApiIncompatibility(self) : null) }),
@@ -157,6 +214,7 @@ export function createTrpcWsClient(opts: CreateTrpcClientOpts) {
     ]
   })
   self = client
+  if (hold) signInHolds.set(client, hold)
   // A wake (or the network returning): check the open socket, and a reconnect loop
   // under way tries now, on a restarted schedule. Without this nothing reacts until
   // the keepalive's next ping or the loop's next tick (measured: 44s after a lid
@@ -175,6 +233,26 @@ export function createTrpcWsClient(opts: CreateTrpcClientOpts) {
 }
 
 export type RuntimeWsClient = ReturnType<typeof createTrpcWsClient>['wsClient']
+
+/** The one procedure the hold asks, typed structurally: transport names no router. */
+type HubDescribeClient = { hub: { describe: { query: () => Promise<unknown> } } }
+
+const signInHolds = new WeakMap<object, HubAuthHold>()
+
+/**
+ * The sign-in hold of the hub behind `client` (`hubAuthHold.ts`): its state, and
+ * whether its calls wait. Null for a client without one (the boot client, an
+ * in-process hub).
+ */
+export function hubSignInOf(client: object): HubAuthHold | null {
+  return signInHolds.get(client) ?? null
+}
+
+/** Do the calls of the hub behind `client` wait for a sign-in now? */
+export function isHubSignInHeld(client: object): boolean {
+  const state = signInHolds.get(client)?.state()
+  return state !== undefined && state !== 'open'
+}
 
 // Module-scope singleton of the SAME client React uses (set by TrpcProvider on
 // mount). Lets non-React module-scope code (zustand stores, etc.) call tRPC
@@ -255,14 +333,38 @@ export type HubSocket = {
 export type RuntimeHubWsClient = {
   id: string
   url: string
-  /** The token this socket was OPENED with. `connectionParams` is sent once per
-   *  connect, so a later token is only reachable by rebuilding — see below. */
+  /** The token this hub's sockets present: read at every connect (see below). */
   token?: string
   client: RuntimeClient
   wsClient: HubSocket
 }
 
 const hubClients = new Map<string, RuntimeHubWsClient>()
+/** Gives a federated hub's sockets a new token (see `getOrCreateHubClient`). */
+const tokenSetters = new Map<string, (token: string | undefined) => void>()
+const hubClientListeners = new Set<() => void>()
+
+/** A hub client was created, replaced or closed. */
+function hubClientsChanged(): void {
+  for (const listener of [...hubClientListeners]) {
+    try {
+      listener()
+    } catch {
+      // One listener's failure must not keep the others from hearing it.
+    }
+  }
+}
+
+/**
+ * Hear every change of the hub client registry: a hub's client created, replaced (a
+ * new client object for its id) or closed. Not a token change — that keeps the client
+ * (see `getOrCreateHubClient`). For work that follows each hub's client (open-tabs
+ * sync) without polling `listHubClients()`. Returns the stop function.
+ */
+export function subscribeHubClients(onChange: () => void): () => void {
+  hubClientListeners.add(onChange)
+  return () => hubClientListeners.delete(onChange)
+}
 /** The link each in-process hub's client was built over (a new link rebuilds it). */
 const inProcessLinks = new Map<string, RuntimeLink>()
 
@@ -275,13 +377,14 @@ const inProcessLinks = new Map<string, RuntimeLink>()
  * changes via a relaunch-gated config edit today, so live re-pointing is out of
  * scope (Phase 5 handles add/remove through a fresh boot).
  *
- * A changed TOKEN is different, and must rebuild: signing in to a hub is only
- * reachable AFTER that hub has been added, and adding it already opened this
- * socket untokened. Returning the cached client there stranded the hub
- * permanently unauthenticated — `HubsSettingsTab.signIn()` pushes the fresh
- * token into the registry precisely so no relaunch is needed, and this cache was
- * quietly discarding it. Latent until client auth became mandatory on every
- * non-supervised hub; before that an untokened socket still worked.
+ * A changed TOKEN reaches the hub on a new socket of the SAME client: signing in to
+ * a hub is only reachable AFTER that hub has been added, and adding it already opened
+ * a socket untokened (`connectionParams` goes once per socket). The socket reads the
+ * token at every connect and `reconnectNow()` opens the next one at once; the current
+ * one serves until it is open, and every query, mutation and subscription moves to
+ * it. The client is kept, so nothing on it ends — rebuilding it completed every
+ * subscription (open-tabs sync, the pollers) and dropped its describe answers.
+ * Calls the hub would refuse meanwhile wait (`signInHold`, hubAuthHold.ts).
  */
 export function getOrCreateHubClient(opts: {
   id: string
@@ -292,23 +395,54 @@ export function getOrCreateHubClient(opts: {
   token?: string
 }): RuntimeHubWsClient {
   const cached = hubClients.get(opts.id)
-  // The default hub is the boot singleton and carries no token — never rebuild
-  // it, or every module-scope getTrpcClient() caller would keep a dead socket.
-  if (cached && !inProcessLinks.has(opts.id) && (opts.isDefault || cached.token === opts.token))
-    return cached
+  if (cached && !inProcessLinks.has(opts.id)) {
+    // The default hub is the boot singleton and carries no token — never touch
+    // it, or every module-scope getTrpcClient() caller would keep a dead socket.
+    if (opts.isDefault || cached.token === opts.token) return cached
+    const setToken = tokenSetters.get(opts.id)
+    if (setToken) {
+      setToken(opts.token)
+      return cached
+    }
+  }
   if (cached) cached.wsClient.close()
   inProcessLinks.delete(opts.id)
-  const created = opts.isDefault
-    ? initTrpcClient(opts.url, { links: opts.links })
-    : createTrpcWsClient({ url: opts.url, links: opts.links, token: opts.token })
+  tokenSetters.delete(opts.id)
+  if (opts.isDefault) {
+    const created = initTrpcClient(opts.url, { links: opts.links })
+    const entry: RuntimeHubWsClient = {
+      id: opts.id,
+      url: opts.url,
+      client: created.client,
+      wsClient: created.wsClient
+    }
+    hubClients.set(opts.id, entry)
+    hubClientsChanged()
+    return entry
+  }
+  let token = opts.token
+  const created = createTrpcWsClient({
+    url: opts.url,
+    links: opts.links,
+    token: () => token,
+    signInHold: true,
+    hubId: opts.id
+  })
   const entry: RuntimeHubWsClient = {
     id: opts.id,
     url: opts.url,
-    ...(opts.token ? { token: opts.token } : {}),
+    ...(token ? { token } : {}),
     client: created.client,
     wsClient: created.wsClient
   }
+  tokenSetters.set(opts.id, (next) => {
+    token = next
+    if (next) entry.token = next
+    else delete entry.token
+    created.wsClient.reconnectNow()
+  })
   hubClients.set(opts.id, entry)
+  hubClientsChanged()
   return entry
 }
 
@@ -342,6 +476,7 @@ export function getOrCreateInProcessHubClient(opts: {
   const cached = hubClients.get(opts.id)
   if (cached && inProcessLinks.get(opts.id) === opts.link) return cached
   if (cached) cached.wsClient.close()
+  tokenSetters.delete(opts.id)
   const entry: RuntimeHubWsClient = {
     id: opts.id,
     url: opts.url,
@@ -350,6 +485,7 @@ export function getOrCreateInProcessHubClient(opts: {
   }
   hubClients.set(opts.id, entry)
   inProcessLinks.set(opts.id, opts.link)
+  hubClientsChanged()
   return entry
 }
 
@@ -370,7 +506,9 @@ export function closeHubClient(id: string): boolean {
   if (!entry || entry.wsClient === wsClientSingleton) return false
   hubClients.delete(id)
   inProcessLinks.delete(id)
+  tokenSetters.delete(id)
   void entry.wsClient.close()
+  hubClientsChanged()
   return true
 }
 
@@ -385,4 +523,5 @@ export function listHubClients(): RuntimeHubWsClient[] {
 export function _resetHubClients(): void {
   hubClients.clear()
   inProcessLinks.clear()
+  tokenSetters.clear()
 }

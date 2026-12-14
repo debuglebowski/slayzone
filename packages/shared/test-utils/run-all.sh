@@ -195,6 +195,8 @@ run_harness packages/apps/hub/src/local-computer-roots.test.ts
 run_harness packages/apps/hub/src/computer-placement.test.ts
 run_harness packages/apps/hub/src/direct-link.test.ts
 run_harness packages/apps/hub/src/trpc-connections.test.ts
+# A /trpc socket's sign-in: refused (4401 for a client that asks), none, pending (re-checked).
+run_harness packages/apps/hub/src/trpc-auth-refusal.test.ts
 # An open /trpc socket fenced by persisted IdP-role state changed by another runtime.
 run_harness packages/apps/hub/src/trpc-live-fence.test.ts
 # The IdP-role mode through native hub routes + the shared contract's acceptance suite.
@@ -1837,6 +1839,8 @@ run_vitest_files "vitest (jsdom client suites)" \
   packages/shared/transport/src/client/hubOwnershipStore.test.ts \
   packages/shared/transport/src/client/hubConnection.test.tsx \
   packages/shared/transport/src/client/hubIssues.test.ts \
+  packages/shared/transport/src/client/hubAuthHold.test.ts \
+  packages/shared/transport/src/client/hubSocketLog.test.ts \
   packages/shared/transport/src/client/computerConnect.test.tsx \
   packages/shared/transport/src/client/inProcessHub.test.tsx \
   packages/domains/tasks/src/client/useCompleteAndCloseTask.test.tsx \
@@ -1887,6 +1891,7 @@ run_vitest_files "vitest (jsdom client suites)" \
   packages/domains/settings/src/client/tabs/ComputerChatStorage.test.tsx \
   packages/domains/settings/src/client/HubIssueBanners.test.tsx \
   packages/domains/settings/src/client/tabs/direct-link-status.test.ts \
+  packages/domains/settings/src/client/tabs/hub-socket-closes.test.ts \
   packages/domains/projects/src/client/ProjectLockScreen.test.tsx \
   packages/domains/projects/src/client/useProjectLockState.test.tsx \
   packages/domains/terminal/src/client/BackgroundJobsBanner.test.tsx \
@@ -2096,6 +2101,7 @@ run_vitest_files "vitest (jsdom client suites)" \
   packages/shared/trpc-server/src/unknown-scope.test.ts \
   packages/shared/trpc-server/src/api-version.test.ts \
   packages/shared/trpc-server/src/client-api-gate.test.ts \
+  packages/shared/trpc-server/src/connection-auth.test.ts \
   packages/domains/hub-auth/src/server/entra.test.ts \
   packages/domains/hub-auth/src/server/password.test.ts
 

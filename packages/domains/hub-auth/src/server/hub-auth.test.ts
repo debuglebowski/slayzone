@@ -10,7 +10,14 @@ import {
   COMPUTER_SERVICE_USER_EMAIL
 } from './computer-keys'
 import { createHubUser } from './users'
-import { requireApiKey, requireSession, verifyComputerApiKey, verifySession } from './verify'
+import {
+  idpRefusalKind,
+  requireApiKey,
+  requireSession,
+  verifyComputerApiKey,
+  verifySession,
+  verifySessionResult
+} from './verify'
 
 const EMAIL = 'alice@example.com'
 
@@ -204,6 +211,52 @@ describe('bearer-token verification', () => {
   it('verifySession returns null for a bogus token', async () => {
     const context = await verifySession(auth, new Headers({ authorization: 'Bearer bogus-token' }))
     expect(context).toBeNull()
+  })
+
+  // `/trpc` must tell a credential that is gone (close the socket: sign in again) from
+  // one that could not be checked right now (keep it, check again later).
+  it('verifySessionResult: ok for a live session', async () => {
+    const result = await verifySessionResult(auth, { authorization: `Bearer ${token}` })
+    expect(result.ok).toBe(true)
+    expect(result.ok && result.context.userId).toBeTruthy()
+  })
+
+  it('verifySessionResult: invalid for a token no session has', async () => {
+    expect(await verifySessionResult(auth, { authorization: 'Bearer bogus-token' })).toEqual({
+      ok: false,
+      failure: 'invalid'
+    })
+  })
+
+  it('verifySessionResult: unavailable when the session store throws', async () => {
+    const broken = {
+      ...auth,
+      api: {
+        ...auth.api,
+        getSession: () => Promise.reject(new Error('SQLITE_BUSY'))
+      }
+    } as unknown as HubAuth
+    expect(await verifySessionResult(broken, { authorization: `Bearer ${token}` })).toEqual({
+      ok: false,
+      failure: 'unavailable'
+    })
+    // The plain verify keeps its contract: it throws as before.
+    await expect(verifySession(broken, { authorization: `Bearer ${token}` })).rejects.toThrow()
+  })
+
+  it('idpRefusalKind: only an internal error or a lost race is temporary', () => {
+    expect(idpRefusalKind('error')).toBe('unavailable')
+    expect(idpRefusalKind('superseded')).toBe('unavailable')
+    for (const reason of [
+      'epoch',
+      'no_evidence',
+      'refresh_unavailable',
+      'refresh_failed',
+      'no_mapped_role',
+      'stale_evidence'
+    ] as const) {
+      expect(idpRefusalKind(reason)).toBe('invalid')
+    }
   })
 
   it('requireSession middleware attaches res.locals.hubAuth and calls next', async () => {

@@ -1,8 +1,8 @@
 diff --git a/dist/wsLink-BiIe_j6D.mjs b/dist/wsLink-BiIe_j6D.mjs
-index 0b717a323f3d525bbb3d702eb19c0e0a5d8fc1fb..d2a1bee9a66ede26a972882aea88f51413239c84 100644
+index 0b717a323f3d525bbb3d702eb19c0e0a5d8fc1fb..95f67c51f0781271549cbc27e1ef6a51c1ad218a 100644
 --- a/dist/wsLink-BiIe_j6D.mjs
 +++ b/dist/wsLink-BiIe_j6D.mjs
-@@ -504,6 +504,10 @@ var WsClient = class {
+@@ -504,17 +504,25 @@ var WsClient = class {
  		_defineProperty(this, "lazyMode", void 0);
  		_defineProperty(this, "encoder", void 0);
  		_defineProperty(this, "reconnecting", null);
@@ -13,7 +13,23 @@ index 0b717a323f3d525bbb3d702eb19c0e0a5d8fc1fb..d2a1bee9a66ede26a972882aea88f514
  		_defineProperty(this, "nextConnection", null);
  		_defineProperty(this, "retiredConnection", null);
  		_defineProperty(this, "replacementError", null);
-@@ -554,7 +558,13 @@ var WsClient = class {
+ 		_defineProperty(this, "connectionAttemptIndex", 0);
+ 		_defineProperty(this, "connectionRejected", false);
++		// slayzone patch: the socket `onActive` last announced.
++		_defineProperty(this, "announcedWs", null);
+ 		_defineProperty(this, "started", /* @__PURE__ */ new WeakSet());
+ 		this.encoder = (_opts$experimental_en = opts.experimental_encoder) !== null && _opts$experimental_en !== void 0 ? _opts$experimental_en : jsonEncoder;
+ 		this.callbacks = {
+ 			onOpen: opts.onOpen,
+ 			onClose: opts.onClose,
+-			onError: opts.onError
++			onError: opts.onError,
++			// slayzone patch: see `announceActive()`.
++			onActive: opts.onActive
+ 		};
+ 		const lazyOptions = _objectSpread2(_objectSpread2({}, lazyDefaults), opts.lazy);
+ 		this.inactivityTimeout = new ResettableTimeout(() => {
+@@ -554,7 +562,13 @@ var WsClient = class {
  	*/
  	async open() {
  		this.allowReconnect = true;
@@ -28,7 +44,15 @@ index 0b717a323f3d525bbb3d702eb19c0e0a5d8fc1fb..d2a1bee9a66ede26a972882aea88f514
  		this.connectionAttemptIndex = 0;
  		if (this.connectionState.get().state === "idle") callUserCallback(() => this.connectionState.next({
  			type: "state",
-@@ -673,9 +683,10 @@ var WsClient = class {
+@@ -563,6 +577,7 @@ var WsClient = class {
+ 		}));
+ 		try {
+ 			await this.activeConnection.open();
++			this.announceActive();
+ 		} catch (error) {
+ 			this.reconnect(new TRPCWebSocketClosedError({
+ 				message: "Initialization error",
+@@ -673,9 +688,10 @@ var WsClient = class {
  			}));
  		}
  		if (this.reconnecting) return;
@@ -41,7 +65,11 @@ index 0b717a323f3d525bbb3d702eb19c0e0a5d8fc1fb..d2a1bee9a66ede26a972882aea88f514
  				if (this.allowReconnect) {
  					const next = this.createConnection();
  					this.nextConnection = next;
-@@ -698,6 +709,7 @@ var WsClient = class {
+@@ -695,9 +711,11 @@ var WsClient = class {
+ 						this.connectionAttemptIndex = attemptIndex;
+ 						this.replacementError = null;
+ 						this.handOff(previous.ws);
++						this.announceActive();
  					} else await next.close();
  				}
  				this.reconnecting = null;
@@ -49,7 +77,7 @@ index 0b717a323f3d525bbb3d702eb19c0e0a5d8fc1fb..d2a1bee9a66ede26a972882aea88f514
  			} catch (error) {
  				const closedError = new TRPCWebSocketClosedError({
  					message: "Initialization error",
-@@ -709,7 +721,11 @@ var WsClient = class {
+@@ -709,7 +727,11 @@ var WsClient = class {
  					state: "connecting",
  					error: TRPCClientError.from(closedError)
  				}));
@@ -62,7 +90,7 @@ index 0b717a323f3d525bbb3d702eb19c0e0a5d8fc1fb..d2a1bee9a66ede26a972882aea88f514
  			}
  		};
  		this.reconnecting = tryReconnect(this.connectionRejected ? this.connectionAttemptIndex + 1 : 0);
-@@ -721,6 +737,37 @@ var WsClient = class {
+@@ -721,6 +743,63 @@ var WsClient = class {
  	* until the new socket confirms it with `started`; see `confirmMove()`.
  	* Closes the previous socket once nothing is left on it.
  	*/
@@ -76,6 +104,32 @@ index 0b717a323f3d525bbb3d702eb19c0e0a5d8fc1fb..d2a1bee9a66ede26a972882aea88f514
 +		if (!this.reconnecting) return;
 +		if (this.reconnectWake) this.reconnectWake("urgent");
 +		else this.reconnectUrgent = true;
++	}
++	/**
++	* slayzone patch: open a new socket now — what the server's `reconnect` message
++	* does. The current socket keeps serving until the new one is fully open
++	* (`connectionParams` included, read afresh), then every request moves to it.
++	* For a changed credential: `connectionParams` is sent once per socket.
++	*/
++	reconnectNow() {
++		this.reconnect(null);
++		this.wakeReconnect();
++	}
++	/**
++	* slayzone patch: tell `onActive` that a socket became the one serving requests,
++	* fully open (`connectionParams` sent). Fired once per socket: after the first
++	* open, after each reconnect's hand-off, and when a failed replacement hands
++	* back to the socket it was replacing. A request sent from `onActive` goes on
++	* that socket, so it sees what the server made of that socket's credential.
++	*/
++	announceActive() {
++		const ws = this.activeConnection.ws;
++		if (!ws || ws === this.announcedWs || !this.activeConnection.isOpen()) return;
++		this.announcedWs = ws;
++		callUserCallback(() => {
++			var _this$callbacks$onAct, _this$callbacks2;
++			(_this$callbacks$onAct = (_this$callbacks2 = this.callbacks).onActive) === null || _this$callbacks$onAct === void 0 || _this$callbacks$onAct.call(_this$callbacks2);
++		});
 +	}
 +	/**
 +	* slayzone patch: the backoff sleep until `dueAt`. Resolves "timer" when it ran
@@ -100,11 +154,23 @@ index 0b717a323f3d525bbb3d702eb19c0e0a5d8fc1fb..d2a1bee9a66ede26a972882aea88f514
  	handOff(previous) {
  		if (this.connectionState.get().state !== "pending" && this.activeConnection.isOpen()) callUserCallback(() => this.connectionState.next({
  			type: "state",
+@@ -853,7 +932,10 @@ var WsClient = class {
+ 				this.requestManager.requeue(message, ++this.lastRequestId);
+ 				this.flushOutgoing(message, callbacks);
+ 			}
+-			if (restored) this.reconnect(null);
++			if (restored) {
++				this.announceActive();
++				this.reconnect(null);
++			}
+ 		};
+ 		ws.addEventListener("open", () => {
+ 			run(async () => {
 diff --git a/dist/wsLink-BriU1R12.cjs b/dist/wsLink-BriU1R12.cjs
-index c4eda3a529a7bb1b5b3afe1a7b8ee164165a1171..c4ba357f22bc0ce545dde469f7dea596f532698c 100644
+index c4eda3a529a7bb1b5b3afe1a7b8ee164165a1171..a865a7aef4b203ff0c4b562d4e1aa7f53a869276 100644
 --- a/dist/wsLink-BriU1R12.cjs
 +++ b/dist/wsLink-BriU1R12.cjs
-@@ -504,6 +504,10 @@ var WsClient = class {
+@@ -504,17 +504,25 @@ var WsClient = class {
  		require_objectSpread2._defineProperty(this, "lazyMode", void 0);
  		require_objectSpread2._defineProperty(this, "encoder", void 0);
  		require_objectSpread2._defineProperty(this, "reconnecting", null);
@@ -115,7 +181,23 @@ index c4eda3a529a7bb1b5b3afe1a7b8ee164165a1171..c4ba357f22bc0ce545dde469f7dea596
  		require_objectSpread2._defineProperty(this, "nextConnection", null);
  		require_objectSpread2._defineProperty(this, "retiredConnection", null);
  		require_objectSpread2._defineProperty(this, "replacementError", null);
-@@ -554,7 +558,13 @@ var WsClient = class {
+ 		require_objectSpread2._defineProperty(this, "connectionAttemptIndex", 0);
+ 		require_objectSpread2._defineProperty(this, "connectionRejected", false);
++		// slayzone patch: the socket `onActive` last announced.
++		require_objectSpread2._defineProperty(this, "announcedWs", null);
+ 		require_objectSpread2._defineProperty(this, "started", /* @__PURE__ */ new WeakSet());
+ 		this.encoder = (_opts$experimental_en = opts.experimental_encoder) !== null && _opts$experimental_en !== void 0 ? _opts$experimental_en : jsonEncoder;
+ 		this.callbacks = {
+ 			onOpen: opts.onOpen,
+ 			onClose: opts.onClose,
+-			onError: opts.onError
++			onError: opts.onError,
++			// slayzone patch: see `announceActive()`.
++			onActive: opts.onActive
+ 		};
+ 		const lazyOptions = require_objectSpread2._objectSpread2(require_objectSpread2._objectSpread2({}, lazyDefaults), opts.lazy);
+ 		this.inactivityTimeout = new ResettableTimeout(() => {
+@@ -554,7 +562,13 @@ var WsClient = class {
  	*/
  	async open() {
  		this.allowReconnect = true;
@@ -130,7 +212,15 @@ index c4eda3a529a7bb1b5b3afe1a7b8ee164165a1171..c4ba357f22bc0ce545dde469f7dea596
  		this.connectionAttemptIndex = 0;
  		if (this.connectionState.get().state === "idle") callUserCallback(() => this.connectionState.next({
  			type: "state",
-@@ -673,9 +683,10 @@ var WsClient = class {
+@@ -563,6 +577,7 @@ var WsClient = class {
+ 		}));
+ 		try {
+ 			await this.activeConnection.open();
++			this.announceActive();
+ 		} catch (error) {
+ 			this.reconnect(new TRPCWebSocketClosedError({
+ 				message: "Initialization error",
+@@ -673,9 +688,10 @@ var WsClient = class {
  			}));
  		}
  		if (this.reconnecting) return;
@@ -143,7 +233,11 @@ index c4eda3a529a7bb1b5b3afe1a7b8ee164165a1171..c4ba357f22bc0ce545dde469f7dea596
  				if (this.allowReconnect) {
  					const next = this.createConnection();
  					this.nextConnection = next;
-@@ -698,6 +709,7 @@ var WsClient = class {
+@@ -695,9 +711,11 @@ var WsClient = class {
+ 						this.connectionAttemptIndex = attemptIndex;
+ 						this.replacementError = null;
+ 						this.handOff(previous.ws);
++						this.announceActive();
  					} else await next.close();
  				}
  				this.reconnecting = null;
@@ -151,7 +245,7 @@ index c4eda3a529a7bb1b5b3afe1a7b8ee164165a1171..c4ba357f22bc0ce545dde469f7dea596
  			} catch (error) {
  				const closedError = new TRPCWebSocketClosedError({
  					message: "Initialization error",
-@@ -709,7 +721,11 @@ var WsClient = class {
+@@ -709,7 +727,11 @@ var WsClient = class {
  					state: "connecting",
  					error: require_TRPCClientError.TRPCClientError.from(closedError)
  				}));
@@ -164,7 +258,7 @@ index c4eda3a529a7bb1b5b3afe1a7b8ee164165a1171..c4ba357f22bc0ce545dde469f7dea596
  			}
  		};
  		this.reconnecting = tryReconnect(this.connectionRejected ? this.connectionAttemptIndex + 1 : 0);
-@@ -721,6 +737,37 @@ var WsClient = class {
+@@ -721,6 +743,63 @@ var WsClient = class {
  	* until the new socket confirms it with `started`; see `confirmMove()`.
  	* Closes the previous socket once nothing is left on it.
  	*/
@@ -178,6 +272,32 @@ index c4eda3a529a7bb1b5b3afe1a7b8ee164165a1171..c4ba357f22bc0ce545dde469f7dea596
 +		if (!this.reconnecting) return;
 +		if (this.reconnectWake) this.reconnectWake("urgent");
 +		else this.reconnectUrgent = true;
++	}
++	/**
++	* slayzone patch: open a new socket now — what the server's `reconnect` message
++	* does. The current socket keeps serving until the new one is fully open
++	* (`connectionParams` included, read afresh), then every request moves to it.
++	* For a changed credential: `connectionParams` is sent once per socket.
++	*/
++	reconnectNow() {
++		this.reconnect(null);
++		this.wakeReconnect();
++	}
++	/**
++	* slayzone patch: tell `onActive` that a socket became the one serving requests,
++	* fully open (`connectionParams` sent). Fired once per socket: after the first
++	* open, after each reconnect's hand-off, and when a failed replacement hands
++	* back to the socket it was replacing. A request sent from `onActive` goes on
++	* that socket, so it sees what the server made of that socket's credential.
++	*/
++	announceActive() {
++		const ws = this.activeConnection.ws;
++		if (!ws || ws === this.announcedWs || !this.activeConnection.isOpen()) return;
++		this.announcedWs = ws;
++		callUserCallback(() => {
++			var _this$callbacks$onAct, _this$callbacks2;
++			(_this$callbacks$onAct = (_this$callbacks2 = this.callbacks).onActive) === null || _this$callbacks$onAct === void 0 || _this$callbacks$onAct.call(_this$callbacks2);
++		});
 +	}
 +	/**
 +	* slayzone patch: the backoff sleep until `dueAt`. Resolves "timer" when it ran
@@ -202,29 +322,79 @@ index c4eda3a529a7bb1b5b3afe1a7b8ee164165a1171..c4ba357f22bc0ce545dde469f7dea596
  	handOff(previous) {
  		if (this.connectionState.get().state !== "pending" && this.activeConnection.isOpen()) callUserCallback(() => this.connectionState.next({
  			type: "state",
+@@ -853,7 +932,10 @@ var WsClient = class {
+ 				this.requestManager.requeue(message, ++this.lastRequestId);
+ 				this.flushOutgoing(message, callbacks);
+ 			}
+-			if (restored) this.reconnect(null);
++			if (restored) {
++				this.announceActive();
++				this.reconnect(null);
++			}
+ 		};
+ 		ws.addEventListener("open", () => {
+ 			(0, _trpc_server_unstable_core_do_not_import.run)(async () => {
 diff --git a/dist/wsLink-CBFXDQnx.d.cts b/dist/wsLink-CBFXDQnx.d.cts
-index f04b4b60661413425565d66e27ea4c74c7e659f0..866d9368fd35ede8ad0f571b85c0e09c9f6e5098 100644
+index f04b4b60661413425565d66e27ea4c74c7e659f0..fe6b678bbc49ba25f89bbe1d313f2987c480f001 100644
 --- a/dist/wsLink-CBFXDQnx.d.cts
 +++ b/dist/wsLink-CBFXDQnx.d.cts
-@@ -137,6 +137,8 @@ declare class WsClient {
+@@ -45,6 +45,13 @@ interface WebSocketClientOptions extends UrlOptionsWithConnectionParams {
+    * Triggered when a WebSocket connection is established
+    */
+   onOpen?: () => void;
++  /**
++   * slayzone patch: a socket became the one serving requests, fully open
++   * (`connectionParams` sent). Once per socket: first open, each reconnect's
++   * hand-off, and a failed replacement handing back. `onOpen` fires earlier, on
++   * the WebSocket's open event, before `connectionParams` and the hand-off.
++   */
++  onActive?: () => void;
+   /**
+    * Triggered when a WebSocket connection encounters an error
+    */
+@@ -137,6 +144,13 @@ declare class WsClient {
     * Ensures all outgoing and pending requests are properly finalized.
     */
    close(): Promise<void>;
 +  /** SlayZone patch: end the reconnect loop's backoff sleep now; its next attempt is made immediately. */
 +  wakeReconnect(): void;
++  /**
++   * SlayZone patch: open a new socket now (as the server's `reconnect` message does); the
++   * current one serves until it is open, `connectionParams` read afresh.
++   */
++  reconnectNow(): void;
    /**
     * Method to request the server.
     * Handles data transformation, batching of requests, and subscription lifecycle.
 diff --git a/dist/wsLink-DXfg9MiM.d.mts b/dist/wsLink-DXfg9MiM.d.mts
-index 1c32a8005cce070580fec7d1c7b3c4b7df9ea1d4..45615c5e7c50d17b8768234568056238b5459721 100644
+index 1c32a8005cce070580fec7d1c7b3c4b7df9ea1d4..503e1237704374cd19cee47cef658f626f43968a 100644
 --- a/dist/wsLink-DXfg9MiM.d.mts
 +++ b/dist/wsLink-DXfg9MiM.d.mts
-@@ -137,6 +137,8 @@ declare class WsClient {
+@@ -45,6 +45,13 @@ interface WebSocketClientOptions extends UrlOptionsWithConnectionParams {
+    * Triggered when a WebSocket connection is established
+    */
+   onOpen?: () => void;
++  /**
++   * slayzone patch: a socket became the one serving requests, fully open
++   * (`connectionParams` sent). Once per socket: first open, each reconnect's
++   * hand-off, and a failed replacement handing back. `onOpen` fires earlier, on
++   * the WebSocket's open event, before `connectionParams` and the hand-off.
++   */
++  onActive?: () => void;
+   /**
+    * Triggered when a WebSocket connection encounters an error
+    */
+@@ -137,6 +144,13 @@ declare class WsClient {
     * Ensures all outgoing and pending requests are properly finalized.
     */
    close(): Promise<void>;
 +  /** SlayZone patch: end the reconnect loop's backoff sleep now; its next attempt is made immediately. */
 +  wakeReconnect(): void;
++  /**
++   * SlayZone patch: open a new socket now (as the server's `reconnect` message does); the
++   * current one serves until it is open, `connectionParams` read afresh.
++   */
++  reconnectNow(): void;
    /**
     * Method to request the server.
     * Handles data transformation, batching of requests, and subscription lifecycle.

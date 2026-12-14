@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { createTaskMoveSteps, runTaskMove, type TaskMoveJournal } from '@slayzone/task/client'
 import type { TaskMove } from '@slayzone/task-contracts'
 import { matchProjectRef } from '@slayzone/projects-contracts'
-import { useHubOwnershipStore } from '@slayzone/transport/client'
+import { FAIL_WHILE_SIGNED_OUT, useHubOwnershipStore } from '@slayzone/transport/client'
 import { getClientForHub, type TasksTrpcClient } from './trpc'
 
 /**
@@ -295,11 +295,22 @@ export async function syncCrossHubMoves(
   hubName?: (id: string) => string
 ): Promise<void> {
   const seen = new Set<string>()
+  // Hubs whose list did not come: what they hold is not known, so their moves stay.
+  const unanswered = new Set<string>()
   for (const hubId of hubIds) {
     const client = getClientForHub(hubId) as unknown as TasksTrpcClient
+    // A hub signed out of fails at once instead of holding the call until a sign-in
+    // (hubAuthHold.ts): the sync reads hubs one by one, so waiting on one would stop
+    // it — and every later sync — for all of them.
     const moves = await client.taskMoves.list
-      .query({ statuses: ['running', 'paused', 'failed'] })
-      .catch(() => [] as TaskMove[])
+      .query(
+        { statuses: ['running', 'paused', 'failed'] },
+        { context: { [FAIL_WHILE_SIGNED_OUT]: true } }
+      )
+      .catch(() => {
+        unanswered.add(hubId)
+        return [] as TaskMove[]
+      })
     for (const move of moves) {
       if (move.direction !== 'out') continue
       seen.add(move.id)
@@ -397,6 +408,12 @@ export async function syncCrossHubMoves(
   }
   // A move no hub lists as unfinished any more (done or canceled elsewhere).
   for (const [id, tracked] of Object.entries(useTaskMovesStore.getState().moves)) {
-    if (!tracked.running && !seen.has(id) && hubIds.includes(tracked.sourceHubId)) forget(id)
+    if (
+      !tracked.running &&
+      !seen.has(id) &&
+      hubIds.includes(tracked.sourceHubId) &&
+      !unanswered.has(tracked.sourceHubId)
+    )
+      forget(id)
   }
 }

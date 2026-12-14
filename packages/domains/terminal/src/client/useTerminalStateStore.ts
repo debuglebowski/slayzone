@@ -16,7 +16,11 @@ import { create } from 'zustand'
 import { subscribeWithSelector } from 'zustand/middleware'
 import { useShallow } from 'zustand/react/shallow'
 import { useEffect, useMemo } from 'react'
-import { useHubHasFeature, useSubscription } from '@slayzone/transport/client'
+import {
+  FAIL_WHILE_SIGNED_OUT,
+  useHubHasFeature,
+  useSubscription
+} from '@slayzone/transport/client'
 import { getTrpcClient, listHubClients, useTRPC, useTRPCClient } from './trpc'
 import type {
   AgentWaitingOn,
@@ -265,14 +269,17 @@ async function pullReconcile(): Promise<void> {
     // remote task's pty lives on its hub, so its liveness only shows in that
     // hub's sessionList). listHubClients() is [default] when single-hub →
     // byte-identical. Per-hub failures are swallowed so one down hub doesn't
-    // block reconcile for the others.
+    // block reconcile for the others. A hub signed out of fails at once instead
+    // of holding the call until a sign-in (hubAuthHold.ts): waiting would keep
+    // `_reconciling` set, and with it every later reconcile.
     const clients = listHubClients()
+    const noSignInWait = { context: { [FAIL_WHILE_SIGNED_OUT]: true } }
     // A hub that did not answer lists nothing: its sessions are not gone (a
     // brief outage must not turn every dot "dead") — the reconcile is partial.
     let complete = true
     const perHub = await Promise.all(
       (clients.length > 0 ? clients.map((c) => c.client) : [getTrpcClient()]).map((c) =>
-        c.pty.sessionList.query().catch(() => {
+        c.pty.sessionList.query(undefined, noSignInWait).catch(() => {
           complete = false
           return [] as Array<{
             sessionId: string

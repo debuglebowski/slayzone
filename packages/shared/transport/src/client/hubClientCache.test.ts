@@ -3,10 +3,11 @@
  *
  * The case this file exists for: a hub's bearer token can only ever arrive AFTER
  * that hub has been added, because signing in requires a row to sign in to. The
- * add already opened the socket, so a cache keyed on id alone hands back the
- * untokened client forever and the hub stays permanently unauthenticated —
- * silently, since `connectionParams` is only sent at connect time. That was a
- * real break of `HubsSettingsTab.signIn()`'s no-relaunch path.
+ * add already opened the socket, and `connectionParams` is only sent at connect
+ * time — so a client that read its token once would stay unauthenticated forever
+ * (a real break of `HubsSettingsTab.signIn()`'s no-relaunch path). A hub's socket
+ * reads the token at every connect and opens a new one as soon as it changes,
+ * keeping the client — and every subscription and query on it.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -15,7 +16,7 @@ const closed: string[] = []
 let wsSeq = 0
 
 vi.mock('@trpc/client', () => ({
-  createWSClient: vi.fn((opts: { url: string; connectionParams?: unknown }) => {
+  createWSClient: vi.fn((opts: { url: string; connectionParams?: unknown; onActive?: unknown }) => {
     const id = `ws-${++wsSeq}`
     return {
       id,
@@ -23,7 +24,9 @@ vi.mock('@trpc/client', () => ({
       // Recorded so a test can assert the token actually reached the socket
       // rather than merely being stored beside it.
       connectionParams: opts.connectionParams,
+      onActive: opts.onActive,
       close: vi.fn(() => closed.push(id)),
+      reconnectNow: vi.fn(),
       connectionState: { subscribe: vi.fn() }
     }
   }),
@@ -37,17 +40,35 @@ vi.mock('@slayzone/trpc-server/wire', () => ({ wireSuperjson: {} }))
 vi.mock('./connectDeadlineLink', () => ({ connectDeadlineLink: vi.fn(() => ({})) }))
 vi.mock('./compactBytesLink', () => ({ compactBytesLink: vi.fn(() => ({})) }))
 
-const { getOrCreateHubClient, closeHubClient, getHubClient, _resetHubClients } = await import(
-  './runtime'
-)
+const {
+  getOrCreateHubClient,
+  closeHubClient,
+  getHubClient,
+  _resetHubClients,
+  hubSignInOf,
+  subscribeHubClients
+} = await import('./runtime')
 
 const URL_A = 'ws://127.0.0.1:9001/trpc'
 
+type FakeWs = {
+  connectionParams?: () => Promise<Record<string, string>>
+  onActive?: () => void
+  reconnectNow: ReturnType<typeof vi.fn>
+}
+
+/** What the next socket of this client would send as `connectionParams` (null: none). */
+async function sentParams(ws: unknown): Promise<Record<string, string> | null> {
+  const params = (ws as FakeWs).connectionParams
+  return params ? await params() : null
+}
+
 /** The token a socket was actually opened with, read back off the fake. */
 async function openedToken(ws: unknown): Promise<string | undefined> {
-  const params = (ws as { connectionParams?: () => Promise<{ token: string }> }).connectionParams
-  return params ? (await params()).token : undefined
+  return (await sentParams(ws))?.token
 }
+
+const reconnects = (ws: unknown): number => (ws as FakeWs).reconnectNow.mock.calls.length
 
 beforeEach(() => {
   _resetHubClients()
@@ -62,25 +83,53 @@ describe('getOrCreateHubClient', () => {
     expect(closed).toHaveLength(0)
   })
 
-  it('rebuilds — and closes the old socket — when a token first arrives', async () => {
+  it('a token that first arrives goes on a new socket of the SAME client', async () => {
     // Exactly the add-then-sign-in order: added untokened, token arrives later.
     const untokened = getOrCreateHubClient({ id: 'remote-b', url: URL_A })
-    expect(await openedToken(untokened.wsClient)).toBeUndefined()
+    // Asks the hub to close a refused socket: the client holds its calls (hubAuthHold).
+    expect(await sentParams(untokened.wsClient)).toEqual({ authClose: '1' })
 
     const authed = getOrCreateHubClient({ id: 'remote-b', url: URL_A, token: 'fresh' })
-    expect(authed).not.toBe(untokened)
-    expect(await openedToken(authed.wsClient)).toBe('fresh')
-    // The stranded socket must not be left dangling — it would keep reconnecting
-    // unauthenticated alongside the good one.
-    expect(closed).toHaveLength(1)
+    expect(authed).toBe(untokened)
+    expect(authed.token).toBe('fresh')
+    expect(await sentParams(authed.wsClient)).toEqual({ token: 'fresh', authClose: '1' })
+    // A new socket now; the old one serves until it is open (tRPC hand-off).
+    expect(reconnects(authed.wsClient)).toBe(1)
+    expect(closed).toHaveLength(0)
   })
 
-  it('rebuilds when a token changes or is cleared', () => {
+  it('a changed or cleared token reconnects the same client', async () => {
     const a = getOrCreateHubClient({ id: 'remote-b', url: URL_A, token: 't1' })
     const b = getOrCreateHubClient({ id: 'remote-b', url: URL_A, token: 't2' })
-    expect(b).not.toBe(a)
+    expect(b).toBe(a)
+    expect(await openedToken(b.wsClient)).toBe('t2')
     const c = getOrCreateHubClient({ id: 'remote-b', url: URL_A })
-    expect(c).not.toBe(b)
+    expect(c).toBe(a)
+    expect(c.token).toBeUndefined()
+    expect(await openedToken(c.wsClient)).toBeUndefined()
+    expect(reconnects(a.wsClient)).toBe(2)
+  })
+
+  it('a socket that opened with a token changed meanwhile is replaced once it serves', async () => {
+    const hub = getOrCreateHubClient({ id: 'remote-b', url: URL_A, token: 't1' })
+    const ws = hub.wsClient as unknown as FakeWs
+    // A connect read t1; the token changes before that socket is the active one.
+    await sentParams(ws)
+    getOrCreateHubClient({ id: 'remote-b', url: URL_A, token: 't2' })
+    expect(reconnects(ws)).toBe(1)
+    ws.onActive?.()
+    expect(reconnects(ws)).toBe(2)
+    // The next socket carries t2: nothing more to do.
+    await sentParams(ws)
+    ws.onActive?.()
+    expect(reconnects(ws)).toBe(2)
+  })
+
+  it('a hub socket holds its calls while signed out; the default hub has no hold', () => {
+    const remote = getOrCreateHubClient({ id: 'remote-b', url: URL_A, token: 't1' })
+    expect(hubSignInOf(remote.client)?.state()).toBe('open')
+    const local = getOrCreateHubClient({ id: 'local', url: URL_A, isDefault: true })
+    expect(hubSignInOf(local.client)).toBeNull()
   })
 
   it('never rebuilds the DEFAULT hub', () => {
@@ -92,11 +141,28 @@ describe('getOrCreateHubClient', () => {
     expect(closed).toHaveLength(0)
   })
 
-  it('keeps hubs isolated — a rebuild of one leaves the other alone', () => {
+  it('keeps hubs isolated — a token change of one leaves the other alone', () => {
     const other = getOrCreateHubClient({ id: 'remote-c', url: URL_A, token: 'keep' })
     getOrCreateHubClient({ id: 'remote-b', url: URL_A })
     getOrCreateHubClient({ id: 'remote-b', url: URL_A, token: 'new' })
     expect(getOrCreateHubClient({ id: 'remote-c', url: URL_A, token: 'keep' })).toBe(other)
+  })
+})
+
+describe('subscribeHubClients', () => {
+  it('tells of a hub client created or closed, not of a token change (same client)', () => {
+    let changes = 0
+    const stop = subscribeHubClients(() => changes++)
+    getOrCreateHubClient({ id: 'remote-b', url: URL_A })
+    expect(changes).toBe(1)
+    getOrCreateHubClient({ id: 'remote-b', url: URL_A, token: 't1' })
+    getOrCreateHubClient({ id: 'remote-b', url: URL_A, token: 't1' })
+    expect(changes).toBe(1)
+    closeHubClient('remote-b')
+    expect(changes).toBe(2)
+    stop()
+    getOrCreateHubClient({ id: 'remote-b', url: URL_A })
+    expect(changes).toBe(2)
   })
 })
 

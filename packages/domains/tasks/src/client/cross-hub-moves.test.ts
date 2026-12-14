@@ -7,10 +7,19 @@ import type { TaskMove } from '@slayzone/task-contracts'
 
 const calls: string[] = []
 let moves: TaskMove[] = []
+/** The source hub's list fails (down, or signed out: its calls fail at once). */
+let listFails = false
+const listContexts: unknown[] = []
 
 const source = {
   taskMoves: {
-    list: { query: async () => moves },
+    list: {
+      query: async (_input: unknown, opts?: { context?: unknown }) => {
+        listContexts.push(opts?.context)
+        if (listFails) throw new Error('signed out of this hub; sign in again')
+        return moves
+      }
+    },
     clearAction: { mutate: async () => undefined },
     fail: {
       mutate: async (input: { error: string }) => {
@@ -42,10 +51,11 @@ vi.mock('@slayzone/task/client', () => ({
   }
 }))
 vi.mock('@slayzone/transport/client', () => ({
+  FAIL_WHILE_SIGNED_OUT: 'failWhileSignedOut',
   useHubOwnershipStore: { getState: () => ({}) }
 }))
 
-const { syncCrossHubMoves } = await import('./cross-hub-moves')
+const { syncCrossHubMoves, useTaskMovesStore } = await import('./cross-hub-moves')
 
 const move = (over: Partial<TaskMove>): TaskMove =>
   ({
@@ -67,6 +77,8 @@ const hubName = (id: string) => (id === 'local' ? 'Local' : 'Remote')
 
 beforeEach(() => {
   calls.length = 0
+  listFails = false
+  listContexts.length = 0
 })
 
 describe('syncCrossHubMoves: a move requested from another client', () => {
@@ -81,5 +93,21 @@ describe('syncCrossHubMoves: a move requested from another client', () => {
     await syncCrossHubMoves(['remote', 'local'], hubName)
     expect(calls).toContain('resolveTarget:p-local')
     expect(calls.some((c) => c.startsWith('fail:'))).toBe(false)
+  })
+})
+
+describe('syncCrossHubMoves: a hub that does not answer', () => {
+  it("never waits on a hub signed out of, and keeps that hub's moves", async () => {
+    moves = [move({ status: 'paused', runnerRequested: false })]
+    await syncCrossHubMoves(['remote'], hubName)
+    expect(useTaskMovesStore.getState().moves.m1).toBeDefined()
+    listFails = true
+    await syncCrossHubMoves(['remote'], hubName)
+    expect(listContexts.at(-1)).toEqual({ failWhileSignedOut: true })
+    expect(useTaskMovesStore.getState().moves.m1).toBeDefined()
+    listFails = false
+    moves = []
+    await syncCrossHubMoves(['remote'], hubName)
+    expect(useTaskMovesStore.getState().moves.m1).toBeUndefined()
   })
 })

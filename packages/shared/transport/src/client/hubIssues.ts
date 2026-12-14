@@ -9,8 +9,10 @@ import {
 } from '@slayzone/trpc-server/api-version'
 import type { ConnectionStateSource } from './connectDeadlineLink'
 import { useFederationOrNull, type ResolvedHub } from './FederationProvider'
+import { signInStateOf } from './hubAuthHold'
 import { rememberDescribe } from './hubCapabilities'
 import { incompatibilityMessage } from './hubCompatLink'
+import { hubSignInOf } from './runtime'
 
 /**
  * What is wrong with a hub connection, for the app-wide banner (one per hub):
@@ -19,7 +21,10 @@ import { incompatibilityMessage } from './hubCompatLink'
  *   `since` is its first failure, `detail` the error that ended the last attempt.
  * - `signin`: the socket is open but the hub, which requires login, resolved no
  *   account for it — the stored sign-in is gone (expired, revoked by Entra, never
- *   made). Every call there is refused while the socket itself looks healthy.
+ *   made). The hub's calls wait for a sign-in (`hubAuthHold.ts`).
+ * - `verifying`: the socket is open but the hub could not check its sign-in yet (its
+ *   identity provider did not answer). The hub checks again and has the app
+ *   reconnect once it verifies; calls wait meanwhile. Nothing for the user to do.
  * - `error`: the socket is open but the hub cannot answer `hub.describe`, the one
  *   call every hub serves to anyone — something is wrong beyond sign-in.
  * - `incompatible`: the hub answered, but it and this app cannot work together
@@ -35,6 +40,7 @@ import { incompatibilityMessage } from './hubCompatLink'
 export type HubIssue =
   | { kind: 'unreachable'; since: number; detail: string }
   | { kind: 'signin'; since: number; detail: string }
+  | { kind: 'verifying'; since: number; detail: string }
   | { kind: 'error'; since: number; detail: string }
   | {
       kind: 'incompatible'
@@ -48,18 +54,14 @@ export type HubIssue =
  *  longer than a reconnect blip or the local hub's boot. */
 export const HUB_ISSUE_GRACE_MS = 5_000
 
-/** The fields of `hub.describe` read here; a hub older than them sends none. */
-type DescribeAnswer = { authRequired?: boolean; scopes?: readonly string[] | null } | null
-
 /**
- * Did the hub find no account on this socket? `scopes` is null when the hub's gate
- * is off OR when the socket has no principal, so only `authRequired` tells them
- * apart. A hub too old to send `scopes` is not called signed out.
+ * Did the hub find no account on this socket? A hub that reports `auth` says so
+ * outright (`refused`, `none`). For an older one: `scopes` is null when the hub's
+ * gate is off OR when the socket has no principal, so only `authRequired` tells them
+ * apart, and a hub too old to send `scopes` is not called signed out.
  */
 export function isSignedOutDescribe(answer: unknown): boolean {
-  if (!answer || typeof answer !== 'object') return false
-  const d = answer as NonNullable<DescribeAnswer>
-  return d.authRequired === true && 'scopes' in d && d.scopes === null
+  return signInStateOf(answer) === 'signed-out'
 }
 
 /** What a `hub.describe` answer on an open socket says about the connection. */
@@ -78,11 +80,18 @@ function healthFromDescribe(answer: unknown): HubHealth {
       side: incompatible.side,
       release: info.release
     }
-  if (isSignedOutDescribe(answer))
+  const signIn = signInStateOf(answer)
+  if (signIn === 'signed-out')
     return {
       kind: 'signin',
       since: Date.now(),
       detail: 'The hub requires sign-in and holds none for this app.'
+    }
+  if (signIn === 'verifying')
+    return {
+      kind: 'verifying',
+      since: Date.now(),
+      detail: 'The hub could not check this app’s sign-in yet; it retries on its own.'
     }
   return {
     kind: 'ok',
@@ -113,6 +122,12 @@ export interface WatchHubHealthOptions {
   source: ConnectionStateSource
   /** Ask the hub `hub.describe` over this same socket. */
   describe: () => Promise<unknown>
+  /**
+   * `hub.describe` answers asked elsewhere about the socket serving now — one that
+   * replaced an open socket (tRPC hands off without the state leaving `pending`), so
+   * the watch never asks about it itself. Returns the stop function.
+   */
+  answers?: (onAnswer: (answer: unknown) => void) => () => void
   onHealth: (health: HubHealth | null) => void
   graceMs?: number
 }
@@ -199,10 +214,14 @@ export function watchHubHealth(opts: WatchHubHealthOptions): () => void {
 
   onState(opts.source.get())
   const subscription = opts.source.subscribe({ next: onState })
+  const stopAnswers = opts.answers?.((answer) => {
+    if (wasOpen) report(healthFromDescribe(answer))
+  })
   return () => {
     stopped = true
     clearGrace()
     subscription.unsubscribe()
+    stopAnswers?.()
   }
 }
 
@@ -214,6 +233,7 @@ export function issueOf(health: HubHealth | null | undefined): HubIssue | null {
 export interface WatchHubIssueOptions {
   source: ConnectionStateSource
   describe: () => Promise<unknown>
+  answers?: WatchHubHealthOptions['answers']
   onIssue: (issue: HubIssue | null) => void
   graceMs?: number
 }
@@ -224,6 +244,7 @@ export function watchHubIssue(opts: WatchHubIssueOptions): () => void {
   return watchHubHealth({
     source: opts.source,
     describe: opts.describe,
+    answers: opts.answers,
     graceMs: opts.graceMs,
     onHealth: (health) => {
       const issue = issueOf(health)
@@ -244,9 +265,10 @@ interface HealthFeed {
 
 /**
  * One watch per hub client, however many surfaces read it (the banner, the hub's card
- * in Settings): one `hub.describe` per socket open. Keyed by the client object, which
- * a new token replaces (`getOrCreateHubClient`), so a feed never outlives its
- * credential. Watches only while someone listens; restarts from not-known.
+ * in Settings): one `hub.describe` per socket open. A hub with a sign-in hold
+ * (`hubAuthHold.ts`) is asked through it — the hold asks every socket that starts
+ * serving, a new token's included, and the feed takes each answer. Watches only while
+ * someone listens; restarts from not-known.
  */
 const feeds = new WeakMap<object, HealthFeed>()
 
@@ -257,6 +279,7 @@ function healthFeedOf(ws: ResolvedHub['ws']): HealthFeed {
   let value: HubHealth | null = null
   let stop: (() => void) | null = null
   const client = ws.client as unknown as HubDescribeClient
+  const hold = hubSignInOf(ws.client)
   const feed: HealthFeed = {
     get: () => value,
     subscribe: (onChange) => {
@@ -266,11 +289,15 @@ function healthFeedOf(ws: ResolvedHub['ws']): HealthFeed {
           source: ws.wsClient.connectionState,
           // Every fresh answer also becomes the one the capability checks and the
           // compat link read: a hub upgraded behind this socket is seen at its reopen.
-          describe: () =>
-            client.hub.describe.query().then((answer) => {
-              rememberDescribe(ws.client, answer)
-              return answer
-            }),
+          // (The hold's own asks do the same.)
+          describe: hold
+            ? hold.check
+            : () =>
+                client.hub.describe.query().then((answer) => {
+                  rememberDescribe(ws.client, answer)
+                  return answer
+                }),
+          ...(hold ? { answers: hold.subscribeAnswers } : {}),
           onHealth: (health) => {
             value = health
             for (const listener of listeners) listener()

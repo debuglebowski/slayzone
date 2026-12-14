@@ -152,6 +152,11 @@ export const SECURITY_EVENTS = [
   /** T-104: an id that is not one plain path segment, or a path outside its base dir,
    *  refused before any disk access (`safe-path.ts`); `detail.code`, `detail.kind`. */
   'hub.path.refused',
+  /** A `/trpc` socket closed (level info): `detail.code`, `detail.reason`, `detail.durationMs`
+   *  (since it opened), `detail.auth` (what its credential was: signed-in, none, refused,
+   *  pending), `detail.windowId`. The hub's view of every drop, which a gateway's access log
+   *  does not record. */
+  'hub.trpc.socket.closed',
   // T-12 (added): the hourly Entra re-check (hub-auth `entra-recheck.ts`).
   /** `denied`: Entra refused an account's refresh token (or it holds no app role any
    *  more) and its sessions were revoked; `failure` (level info, once per outage): Entra

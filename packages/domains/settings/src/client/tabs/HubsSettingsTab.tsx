@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   electronBootstrap,
-  useHubRegistryStore,
   useFederationOrNull,
   useHubHealth,
   HubScope
@@ -282,14 +281,15 @@ export function HubsSettingsTab({
     </DropdownMenuCheckboxItem>
   )
 
-  /** The bearer just stored for `hubId`: mark it signed in, hand it to the live registry. */
-  const signedIn = async (hubId: string): Promise<void> => {
+  /**
+   * The bearer just stored for `hubId`: mark it signed in. Main tells every window the
+   * token changed; each moves its sockets to that hub onto it (`seedHubRegistry`).
+   */
+  const signedIn = (hubId: string): void => {
     setSignInState({ kind: 'ok' })
     setAuthedHubIds((prev) => new Set(prev).add(hubId))
     const hub = remotes.find((h) => h.id === hubId)
     if (hub) checkSession(hub)
-    const tokens = await electronBootstrap.getHubTokens()
-    useHubRegistryStore.getState().setTokens(tokens)
   }
 
   // Entra hub: the hub's page opens in the system browser, where the person signs in
@@ -313,7 +313,7 @@ export function HubsSettingsTab({
     const result = await electronBootstrap.hubDeviceLoginWait({ flowId: started.flowId })
     if (result.ok) {
       setDeviceSignIn({ kind: 'idle' })
-      await signedIn(hub.id)
+      signedIn(hub.id)
     } else {
       setDeviceSignIn({ kind: 'fail', error: result.error })
     }
@@ -331,11 +331,10 @@ export function HubsSettingsTab({
     })
     if (result.ok) {
       setPassword('')
-      // Pushes the freshly-stored token into the live registry too — a hub
-      // added this session (see save()'s isAddOnly path) is already dialed
-      // after the window reload, and FederationProvider needs the token
-      // without a relaunch.
-      await signedIn(hub.id)
+      // Main stored the token and tells every window: a hub added this session (see
+      // save()'s isAddOnly path) is already dialed after the window reload, and its
+      // socket moves onto the token without a relaunch.
+      signedIn(hub.id)
     } else {
       setSignInState({ kind: 'fail', error: result.error })
     }

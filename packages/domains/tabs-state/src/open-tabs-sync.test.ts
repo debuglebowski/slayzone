@@ -110,9 +110,18 @@ describe('orderToPush: this client’s order of the hub’s tabs, after the merg
 
 // ── the running sync, against a fake hub and a fake tab bar ──────────────────
 
+type SubHandlers = {
+  onStarted?: () => void
+  onData?: () => void
+  onError?: (err: unknown) => void
+  onComplete?: () => void
+}
+
 function fakeHub(initial: string[] = []) {
   let list = [...initial]
-  const subs: { onStarted?: () => void; onData?: () => void }[] = []
+  const subs: SubHandlers[] = []
+  const live = new Set<SubHandlers>()
+  let subscribed = 0
   const calls: string[] = []
   const client = {
     openTabs: {
@@ -139,9 +148,11 @@ function fakeHub(initial: string[] = []) {
         }
       },
       onChanged: {
-        subscribe: (_: unknown, handlers: { onStarted?: () => void; onData?: () => void }) => {
+        subscribe: (_: unknown, handlers: SubHandlers) => {
+          subscribed++
           subs.push(handlers)
-          return { unsubscribe: () => {} }
+          live.add(handlers)
+          return { unsubscribe: () => live.delete(handlers) }
         }
       }
     }
@@ -159,6 +170,42 @@ function fakeHub(initial: string[] = []) {
     },
     connect() {
       for (const s of subs) s.onStarted?.()
+    },
+    /** How many times `onChanged` was subscribed. */
+    get subscribed() {
+      return subscribed
+    },
+    /** Subscriptions not unsubscribed. */
+    get live() {
+      return live.size
+    },
+    /** Every live subscription errors (an older hub: NOT_FOUND; a dropped socket). */
+    fail(err: unknown = new Error('No "subscription"-procedure on path "openTabs.onChanged"')) {
+      for (const s of [...live]) {
+        live.delete(s)
+        s.onError?.(err)
+      }
+    },
+    /** Every live subscription completes (its client was closed). */
+    complete() {
+      for (const s of [...live]) {
+        live.delete(s)
+        s.onComplete?.()
+      }
+    }
+  }
+}
+
+/** The hub registry's change event, driven by the test. */
+function registryEvents() {
+  const listeners = new Set<() => void>()
+  return {
+    onHubsChanged: (l: () => void) => {
+      listeners.add(l)
+      return () => listeners.delete(l)
+    },
+    changed() {
+      for (const l of listeners) l()
     }
   }
 }
@@ -420,17 +467,136 @@ describe('startOpenTabsSync: hubs that appear later', () => {
     try {
       const hub = fakeHub(['ipad-1'])
       const desk = fakeDesktop([], {})
+      const registry = registryEvents()
       let ready = false
       const stop = startOpenTabsSync(desk.host, {
         hubIds: () => (ready ? ['h'] : []),
-        clientOf: () => hub.client
+        clientOf: () => hub.client,
+        onHubsChanged: registry.onHubsChanged
       })
       ready = true
-      await vi.advanceTimersByTimeAsync(1_500)
+      registry.changed()
       hub.connect()
       await vi.advanceTimersByTimeAsync(10)
       expect(desk.tabs.map((t) => t.taskId)).toEqual(['ipad-1'])
       stop()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('nothing polls: an idle sync makes no new subscription', async () => {
+    vi.useFakeTimers()
+    try {
+      const hub = fakeHub()
+      const desk = fakeDesktop([], {})
+      const stop = startOpenTabsSync(desk.host, {
+        hubIds: () => ['h'],
+        clientOf: () => hub.client,
+        onHubsChanged: registryEvents().onHubsChanged
+      })
+      hub.connect()
+      await vi.advanceTimersByTimeAsync(10 * 60_000)
+      expect(hub.subscribed).toBe(1)
+      stop()
+      expect(hub.live).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('a hub replaced by a new client is watched on it; the old subscription ends', async () => {
+    vi.useFakeTimers()
+    try {
+      const first = fakeHub(['a'])
+      const second = fakeHub(['a', 'b'])
+      let current = first
+      const desk = fakeDesktop([], {})
+      const registry = registryEvents()
+      const stop = startOpenTabsSync(desk.host, {
+        hubIds: () => ['h'],
+        clientOf: () => current.client,
+        onHubsChanged: registry.onHubsChanged
+      })
+      first.connect()
+      await vi.advanceTimersByTimeAsync(10)
+      current = second
+      registry.changed()
+      expect(first.live).toBe(0)
+      second.connect()
+      await vi.advanceTimersByTimeAsync(10)
+      expect(desk.tabs.map((t) => t.taskId)).toEqual(['a', 'b'])
+      stop()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('a hub that left is no longer watched', () => {
+    const hub = fakeHub()
+    const registry = registryEvents()
+    let listed = ['h']
+    const stop = startOpenTabsSync(fakeDesktop([], {}).host, {
+      hubIds: () => listed,
+      clientOf: (id) => (listed.includes(id) ? hub.client : null),
+      onHubsChanged: registry.onHubsChanged
+    })
+    expect(hub.live).toBe(1)
+    listed = []
+    registry.changed()
+    expect(hub.live).toBe(0)
+    stop()
+  })
+})
+
+describe('startOpenTabsSync: a subscription that ends', () => {
+  test('one that errors (an older hub) is subscribed again on a backoff, never every second', async () => {
+    vi.useFakeTimers()
+    try {
+      const hub = fakeHub()
+      const stop = startOpenTabsSync(fakeDesktop([], {}).host, {
+        hubIds: () => ['h'],
+        clientOf: () => hub.client,
+        onHubsChanged: registryEvents().onHubsChanged
+      })
+      const attemptsAt: number[] = []
+      for (let second = 0; second <= 200; second++) {
+        if (hub.live) hub.fail()
+        attemptsAt.push(hub.subscribed)
+        await vi.advanceTimersByTimeAsync(1_000)
+      }
+      // 1s, 2s, 4s, … capped at 60s: 1 + 1+2+4+8+16+32+60+60 ≈ 184s → 9 subscriptions.
+      expect(hub.subscribed).toBe(9)
+      // Retried at 1s, then 3s, 7s, …
+      expect(attemptsAt.slice(0, 8)).toEqual([1, 2, 2, 3, 3, 3, 3, 4])
+      stop()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('one that completes is subscribed again; a start resets the backoff', async () => {
+    vi.useFakeTimers()
+    try {
+      const hub = fakeHub()
+      const stop = startOpenTabsSync(fakeDesktop([], {}).host, {
+        hubIds: () => ['h'],
+        clientOf: () => hub.client,
+        onHubsChanged: registryEvents().onHubsChanged
+      })
+      hub.fail()
+      await vi.advanceTimersByTimeAsync(1_000)
+      hub.fail()
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(hub.subscribed).toBe(3)
+      hub.connect()
+      hub.complete()
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(hub.subscribed).toBe(4)
+      stop()
+      hub.fail()
+      await vi.advanceTimersByTimeAsync(120_000)
+      expect(hub.subscribed).toBe(4)
     } finally {
       vi.useRealTimers()
     }

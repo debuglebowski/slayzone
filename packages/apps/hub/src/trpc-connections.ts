@@ -23,15 +23,40 @@
  *     on the new socket. So no socket outlives its account's role evidence.
  * A closed client reconnects as it does after any drop and is then unauthenticated.
  *
- * Only authenticated sockets are tracked: on a hub with login off (the desktop app's)
+ * PENDING SOCKETS ({@link TrpcConnectionRegistry.trackPending}): a socket whose credential
+ * could not be checked when it opened (the session store threw, the IdP gate failed
+ * internally) holds no account yet; it is re-checked at {@link PENDING_RECHECK_FIRST_MS},
+ * doubling to {@link PENDING_RECHECK_MAX_MS}, until the credential verifies (the client is
+ * asked to reconnect, and its new socket is authorized) or is found gone.
+ *
+ * Only authenticated (or pending) sockets are tracked: on a hub with login off (the desktop app's)
  * no principal is ever resolved, so nothing is tracked and no timer exists. The timer
  * starts with the first tracked socket and stops with the last.
  *
  * @module hub/trpc-connections
  */
+import { SESSION_ENDED_CLOSE_CODE } from '@slayzone/trpc-server/connection-auth'
 
 /** Close code for a socket whose session ended (4000-4999 is the application range). */
-export const SESSION_ENDED_CLOSE_CODE = 4401
+export { SESSION_ENDED_CLOSE_CODE }
+
+/** First re-check of a socket whose credential could not be checked (`trackPending`). */
+export const PENDING_RECHECK_FIRST_MS = 30 * 1000
+/** Longest wait between two re-checks of such a socket. */
+export const PENDING_RECHECK_MAX_MS = 15 * 60 * 1000
+
+/** What re-checking a pending socket's credential found. */
+export type PendingRecheck = 'principal' | 'refused' | 'unavailable'
+
+/** What to do once a pending socket's credential resolves either way. */
+export interface PendingSocketHandlers {
+  /** Resolve the socket's credential again. A throw counts as `unavailable`. */
+  recheck: () => Promise<PendingRecheck>
+  /** It verifies now: the socket should reconnect to be authorized. */
+  onProven: () => void
+  /** It is gone: the socket's calls are refused as signed out from now on. */
+  onRefused: () => void
+}
 
 /** How often each open socket's credential is resolved again. */
 export const REVALIDATE_INTERVAL_MS = 15 * 60 * 1000
@@ -82,6 +107,13 @@ export interface TrpcConnectionRegistry {
    * its credential, resolved again, re-proved the account.
    */
   setDeadline(deadlineMs: (userId: string) => number | null): void
+  /**
+   * Track a socket whose presented credential could not be checked yet: re-check it on
+   * a backoff until it resolves (see the module note). Forgotten when the socket closes.
+   */
+  trackPending(socket: TrackedSocket, handlers: PendingSocketHandlers): void
+  /** Open sockets still waiting for their credential to be checked. */
+  pendingCount(): number
   /** Clear the timer and forget every socket (closes none). */
   stop(): void
 }
@@ -100,6 +132,47 @@ export function createTrpcConnectionRegistry(
   let timer: unknown = null
   let sweeping = false
   let deadlineOf: ((userId: string) => number | null) | null = null
+  /** Pending sockets: their next re-check timer and the wait it was armed with. */
+  const pending = new Map<TrackedSocket, { handle: unknown; waitMs: number }>()
+
+  const forgetPending = (socket: TrackedSocket): void => {
+    const entry = pending.get(socket)
+    if (!entry) return
+    timers.clearTimeout(entry.handle)
+    pending.delete(socket)
+  }
+
+  const armPending = (socket: TrackedSocket, handlers: PendingSocketHandlers, waitMs: number) => {
+    const handle = timers.setTimeout(() => void recheckPending(socket, handlers), waitMs)
+    ;(handle as { unref?: () => void } | null)?.unref?.()
+    pending.set(socket, { handle, waitMs })
+  }
+
+  const recheckPending = async (
+    socket: TrackedSocket,
+    handlers: PendingSocketHandlers
+  ): Promise<void> => {
+    let outcome: PendingRecheck
+    try {
+      outcome = await handlers.recheck()
+    } catch {
+      outcome = 'unavailable'
+    }
+    const entry = pending.get(socket)
+    // Closed (or the registry stopped) while the check ran: nothing to tell.
+    if (!entry || socket.readyState >= CLOSING) return
+    if (outcome === 'unavailable') {
+      armPending(socket, handlers, Math.min(entry.waitMs * 2, PENDING_RECHECK_MAX_MS))
+      return
+    }
+    pending.delete(socket)
+    try {
+      if (outcome === 'principal') handlers.onProven()
+      else handlers.onRefused()
+    } catch {
+      // The socket is gone or closing; its client reconnects either way.
+    }
+  }
 
   const clearDeadline = (socket: TrackedSocket): void => {
     const entry = sockets.get(socket)
@@ -217,6 +290,14 @@ export function createTrpcConnectionRegistry(
       for (const entry of sockets.values()) if (entry.userId === userId) n++
       return n
     },
+    trackPending(socket, handlers) {
+      if (socket.readyState >= CLOSING || pending.has(socket)) return
+      socket.once('close', () => forgetPending(socket))
+      armPending(socket, handlers, PENDING_RECHECK_FIRST_MS)
+    },
+    pendingCount() {
+      return pending.size
+    },
     setDeadline(fn) {
       deadlineOf = fn
       for (const socket of sockets.keys()) armDeadline(socket)
@@ -225,6 +306,7 @@ export function createTrpcConnectionRegistry(
       stopTimer()
       for (const socket of sockets.keys()) clearDeadline(socket)
       sockets.clear()
+      for (const socket of [...pending.keys()]) forgetPending(socket)
     }
   }
 }

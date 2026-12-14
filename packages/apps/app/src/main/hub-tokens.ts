@@ -28,6 +28,19 @@ const FILE_NAME = 'client.tokens.json'
 const LEGACY_FILE_NAME = 'hub-tokens.json'
 
 let cipher: TokenCipher | null = null
+const changeListeners = new Set<(hubId: string) => void>()
+
+/**
+ * Hear every write of a hub's token (signed in, signed in again, cleared), once it is
+ * on disk. Every write goes through {@link setHubToken}, whichever flow made it (a
+ * sign-in dialog, device sign-in, `app:set-hub-token`), so main tells every window
+ * from here: each window's open sockets to that hub move to the new token
+ * (`getOrCreateHubClient`) without a reload. Returns the stop function.
+ */
+export function onHubTokenChanged(listener: (hubId: string) => void): () => void {
+  changeListeners.add(listener)
+  return () => changeListeners.delete(listener)
+}
 
 /** Inject the Electron safeStorage cipher (main boot). Absent → tokens disabled. */
 export function setHubTokenCipher(c: TokenCipher | null): void {
@@ -99,6 +112,13 @@ export async function setHubToken(
   if (blob) data[hubId] = blob
   else delete data[hubId]
   writeRaw(dir, data)
+  for (const listener of [...changeListeners]) {
+    try {
+      listener(hubId)
+    } catch {
+      // A listener's failure is not the write's: the token is stored.
+    }
+  }
 }
 
 /** Decrypt a hub's token, or null when absent / undecryptable. */

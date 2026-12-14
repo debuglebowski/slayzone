@@ -1,6 +1,13 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { formatDateTime } from '@slayzone/date-format'
+import {
+  hubSocketCloses,
+  subscribeHubSocketCloses,
+  useHubRegistryStore
+} from '@slayzone/transport/client'
 import { directLinkStatus, directUseCounts } from '@slayzone/transport/direct-client'
 import { describeDirectLink } from './direct-link-status'
+import { describeHubSocketCloses } from './hub-socket-closes'
 import { useQuery, useMutation } from '@tanstack/react-query'
 import { useTRPC, useTRPCClient } from '../trpc'
 import {
@@ -107,6 +114,7 @@ export function DiagnosticsSettingsTab() {
         description="Control debug logging and export diagnostic bundles for troubleshooting."
       />
       <DirectLinkCard />
+      <HubConnectionsCard />
       <Card>
         <CardHeader>
           <CardTitle>Logging</CardTitle>
@@ -303,6 +311,58 @@ function DirectLinkCard() {
               <span>
                 <span className="font-medium text-foreground">{row.path}</span>
                 <span className="text-muted-foreground"> · {row.detail}</span>
+              </span>
+            </div>
+          ))}
+        </CardContent>
+      )}
+    </Card>
+  )
+}
+
+/** How many closes the card lists (the log keeps more; the export has them all). */
+const HUB_CLOSES_SHOWN = 20
+
+/**
+ * Every hub socket of this window that closed: when, which hub, the code (`4401` =
+ * the hub ended the sign-in), how long it was open and who closed it
+ * (`hubSocketLog.ts`). Each close is in the diagnostics export too.
+ */
+function HubConnectionsCard() {
+  const [closes, setCloses] = useState(hubSocketCloses)
+  useEffect(() => subscribeHubSocketCloses(() => setCloses(hubSocketCloses())), [])
+  const hubs = useHubRegistryStore((s) => s.hubs)
+  const rows = describeHubSocketCloses(
+    closes,
+    (id) => hubs.find((h) => h.id === id)?.label ?? null
+  ).slice(0, HUB_CLOSES_SHOWN)
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Hub connections</CardTitle>
+        <CardDescription>
+          Connections to a hub that closed in this window, newest first.{' '}
+          {rows.length === 0 ? 'None so far.' : ''}
+        </CardDescription>
+      </CardHeader>
+      {rows.length > 0 && (
+        <CardContent className="space-y-1" data-testid="hub-socket-closes">
+          {rows.map((row) => (
+            <div
+              key={row.key}
+              className="grid grid-cols-[150px_120px_minmax(0,1fr)] items-center gap-4 text-sm"
+            >
+              <span className="font-mono text-xs text-muted-foreground">
+                {formatDateTime(row.at)}
+              </span>
+              <span className="truncate">{row.hub}</span>
+              <span className="truncate" title={row.reason || undefined}>
+                <span className="font-medium text-foreground">{row.code}</span>
+                <span className="text-muted-foreground">
+                  {' '}
+                  · open {row.lived} · closed by {row.by}
+                  {row.reason ? ` · ${row.reason}` : ''}
+                </span>
               </span>
             </div>
           ))}

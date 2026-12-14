@@ -4,6 +4,7 @@ import { HUB_SWITCH_DEFAULTS } from '@slayzone/platform'
 import { SettingsService } from '@slayzone/settings-core/server'
 import { router, publicProcedure, openProcedure, getAuthGate } from '@slayzone/trpc-server'
 import { HUB_API_VERSION, HUB_FEATURES, MIN_CLIENT_API } from '@slayzone/trpc-server/api-version'
+import type { ConnectionAuthState } from '@slayzone/trpc-server/connection-auth'
 import { getAppDeps, getHubDescribeDepsOrNull } from '../app-deps'
 import { hubUsersRouter } from './hub-users'
 import { hubConnectionsRouter, hubErasureRouter } from '@slayzone/content-erasure/router'
@@ -65,6 +66,12 @@ export const hubRouter = router({
    * `dataGeneration` changes only when a backup restore replaced this hub's data (null
    * when unwired): every client reloads on a change (transport hubDataGeneration.ts).
    * Opaque — it says nothing about the restore.
+   *
+   * `auth` is what this hub made of the socket's credential (`ConnectionAuthState`,
+   * `@slayzone/trpc-server/connection-auth`): `signed-in`, `none`, `refused` (sign in
+   * again) or `pending` (not checked yet; the hub asks the client to reconnect once it
+   * is). Null on a hub without login. A hub older than the field sends none: the client
+   * reads `scopes` (null with `authRequired` = signed out) instead.
    */
   describe: openProcedure.query(async ({ ctx }) => {
     const deps = getHubDescribeDepsOrNull()
@@ -75,6 +82,7 @@ export const hubRouter = router({
       authRequired: deps?.getAuthRequired() ?? false,
       switches: deps?.getSwitches() ?? { ...HUB_SWITCH_DEFAULTS },
       scopes: getAuthGate() ? (ctx.principal?.scopes ?? null) : null,
+      auth: getAuthGate() ? connectionAuthStateOf(ctx) : null,
       api: { version: HUB_API_VERSION, minClient: MIN_CLIENT_API },
       features: [...HUB_FEATURES],
       dataGeneration: deps?.getDataGeneration?.() ?? null,
@@ -94,3 +102,14 @@ export const hubRouter = router({
       return { ok: true as const }
     })
 })
+
+/** {@link ConnectionAuthState} of a socket on a hub that requires login. */
+function connectionAuthStateOf(ctx: {
+  principal?: unknown
+  connectionAuth?: 'refused' | 'unavailable'
+}): ConnectionAuthState {
+  if (ctx.principal) return 'signed-in'
+  if (ctx.connectionAuth === 'refused') return 'refused'
+  if (ctx.connectionAuth === 'unavailable') return 'pending'
+  return 'none'
+}

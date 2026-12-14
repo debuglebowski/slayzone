@@ -97,6 +97,49 @@ describe('watchHubIssue', () => {
     h.stop()
   })
 
+  it("a hub that says it refused this socket's sign-in is a sign-in issue", async () => {
+    const h = harness(OPEN, () =>
+      Promise.resolve({ ...CURRENT, authRequired: true, auth: 'refused', scopes: null })
+    )
+    await vi.advanceTimersByTimeAsync(0)
+    expect(h.last()?.kind).toBe('signin')
+    h.stop()
+  })
+
+  it("a hub still checking this socket's sign-in is a verifying issue, without sign-in", async () => {
+    const h = harness(OPEN, () =>
+      Promise.resolve({ ...CURRENT, authRequired: true, auth: 'pending', scopes: null })
+    )
+    await vi.advanceTimersByTimeAsync(0)
+    expect(h.last()).toMatchObject({ kind: 'verifying' })
+    h.stop()
+  })
+
+  it('an answer for a socket that replaced an open one (tRPC hand-off) is taken', async () => {
+    const source = behaviorSubject<State>(OPEN) as unknown as ConnectionStateSource
+    let push: (answer: unknown) => void = () => {}
+    const reports: Array<HubIssue | null> = []
+    const stop = watchHubIssue({
+      source,
+      describe: () => Promise.resolve(SIGNED_OUT),
+      answers: (onAnswer) => {
+        push = onAnswer
+        return () => {
+          push = () => {}
+        }
+      },
+      onIssue: (issue) => reports.push(issue)
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(reports.at(-1)?.kind).toBe('signin')
+    // Signed in again: the state stayed open across the hand-off.
+    push(SIGNED_IN)
+    expect(reports.at(-1)).toBeNull()
+    stop()
+    push(SIGNED_OUT)
+    expect(reports.at(-1)).toBeNull()
+  })
+
   it('reconnecting after a fix clears the issue', async () => {
     let answer: unknown = SIGNED_OUT
     const h = harness(OPEN, () => Promise.resolve(answer))

@@ -30,6 +30,7 @@ import { createTestHarness } from '../../../shared/test-utils/ipc-harness.js'
 import {
   connectionToken,
   parseWindowIdFromUrl,
+  resolveConnectionAuth,
   resolveConnectionPrincipal
 } from './hub-trpc-context.js'
 import { mintWebSession, WEB_SESSION_COOKIE_NAME } from './web-sessions.js'
@@ -324,4 +325,57 @@ test('end-to-end: a client connect frame (windowId + bearer) produces windowId +
   expect(windowId, 'windowId flows through').toBe(3)
   expect(principal, 'principal attributed on the same connect').not.toBeNull()
   expect(principal?.userId.length, 'principal attributed on the same connect').toBeGreaterThan(0)
+})
+
+// ── WHY a credential did not resolve (`resolveConnectionAuth`) ────────────────────
+// A socket whose credential is gone is closed for a client that asked (sign in again);
+// one that could not be checked is kept and checked again (trpc-socket-context.ts).
+test('resolveConnectionAuth: none / principal / refused, per credential', async () => {
+  const kind = async (token: string | null, hubAuthRequired = true) =>
+    (await resolveConnectionAuth({ hubAuthRequired, hubAuth: auth, db, token })).kind
+  expect(await kind(null), 'no token').toBe('none')
+  expect(await kind(''), 'blank token').toBe('none')
+  expect(await kind(validToken, false), 'login off').toBe('none')
+  expect(await kind(validToken), 'live session').toBe('principal')
+  expect(await kind('not-a-real-session-token'), 'no such session').toBe('refused')
+  expect(await kind('szw_totally-made-up'), 'no such web session').toBe('refused')
+})
+
+test('resolveConnectionAuth: a session store that throws is unavailable, not refused', async () => {
+  const broken = {
+    ...auth,
+    api: { ...auth.api, getSession: () => Promise.reject(new Error('SQLITE_BUSY')) }
+  } as unknown as HubAuth
+  expect(
+    (await resolveConnectionAuth({ hubAuthRequired: true, hubAuth: broken, db, token: validToken }))
+      .kind
+  ).toBe('unavailable')
+  // The principal-only view keeps its contract: null, never a throw.
+  expect(
+    await resolveConnectionPrincipal({
+      hubAuthRequired: true,
+      hubAuth: broken,
+      db,
+      token: validToken
+    })
+  ).toBeNull()
+})
+
+test('resolveConnectionAuth: a web-session store that throws is unavailable', async () => {
+  const brokenDb = {
+    ...db,
+    get: () => Promise.reject(new Error('SQLITE_BUSY')),
+    all: () => Promise.reject(new Error('SQLITE_BUSY'))
+  } as unknown as SlayzoneDb
+  const web = await mintWebSession(db, { userId: created.id, scopes: ['read'] })
+  expect(
+    (
+      await resolveConnectionAuth({
+        hubAuthRequired: true,
+        hubAuth: auth,
+        db: brokenDb,
+        token: web.token
+      })
+    ).kind
+  ).toBe('unavailable')
 })

@@ -14,6 +14,7 @@ import {
   electronBootstrap,
   setHubConnectProbe,
   setHubConnectAbortListener,
+  subscribeHubSocketCloses,
   getHubConnectTraces,
   setDirectLinkProbe,
   setDirectRtcPeerFactory,
@@ -108,6 +109,17 @@ setHubConnectAbortListener(({ url, reason, waitedMs }) =>
     'hub.connect.abort',
     `Gave up a hub connection stuck in its handshake (${reason}, ${waitedMs}ms)`,
     { url, reason, waitedMs }
+  )
+)
+// Every hub socket that opened and then closed (transport hubSocketLog.ts): its hub,
+// code (4401: the hub ended this app's sign-in), reason, how long it was open and who
+// closed it. Settings → Diagnostics → Hub connections lists this window's.
+subscribeHubSocketCloses((close) =>
+  recordRendererEvent(
+    'renderer.hub.socket.closed',
+    `Hub socket closed: ${close.code}${close.reason ? ` ${close.reason}` : ''}, ` +
+      `open ${Math.round(close.durationMs / 1000)}s, closed by ${close.closedBy}`,
+    { ...close }
   )
 )
 
@@ -309,9 +321,16 @@ if (isFloatingGlobalAgentPanel) {
     // directly into FederationProvider's props. A sign-in pushes fresh tokens
     // into this store post-boot (no relaunch needed) — FederatedRoot below is
     // the seam that turns a store update into an actual re-render.
+    let prefetchedTokens: Record<string, string> | null = hubTokens
     await seedHubRegistry(server, {
       getHubRegistry: async () => registry,
-      getHubTokens: async () => hubTokens
+      // The boot read for the seed; every later read (a token changed) asks main.
+      getHubTokens: async () => {
+        const tokens = prefetchedTokens ?? (await electronBootstrap.getHubTokens())
+        prefetchedTokens = null
+        return tokens
+      },
+      onHubTokensChanged: electronBootstrap.onHubTokensChanged
     })
 
     await dateLocaleReady

@@ -24,7 +24,11 @@ export {
   requireApiKey,
   requireSession,
   verifyComputerApiKey,
-  verifySession
+  verifySession,
+  verifySessionResult,
+  idpRefusalKind,
+  type SessionVerifyFailure,
+  type SessionVerifyResult
 } from './verify'
 export {
   mintComputerApiKey,

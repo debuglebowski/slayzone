@@ -72,6 +72,11 @@ export interface ElectronBootstrapApp {
    *  Threaded into the tRPC client's connectionParams for authed remote hubs. */
   getHubTokens: () => Promise<Record<string, string>>
   /**
+   * Hear every write of a hub's token in main (sign-in, sign-out, any flow): every
+   * window re-reads its tokens (`seedHubRegistry`). Returns the stop function.
+   */
+  onHubTokensChanged: (listener: (hubId: string) => void) => () => void
+  /**
    * Whether the bearer stored for a remote hub still signs in there: `expired` = the
    * hub refused it (sign in again), `unreachable` = no answer, `none` = no bearer.
    */

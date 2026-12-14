@@ -8,6 +8,7 @@ import {
   getHubToken,
   getAllHubTokens,
   createHubTokenStore,
+  onHubTokenChanged,
   type TokenCipher
 } from './hub-tokens'
 
@@ -98,6 +99,27 @@ describe('hub-tokens', () => {
     expect(await getHubToken(dir, 'hub-a')).toBe('ta')
     setHubTokenCipher(fakeCipher)
     expect(await getHubToken(dir, 'hub-a')).toBe('fresh')
+  })
+
+  it("tells listeners which hub's token changed — set, cleared, via the store — once written", async () => {
+    const changed: Array<{ hubId: string; stored: string | null }> = []
+    const stop = onHubTokenChanged((hubId) => {
+      // Heard after the write: a listener reads the new value.
+      void getHubToken(dir, hubId).then((stored) => changed.push({ hubId, stored }))
+    })
+    await setHubToken(dir, 'hub-a', 'ta')
+    await createHubTokenStore(dir).set('hub-b', 'tb')
+    await createHubTokenStore(dir).delete('hub-a')
+    await new Promise((r) => setTimeout(r, 0))
+    expect(changed).toEqual([
+      { hubId: 'hub-a', stored: 'ta' },
+      { hubId: 'hub-b', stored: 'tb' },
+      { hubId: 'hub-a', stored: null }
+    ])
+    stop()
+    await setHubToken(dir, 'hub-a', 'again')
+    await new Promise((r) => setTimeout(r, 0))
+    expect(changed).toHaveLength(3)
   })
 
   it('missing file reads as empty (no throw)', async () => {

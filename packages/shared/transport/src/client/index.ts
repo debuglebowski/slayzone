@@ -14,6 +14,18 @@ export {
 } from './view'
 export { TrpcProvider, makeQueryClient, type TrpcProviderProps } from './provider'
 export type { HubSocket, RuntimeLink } from './runtime'
+export { hubSignInOf, isHubSignInHeld, subscribeHubClients } from './runtime'
+export {
+  FAIL_WHILE_SIGNED_OUT,
+  signInStateOf,
+  type HubAuthHold,
+  type HubSignInState
+} from './hubAuthHold'
+export {
+  hubSocketCloses,
+  subscribeHubSocketCloses,
+  type HubSocketClose
+} from './hubSocketLog'
 export {
   inProcessLink,
   type InProcessBackend,

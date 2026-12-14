@@ -196,6 +196,32 @@ test("hub.describe reports the caller's own scopes; null without a principal (#1
   }
 })
 
+test('hub.describe says what the hub made of the socket credential (connection-auth.ts)', async () => {
+  const describeWith = (ctx: Record<string, unknown>) =>
+    appRouter.createCaller({ db: h.slayDb, ...ctx } as never).hub.describe()
+  // Login off: nothing to say.
+  expect((await describeWith({ principal: null })).auth).toBeNull()
+  setAuthGate(() => true)
+  try {
+    expect((await describeWith({ principal: null })).auth).toBe('none')
+    expect((await describeWith({ principal: null, connectionAuth: 'refused' })).auth).toBe(
+      'refused'
+    )
+    expect((await describeWith({ principal: null, connectionAuth: 'unavailable' })).auth).toBe(
+      'pending'
+    )
+    expect(
+      (
+        await describeWith({
+          principal: { userId: 'u4', role: 'user', orgId: null, scopes: ['full'] }
+        })
+      ).auth
+    ).toBe('signed-in')
+  } finally {
+    setAuthGate(() => false)
+  }
+})
+
 test('auth gate ON + a non-admin account: setLabel is FORBIDDEN, describe still works (T-15)', async () => {
   setAuthGate(() => true)
   try {

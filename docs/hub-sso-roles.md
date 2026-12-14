@@ -14,6 +14,8 @@ Code: `packages/domains/hub-auth/src/server/entra.ts` (OIDC sign-in), `idp-roles
 (the mode's adapter), `verify.ts` (the gate); hub: `boot-rules.ts` (B7, B20),
 `trpc-connections.ts`, `cli-relay.ts`, `direct-link.ts`, `web-sessions.ts`.
 
+What the app sees on a `/trpc` socket whose sign-in fails or ends: `hub-socket-auth.md`.
+
 ## 1. SSO sign-in
 
 SSO needs `SLAYZONE_HUB_REQUIRE_LOGIN=1`, `SLAYZONE_HUB_ENABLE_SSO=1` and

@@ -47,6 +47,8 @@ function headline(issue: HubIssue, label: string): string {
       return `Can't reach ${label}`
     case 'signin':
       return `Signed out of ${label} — nothing there works until you sign in again`
+    case 'verifying':
+      return `${label} could not check your sign-in yet — its calls wait until it can`
     case 'error':
       return `${label} is connected but not answering`
     case 'incompatible':
@@ -62,6 +64,8 @@ function cause(issue: HubIssue): string {
       return 'The connection keeps failing. SlayZone retries on its own.'
     case 'signin':
       return 'The hub no longer accepts this app’s sign-in (expired, or ended by your organization).'
+    case 'verifying':
+      return 'The hub could not reach its sign-in provider to check this app’s sign-in. It checks again on its own and the app reconnects once it verifies; nothing is lost meanwhile.'
     case 'error':
       return 'The hub accepted the connection but could not describe itself.'
     case 'incompatible':

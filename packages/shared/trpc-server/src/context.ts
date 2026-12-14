@@ -58,6 +58,18 @@ export type TrpcContext = TrpcServerDeps & {
    * `idpSessionLiveNow`). Absent: always live (unchanged behaviour).
    */
   principalLive?: () => boolean
+  /**
+   * Why {@link principal} is null although the socket presented a credential (the hub,
+   * login on): `refused` — it is gone (expired, signed out, revoked); `unavailable` — it
+   * could not be checked yet. Absent: no credential, or one that verified.
+   */
+  connectionAuth?: 'refused' | 'unavailable'
+  /**
+   * Called when a call was refused because the socket's presented credential was
+   * refused (`connectionAuth: 'refused'`): the hub closes such a socket for a client that
+   * asked for it (`@slayzone/trpc-server/connection-auth`). Absent: nothing happens.
+   */
+  onAuthRefused?: () => void
 }
 
 export type TrpcContextFactory = (req?: IncomingMessage) => TrpcContext

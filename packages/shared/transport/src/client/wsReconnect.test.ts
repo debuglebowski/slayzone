@@ -24,6 +24,7 @@ interface Message {
   id: number
   method: string
   params?: { path: string; lastEventId?: string }
+  data?: unknown
 }
 
 /** Only network delivery is controlled; client, retry loop, wire and deadlines are real. */
@@ -72,7 +73,8 @@ function network() {
       const decoded: Message | Message[] = JSON.parse(data)
       for (const message of Array.isArray(decoded) ? decoded : [decoded]) {
         this.sent.push(message)
-        if (message.method === 'subscription.stop') continue
+        if (message.method === 'subscription.stop' || message.method === 'connectionParams')
+          continue
         const subscription = message.method === 'subscription'
         setTimeout(
           () => {
@@ -234,6 +236,57 @@ describe.each([
     expect(seen).toEqual([0, 2])
     return { net, ws, client, original, seen, sub }
   }
+
+  it('reconnectNow moves to a socket carrying fresh connectionParams; onActive names each serving socket once', async () => {
+    vi.useFakeTimers()
+    const net = network()
+    let token = 'old'
+    const announced: number[] = []
+    const ws: ReturnType<typeof trpc.createWSClient> = trpc.createWSClient({
+      url: 'ws://hub.test/trpc',
+      WebSocket: net.WebSocket,
+      retryDelayMs: (attempt) => (attempt === 0 ? 0 : 1000),
+      connectionParams: async () => ({ token }),
+      onActive: () => {
+        const serving = ws.connection?.ws as unknown as (typeof net.sockets)[number]
+        announced.push(net.sockets.indexOf(serving))
+      }
+    })
+    clients.push(ws)
+    const client = trpc.createTRPCClient<typeof router>({
+      links: [trpc.wsLink({ client: ws, transformer: wireSuperjson })]
+    })
+    const seen: number[] = []
+    const sub = client.ticks.subscribe(undefined, { onData: (value) => seen.push(value) })
+    try {
+      await advance()
+      expect(announced).toEqual([0])
+      expect(net.sockets[0].sent[0]).toMatchObject({
+        method: 'connectionParams',
+        data: { token: 'old' }
+      })
+      token = 'new'
+      ws.reconnectNow()
+      await advance()
+      expect(net.sockets).toHaveLength(2)
+      expect(net.sockets[1].sent[0]).toMatchObject({
+        method: 'connectionParams',
+        data: { token: 'new' }
+      })
+      expect(announced).toEqual([0, 1])
+      // The subscription moved to the new socket; queries go there too.
+      expect(seen).toEqual([0, 1])
+      const ping = client.ping.query()
+      await advance()
+      await expect(ping).resolves.toBe('pong')
+      expect(net.sockets[1].sent.some((m) => m.params?.path === 'ping')).toBe(true)
+      await advance(5000)
+      expect(net.sockets).toHaveLength(2)
+      expect(announced).toEqual([0, 1])
+    } finally {
+      sub.unsubscribe()
+    }
+  })
 
   it('honors a newer server reconnect on the current socket, then replays once with coherent state', async () => {
     const { net, ws, client, seen, sub } = await setup()

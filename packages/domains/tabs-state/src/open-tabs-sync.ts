@@ -16,9 +16,16 @@
  *
  * Active tab: never synced — each screen shows its own task.
  *
- * Started once per main window (`loadTabStoreState`); a hub that cannot answer (down,
- * signed out, older than `openTabs`) is retried on the next change or reconnect.
+ * Started once per main window (`loadTabStoreState`). Each hub's client is followed
+ * through the hub client registry's change event (`subscribeHubClients`), never by
+ * polling. A hub's `onChanged` subscription that ends — an error (an older hub without
+ * `openTabs`), or complete (its client closed) — is subscribed again on a backoff
+ * ({@link RESUBSCRIBE_FIRST_MS} doubling to {@link RESUBSCRIBE_MAX_MS}), reset once one
+ * starts. A hub signed out of keeps its subscription waiting (the transport holds its
+ * calls, `hubAuthHold.ts`); it starts — and catches up — once signed in again. A sync
+ * that fails (down, signed out) is retried on the next change or reconnect.
  */
+import { subscribeHubClients } from '@slayzone/transport/client'
 import { getHubClient, listHubClients, type TabsStateTrpcClient } from './trpc'
 
 export interface OpenTabsMerge {
@@ -99,23 +106,34 @@ export interface OpenTabsSyncHost {
 type HubClientOf = (hubId: string) => TabsStateTrpcClient | null
 
 interface HubSync {
+  /** The client this hub is watched on; another one for the hub is watched afresh. */
+  client: TabsStateTrpcClient
   running: boolean
   again: boolean
+  /** The next resubscribe's delay. */
+  backoffMs: number
+  retry: ReturnType<typeof setTimeout> | null
   unsubscribe: () => void
 }
 
 const TAB_CHANGE_DEBOUNCE_MS = 300
-const HUB_SCAN_MS = 1_000
+/** First wait before a hub's ended `onChanged` subscription is made again. */
+export const RESUBSCRIBE_FIRST_MS = 1_000
+/** Longest wait between resubscribes (an older hub without `openTabs`). */
+export const RESUBSCRIBE_MAX_MS = 60_000
 
 export function startOpenTabsSync(
   host: OpenTabsSyncHost,
   opts: {
     hubIds?: () => string[]
     clientOf?: HubClientOf
+    /** The hub client registry's change event (default: `subscribeHubClients`). */
+    onHubsChanged?: (listener: () => void) => () => void
   } = {}
 ): () => void {
   const hubIds = opts.hubIds ?? (() => listHubClients().map((h) => h.id))
   const clientOf: HubClientOf = opts.clientOf ?? ((id) => getHubClient(id)?.client ?? null)
+  const onHubsChanged = opts.onHubsChanged ?? subscribeHubClients
   const hubs = new Map<string, HubSync>()
   let stopped = false
 
@@ -181,15 +199,14 @@ export function startOpenTabsSync(
 
   const run = (hubId: string): void => {
     const state = hubs.get(hubId)
-    const client = clientOf(hubId)
-    if (!state || !client || stopped) return
+    if (!state || stopped) return
     if (state.running) {
       state.again = true
       return
     }
     state.running = true
     state.again = false
-    void syncHub(hubId, client)
+    void syncHub(hubId, state.client)
       .catch(() => {
         // Unreachable, signed out or an older hub: nothing changes; the next tab
         // change or reconnect tries again.
@@ -200,24 +217,59 @@ export function startOpenTabsSync(
       })
   }
 
+  const subscribe = (hubId: string, state: HubSync): void => {
+    // Ended: subscribed again after a backoff, while this hub is still watched on it.
+    const ended = (): void => {
+      if (stopped || hubs.get(hubId) !== state || state.retry) return
+      state.retry = setTimeout(() => {
+        state.retry = null
+        if (stopped || hubs.get(hubId) !== state) return
+        subscribe(hubId, state)
+      }, state.backoffMs)
+      state.backoffMs = Math.min(state.backoffMs * 2, RESUBSCRIBE_MAX_MS)
+    }
+    // Started fires on every (re)connect: catch up with what changed meanwhile.
+    const sub = state.client.openTabs.onChanged.subscribe(undefined, {
+      onStarted: () => {
+        state.backoffMs = RESUBSCRIBE_FIRST_MS
+        run(hubId)
+      },
+      onData: () => run(hubId),
+      onError: ended,
+      onComplete: ended
+    })
+    state.unsubscribe = () => sub.unsubscribe()
+  }
+
+  const forget = (hubId: string): void => {
+    const state = hubs.get(hubId)
+    if (!state) return
+    hubs.delete(hubId)
+    if (state.retry) clearTimeout(state.retry)
+    state.unsubscribe()
+  }
+
+  /** Follow the registry: watch new hubs and new clients, forget hubs that left. */
   const watch = (): void => {
-    for (const hubId of hubIds()) {
+    if (stopped) return
+    const listed = new Set(hubIds())
+    for (const hubId of [...hubs.keys()]) {
+      if (!listed.has(hubId) || clientOf(hubId) !== hubs.get(hubId)?.client) forget(hubId)
+    }
+    for (const hubId of listed) {
       if (hubs.has(hubId)) continue
       const client = clientOf(hubId)
       if (!client) continue
-      const state: HubSync = { running: false, again: false, unsubscribe: () => undefined }
+      const state: HubSync = {
+        client,
+        running: false,
+        again: false,
+        backoffMs: RESUBSCRIBE_FIRST_MS,
+        retry: null,
+        unsubscribe: () => undefined
+      }
       hubs.set(hubId, state)
-      // Started fires on every (re)connect: catch up with what changed meanwhile.
-      const sub = client.openTabs.onChanged.subscribe(undefined, {
-        onStarted: () => run(hubId),
-        onData: () => run(hubId),
-        onError: () => {
-          // An older hub has no `openTabs`: forget it, so a later reconnect (an
-          // upgraded hub) is watched again.
-          hubs.delete(hubId)
-        }
-      })
-      state.unsubscribe = () => sub.unsubscribe()
+      subscribe(hubId, state)
     }
   }
 
@@ -230,18 +282,16 @@ export function startOpenTabsSync(
       for (const hubId of hubs.keys()) run(hubId)
     }, TAB_CHANGE_DEBOUNCE_MS)
   })
-  watch()
   // Hub clients come and go after boot (the app opens a hub's socket once it renders;
-  // a hub is added, or answers again after an upgrade): look for new ones regularly,
-  // not only when a tab changes — an idle desktop must still hear the iPad.
-  const scan = setInterval(watch, HUB_SCAN_MS)
+  // a hub is added or removed): an idle desktop must still hear the iPad.
+  const offHubs = onHubsChanged(watch)
+  watch()
 
   return () => {
     stopped = true
-    clearInterval(scan)
     if (timer) clearTimeout(timer)
     offTabs()
-    for (const state of hubs.values()) state.unsubscribe()
-    hubs.clear()
+    offHubs()
+    for (const hubId of [...hubs.keys()]) forget(hubId)
   }
 }

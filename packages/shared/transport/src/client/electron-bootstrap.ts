@@ -67,6 +67,9 @@ export const electronBootstrap = {
     api().app.getHubRegistry?.() ?? Promise.resolve({ hubs: [] as HubEntry[], defaultHubId: '' }),
   // Per-hub bearer tokens (safeStorage-decrypted in main) for authed remote hubs.
   getHubTokens: () => api().app.getHubTokens?.() ?? Promise.resolve({}),
+  // A host without token events (web shell, fork shim) never changes them under a window.
+  onHubTokensChanged: (listener: (hubId: string) => void): (() => void) =>
+    api().app.onHubTokensChanged?.(listener) ?? (() => undefined),
   // A host without the check (a main/preload from before it) cannot say whether a
   // bearer is stored, so `unreachable` (unknown), never `none` (no bearer). Hosts with
   // no bearer store at all (web shell, fork shim) implement it and answer `none`.

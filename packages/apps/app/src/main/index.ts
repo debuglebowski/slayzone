@@ -128,7 +128,12 @@ import {
 import { checkHubSession } from '@slayzone/hub-auth/client'
 import { nodeHubTransport } from '@slayzone/hub-auth/client-node'
 import type { HubEntry, LocalComputerStatus } from '@slayzone/types'
-import { setHubTokenCipher, createHubTokenStore, getAllHubTokens } from './hub-tokens'
+import {
+  setHubTokenCipher,
+  createHubTokenStore,
+  getAllHubTokens,
+  onHubTokenChanged
+} from './hub-tokens'
 import { listFederationHubs } from './federation-hubs'
 import { createSlzFileHandler } from './slz-file-handler'
 import { createArtifactDevicePreviews } from './artifact-device-preview'
@@ -4038,6 +4043,14 @@ app
     ipcMain.handle('app:get-hub-tokens', () =>
       getAllHubTokens(getClientStateRoot(), getLegacyClientStateRoot())
     )
+    // Every window follows the token store (`seedHubRegistry`): a sign-in here, in
+    // another window or by any flow in main moves each window's sockets to that hub
+    // onto the new token, without a reload. The hub id only: windows re-read tokens.
+    onHubTokenChanged((hubId) => {
+      for (const win of BrowserWindow.getAllWindows()) {
+        if (!win.isDestroyed()) win.webContents.send('app:hub-tokens-changed', { hubId })
+      }
+    })
     // Whether a stored bearer still signs in (Settings' "Signed in" vs "Session
     // expired"). A stored token alone said "Signed in" for a session the hub had long
     // dropped, while every call to that hub failed.

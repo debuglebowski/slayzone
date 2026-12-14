@@ -9,20 +9,26 @@
  *   - `parseWindowIdFromUrl` — the `?windowId=N` query param → `ctx.windowId`
  *     (required by claimSession + panel-ownership + warm-pool procs; a missing
  *     one throws "windowId required" downstream).
- *   - `resolveConnectionPrincipal` — verify the bearer token from tRPC
- *     `connectionParams` into a principal, but ONLY when this hub enforces auth.
- *     Fail-closed + fail-quiet: any absent/blank/invalid token, or a verify
- *     throw, yields a null principal (unauthenticated) rather than bubbling.
+ *   - `resolveConnectionAuth` — check the bearer token from tRPC `connectionParams`,
+ *     but ONLY when this hub enforces auth: `none` (nothing presented), `principal`,
+ *     `refused` (presented, stands for no account) or `unavailable` (could not be
+ *     checked now). Never throws; a socket is accepted in every case and only its gated
+ *     calls are refused (trpc-socket-context.ts decides what happens to the socket).
+ *     `resolveConnectionPrincipal` is the same check when only "who" matters.
  *
  * @module server/hub-trpc-context
  */
 import type { HubRole } from '@slayzone/hub-auth'
 import type { HubAuth } from '@slayzone/hub-auth/server'
-import { verifySession } from '@slayzone/hub-auth/server'
+import { verifySessionResult } from '@slayzone/hub-auth/server'
 import type { SlayzoneDb } from '@slayzone/platform'
 import type { Scope } from '@slayzone/api'
 import { isBreakGlassToken } from './break-glass.js'
-import { isWebSessionToken, resolveWebSession, WEB_SESSION_COOKIE_NAME } from './web-sessions.js'
+import {
+  isWebSessionToken,
+  resolveWebSessionResult,
+  WEB_SESSION_COOKIE_NAME
+} from './web-sessions.js'
 
 /**
  * The attributed principal for an authenticated `/trpc` connection.
@@ -116,44 +122,65 @@ export interface ResolvePrincipalOptions {
 }
 
 /**
- * Resolve the verified principal for a connecting client, or null.
+ * What a connecting client's credential resolved to:
+ *   - `none`: nothing to verify — the hub does not enforce auth, or no (non-blank)
+ *     credential was presented;
+ *   - `principal`: it verified;
+ *   - `refused`: it was presented and does not stand for an account (unknown, expired,
+ *     revoked, a disabled account, refused by the IdP, a break-glass token, or nothing
+ *     here can check it) — the person must sign in again;
+ *   - `unavailable`: it could not be checked right now (a store threw, the IdP gate
+ *     failed internally) — checking again later may succeed.
+ */
+export type ConnectionAuth =
+  | { kind: 'none' }
+  | { kind: 'principal'; principal: ConnectionPrincipal }
+  | { kind: 'refused' }
+  | { kind: 'unavailable' }
+
+const NONE: ConnectionAuth = { kind: 'none' }
+const REFUSED: ConnectionAuth = { kind: 'refused' }
+const UNAVAILABLE: ConnectionAuth = { kind: 'unavailable' }
+
+/**
+ * Resolve a connecting client's credential ({@link ConnectionAuth}). Never throws.
  *
  * When the hub does NOT enforce auth (local loopback / non-authed remote — the
- * default), this is a straight null with no verify call → byte-identical to the
+ * default), this is `none` with no verify call → byte-identical to the
  * trusted-loopback path. When it DOES enforce auth, a present non-blank token is
  * checked by PREFIX first — `szw_` resolves against `web_sessions` (→ its own
- * scopes), anything else against `verifySession` (→ `['full']`). Either branch:
- * anything but a clean hit (absent/blank token, unverifiable/expired/revoked
- * token, or a thrown error) resolves to null so the connection is still
- * ACCEPTED at the socket level (the client must reach the open `hub.describe`
- * to discover auth is required) but attributed as unauthenticated — gated
- * procedures then 401/403 via the auth + scope gates.
+ * scopes), anything else against `verifySession` (→ `['full']`). Whatever the
+ * outcome the connection is still ACCEPTED at the socket level (the client must reach
+ * the open `hub.describe` to discover auth is required); gated procedures then
+ * 401/403 via the auth + scope gates, saying which of these it was.
  */
-export async function resolveConnectionPrincipal(
+export async function resolveConnectionAuth(
   opts: ResolvePrincipalOptions
-): Promise<ConnectionPrincipal | null> {
-  if (!opts.hubAuthRequired) return null
+): Promise<ConnectionAuth> {
+  if (!opts.hubAuthRequired) return NONE
   const token = opts.token
-  if (typeof token !== 'string' || !token) return null
+  if (typeof token !== 'string' || !token) return NONE
   // A break-glass session is REST-only (rest-auth.ts `BREAK_GLASS_ROUTES`): the app
   // router is the content surface, so `/trpc` never accepts one.
-  if (isBreakGlassToken(token)) return null
+  if (isBreakGlassToken(token)) return REFUSED
 
   if (isWebSessionToken(token)) {
-    if (!opts.db) return null
-    try {
-      return await resolveWebSession(opts.hubAuth, opts.db, token)
-    } catch {
-      return null
-    }
+    if (!opts.db) return REFUSED
+    const web = await resolveWebSessionResult(opts.hubAuth, opts.db, token)
+    if (web.ok) return { kind: 'principal', principal: web.principal }
+    return web.failure === 'unavailable' ? UNAVAILABLE : REFUSED
   }
 
-  if (!opts.hubAuth) return null
-  try {
-    const ctx = await verifySession(opts.hubAuth, new Headers({ authorization: `Bearer ${token}` }))
-    if (!ctx) return null
-    const epoch = ctx.session.idpEpoch
-    return {
+  if (!opts.hubAuth) return REFUSED
+  const verified = await verifySessionResult(opts.hubAuth, {
+    authorization: `Bearer ${token}`
+  })
+  if (!verified.ok) return verified.failure === 'unavailable' ? UNAVAILABLE : REFUSED
+  const ctx = verified.context
+  const epoch = ctx.session.idpEpoch
+  return {
+    kind: 'principal',
+    principal: {
       userId: ctx.userId,
       role: ctx.role,
       orgId: ctx.orgId,
@@ -164,8 +191,16 @@ export async function resolveConnectionPrincipal(
         sessionId: ctx.session.id
       }
     }
-  } catch {
-    // Verification failure → unauthenticated (principal null), never throw.
-    return null
   }
+}
+
+/**
+ * The verified principal for a connecting client, or null — {@link resolveConnectionAuth}
+ * when only "who" matters. Fail-closed + fail-quiet: anything but a clean hit is null.
+ */
+export async function resolveConnectionPrincipal(
+  opts: ResolvePrincipalOptions
+): Promise<ConnectionPrincipal | null> {
+  const auth = await resolveConnectionAuth(opts)
+  return auth.kind === 'principal' ? auth.principal : null
 }
