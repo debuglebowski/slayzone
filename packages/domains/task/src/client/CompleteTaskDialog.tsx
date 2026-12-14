@@ -2,16 +2,25 @@ import { useState } from 'react'
 import { ChevronDown, Circle, CornerDownLeft, Pin } from 'lucide-react'
 import {
   useDialogStore,
+  type CompletionLinkedChoice,
   type CompletionRequest,
   type CompletionSubtaskRow
 } from '@slayzone/dialogs'
 import type { ColumnConfig } from '@slayzone/projects-contracts'
 import {
   COMPLETE_PINNED_OPTIONS,
+  COMPLETE_PR_OPTIONS,
+  COMPLETE_WORKTREE_OPTIONS,
+  worktreeLosesWork,
   type CompleteEnterAction,
   type CompletePinnedDefault,
-  type CompleteSubtasksDefault
+  type CompletePrDefault,
+  type CompleteSubtasksDefault,
+  type CompleteWorktreeDefault,
+  type CompletionLinks,
+  type PrMergeStrategy
 } from '@slayzone/task-contracts'
+import { CompleteLinkedSection, initialLinkedChoices } from './CompleteLinkedSection'
 import {
   AlertDialog,
   AlertDialogContent,
@@ -86,6 +95,23 @@ function CompleteTaskBody({ request }: { request: CompletionRequest }) {
   const [defaultBehavior, setDefaultBehavior] = useState(request.defaultBehavior)
   const [enterAction, setEnterAction] = useState(request.enterAction)
   const [pinnedBehavior, setPinnedBehavior] = useState(request.pinnedBehavior)
+  const [worktreeBehavior, setWorktreeBehavior] = useState(request.worktreeBehavior)
+  const [prBehavior, setPrBehavior] = useState(request.prBehavior)
+
+  // The worktree / PR choices start from the defaults once the links are read.
+  const [linksSeen, setLinksSeen] = useState<CompletionRequest['links']>(null)
+  const [linked, setLinked] = useState<CompletionLinkedChoice[]>([])
+  if (request.links !== linksSeen) {
+    setLinksSeen(request.links)
+    if (Array.isArray(request.links))
+      setLinked(initialLinkedChoices(request.links, request.worktreeBehavior, request.prBehavior))
+  }
+  const [strategy, setStrategy] = useState<PrMergeStrategy>('squash')
+  const [remember, setRemember] = useState(false)
+  const links = request.links
+  const hasLinks =
+    links === 'loading' ||
+    (Array.isArray(links) && links.some((l) => l.worktree || l.pr?.state === 'OPEN'))
 
   const one = request.tasks.length === 1
   const title = one
@@ -107,8 +133,14 @@ function CompleteTaskBody({ request }: { request: CompletionRequest }) {
   const allPicked = pickedCount === selectable.length
 
   const unpin = pinnedCount > 0 && pin === 'unpin'
-  const completeWith = () => resolve({ kind: 'complete', subtaskIds: pickedIds, unpin })
-  const completeOnly = () => resolve({ kind: 'complete', subtaskIds: [], unpin })
+  const finish = (subtaskIds: string[]) => {
+    // Still reading what is linked: nothing linked is touched.
+    const chosen = Array.isArray(links) ? linked : []
+    if (remember && Array.isArray(links)) saveLinkedDefaults(links, chosen, request)
+    resolve({ kind: 'complete', subtaskIds, unpin, linked: chosen, mergeStrategy: strategy })
+  }
+  const completeWith = () => finish(pickedIds)
+  const completeOnly = () => finish([])
   // Enter runs the main button; ⌥Enter the other action. None picked: only the task.
   const enterRuns: CompleteEnterAction = enterAction === 'with' && pickedCount > 0 ? 'with' : 'only'
   const run = (action: CompleteEnterAction) => (action === 'with' ? completeWith() : completeOnly())
@@ -192,6 +224,21 @@ function CompleteTaskBody({ request }: { request: CompletionRequest }) {
         </div>
       )}
 
+      {hasLinks && links && (
+        <CompleteLinkedSection
+          links={links}
+          titles={one ? null : new Map(request.tasks.map((t) => [t.id, t.title]))}
+          choices={linked}
+          onChoice={(taskId, patch) =>
+            setLinked((prev) => prev.map((c) => (c.taskId === taskId ? { ...c, ...patch } : c)))
+          }
+          strategy={strategy}
+          onStrategy={setStrategy}
+          remember={remember}
+          onRemember={setRemember}
+        />
+      )}
+
       {pinnedCount > 0 && (
         <div
           className="flex min-w-0 items-center gap-3 rounded-lg border border-border bg-warning/10 py-2.5 pr-2.5 pl-3"
@@ -219,7 +266,7 @@ function CompleteTaskBody({ request }: { request: CompletionRequest }) {
       )}
 
       <div className="flex min-w-0 items-center gap-2">
-        {(hasSubtasks || pinnedCount > 0) && (
+        {(hasSubtasks || pinnedCount > 0 || hasLinks) && (
           <Popover>
             <PopoverTrigger asChild>
               <Button
@@ -270,6 +317,32 @@ function CompleteTaskBody({ request }: { request: CompletionRequest }) {
                     request.setPinnedBehavior(v)
                   }}
                   testIdPrefix="complete-pinned-default"
+                />
+              </SettingRow>
+              <SettingRow label="Its worktree">
+                <SegmentedControl
+                  fill
+                  label="Its worktree"
+                  value={worktreeBehavior}
+                  options={COMPLETE_WORKTREE_OPTIONS}
+                  onChange={(v: CompleteWorktreeDefault) => {
+                    setWorktreeBehavior(v)
+                    request.setWorktreeBehavior(v)
+                  }}
+                  testIdPrefix="complete-worktree-default"
+                />
+              </SettingRow>
+              <SettingRow label="Its open pull request">
+                <SegmentedControl
+                  fill
+                  label="Its open pull request"
+                  value={prBehavior}
+                  options={COMPLETE_PR_OPTIONS}
+                  onChange={(v: CompletePrDefault) => {
+                    setPrBehavior(v)
+                    request.setPrBehavior(v)
+                  }}
+                  testIdPrefix="complete-pr-default"
                 />
               </SettingRow>
             </PopoverContent>
@@ -324,6 +397,23 @@ function CompleteTaskBody({ request }: { request: CompletionRequest }) {
       </div>
     </div>
   )
+}
+
+/**
+ * "Don't ask again": the choices become the defaults. The worktree default follows a
+ * worktree whose removal loses nothing (a saved "remove" never applies to one that
+ * does); the PR default follows the first open PR.
+ */
+function saveLinkedDefaults(
+  links: readonly CompletionLinks[],
+  chosen: readonly CompletionLinkedChoice[],
+  request: CompletionRequest
+): void {
+  const choiceOf = (id: string) => chosen.find((c) => c.taskId === id)
+  const safe = links.find((l) => l.worktree && !l.worktree.shared && !worktreeLosesWork(l.worktree))
+  if (safe) request.setWorktreeBehavior(choiceOf(safe.taskId)?.removeWorktree ? 'remove' : 'keep')
+  const pr = links.find((l) => l.pr?.state === 'OPEN')
+  if (pr) request.setPrBehavior(choiceOf(pr.taskId)?.pr ?? 'keep')
 }
 
 function SettingRow({ label, children }: { label: string; children: React.ReactNode }) {

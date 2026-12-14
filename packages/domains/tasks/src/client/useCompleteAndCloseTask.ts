@@ -5,7 +5,7 @@ import { getClientForHub, useTRPCClient } from './trpc'
 import { getDoneStatus, type Project } from '@slayzone/projects-contracts'
 import type { Task } from '@slayzone/task-contracts'
 import { toast } from '@slayzone/ui'
-import { confirmTaskCompletion } from '@slayzone/task/client'
+import { confirmTaskCompletion, isLinkable } from '@slayzone/task/client'
 import type { TaskUndoAPI } from '@slayzone/task/client/taskUndo'
 import type { CloseTaskTabOptions } from './useCloseTaskTab'
 import type { UpdateTaskOptions } from './useTasksData'
@@ -54,7 +54,8 @@ export function useCompleteAndCloseTask(deps: CompleteAndCloseDeps, undo: TaskUn
             title: task.title,
             columns: project?.columns_config,
             pinned: task.pinned,
-            pinOrder: task.pin_order
+            pinOrder: task.pin_order,
+            linkable: isLinkable(task)
           }
         ],
         { closesTab: true }

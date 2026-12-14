@@ -393,7 +393,8 @@ import {
   deliverGitWatchEvent,
   gitWatchComputerGone,
   setAiCommandRunner,
-  startPrMergeDoneWatcher
+  startPrMergeDoneWatcher,
+  createCompletionLinksAdapter
 } from '@slayzone/worktrees/hub'
 import { createComputerProjectSync } from './computer-project-sync'
 // Computer transport: computer gateway + hub-auth + computer resolution, wired
@@ -1516,9 +1517,34 @@ export function composeServer(opts: {
   // closes in every window of this hub (the `close-task` menu event).
   const taskMidReplySessionIds = async (taskId: string): Promise<string[]> =>
     midReplySessionIds(taskId, [...(await listPtys()), ...computerChat.relay.sessions.list()])
+  // The task's agents whose process is still alive: a Done removes the worktree only
+  // once there are none (one still writing there must not find its folder gone).
+  const taskLiveAgentSessionIds = async (taskId: string): Promise<string[]> => [
+    ...(await listPtys())
+      .filter((p) => p.taskId === taskId && hasLivePty(p.sessionId))
+      .map((p) => p.sessionId),
+    ...computerChat.relay.sessions
+      .list()
+      .filter(
+        (s) =>
+          s.taskId === taskId && !['not-spawned', 'dead', 'error', 'hibernated'].includes(s.state)
+      )
+      .map((s) => s.sessionId)
+  ]
+  // A Done's linked worktree and PR (complete-links.ts): git and gh on the task's computer.
+  const completionLinks = createCompletionLinksAdapter({
+    db,
+    readPaths: (taskIds) => readTaskPaths(taskIds),
+    projectRootForTask: async (taskId, projectId) => {
+      const computerId = await placement.forTarget({ taskId })
+      return computerId ? recordedProjectRoot(db, projectId, computerId) : null
+    },
+    liveAgentSessionIds: taskLiveAgentSessionIds
+  })
   setTaskCompletionDeps({
     midReplySessionIds: taskMidReplySessionIds,
-    closeTaskTab: (taskId) => void menuEvents.emit('close-task', taskId)
+    closeTaskTab: (taskId) => void menuEvents.emit('close-task', taskId),
+    completionLinks
   })
   // Computer-only data (robustness plan §9, P0): what the hub still holds of it goes
   // to the computer owning its task, once; reads go to that computer (direct link or
@@ -2620,6 +2646,8 @@ export function composeServer(opts: {
     },
     // CLI completion guard: PTYs + chats (every computer) of the task mid-reply.
     taskAgents: { midReplySessionIds: taskMidReplySessionIds },
+    // `slay tasks done --remove-worktree / --close-pr / --merge-pr`.
+    completionLinks,
     // `slay chat` / `slay agent`: the chat relay, the state bus chat states share
     // with ptys, and the task's main-agent resolution (`task.startMainAgent`'s).
     chat: {

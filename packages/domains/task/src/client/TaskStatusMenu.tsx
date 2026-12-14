@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { useTRPC, useTRPCClient } from './trpc'
-import { confirmTaskCompletion } from './completeOpenSubtasks'
+import { confirmTaskCompletion, isLinkable } from './completeOpenSubtasks'
 import { setTasksBlocked, type BlockedChange } from './taskActions'
 import {
   DropdownMenu,
@@ -80,7 +80,8 @@ export function TaskStatusMenu({
         pinned: task.pinned,
         pinOrder: task.pin_order,
         columns: project?.columns_config,
-        client: trpcClient
+        client: trpcClient,
+        linkable: isLinkable(task)
       }
     ])
     if (!gate.proceed) return

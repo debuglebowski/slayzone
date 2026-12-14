@@ -5,7 +5,12 @@ import type { ColumnConfig, Project } from '@slayzone/projects-contracts'
 import type {
   CompleteEnterAction,
   CompletePinnedDefault,
-  CompleteSubtasksDefault
+  CompletePrDefault,
+  CompleteSubtasksDefault,
+  CompleteWorktreeDefault,
+  CompletionLinks,
+  PrChoice,
+  PrMergeStrategy
 } from '@slayzone/task-contracts'
 
 /** A folder of a Projects block: the block (in its space) and the folder. */
@@ -50,7 +55,19 @@ export type CompletionChoice =
       subtaskIds: string[]
       /** Unpin the pinned tasks being completed (`pinnedTaskIds`). */
       unpin: boolean
+      /** What to do with each task's worktree and PR (only tasks that have one). */
+      linked: CompletionLinkedChoice[]
+      mergeStrategy: PrMergeStrategy
     }
+
+/** One task's linked choices in the Complete dialog. */
+export interface CompletionLinkedChoice {
+  taskId: string
+  removeWorktree: boolean
+  /** The user ticked removal of a worktree that loses work, knowing it. */
+  discardChanges: boolean
+  pr: PrChoice
+}
 
 /**
  * The Complete dialog's question: complete these tasks, and which of their open
@@ -81,6 +98,16 @@ export interface CompletionRequest {
   enterAction: CompleteEnterAction
   /** Saves what Enter does; the Complete button's menu calls it. */
   setEnterAction: (value: CompleteEnterAction) => void
+  /**
+   * What is linked to the tasks (worktree, PR): null — nothing to read; `loading` —
+   * read on the hub while the dialog is open (`requestCompletion` takes the promise).
+   */
+  links: CompletionLinks[] | 'loading' | null
+  /** The user's worktree / PR defaults (`COMPLETE_WORKTREE_SETTING`, `COMPLETE_PR_SETTING`). */
+  worktreeBehavior: CompleteWorktreeDefault
+  setWorktreeBehavior: (value: CompleteWorktreeDefault) => void
+  prBehavior: CompletePrDefault
+  setPrBehavior: (value: CompletePrDefault) => void
   resolve: (choice: CompletionChoice) => void
 }
 
@@ -170,7 +197,10 @@ interface DialogState {
    * is cancelled first, so at most one waits.
    */
   requestCompletion: (
-    request: Omit<CompletionRequest, 'id' | 'resolve'>
+    request: Omit<CompletionRequest, 'id' | 'resolve' | 'links'> & {
+      /** Read while the dialog shows (`loading` until it lands; a failure: none). */
+      links: CompletionLinks[] | Promise<CompletionLinks[]> | null
+    }
   ) => Promise<CompletionChoice>
   /** Answers the open request and closes the dialog. */
   resolveCompletion: (choice: CompletionChoice) => void
@@ -258,7 +288,19 @@ export const useDialogStore = create<DialogState>()((set, get) => ({
     new Promise<CompletionChoice>((resolve) => {
       get().completionRequest?.resolve({ kind: 'cancel' })
       completionSeq += 1
-      set({ completionRequest: { ...request, id: completionSeq, resolve } })
+      const id = completionSeq
+      const { links } = request
+      const pending = links instanceof Promise
+      set({
+        completionRequest: { ...request, links: pending ? 'loading' : links, id, resolve }
+      })
+      if (pending) {
+        const land = (value: CompletionLinks[] | null) => {
+          const open = get().completionRequest
+          if (open?.id === id) set({ completionRequest: { ...open, links: value } })
+        }
+        links.then(land, () => land(null))
+      }
     }),
   resolveCompletion: (choice) => {
     const open = get().completionRequest

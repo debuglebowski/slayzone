@@ -49,6 +49,15 @@ export {
   type CompleteTasksDeps,
   type CompleteTasksResult
 } from './complete.js'
+export {
+  inspectCompletionLinksOp,
+  applyLinkedPrsOp,
+  removeCompletedWorktreeOp,
+  LinkedPrFailedError,
+  type CompletionLinksAdapter,
+  type LinkedTaskRef,
+  type WorktreeRemoval
+} from './complete-links.js'
 export { deleteTaskOp, type DeleteTaskResult } from './delete.js'
 export { restoreTaskOp } from './restore.js'
 export { archiveTaskOp } from './archive.js'

@@ -12,6 +12,8 @@ export interface SegmentedControlProps<T extends string> {
   className?: string
   /** Per-option test id: `${testIdPrefix}-${value}`. */
   testIdPrefix?: string
+  /** Options shown but not choosable. */
+  disabled?: readonly T[]
 }
 
 /**
@@ -25,7 +27,8 @@ export function SegmentedControl<T extends string>({
   onChange,
   fill = false,
   className,
-  testIdPrefix
+  testIdPrefix,
+  disabled
 }: SegmentedControlProps<T>): React.JSX.Element {
   return (
     <div
@@ -43,11 +46,13 @@ export function SegmentedControl<T extends string>({
           type="button"
           role="radio"
           aria-checked={value === v}
+          disabled={disabled?.includes(v)}
           onClick={() => onChange(v)}
           data-testid={testIdPrefix ? `${testIdPrefix}-${v}` : undefined}
           className={cn(
             'rounded-md px-2.5 py-1 text-xs whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring',
             fill && 'flex-1',
+            'disabled:pointer-events-none disabled:opacity-40',
             value === v
               ? 'bg-surface-3 text-foreground shadow-sm ring-1 ring-border'
               : 'text-muted-foreground hover:text-foreground'

@@ -273,7 +273,7 @@ const summary = () => ({
   number: pr.number, title: pr.title, body: pr.body, url: pr.url, state: pr.state,
   mergedAt: pr.mergedAt ?? null,
   headRefName: pr.headRefName, baseRefName: pr.baseRefName, isCrossRepository: false,
-  isDraft: pr.isDraft, author: pr.author, createdAt: pr.createdAt, reviewDecision: pr.reviewDecision,
+  isDraft: pr.isDraft, mergeable: pr.mergeable, author: pr.author, createdAt: pr.createdAt, reviewDecision: pr.reviewDecision,
   statusCheckRollup: pr.headCommit.nodes[0].commit.statusCheckRollup.contexts.nodes.map((c) => ({
     state: c.conclusion || c.state
   }))
@@ -332,6 +332,7 @@ if (a === 'pr' && b === 'view') {
   out(summary())
 }
 if (a === 'pr' && b === 'diff') out(st.diffs.all)
+if (a === 'pr' && b === 'close') { pr.state = 'CLOSED'; save(); out('') }
 if (a === 'pr' && (b === 'review' || b === 'comment' || b === 'update-branch' || b === 'edit' || b === 'merge')) {
   if (b === 'merge' && argv.includes('--disable-auto')) pr.autoMergeRequest = null
   else if (b === 'merge' && argv.includes('--auto')) pr.autoMergeRequest = { mergeMethod: 'SQUASH', enabledBy: { login: st.viewer } }

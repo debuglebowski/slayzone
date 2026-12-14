@@ -161,6 +161,7 @@ export {
 export { BlockedCommentDialog } from './BlockedCommentDialog'
 export {
   confirmTaskCompletion,
+  isLinkable,
   collectSubtaskRows,
   type CompletionGate,
   type TaskStatusChange

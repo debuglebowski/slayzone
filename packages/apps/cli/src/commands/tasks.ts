@@ -96,6 +96,22 @@ export function tasksCommand(): Command {
       '--force',
       'Complete even while an agent of the task is mid-reply (completion stops every agent)'
     )
+    .option(
+      '--remove-worktree',
+      "Remove the task's worktree once its agents stopped (refused if that loses work; branches are kept)"
+    )
+    .option('--keep-worktree', "Keep the task's worktree")
+    .option(
+      '--discard-changes',
+      'With --remove-worktree: remove it even though uncommitted changes or commits on no branch are lost'
+    )
+    .option('--close-pr', "Close the task's open pull request (before marking it done)")
+    .option(
+      '--merge-pr',
+      "Merge the task's open pull request (before marking it done; not a draft)"
+    )
+    .option('--merge-strategy <strategy>', 'With --merge-pr: squash (default), merge or rebase')
+    .option('--keep-pr', "Leave the task's pull request as it is")
     .action(doneAction)
 
   // slay tasks snooze / unsnooze

@@ -13,6 +13,7 @@ import { gitTextSpools, readGitText } from './git-text-spool'
 import { gitTextSourceOf } from '../shared/git-text'
 import { scanIgnoredIndex } from './ignored-scan'
 import { ignoredTrees } from './ignored-trees'
+import { getWorktreeLossReport } from './worktree-loss'
 import { readBranchGraph, readGitSummary, type PanelReadOps } from './panel-reads'
 
 type Opts = Parameters<typeof git.getWorkingDiff>[1]
@@ -88,6 +89,7 @@ export const gitOpImpls = {
     const summary = await git.getStatusSummary(i.path)
     return summary.staged + summary.unstaged + summary.untracked > 0
   },
+  getWorktreeLossReport: (i: GitOpInput<'getWorktreeLossReport'>) => getWorktreeLossReport(i.path),
   getRemoteUrl: (i: GitOpInput<'getRemoteUrl'>) => git.getRemoteUrl(i.path),
   getAheadBehindUpstream: (i: GitOpInput<'getAheadBehindUpstream'>) =>
     git.getAheadBehindUpstream(i.path, i.branch),

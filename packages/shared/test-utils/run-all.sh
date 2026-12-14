@@ -461,6 +461,7 @@ run_harness packages/domains/task-contracts/src/agent-group.test.ts
 run_harness packages/domains/task-contracts/src/snooze.test.ts
 run_harness packages/domains/task-contracts/src/snooze-text.test.ts
 run_harness packages/domains/task-contracts/src/snooze-time.test.ts
+run_harness packages/domains/task-contracts/src/completion-links.test.ts
 # A blocked task's block in words (Slay Mode's Queue panel, Blocked group).
 run_harness packages/domains/task/src/client/blocked-describe.test.ts
 run_vitest_files 'Slay Mode queue panel: Snoozed + Blocked groups, Unsnooze / Unblock' \
@@ -921,6 +922,8 @@ run_harness packages/apps/api/src/routers/integrations.test.ts
 run_harness packages/domains/integrations/src/server/integrations-switch.test.ts
 run_harness packages/domains/integrations/src/server/push-on-edit.test.ts
 run_harness packages/domains/worktrees/src/server/worktrees-router.test.ts
+run_harness packages/domains/worktrees/src/server/completion-links.test.ts
+run_harness packages/domains/worktrees/src/server/worktree-loss.test.ts
 run_harness packages/domains/worktrees/src/server/git-ops.test.ts
 run_harness packages/domains/worktrees/src/server/git-command.test.ts
 # The first hub git spawn probes the login-shell PATH without blocking the event loop.
@@ -1629,6 +1632,7 @@ run_harness packages/domains/task/src/server/ops/triage.test.ts
 run_harness packages/domains/task/src/server/snooze-wake.test.ts
 run_harness packages/domains/task/src/server/close-acknowledges.test.ts
 run_harness packages/domains/task/src/server/complete-tasks.test.ts
+run_harness packages/domains/task/src/server/complete-linked.test.ts
 run_harness packages/domains/task/src/server/task-actions.test.ts
 run_harness packages/domains/task/src/server/ops/chat-flag-seeding.test.ts
 run_harness packages/domains/task/src/server/ops/chat-starting-values.test.ts

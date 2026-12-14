@@ -1,3 +1,4 @@
+import type { CompletionLinksAdapter } from '@slayzone/task/server'
 import type { IncomingMessage } from 'node:http'
 import type { IncomingHttpHeaders } from 'node:http'
 import type { SlayzoneDb } from '@slayzone/platform'
@@ -353,6 +354,9 @@ export interface RestApiDeps {
   /** Completion guard for the CLI's done/update routes. Absent → this host runs
    *  no agents, so none can be mid-reply. */
   taskAgents?: TaskAgentsAccess
+  /** The git/gh work of a Done's linked worktree and PR (`slay tasks done
+   *  --remove-worktree / --close-pr / --merge-pr`). Absent → such a Done is refused. */
+  completionLinks?: CompletionLinksAdapter
   terminalStateBridge?: TerminalStateBridge
   processes?: ProcessesAccess
   browser?: BrowserAccess

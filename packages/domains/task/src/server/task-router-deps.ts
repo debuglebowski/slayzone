@@ -41,10 +41,14 @@ export function setTaskDeps(deps: {
 /**
  * What marking a task done needs from the host (`completeTasksOp`): which of a task's
  * agents are mid-reply (the guard), and closing its tab in every window of the hub
- * (the `close-task` menu event). Wired where agents run and windows listen (the hub);
- * unset: no guard, no close.
+ * (the `close-task` menu event), and the git/gh work a Done's linked worktree and PR
+ * need. Wired where agents run and windows listen (the hub); unset: no guard, no close,
+ * no linked actions.
  */
-type CompletionDeps = Pick<CompleteTasksDeps, 'midReplySessionIds' | 'closeTaskTab'>
+type CompletionDeps = Pick<
+  CompleteTasksDeps,
+  'midReplySessionIds' | 'closeTaskTab' | 'completionLinks'
+>
 let taskCompletionDeps: CompletionDeps = {}
 
 export function setTaskCompletionDeps(deps: CompletionDeps): void {

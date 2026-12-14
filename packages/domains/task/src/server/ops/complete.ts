@@ -5,6 +5,21 @@ import { getProjectColumns, InvalidTaskUpdateError, type OpDeps } from './shared
 import { updateTaskOp } from './update.js'
 import { updateManyTasksOp, type UpdateManyTasksInput } from './update-many.js'
 import { CompleteTaskNotFoundError, CompletionRefusedError } from './complete-errors.js'
+import {
+  COMPLETE_PR_SETTING,
+  COMPLETE_WORKTREE_SETTING,
+  parseCompletePrDefault,
+  parseCompleteWorktreeDefault,
+  planLinkedActions,
+  type CompletionLinkedInput,
+  type LinkedOutcome
+} from '@slayzone/task-contracts'
+import {
+  applyLinkedPrsOp,
+  inspectCompletionLinksOp,
+  removeCompletedWorktreeOp,
+  type CompletionLinksAdapter
+} from './complete-links.js'
 
 export { CompleteTaskNotFoundError, CompletionRefusedError }
 
@@ -21,7 +36,10 @@ export { CompleteTaskNotFoundError, CompletionRefusedError }
  *    refused (`CompletionRefusedError`) unless `force` — the whole batch, before
  *    anything is written;
  *  - the tab: each task's tab is closed (`closeTaskTab`, the hub's `close-task`
- *    menu event every window of the hub hears), unless `close: false`.
+ *    menu event every window of the hub hears), unless `close: false`;
+ *  - what is linked (`linked`, complete-links.ts): its PR closed or merged BEFORE the
+ *    status is written (a failure refuses the Done), its worktree removed AFTER its
+ *    agents exited. Absent: neither is touched.
  */
 export interface CompleteTasksInput {
   ids: string[]
@@ -33,6 +51,8 @@ export interface CompleteTasksInput {
   close?: boolean
   /** Written with the status, on every task: why it moved (a merged PR: "Moved by PR #N"). */
   with?: Pick<UpdateTaskInput, 'prState' | 'statusCause'>
+  /** What to do with each task's worktree and PR (`planLinkedActions`). Absent: nothing. */
+  linked?: CompletionLinkedInput
 }
 
 export interface CompleteTasksDeps extends Pick<OpDeps, 'ipcMain' | 'onMutation'> {
@@ -41,6 +61,8 @@ export interface CompleteTasksDeps extends Pick<OpDeps, 'ipcMain' | 'onMutation'
   midReplySessionIds?: (taskId: string) => Promise<string[]>
   /** Closes the task's tab in every window of the hub. Absent: no window to close it in. */
   closeTaskTab?: (taskId: string) => void
+  /** The git and gh work `linked` needs. Absent: a `linked` Done is refused. */
+  completionLinks?: CompletionLinksAdapter
 }
 
 export interface CompleteTasksResult {
@@ -48,6 +70,8 @@ export interface CompleteTasksResult {
   tasks: Task[]
   /** A close was dispatched (there is a window to close it in): false when none is. */
   closed: boolean
+  /** What `linked` did, per task (absent without `linked`). */
+  linked?: LinkedOutcome[]
 }
 
 export async function completeTasksOp(
@@ -77,6 +101,27 @@ export async function completeTasksOp(
     if (busy.length > 0) throw new CompletionRefusedError(busy)
   }
 
+  // What is linked: decided (an explicit choice that cannot be carried out safely
+  // refuses the whole Done), then the PRs, before anything else is written.
+  let linkedPlans: Awaited<ReturnType<typeof planLinked>> | null = null
+  // Only saved defaults asked for and no git/gh here (a hub without computers): nothing.
+  const explicit =
+    input.linked?.worktree === 'remove' ||
+    input.linked?.pr === 'close' ||
+    input.linked?.pr === 'merge'
+  if (input.linked && (deps.completionLinks || explicit)) {
+    if (!deps.completionLinks)
+      throw new InvalidTaskUpdateError("This hub can't act on a task's worktree or pull request")
+    linkedPlans = await planLinked(db, ids, input.linked, deps.completionLinks)
+    await applyLinkedPrsOp(
+      db,
+      linkedPlans.plans,
+      linkedPlans.links,
+      deps.completionLinks,
+      input.linked.mergeStrategy
+    )
+  }
+
   const tasks: Task[] = []
   for (const { id, status } of plan) {
     const updated = await updateTaskOp(db, { ...input.with, id, status }, deps)
@@ -85,7 +130,52 @@ export async function completeTasksOp(
   }
   const close = input.close !== false && !!deps.closeTaskTab
   if (close) for (const { id } of plan) deps.closeTaskTab?.(id)
-  return { tasks, closed: close }
+  if (!linkedPlans || !deps.completionLinks) return { tasks, closed: close }
+
+  // The worktrees go once each task's agents exited (completing stopped them).
+  const linked: LinkedOutcome[] = []
+  for (const p of linkedPlans.plans) {
+    const link = linkedPlans.links.find((l) => l.taskId === p.taskId)
+    const notes = [p.worktreeNote, p.prNote].filter((n): n is string => !!n)
+    const outcome: LinkedOutcome = {
+      taskId: p.taskId,
+      worktree: link?.worktree ? 'kept' : 'none',
+      pr: !link?.pr ? 'none' : p.pr === 'close' ? 'closed' : p.pr === 'merge' ? 'merged' : 'kept',
+      notes,
+      ...(link?.pr ? { prNumber: link.pr.number } : {})
+    }
+    if (p.worktree === 'remove') {
+      const removal = await removeCompletedWorktreeOp(
+        db,
+        p.taskId,
+        { discardChanges: input.linked?.discardChanges, batch: ids },
+        deps.completionLinks,
+        deps
+      )
+      outcome.worktree = removal.outcome
+      if (removal.outcome !== 'removed') notes.push(`worktree kept: ${removal.reason}`)
+    }
+    linked.push(outcome)
+  }
+  return { tasks, closed: close, linked }
+}
+
+/** Each task's links read, and what to do with them decided (`planLinkedActions`). */
+async function planLinked(
+  db: SlayzoneDb,
+  ids: string[],
+  linked: CompletionLinkedInput,
+  adapter: CompletionLinksAdapter
+) {
+  const links = await inspectCompletionLinksOp(db, ids, adapter)
+  const setting = async (key: string) =>
+    (await db.get<{ value: string }>('SELECT value FROM settings WHERE key = ?', [key]))?.value ??
+    null
+  const defaults = {
+    worktree: parseCompleteWorktreeDefault(await setting(COMPLETE_WORKTREE_SETTING)),
+    pr: parseCompletePrDefault(await setting(COMPLETE_PR_SETTING))
+  }
+  return { links, plans: planLinkedActions(links, linked, defaults) }
 }
 
 /**
