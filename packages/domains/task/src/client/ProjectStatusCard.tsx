@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { useTRPC, useTRPCClient } from './trpc'
 import { MoveTaskDialog } from './MoveTaskDialog'
-import { confirmTaskCompletion } from './completeOpenSubtasks'
+import { confirmTaskCompletion, isLinkable } from './completeOpenSubtasks'
 import type { Task } from '@slayzone/task-contracts'
 import type { Project } from '@slayzone/projects-contracts'
 import { isTerminalStatus } from '@slayzone/projects-contracts'
@@ -39,7 +39,8 @@ export function ProjectStatusCard({
         columns: columnsConfig,
         client: trpcClient,
         pinned: task.pinned,
-        pinOrder: task.pin_order
+        pinOrder: task.pin_order,
+        linkable: isLinkable(task)
       }
     ])
     if (!gate.proceed) return

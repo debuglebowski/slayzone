@@ -29,7 +29,7 @@ import {
 } from '@slayzone/transport/client'
 import { terminalOnThisDevice } from './terminal-on-this-device'
 import { useTRPC, useTRPCClient } from './trpc'
-import { confirmTaskCompletion } from './completeOpenSubtasks'
+import { confirmTaskCompletion, isLinkable } from './completeOpenSubtasks'
 import { archiveTasks, snoozeTasks, unarchiveTasks } from './taskActions'
 import { useArtifactUpload } from '@slayzone/editor/hooks'
 import type { Task, PanelVisibility, UpdateTaskInput, GitTabId } from '@slayzone/task-contracts'
@@ -3388,7 +3388,8 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
                                 pinned: task.pinned,
                                 pinOrder: task.pin_order,
                                 columns: project?.columns_config,
-                                client: trpcClient
+                                client: trpcClient,
+                                linkable: isLinkable(task)
                               }
                             ])
                             if (!gate.proceed) return

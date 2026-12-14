@@ -1,5 +1,6 @@
 import type { Express } from 'express'
 import { completeTasksOp, CompletionRefusedError } from '@slayzone/task/server'
+import { LinkedActionRefusedError, type CompletionLinkedInput } from '@slayzone/task-contracts'
 import type { RestApiDeps } from '../types'
 import { NOOP_TASK_BUS } from '../types'
 import { isResolveFailure, resolveByIdPrefix } from '../resolve'
@@ -38,13 +39,25 @@ import { respondFrameTooLarge } from '../computer-frame-limit'
  * standalone hub: no `menu`, no `legacyBroadcast`) is reported honestly instead of
  * silently claiming success.
  *
+ * `linked` (CLI `--remove-worktree` / `--keep-worktree`, `--close-pr` / `--merge-pr` /
+ * `--keep-pr`, `--discard-changes`): what to do with the task's worktree and PR
+ * (complete-links.ts). Unset choices take the user's saved default under its safety
+ * rules. A choice that cannot be carried out (a dirty worktree without
+ * `discardChanges`, merging a draft) is 409 `linked_refused`, nothing written; a PR gh
+ * fails to close/merge is 409 `linked_pr_failed`, nothing written.
+ *
  * `{ force: true }` (CLI `--force`) skips the mid-reply guard: without it a task
  * with an agent mid-reply — the caller's own included — is refused with 409
  * (`CompletionRefusedError`), since completion stops every agent.
  */
 export function registerDoneTaskRoute(app: Express, deps: RestApiDeps): void {
   app.post('/api/tasks/:id/done', async (req, res) => {
-    const body = (req.body ?? {}) as { close?: unknown; force?: unknown }
+    const body = (req.body ?? {}) as { close?: unknown; force?: unknown; linked?: unknown }
+    const linked = parseLinked(body.linked)
+    if (linked instanceof Error) {
+      res.status(400).json({ ok: false, error: linked.message })
+      return
+    }
     try {
       const resolved = await resolveByIdPrefix<{ id: string; title: string; project_id: string }>(
         deps.db,
@@ -64,9 +77,10 @@ export function registerDoneTaskRoute(app: Express, deps: RestApiDeps): void {
         // mid-reply guard, agents stopped, the tab closed (unless `close: false`).
         result = await completeTasksOp(
           deps.db,
-          { ids: [task.id], force: body.force === true, close: body.close !== false },
+          { ids: [task.id], force: body.force === true, close: body.close !== false, linked },
           {
             ...completionDeps(deps),
+            completionLinks: deps.completionLinks,
             ipcMain: deps.taskBus ?? NOOP_TASK_BUS,
             onMutation: deps.notifyRenderer
           }
@@ -81,16 +95,53 @@ export function registerDoneTaskRoute(app: Express, deps: RestApiDeps): void {
           })
           return
         }
+        if (err instanceof LinkedActionRefusedError) {
+          res.status(409).json({ ok: false, code: 'linked_refused', error: err.message })
+          return
+        }
+        if (err instanceof Error && err.name === 'LinkedPrFailedError') {
+          res.status(409).json({ ok: false, code: 'linked_pr_failed', error: err.message })
+          return
+        }
         throw err
       }
       const updated = result.tasks[0]
       res.json({
         ok: true,
-        data: { id: task.id, title: updated.title, status: updated.status, closed: result.closed }
+        data: {
+          id: task.id,
+          title: updated.title,
+          status: updated.status,
+          closed: result.closed,
+          linked: result.linked?.[0]
+        }
       })
     } catch (err) {
       if (respondFrameTooLarge(res, err)) return
       res.status(500).json({ ok: false, error: err instanceof Error ? err.message : String(err) })
     }
   })
+}
+
+const WORKTREE = new Set(['remove', 'keep', 'default'])
+const PR = new Set(['keep', 'close', 'merge', 'default'])
+const STRATEGY = new Set(['squash', 'merge', 'rebase'])
+
+/** The body's `linked`, checked; absent: undefined (Done as before). */
+function parseLinked(raw: unknown): CompletionLinkedInput | undefined | Error {
+  if (raw === undefined || raw === null) return undefined
+  if (typeof raw !== 'object') return new Error('linked must be an object')
+  const l = raw as Record<string, unknown>
+  if (l.worktree !== undefined && !WORKTREE.has(l.worktree as string))
+    return new Error('linked.worktree must be remove, keep or default')
+  if (l.pr !== undefined && !PR.has(l.pr as string))
+    return new Error('linked.pr must be keep, close, merge or default')
+  if (l.mergeStrategy !== undefined && !STRATEGY.has(l.mergeStrategy as string))
+    return new Error('linked.mergeStrategy must be squash, merge or rebase')
+  return {
+    worktree: l.worktree as CompletionLinkedInput['worktree'],
+    pr: l.pr as CompletionLinkedInput['pr'],
+    mergeStrategy: l.mergeStrategy as CompletionLinkedInput['mergeStrategy'],
+    discardChanges: l.discardChanges === true
+  }
 }

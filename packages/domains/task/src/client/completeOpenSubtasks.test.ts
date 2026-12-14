@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Task } from '@slayzone/task-contracts'
+import type { CompletionLinks, Task } from '@slayzone/task-contracts'
 import { useDialogStore, type CompletionChoice } from '@slayzone/dialogs'
 
 /** The user's settings as the gate reads them; reset per test. */
@@ -135,7 +135,13 @@ describe('confirmTaskCompletion', () => {
 
   it('default "ask": the dialog lists the subtasks; only the picked ones complete', async () => {
     const { client, updateMany } = fakeClient()
-    const stop = answerDialog(() => ({ kind: 'complete', subtaskIds: ['b1'], unpin: false }))
+    const stop = answerDialog(() => ({
+      kind: 'complete',
+      subtaskIds: ['b1'],
+      unpin: false,
+      linked: [],
+      mergeStrategy: 'squash'
+    }))
     const gate = await confirmTaskCompletion([
       { taskId: 'parent', status: 'done', title: 'Parent', columns: null, client }
     ])
@@ -167,7 +173,13 @@ describe('confirmTaskCompletion', () => {
   it("Slay Mode's confirm: not asked while the dialog asks (it confirms itself)", async () => {
     const { client } = fakeClient()
     const confirm = vi.fn(async () => true)
-    const stop = answerDialog(() => ({ kind: 'complete', subtaskIds: [], unpin: false }))
+    const stop = answerDialog(() => ({
+      kind: 'complete',
+      subtaskIds: [],
+      unpin: false,
+      linked: [],
+      mergeStrategy: 'squash'
+    }))
     const gate = await confirmTaskCompletion(
       [{ taskId: 'parent', status: 'done', title: 'Parent', columns: null, client }],
       { confirm }
@@ -197,7 +209,13 @@ describe('confirmTaskCompletion', () => {
 
   it('"Complete" in the dialog leaves the subtasks open', async () => {
     const { client, updateMany } = fakeClient()
-    const stop = answerDialog(() => ({ kind: 'complete', subtaskIds: [], unpin: false }))
+    const stop = answerDialog(() => ({
+      kind: 'complete',
+      subtaskIds: [],
+      unpin: false,
+      linked: [],
+      mergeStrategy: 'squash'
+    }))
     const gate = await confirmTaskCompletion([
       { taskId: 'parent', status: 'done', columns: null, client }
     ])
@@ -214,7 +232,13 @@ describe('confirmTaskCompletion', () => {
     const stop = useDialogStore.subscribe((s) => {
       if (!s.completionRequest) return
       asked = s.completionRequest.closesTab && s.completionRequest.subtasks.length === 0
-      s.resolveCompletion({ kind: 'complete', subtaskIds: [], unpin: false })
+      s.resolveCompletion({
+        kind: 'complete',
+        subtaskIds: [],
+        unpin: false,
+        linked: [],
+        mergeStrategy: 'squash'
+      })
     })
     const gate = await confirmTaskCompletion(
       [{ taskId: 'd', status: 'done', columns: null, client }],
@@ -298,7 +322,13 @@ describe('confirmTaskCompletion', () => {
       const stop = useDialogStore.subscribe((s) => {
         if (!s.completionRequest) return
         asked = s.completionRequest.pinnedTaskIds
-        s.resolveCompletion({ kind: 'complete', subtaskIds: [], unpin: true })
+        s.resolveCompletion({
+          kind: 'complete',
+          subtaskIds: [],
+          unpin: true,
+          linked: [],
+          mergeStrategy: 'squash'
+        })
       })
       const gate = await confirmTaskCompletion([pinnedChange(client)])
       stop()
@@ -317,7 +347,13 @@ describe('confirmTaskCompletion', () => {
 
     it('"Keep pinned" in the dialog leaves the pin', async () => {
       const { client, updateMany } = fakeClient()
-      const stop = answerDialog(() => ({ kind: 'complete', subtaskIds: [], unpin: false }))
+      const stop = answerDialog(() => ({
+        kind: 'complete',
+        subtaskIds: [],
+        unpin: false,
+        linked: [],
+        mergeStrategy: 'squash'
+      }))
       const gate = await confirmTaskCompletion([pinnedChange(client)])
       stop()
       await gate.afterComplete()
@@ -344,5 +380,159 @@ describe('confirmTaskCompletion', () => {
       await gate.afterComplete()
       expect(updateMany).not.toHaveBeenCalled()
     })
+  })
+})
+
+describe('confirmTaskCompletion: what is linked', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    settings = {}
+    sessions = {}
+    useDialogStore.setState({ completionRequest: null })
+  })
+
+  const clean: CompletionLinks = {
+    taskId: 'd',
+    worktree: {
+      path: '/wt/d',
+      exists: true,
+      shared: false,
+      branch: 'feat',
+      uncommitted: { staged: 0, unstaged: 0, untracked: 0, files: [] },
+      unreachableCommits: 0,
+      unpushedCommits: 0,
+      unmergedCommits: 0,
+      defaultBranch: 'main'
+    },
+    pr: {
+      url: 'https://github.com/o/r/pull/7',
+      number: 7,
+      title: 'Fix',
+      state: 'OPEN',
+      isDraft: false,
+      mergeable: 'MERGEABLE',
+      checks: { total: 0, passed: 0, failed: 0, pending: 0 },
+      source: 'linked'
+    }
+  }
+
+  function linkedClient(links: CompletionLinks[], opts: { prFails?: boolean } = {}) {
+    const log: string[] = []
+    const completionLinks = vi.fn(async () => links)
+    const applyLinkedPrs = vi.fn(async (input: unknown) => {
+      log.push(`prs:${JSON.stringify(input)}`)
+      if (opts.prFails) throw new Error("Couldn't merge PR #7: conflict")
+      return []
+    })
+    const removeCompletedWorktree = vi.fn(async (input: { id: string }) => {
+      log.push(`rm:${input.id}`)
+      return { outcome: 'removed' as const }
+    })
+    const base = fakeClient()
+    const client = {
+      task: {
+        ...(base.client as { task: object }).task,
+        completionLinks: { query: completionLinks },
+        applyLinkedPrs: { mutate: applyLinkedPrs },
+        removeCompletedWorktree: { mutate: removeCompletedWorktree }
+      }
+    } as never
+    return { client, log, completionLinks, applyLinkedPrs, removeCompletedWorktree }
+  }
+
+  const flush = () => new Promise((r) => setTimeout(r, 0))
+
+  it('defaults decide (remove / close): no dialog; PR before, worktree after the status', async () => {
+    settings.complete_task_worktree = 'remove'
+    settings.complete_task_pr = 'close'
+    const c = linkedClient([clean])
+    const gate = await confirmTaskCompletion([
+      { taskId: 'd', status: 'done', columns: null, client: c.client, linkable: true }
+    ])
+    expect(useDialogStore.getState().completionRequest).toBeNull()
+    expect(gate.proceed).toBe(true)
+    expect(c.log).toEqual([
+      'prs:{"choices":[{"taskId":"d","pr":"close"}],"mergeStrategy":"squash"}'
+    ])
+    await gate.afterComplete()
+    await flush()
+    expect(c.log.at(-1)).toBe('rm:d')
+    expect(toast.success).toHaveBeenCalledWith('Closed PR #7, Removed worktree')
+  })
+
+  it('"ask": the dialog gets the links; its choices are applied', async () => {
+    const c = linkedClient([clean])
+    const stop = answerDialog(() => ({
+      kind: 'complete',
+      subtaskIds: [],
+      unpin: false,
+      linked: [{ taskId: 'd', removeWorktree: true, discardChanges: false, pr: 'merge' }],
+      mergeStrategy: 'rebase'
+    }))
+    const gate = await confirmTaskCompletion([
+      { taskId: 'd', status: 'done', columns: null, client: c.client, linkable: true }
+    ])
+    stop()
+    expect(gate.proceed).toBe(true)
+    expect(c.applyLinkedPrs).toHaveBeenCalledWith({
+      choices: [{ taskId: 'd', pr: 'merge' }],
+      mergeStrategy: 'rebase'
+    })
+    expect(c.removeCompletedWorktree).not.toHaveBeenCalled()
+    await gate.afterComplete()
+    expect(c.removeCompletedWorktree).toHaveBeenCalledWith({ id: 'd', discardChanges: false })
+  })
+
+  it('a default "remove" on a worktree that loses work asks instead', async () => {
+    settings.complete_task_worktree = 'remove'
+    settings.complete_task_pr = 'keep'
+    const dirty = {
+      ...clean,
+      worktree: { ...clean.worktree!, unreachableCommits: 2 }
+    }
+    const c = linkedClient([dirty])
+    let asked = false
+    const stop = answerDialog(() => {
+      asked = true
+      return { kind: 'cancel' }
+    })
+    const gate = await confirmTaskCompletion([
+      { taskId: 'd', status: 'done', columns: null, client: c.client, linkable: true }
+    ])
+    stop()
+    expect(asked).toBe(true)
+    expect(gate.proceed).toBe(false)
+  })
+
+  it('a PR that fails to close/merge cancels the Done', async () => {
+    settings.complete_task_worktree = 'keep'
+    settings.complete_task_pr = 'merge'
+    const c = linkedClient([clean], { prFails: true })
+    const gate = await confirmTaskCompletion([
+      { taskId: 'd', status: 'done', columns: null, client: c.client, linkable: true }
+    ])
+    expect(gate.proceed).toBe(false)
+    expect(toast.error).toHaveBeenCalledWith("Not completed: Couldn't merge PR #7: conflict")
+  })
+
+  it('defaults keep both: what is linked is not even read', async () => {
+    settings.complete_task_worktree = 'keep'
+    settings.complete_task_pr = 'keep'
+    const c = linkedClient([clean])
+    const gate = await confirmTaskCompletion([
+      { taskId: 'd', status: 'done', columns: null, client: c.client, linkable: true }
+    ])
+    expect(gate.proceed).toBe(true)
+    expect(c.completionLinks).not.toHaveBeenCalled()
+  })
+
+  it('not linkable: nothing read, nothing asked', async () => {
+    const c = linkedClient([clean])
+    const gate = await confirmTaskCompletion([
+      { taskId: 'd', status: 'done', columns: null, client: c.client }
+    ])
+    expect(gate.proceed).toBe(true)
+    expect(c.completionLinks).not.toHaveBeenCalled()
+    expect(useDialogStore.getState().completionRequest).toBeNull()
   })
 })

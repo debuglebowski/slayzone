@@ -25,10 +25,10 @@ Task commands are the core of the slay CLI. Most commands accept an optional `[i
   - `--append-description` adds text after a newline separator (mutually exclusive with `--description`)
   - `--no-due` clears the due date
   - `--task-size-estimate` is the size of the whole task, on the project's estimate scale (Project settings › Tasks › Estimates): a number (exponential 1/2/4/8/16, fibonacci 1/2/3/5/8, linear 1-5) or a size `XS`-`XL` on a t-shirt scale. Refused while the project has estimates off. `--no-task-size-estimate` clears it. `tasks view` / `tasks list` show it (`task_size_estimate`, `task_size_estimate_label` in `--json`). New projects use the t-shirt scale
-  - `--agent-task-size-estimate <value>` sets the task size estimate as the task's agent (same values; not with `--task-size-estimate`). Size your own task with it once you know the work, and resize it when the work changes. A person's estimate is kept (the command says so); yours is marked as the agent's. SuperSlay's Smart order reads the size: a finished XS–XL task takes the user about 2/5/15/30/60 min to review
+  - `--agent-task-size-estimate <value>` sets the task size estimate as the task's agent (same values; not with `--task-size-estimate`). Size your own task with it once you know the work, and resize it when the work changes. A person's estimate is kept (the command says so); yours is marked as the agent's. Slay Mode's Smart order reads the size: a finished XS–XL task takes the user about 2/5/15/30/60 min to review
   - `--task-progress <0-100>` is the share of the whole task done (same as `slay tasks progress`). Moving the task to a done status sets it to 100
   - `--current-turn-time-estimate <duration>` (`45`, `90m`, `1.5h`; 1 min – 24 h) says how long your current turn still runs, from now. Set it at the start of a turn longer than ~5 min and again if it slips; the task shows a countdown. Cleared when the turn ends; `--no-current-turn-time-estimate` clears it
-  - `--next-turn-time-estimate <duration>` (same values) says how long you'll work alone once the user answers your current wait (a question, a plan to approve, a permission). Set it just before you stop to wait; SuperSlay's Smart order puts waits that unblock long turns early. When your next turn starts it becomes that turn's current turn time estimate; `--no-next-turn-time-estimate` clears it
+  - `--next-turn-time-estimate <duration>` (same values) says how long you'll work alone once the user answers your current wait (a question, a plan to approve, a permission). Set it just before you stop to wait; Slay Mode's Smart order puts waits that unblock long turns early. When your next turn starts it becomes that turn's current turn time estimate; `--no-next-turn-time-estimate` clears it
   - Old names still work: `--estimate`, `--no-estimate`, `--agent-estimate`, `--next-run`, `--no-next-run`
   - `--parent <id>` reparents under another task in the same project; `--no-parent` makes it top-level
   - `--permanent` converts a temporary task to a real task
@@ -42,7 +42,10 @@ Task commands are the core of the slay CLI. Most commands accept an optional `[i
   - Two-arg form: `slay tasks progress <id> <value>`
   - One-arg form: `slay tasks progress <value>` — id defaults to `$SLAYZONE_TASK_ID`
 
-- `slay tasks done [id] [--no-close] [--force]` — mark task complete using the project's configured "done" status. Completing stops every agent of the task, so it is refused while any of them is mid-reply — including your own, when you complete your own task — unless `--force`. Completing your own task with `--force` ends your session immediately: make it your last action.
+- `slay tasks done [id] [--no-close] [--force] [--remove-worktree | --keep-worktree] [--discard-changes] [--close-pr | --merge-pr | --keep-pr] [--merge-strategy squash|merge|rebase]` — mark task complete using the project's configured "done" status. Completing stops every agent of the task, so it is refused while any of them is mid-reply — including your own, when you complete your own task — unless `--force`. Completing your own task with `--force` ends your session immediately: make it your last action.
+  - What is linked: without these flags it follows the user's saved Done defaults (the desktop Done dialog's "Don't ask again"); a default of "ask" touches nothing and prints a note. Order: the PR first (a failure refuses the Done), then the done status (stops the agents), then the worktree — once every agent of the task has exited, so it finishes even when you complete your own task.
+  - `--remove-worktree` removes the task's worktree. Refused when that loses work (uncommitted changes, or commits on no branch, tag or remote) unless `--discard-changes`. Commits kept on a branch are not lost: it removes and notes the branch (branches are never deleted). A worktree another open task uses is always kept.
+  - `--close-pr` / `--merge-pr` close or merge the task's open PR (`--merge-strategy`, default squash). Merge is refused for a draft or conflicting PR (failing checks only warn). `--keep-worktree` / `--keep-pr` override a saved default.
   - Closes the task's tab in the app, as marking a task done anywhere does; `--no-close` keeps it open
 
 - `slay tasks archive <id>` — hide from kanban but keep in database.
@@ -52,7 +55,7 @@ Task commands are the core of the slay CLI. Most commands accept an optional `[i
 
 - `slay tasks open [id] [--background]` — focus the task in the SlayZone app window. `--background` adds the tab without switching focus or stealing OS window focus (use for bulk-dispatch flows).
 
-- `slay tasks snooze [id] --until <time>` — snooze a task until a time (hidden from the board's columns and SuperSlay until it wakes, then unread). Replaces any snooze it had. To wait on other tasks, block on them (`slay tasks blockers`)
+- `slay tasks snooze [id] --until <time>` — snooze a task until a time (hidden from the board's columns and Slay Mode until it wakes, then unread). Replaces any snooze it had. To wait on other tasks, block on them (`slay tasks blockers`)
   - `--until <time>` (here, in `triage snooze` and in `blocked`) reads a time as the Snooze dialog does, English or Swedish: `"fri 9"`, `"tomorrow morning"`, `eod`, `"in 2h"`, `"next week"`, `"imorgon kl 14"`; or exactly: `+3d` / `+12h` from now, `YYYY-MM-DD` (08:00 local), an ISO time. A day alone means 08:00; a past time or text with no time is refused (exit 1)
 - `slay tasks unsnooze [id]` — end the task's snooze now.
 

@@ -48,7 +48,7 @@ import {
   Trash2
 } from 'lucide-react'
 import { useTRPC, useTRPCClient } from './trpc'
-import { confirmTaskCompletion } from './completeOpenSubtasks'
+import { confirmTaskCompletion, isLinkable } from './completeOpenSubtasks'
 import {
   PriorityIcon,
   getColumnStatusStyle,
@@ -279,8 +279,14 @@ export function useTaskPaletteCommands(params: UseTaskPaletteCommandsParams): vo
         taskId,
         status,
         ...(taskId === task.id
-          ? { title: task.title, pinned: task.pinned, pinOrder: task.pin_order }
-          : {}),
+          ? {
+              title: task.title,
+              pinned: task.pinned,
+              pinOrder: task.pin_order,
+              linkable: isLinkable(task)
+            }
+          : // Not loaded here: the hub says what is linked.
+            { linkable: true }),
         columns: columnsConfig,
         client: trpcClient
       }

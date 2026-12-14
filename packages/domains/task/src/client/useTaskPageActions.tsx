@@ -22,7 +22,7 @@ import { useTrack } from '@slayzone/telemetry/client'
 import { noteMarkedUnread, useTabStore } from '@slayzone/tabs-state'
 import { useLiveSessionTaskIds, useSessionStateRaw } from '@slayzone/terminal/client'
 import { useTRPC, useTRPCClient } from './trpc'
-import { confirmTaskCompletion } from './completeOpenSubtasks'
+import { confirmTaskCompletion, isLinkable } from './completeOpenSubtasks'
 import { acknowledgeTasks, setTasksBlocked, snoozeTasks } from './taskActions'
 import {
   landedPatches,
@@ -230,7 +230,8 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
           pinned: task.pinned,
           pinOrder: task.pin_order,
           columns: input.columns,
-          client: trpcClient
+          client: trpcClient,
+          linkable: isLinkable(task)
         }
       ],
       { confirm: options?.confirm }

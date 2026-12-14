@@ -134,6 +134,8 @@ export const gitOpsContract = {
   getAheadBehind: op(z.object({ repoPath: s, branch: s, upstream: s }), ['repoPath']),
   getStatusSummary: op(repo, ['repoPath']),
   isDirty: op(at, ['path']),
+  // What removing this worktree would lose (a Done removing it: worktree-loss.ts).
+  getWorktreeLossReport: op(at, ['path']),
   getRemoteUrl: op(at, ['path']),
   getAheadBehindUpstream: op(z.object({ path: s, branch: s }), ['path']),
   fetch: op(at, ['path']),

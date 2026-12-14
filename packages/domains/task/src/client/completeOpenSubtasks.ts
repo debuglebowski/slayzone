@@ -1,4 +1,8 @@
-import { useDialogStore, type CompletionSubtaskRow } from '@slayzone/dialogs'
+import {
+  useDialogStore,
+  type CompletionLinkedChoice,
+  type CompletionSubtaskRow
+} from '@slayzone/dialogs'
 import {
   isCompletedStatus,
   isTerminalStatus,
@@ -8,6 +12,16 @@ import {
   COMPLETE_ENTER_ACTION_SETTING,
   COMPLETE_PINNED_SETTING,
   COMPLETE_SUBTASKS_SETTING,
+  COMPLETE_PR_SETTING,
+  COMPLETE_WORKTREE_SETTING,
+  parseCompletePrDefault,
+  parseCompleteWorktreeDefault,
+  prCanMerge,
+  worktreeLosesWork,
+  type CompletePrDefault,
+  type CompleteWorktreeDefault,
+  type CompletionLinks,
+  type PrMergeStrategy,
   parseCompleteEnterAction,
   parseCompletePinnedDefault,
   parseCompleteSubtasksDefault,
@@ -33,6 +47,16 @@ export interface TaskStatusChange {
   /** The task is pinned (and where): the dialog offers to unpin it. */
   pinned?: boolean
   pinOrder?: number
+  /**
+   * It may have a worktree or PR to offer (`isLinkable`): the hub is asked what is
+   * linked (complete-links.ts). False/absent: nothing linked is touched.
+   */
+  linkable?: boolean
+}
+
+/** A task that may have a worktree or PR a Done offers to act on. */
+export function isLinkable(task: Pick<Task, 'has_worktree' | 'has_base_dir' | 'pr_url'>): boolean {
+  return task.has_worktree || task.has_base_dir || !!task.pr_url
 }
 
 /** What a caller does after `confirmTaskCompletion`. */
@@ -256,6 +280,107 @@ const saveEnterAction = (value: CompleteEnterAction) =>
   saveSetting(COMPLETE_ENTER_ACTION_SETTING, value)
 const savePinnedDefault = (value: CompletePinnedDefault) =>
   saveSetting(COMPLETE_PINNED_SETTING, value)
+const saveWorktreeDefault = (value: CompleteWorktreeDefault) =>
+  saveSetting(COMPLETE_WORKTREE_SETTING, value)
+const savePrDefault = (value: CompletePrDefault) => saveSetting(COMPLETE_PR_SETTING, value)
+
+/**
+ * What the saved defaults do with the links; null: the dialog must ask (a default is
+ * `ask`, or it would remove a worktree that loses work, or merge a PR that cannot be).
+ */
+function autoLinked(
+  links: readonly CompletionLinks[],
+  worktree: CompleteWorktreeDefault,
+  pr: CompletePrDefault
+): CompletionLinkedChoice[] | null {
+  const out: CompletionLinkedChoice[] = []
+  for (const l of links) {
+    const choice: CompletionLinkedChoice = {
+      taskId: l.taskId,
+      removeWorktree: false,
+      discardChanges: false,
+      pr: 'keep'
+    }
+    const w = l.worktree
+    if (w && !w.shared) {
+      if (worktree === 'ask' || (worktree === 'remove' && worktreeLosesWork(w))) return null
+      choice.removeWorktree = worktree === 'remove'
+    }
+    if (l.pr?.state === 'OPEN') {
+      if (pr === 'ask' || (pr === 'merge' && !prCanMerge(l.pr))) return null
+      choice.pr = pr
+    }
+    out.push(choice)
+  }
+  return out
+}
+
+const hasLinks = (links: readonly CompletionLinks[]) =>
+  links.some((l) => (l.worktree && !l.worktree.shared) || l.pr?.state === 'OPEN')
+
+/**
+ * Close or merge the PRs the user chose — before the caller writes the status (a
+ * failure cancels the Done). False: one failed (said in a toast).
+ */
+async function applyLinkedPrs(
+  choices: readonly CompletionLinkedChoice[],
+  strategy: PrMergeStrategy,
+  clientOf: (taskId: string) => TaskTrpcClient
+): Promise<boolean> {
+  const byClient = new Map<TaskTrpcClient, Array<{ taskId: string; pr: 'close' | 'merge' }>>()
+  for (const c of choices) {
+    if (c.pr === 'keep') continue
+    const client = clientOf(c.taskId)
+    byClient.set(client, [...(byClient.get(client) ?? []), { taskId: c.taskId, pr: c.pr }])
+  }
+  try {
+    for (const [client, list] of byClient)
+      await client.task.applyLinkedPrs.mutate({ choices: list, mergeStrategy: strategy })
+    return true
+  } catch (error) {
+    toast.error(`Not completed: ${errorText(error)}`)
+    return false
+  }
+}
+
+/**
+ * Remove the worktrees the user chose, once the done status landed: the hub waits for
+ * the task's agents to exit and reads the worktree again (complete-links.ts). Not
+ * awaited by the Done — it can take a while; one toast says how it went. Never undone.
+ */
+function removeLinkedWorktrees(
+  choices: readonly CompletionLinkedChoice[],
+  links: readonly CompletionLinks[],
+  clientOf: (taskId: string) => TaskTrpcClient
+): void {
+  const prDone = choices
+    .filter((c) => c.pr !== 'keep')
+    .map((c) => {
+      const n = links.find((l) => l.taskId === c.taskId)?.pr?.number
+      return `${c.pr === 'merge' ? 'Merged' : 'Closed'} PR #${n}`
+    })
+  const removals = choices.filter((c) => c.removeWorktree)
+  if (removals.length === 0) {
+    if (prDone.length > 0) toast.success(prDone.join(', '))
+    return
+  }
+  void Promise.all(
+    removals.map((c) =>
+      clientOf(c.taskId)
+        .task.removeCompletedWorktree.mutate({ id: c.taskId, discardChanges: c.discardChanges })
+        .catch((error: unknown) => ({ outcome: 'failed' as const, reason: errorText(error) }))
+    )
+  ).then((results) => {
+    const removed = results.filter((r) => r.outcome === 'removed').length
+    const notRemoved = results.flatMap((r) => (r.outcome === 'removed' ? [] : [r.reason]))
+    const parts = [
+      ...prDone,
+      removed > 0 ? `Removed ${removed === 1 ? 'worktree' : `${removed} worktrees`}` : null
+    ].filter(Boolean)
+    if (parts.length > 0) toast.success(parts.join(', '))
+    if (notRemoved.length > 0) toast.error(`Worktree kept: ${notRemoved.join('; ')}`)
+  })
+}
 
 /**
  * Call BEFORE a user action moves tasks to a new status. When one of them becomes
@@ -319,11 +444,29 @@ export async function confirmTaskCompletion(
         }))
       : []
 
-  const [subtasksRaw, pinnedRaw, enterRaw] = await Promise.all([
+  const linkable = completed.filter((c) => c.linkable)
+  const clientOf = (taskId: string): TaskTrpcClient =>
+    completed.find((c) => c.taskId === taskId)?.client ?? getClientForTask(taskId)
+
+  const [subtasksRaw, pinnedRaw, enterRaw, worktreeRaw, prRaw] = await Promise.all([
     open.length > 0 || closesTab ? readSetting(COMPLETE_SUBTASKS_SETTING) : null,
     pinned.length > 0 || closesTab ? readSetting(COMPLETE_PINNED_SETTING) : null,
-    open.length > 0 ? readSetting(COMPLETE_ENTER_ACTION_SETTING) : null
+    open.length > 0 ? readSetting(COMPLETE_ENTER_ACTION_SETTING) : null,
+    linkable.length > 0 ? readSetting(COMPLETE_WORKTREE_SETTING) : null,
+    linkable.length > 0 ? readSetting(COMPLETE_PR_SETTING) : null
   ])
+  const worktreeBehavior = parseCompleteWorktreeDefault(worktreeRaw)
+  const prBehavior = parseCompletePrDefault(prRaw)
+  // What is linked (worktree, PR): read on the tasks' hubs, by the computer holding
+  // them. Not read when the defaults keep both — nothing would be done with it.
+  const linksRead: Promise<CompletionLinks[]> | null =
+    linkable.length === 0 || (worktreeBehavior === 'keep' && prBehavior === 'keep')
+      ? null
+      : Promise.all(
+          groupsByClient(linkable).map(([client, cs]) =>
+            client.task.completionLinks.query({ ids: cs.map((c) => c.taskId) })
+          )
+        ).then((all) => all.flat())
   const defaultBehavior = parseCompleteSubtasksDefault(subtasksRaw)
   const pinnedBehavior = parseCompletePinnedDefault(pinnedRaw)
 
@@ -341,10 +484,21 @@ export async function confirmTaskCompletion(
   const replying = midReplyTaskIds(useTerminalStateStore.getState().byId)
   const midReply = completed.map((c) => c.taskId).filter((id) => replying.has(id))
   if (!closesTab && midReply.length === 0 && autoSubtasks && autoUnpin !== null) {
-    if (opts.confirm && !(await opts.confirm())) return CANCEL
-    return {
-      proceed: true,
-      afterComplete: afterCompleteOf(groups, autoSubtasks, unpinsOf(autoUnpin))
+    // Nothing else asks: what is linked is read first, and asks only if the defaults
+    // cannot decide it (unreadable: nothing linked is touched).
+    const links = linksRead ? await linksRead.catch(() => []) : []
+    const auto = hasLinks(links) ? autoLinked(links, worktreeBehavior, prBehavior) : []
+    if (auto) {
+      if (opts.confirm && !(await opts.confirm())) return CANCEL
+      if (!(await applyLinkedPrs(auto, 'squash', clientOf))) return CANCEL
+      const after = afterCompleteOf(groups, autoSubtasks, unpinsOf(autoUnpin))
+      return {
+        proceed: true,
+        afterComplete: async () => {
+          removeLinkedWorktrees(auto, links, clientOf)
+          return after()
+        }
+      }
     }
   }
 
@@ -363,12 +517,24 @@ export async function confirmTaskCompletion(
     setEnterAction: saveEnterAction,
     pinnedTaskIds: pinned.map((c) => c.taskId),
     pinnedBehavior,
-    setPinnedBehavior: savePinnedDefault
+    setPinnedBehavior: savePinnedDefault,
+    links: linksRead,
+    worktreeBehavior,
+    setWorktreeBehavior: saveWorktreeDefault,
+    prBehavior,
+    setPrBehavior: savePrDefault
   })
   if (choice.kind === 'cancel') return CANCEL
+  // The PRs go first: a failure cancels the Done.
+  if (!(await applyLinkedPrs(choice.linked, choice.mergeStrategy, clientOf))) return CANCEL
+  const links = linksRead ? await linksRead.catch(() => []) : []
+  const after = afterCompleteOf(groups, new Set(choice.subtaskIds), unpinsOf(choice.unpin))
   return {
     proceed: true,
-    afterComplete: afterCompleteOf(groups, new Set(choice.subtaskIds), unpinsOf(choice.unpin))
+    afterComplete: async () => {
+      removeLinkedWorktrees(choice.linked, links, clientOf)
+      return after()
+    }
   }
 }
 

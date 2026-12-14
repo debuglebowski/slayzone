@@ -30,6 +30,8 @@ import {
   TriageInputSchema,
   snoozeWatchStateSchema,
   SNOOZE_WATCH_LIMIT,
+  LinkedActionRefusedError,
+  planLinkedActions,
   type CreateTaskInput,
   type Task,
   type TaskLayoutChangedEvent,
@@ -61,6 +63,26 @@ import {
   getTaskCompletionDeps
 } from './task-router-deps'
 import { CompleteTaskNotFoundError, CompletionRefusedError } from './ops/complete-errors'
+import type { CompletionLinksAdapter } from './ops/complete-links'
+
+/** A Done's linked worktree/PR choices (`CompletionLinkedInput`). */
+const linkedInput = z.object({
+  worktree: z.enum(['remove', 'keep', 'default']).optional(),
+  pr: z.enum(['keep', 'close', 'merge', 'default']).optional(),
+  mergeStrategy: z.enum(['squash', 'merge', 'rebase']).optional(),
+  discardChanges: z.boolean().optional()
+})
+
+/** The host's git/gh work for a Done's links; a hub without it refuses. */
+function linksAdapter(): CompletionLinksAdapter {
+  const adapter = getTaskCompletionDeps().completionLinks
+  if (!adapter)
+    throw new TRPCError({
+      code: 'PRECONDITION_FAILED',
+      message: "This hub can't act on a task's worktree or pull request"
+    })
+  return adapter
+}
 
 /** The computer holding a task's sessions is offline: a precondition, named so. */
 function offline(): TRPCError {
@@ -305,7 +327,8 @@ export const taskRouter = router({
         ids: z.array(z.string()).min(1),
         status: z.string().optional(),
         force: z.boolean().optional(),
-        close: z.boolean().optional()
+        close: z.boolean().optional(),
+        linked: linkedInput.optional()
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -314,15 +337,74 @@ export const taskRouter = router({
           ops().completeTasksOp(ctx.db, input, { ...deps(), ...getTaskCompletionDeps() })
         )
         const tasks = me(ctx) ? await overlayWorkspaces(ctx.db, r.tasks, me(ctx)) : r.tasks
-        return { tasks, closed: r.closed }
+        return { tasks, closed: r.closed, linked: r.linked }
       } catch (e) {
-        if (e instanceof CompletionRefusedError)
+        if (e instanceof CompletionRefusedError || e instanceof LinkedActionRefusedError)
           throw new TRPCError({ code: 'CONFLICT', message: e.message, cause: e })
+        if (e instanceof Error && e.name === 'LinkedPrFailedError')
+          throw new TRPCError({ code: 'PRECONDITION_FAILED', message: e.message, cause: e })
         if (e instanceof CompleteTaskNotFoundError)
           throw new TRPCError({ code: 'NOT_FOUND', message: e.message })
         throw e
       }
     }),
+
+  /**
+   * What a Done of these tasks would touch: each one's own worktree (and what removing
+   * it would lose) and its PR — the Complete dialog's linked section (complete-links.ts).
+   */
+  completionLinks: publicProcedure
+    .input(z.object({ ids: z.array(z.string()).min(1).max(50) }))
+    .query(({ ctx, input }) => ops().inspectCompletionLinksOp(ctx.db, input.ids, linksAdapter())),
+
+  /**
+   * Close or merge the tasks' PRs, as the Complete dialog chose — BEFORE the app writes
+   * the done status (a failure cancels the Done). Read again first: a PR that can no
+   * longer be merged is refused (CONFLICT).
+   */
+  applyLinkedPrs: publicProcedure
+    .input(
+      z.object({
+        choices: z.array(z.object({ taskId: z.string(), pr: z.enum(['close', 'merge']) })).min(1),
+        mergeStrategy: z.enum(['squash', 'merge', 'rebase']).optional()
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const adapter = linksAdapter()
+      const ids = input.choices.map((c) => c.taskId)
+      const links = await ops().inspectCompletionLinksOp(ctx.db, ids, adapter)
+      try {
+        const plans = links.flatMap((l) => {
+          const pr = input.choices.find((c) => c.taskId === l.taskId)?.pr
+          return pr ? planLinkedActions([l], { pr }, { worktree: 'ask', pr: 'ask' }) : []
+        })
+        await ops().applyLinkedPrsOp(ctx.db, plans, links, adapter, input.mergeStrategy)
+      } catch (e) {
+        if (e instanceof LinkedActionRefusedError)
+          throw new TRPCError({ code: 'CONFLICT', message: e.message, cause: e })
+        if (e instanceof Error && e.name === 'LinkedPrFailedError')
+          throw new TRPCError({ code: 'PRECONDITION_FAILED', message: e.message, cause: e })
+        throw e
+      }
+    }),
+
+  /**
+   * Remove a done task's worktree, once its agents exited — the Complete dialog's
+   * "Remove worktree", after the app's done write. Read again first: work that would be
+   * lost keeps it unless `discardChanges` (the user ticked it knowing). Never deletes a
+   * branch.
+   */
+  removeCompletedWorktree: publicProcedure
+    .input(z.object({ id: z.string(), discardChanges: z.boolean().optional() }))
+    .mutation(({ ctx, input }) =>
+      ops().removeCompletedWorktreeOp(
+        ctx.db,
+        input.id,
+        { discardChanges: input.discardChanges },
+        linksAdapter(),
+        deps()
+      )
+    ),
 
   // The task actions taken by name — one op each, single or bulk (ops/task-actions.ts).
   // Each answers the tasks as written: undo restores what the hub changed with it.

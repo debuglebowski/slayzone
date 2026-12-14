@@ -45,6 +45,10 @@ export { detectChildRepos, invalidateProjectReposCache } from './list-project-re
 export { getGitWatcher, closeGitWatcher } from './git-watcher'
 export { worktreesEvents, type WorktreesEventMap } from './events'
 export {
+  createCompletionLinksAdapter,
+  type CompletionLinksDeps
+} from './completion-links'
+export {
   startPrMergeDoneWatcher,
   setActivePrMergeDoneWatcher,
   type PrMergeDoneHubDeps,

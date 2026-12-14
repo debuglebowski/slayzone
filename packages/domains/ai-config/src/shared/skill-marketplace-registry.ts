@@ -191,7 +191,10 @@ Task commands are the core of the slay CLI. Most commands accept an optional \`[
   - Two-arg form: \`slay tasks progress <id> <value>\`
   - One-arg form: \`slay tasks progress <value>\` — id defaults to \`$SLAYZONE_TASK_ID\`
 
-- \`slay tasks done [id] [--no-close] [--force]\` — mark task complete using the project's configured "done" status. Completing stops every agent of the task, so it is refused while any of them is mid-reply — including your own, when you complete your own task — unless \`--force\`. Completing your own task with \`--force\` ends your session immediately: make it your last action.
+- \`slay tasks done [id] [--no-close] [--force] [--remove-worktree | --keep-worktree] [--discard-changes] [--close-pr | --merge-pr | --keep-pr] [--merge-strategy squash|merge|rebase]\` — mark task complete using the project's configured "done" status. Completing stops every agent of the task, so it is refused while any of them is mid-reply — including your own, when you complete your own task — unless \`--force\`. Completing your own task with \`--force\` ends your session immediately: make it your last action.
+  - What is linked: without these flags it follows the user's saved Done defaults (the desktop Done dialog's "Don't ask again"); a default of "ask" touches nothing and prints a note. Order: the PR first (a failure refuses the Done), then the done status (stops the agents), then the worktree — once every agent of the task has exited, so it finishes even when you complete your own task.
+  - \`--remove-worktree\` removes the task's worktree. Refused when that loses work (uncommitted changes, or commits on no branch, tag or remote) unless \`--discard-changes\`. Commits kept on a branch are not lost: it removes and notes the branch (branches are never deleted). A worktree another open task uses is always kept.
+  - \`--close-pr\` / \`--merge-pr\` close or merge the task's open PR (\`--merge-strategy\`, default squash). Merge is refused for a draft or conflicting PR (failing checks only warn). \`--keep-worktree\` / \`--keep-pr\` override a saved default.
   - Closes the task's tab in the app, as marking a task done anywhere does; \`--no-close\` keeps it open
 
 - \`slay tasks archive <id>\` — hide from kanban but keep in database.

@@ -25,7 +25,12 @@ import express from 'express'
 import Database from 'better-sqlite3'
 import { afterAll, describe, expect, test } from 'vitest'
 import { createSlayzoneDbAdapter } from '../../../shared/test-utils/ipc-harness.js'
-import { configureTaskRuntimeAdapters } from '../../../domains/task/src/server/ops/shared.js'
+import {
+  configureTaskRuntimeAdapters,
+  setTaskPathsDelegate
+} from '../../../domains/task/src/server/ops/shared.js'
+import type { CompletionLinksAdapter } from '../../../domains/task/src/server/ops/complete-links.js'
+import type { CompletionPrLink } from '../../../domains/task-contracts/src/completion-links.js'
 import { mountRestApp } from '../../../shared/test-utils/rest-harness.js'
 import { DB_PRAGMAS } from '../../../shared/platform/src/index.js'
 import { BUILTIN_SKILLS, PROVIDER_PATHS } from '../../../domains/ai-config/src/shared/index.js'
@@ -109,6 +114,50 @@ const deps = {
     }
   }
 }
+// A stand-in computer for `--remove-worktree` / `--close-pr` / `--merge-pr`: the task's
+// worktree, what removing it loses, its PR, and every git/gh action, logged.
+const linkedLog: string[] = []
+const worktrees = new Map<string, string | null>()
+let dirtyFiles = 0
+const prs = new Map<string, CompletionPrLink>()
+setTaskPathsDelegate({
+  changed: async () => undefined,
+  release: async (taskId) => ({
+    worktreePath: worktrees.get(taskId) ?? null,
+    shared: false,
+    computerId: 'c1'
+  }),
+  apply: async (taskId, patch) => {
+    if (patch.worktreePath !== undefined) worktrees.set(taskId, patch.worktreePath)
+    return patch
+  },
+  forget: async () => undefined,
+  read: async () => ({})
+})
+configureTaskRuntimeAdapters({
+  getDataRoot: () => hubRoot,
+  worktreeRootForTask: async () => '/repo',
+  worktrees: {
+    removeWorktree: async (_t: string, _r: string, wt: string) => void linkedLog.push(`rm:${wt}`)
+  } as never
+})
+const completionLinks: CompletionLinksAdapter = {
+  worktreeLossReport: async () => ({
+    exists: true,
+    branch: 'feat',
+    uncommitted: { staged: 0, unstaged: dirtyFiles, untracked: 0, files: [] },
+    unreachableCommits: 0,
+    unpushedCommits: 0,
+    unmergedCommits: 0,
+    defaultBranch: 'main'
+  }),
+  readPrs: async (tasks) =>
+    Object.fromEntries(tasks.map((t) => [t.id, { pr: prs.get(t.id) ?? null }])),
+  closePr: async (_t, pr) => void linkedLog.push(`close:#${pr.number}`),
+  mergePr: async (_t, pr, strategy) => void linkedLog.push(`merge:#${pr.number}:${strategy}`),
+  liveAgentSessionIds: async () => []
+}
+Object.assign(deps, { completionLinks })
 registerDoneTaskRoute(app, deps as never)
 registerProjectSkillsRoute(app, deps as never)
 registerProjectsResolveByPathRoute(app, deps as never)
@@ -419,4 +468,103 @@ afterAll(async () => {
   fs.rmSync(hubRoot, { recursive: true, force: true })
   fs.rmSync(noDbRoot, { recursive: true, force: true })
   fs.rmSync(projectDir, { recursive: true, force: true })
+})
+
+describe.skipIf(!HAS_SLAY_BIN)('slay tasks done: linked worktree and PR', () => {
+  const withWorktree = (title: string): string => {
+    const id = seedTask(title)
+    db.prepare('UPDATE tasks SET has_worktree = 1 WHERE id = ?').run(id)
+    worktrees.set(id, `/wt/${id.slice(0, 4)}`)
+    return id
+  }
+  const openPr = (id: string, over: Partial<CompletionPrLink> = {}) =>
+    prs.set(id, {
+      url: 'https://github.com/o/r/pull/9',
+      number: 9,
+      title: 'P',
+      state: 'OPEN',
+      isDraft: false,
+      mergeable: 'MERGEABLE',
+      checks: { passed: 1, failed: 0, pending: 0, total: 1 },
+      source: 'branch',
+      ...over
+    })
+  const statusOf = (id: string) =>
+    (db.prepare('SELECT status FROM tasks WHERE id = ?').get(id) as { status: string }).status
+
+  test('--merge-pr --remove-worktree: PR merged, task done, worktree removed', async () => {
+    const id = withWorktree('LinkedClean')
+    openPr(id)
+    linkedLog.length = 0
+    dirtyFiles = 0
+    const r = await runCli(
+      [
+        'tasks',
+        'done',
+        id.slice(0, 8),
+        '--merge-pr',
+        '--merge-strategy',
+        'rebase',
+        '--remove-worktree'
+      ],
+      { env: noDbEnv }
+    )
+    expect(r.stderr).toBe('')
+    expect(r.exitCode).toBe(0)
+    expect(linkedLog).toEqual(['merge:#9:rebase', `rm:/wt/${id.slice(0, 4)}`])
+    expect(r.stdout).toContain('Merged PR #9')
+    expect(r.stdout).toContain('Removed worktree')
+    expect(statusOf(id)).toBe('done')
+  })
+
+  test('--remove-worktree on a dirty worktree is refused; --discard-changes removes it', async () => {
+    const id = withWorktree('LinkedDirty')
+    linkedLog.length = 0
+    dirtyFiles = 2
+    const refused = await runCli(['tasks', 'done', id.slice(0, 8), '--remove-worktree'], {
+      env: noDbEnv
+    })
+    expect(refused.exitCode).toBe(1)
+    expect(refused.stderr).toContain('2 uncommitted files')
+    expect(statusOf(id)).not.toBe('done')
+    expect(linkedLog).toEqual([])
+
+    const r = await runCli(
+      ['tasks', 'done', id.slice(0, 8), '--remove-worktree', '--discard-changes'],
+      { env: noDbEnv }
+    )
+    expect(r.exitCode).toBe(0)
+    expect(linkedLog).toEqual([`rm:/wt/${id.slice(0, 4)}`])
+    dirtyFiles = 0
+  })
+
+  test('--merge-pr on a draft is refused, nothing written', async () => {
+    const id = withWorktree('LinkedDraft')
+    openPr(id, { isDraft: true })
+    linkedLog.length = 0
+    const r = await runCli(['tasks', 'done', id.slice(0, 8), '--merge-pr'], { env: noDbEnv })
+    expect(r.exitCode).toBe(1)
+    expect(r.stderr).toContain('draft')
+    expect(statusOf(id)).not.toBe('done')
+  })
+
+  test('no flags: saved default "ask" keeps both and says how to act', async () => {
+    const id = withWorktree('LinkedNoFlags')
+    openPr(id)
+    linkedLog.length = 0
+    const r = await runCli(['tasks', 'done', id.slice(0, 8)], { env: noDbEnv })
+    expect(r.exitCode).toBe(0)
+    expect(linkedLog).toEqual([])
+    expect(r.stdout).toContain('--remove-worktree')
+    expect(r.stdout).toContain('--close-pr')
+  })
+
+  test('--close-pr and --merge-pr together are refused by the CLI', async () => {
+    const id = seedTask('LinkedBoth')
+    const r = await runCli(['tasks', 'done', id.slice(0, 8), '--close-pr', '--merge-pr'], {
+      env: noDbEnv
+    })
+    expect(r.exitCode).toBe(1)
+    expect(statusOf(id)).not.toBe('done')
+  })
 })

@@ -34,7 +34,7 @@ import type { Tag } from '@slayzone/tags/shared'
 import { useTabStore } from '@slayzone/tabs-state'
 import { applySidebarHubOrder } from './sidebar-order'
 import { toast, useStableCallback } from '@slayzone/ui'
-import { confirmTaskCompletion, type CompletionGate } from '@slayzone/task/client'
+import { confirmTaskCompletion, isLinkable, type CompletionGate } from '@slayzone/task/client'
 import type { GroupKey } from './kanban'
 import { useBoardRefresh, type BoardRefreshTarget } from './useBoardRefresh'
 import {
@@ -1096,7 +1096,8 @@ export function useTasksData(): UseTasksDataReturn {
               title: t.title,
               columns: projects.find((p) => p.id === t.project_id)?.columns_config,
               pinned: t.pinned,
-              pinOrder: t.pin_order
+              pinOrder: t.pin_order,
+              linkable: isLinkable(t)
             }
           ]
         })
