@@ -68,7 +68,7 @@ export function RemoteConfigScreen({ initialUrl }: Props) {
     <div
       data-testid="remote-config-screen"
       style={{
-        minHeight: '100vh',
+        minHeight: '100%',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
