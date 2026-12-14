@@ -14,8 +14,9 @@
  * @module worktrees/server/gh-health
  */
 import { registerAppCode } from '@slayzone/trpc-server'
+import { GH_NOT_SIGNED_IN } from '../shared/gh-not-signed-in'
 
-export const GH_NOT_SIGNED_IN = 'GH_NOT_SIGNED_IN'
+export { GH_NOT_SIGNED_IN }
 
 /** A background gh read refused: that computer's gh is not signed in to GitHub. */
 export class GhNotSignedInError extends Error {
