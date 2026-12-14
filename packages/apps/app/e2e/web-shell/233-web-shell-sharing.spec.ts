@@ -186,7 +186,7 @@ test.describe('web shell sharing — two people, one login hub', () => {
 
       // Before any sharing the member's hub is empty.
       await signIn(memberPage, hub, 'member@example.com', member.password)
-      await expect(memberPage.getByText('Click + in sidebar to create a project')).toBeVisible({
+      await expect(memberPage.getByTestId('projects-empty-state')).toBeVisible({
         timeout: 30_000
       })
 

@@ -11,8 +11,9 @@ import { ColorPicker } from '@slayzone/ui'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@slayzone/ui'
 import { cn } from '@slayzone/ui'
 import { WorkspaceDirPicker } from '@slayzone/file-editor/client/WorkspaceDirPicker'
-import type { Project } from '@slayzone/projects-contracts'
-export type ProjectStartMode = 'scratch' | 'github' | 'linear'
+import type { Project, ProjectStartMode } from '@slayzone/projects-contracts'
+
+export type { ProjectStartMode }
 
 export interface ProjectCreationContext {
   startMode: ProjectStartMode
@@ -22,6 +23,8 @@ interface CreateProjectDialogProps {
   open: boolean
   /** The hub it opens on (a hub's Settings → Projects). Null/omitted = the default hub. */
   hubId?: string | null
+  /** The start option it opens on (the empty Home's buttons). Null/omitted = keep the current one. */
+  initialStartMode?: ProjectStartMode | null
   onOpenChange: (open: boolean) => void
   onCreated: (project: Project, context: ProjectCreationContext) => void
 }
@@ -72,10 +75,16 @@ const emptyDraft = (): Draft => ({
 export function CreateProjectDialog({
   open,
   hubId = null,
+  initialStartMode = null,
   onOpenChange,
   onCreated
 }: CreateProjectDialogProps) {
-  const [draft, setDraft] = useState<Draft>(emptyDraft)
+  // Mounted on its first open (the app mounts dialogs lazily), so the first start
+  // mode comes in here; later opens adjust it below.
+  const [draft, setDraft] = useState<Draft>(() => ({
+    ...emptyDraft(),
+    ...(initialStartMode ? { startMode: initialStartMode } : {})
+  }))
   const patch = (next: Partial<Draft>): void => setDraft((d) => ({ ...d, ...next }))
 
   // Multi-hub: a new project is created on a chosen hub (it lives in that hub's
@@ -90,6 +99,9 @@ export function CreateProjectDialog({
   const [wasOpen, setWasOpen] = useState(open)
   if (open !== wasOpen) {
     setWasOpen(open)
+    if (open && initialStartMode && initialStartMode !== draft.startMode) {
+      patch({ startMode: initialStartMode })
+    }
     if (open && openingHub !== targetHubId) {
       // Another hub has other computers: a computer and folder chosen before mean
       // nothing there.

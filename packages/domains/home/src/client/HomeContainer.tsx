@@ -272,6 +272,7 @@ function HomeContainerImpl({
       selectedProject={selectedProject}
       selectedProjectId={selectedProjectId}
       projects={projects}
+      projectsLoaded={data.loadedHubIds.size > 0}
       refreshData={data.refreshData}
       isRefreshing={data.isRefreshing}
       refreshErrors={data.refreshErrors}

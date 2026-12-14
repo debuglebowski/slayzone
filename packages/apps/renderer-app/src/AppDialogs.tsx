@@ -186,6 +186,7 @@ export function AppDialogs({
   const deletingTask = useDialogStore((s) => s.deletingTask)
   const createProjectOpen = useDialogStore((s) => s.createProjectOpen)
   const createProjectHubId = useDialogStore((s) => s.createProjectHubId)
+  const createProjectStartMode = useDialogStore((s) => s.createProjectStartMode)
   const deletingProject = useDialogStore((s) => s.deletingProject)
   const projectTransferMode = useDialogStore((s) => s.projectTransferMode)
   const movingProjectToHub = useDialogStore((s) => s.movingProjectToHub)
@@ -406,6 +407,7 @@ export function AppDialogs({
           <CreateProjectDialog
             open={createProjectOpen}
             hubId={createProjectHubId}
+            initialStartMode={createProjectStartMode}
             onOpenChange={(open) => {
               if (!open) useDialogStore.getState().closeCreateProject()
             }}

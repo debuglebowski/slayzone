@@ -14,10 +14,25 @@ test.describe('App launch', () => {
     const homeIcon = mainWindow.locator('.lucide-house, .lucide-home').first()
     await expect(homeIcon).toBeVisible({ timeout: 10_000 })
     await homeIcon.click({ timeout: 3_000 }).catch(() => {})
-    // The exact empty-state copy in HomeDetail — avoid matching tutorial scene text.
-    await expect(mainWindow.getByText('Click + in sidebar to create a project')).toBeVisible({
+    // HomeDetail's no-projects page (ProjectsEmptyState).
+    await expect(mainWindow.getByTestId('projects-empty-state')).toBeVisible({
       timeout: 10_000
     })
+  })
+
+  test('empty state opens Create Project on the start option clicked', async ({ mainWindow }) => {
+    const homeIcon = mainWindow.locator('.lucide-house, .lucide-home').first()
+    await expect(homeIcon).toBeVisible({ timeout: 10_000 })
+    await homeIcon.click({ timeout: 3_000 }).catch(() => {})
+    const emptyState = mainWindow.getByTestId('projects-empty-state')
+    await expect(emptyState).toBeVisible({ timeout: 10_000 })
+
+    await emptyState.getByRole('button', { name: 'Linear' }).click()
+    const dialog = mainWindow.getByRole('dialog', { name: 'Create Project' })
+    await expect(dialog).toBeVisible({ timeout: 5_000 })
+    await expect(dialog.getByRole('button', { name: 'Create and continue' })).toBeVisible()
+    await mainWindow.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
   })
 
   test('main process has correct app name', async ({ electronApp }) => {

@@ -418,10 +418,10 @@ test.describe('web shell — empty workspace', () => {
         page.getByTestId('web-login-submit').click()
       ])
 
-      await expect(page.getByText('Click + in sidebar to create a project')).toBeVisible({
+      await expect(page.getByTestId('projects-empty-state')).toBeVisible({
         timeout: 15_000
       })
-      // The sidebar footer's New (the "+" the empty state names).
+      // The sidebar footer's New.
       await page.getByTestId('footer-pin-new').click()
       await page.getByRole('menuitem', { name: 'New project…' }).click()
       await expect(page.getByRole('heading', { name: 'Create Project' })).toBeVisible()

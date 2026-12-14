@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import type { CreateTaskDraft } from '@slayzone/task-contracts'
 import type { Task } from '@slayzone/task-contracts'
-import type { ColumnConfig, Project } from '@slayzone/projects-contracts'
+import type { ColumnConfig, Project, ProjectStartMode } from '@slayzone/projects-contracts'
 import type {
   CompleteEnterAction,
   CompletePinnedDefault,
@@ -132,7 +132,9 @@ interface DialogState {
   createProjectOpen: boolean
   /** The hub the dialog opens on (a hub's Settings → Projects); null = the default hub. */
   createProjectHubId: string | null
-  openCreateProject: (hubId?: string | null) => void
+  /** The start option the dialog opens on; null = whatever it shows already. */
+  createProjectStartMode: ProjectStartMode | null
+  openCreateProject: (hubId?: string | null, options?: { startMode?: ProjectStartMode }) => void
   closeCreateProject: () => void
 
   // Delete project
@@ -232,8 +234,15 @@ export const useDialogStore = create<DialogState>()((set, get) => ({
 
   createProjectOpen: false,
   createProjectHubId: null,
-  openCreateProject: (hubId = null) => set({ createProjectOpen: true, createProjectHubId: hubId }),
-  closeCreateProject: () => set({ createProjectOpen: false, createProjectHubId: null }),
+  createProjectStartMode: null,
+  openCreateProject: (hubId = null, options) =>
+    set({
+      createProjectOpen: true,
+      createProjectHubId: hubId,
+      createProjectStartMode: options?.startMode ?? null
+    }),
+  closeCreateProject: () =>
+    set({ createProjectOpen: false, createProjectHubId: null, createProjectStartMode: null }),
 
   deletingProject: null,
   openDeleteProject: (project) => set({ deletingProject: project }),

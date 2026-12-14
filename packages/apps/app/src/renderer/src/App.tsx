@@ -1407,6 +1407,7 @@ function App(): React.JSX.Element {
         selectedProject={selectedProject}
         selectedProjectId={selectedProjectId}
         projects={projects}
+        projectsLoaded={loadedHubIds.size > 0}
         refreshData={refreshData}
         isRefreshing={isRefreshing}
         refreshErrors={refreshErrors}

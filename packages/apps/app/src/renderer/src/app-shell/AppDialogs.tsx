@@ -170,6 +170,7 @@ export function AppDialogs({
 }: AppDialogsProps): React.JSX.Element {
   // "Move to hub…" on a project's menu (store-driven, like the sidebar's other menus).
   const createProjectHubId = useDialogStore((s) => s.createProjectHubId)
+  const createProjectStartMode = useDialogStore((s) => s.createProjectStartMode)
   const projectTransferMode = useDialogStore((s) => s.projectTransferMode)
   const movingProjectToHub = useDialogStore((s) => s.movingProjectToHub)
   const relocatingProject = useDialogStore((s) => s.relocatingProject)
@@ -243,6 +244,7 @@ export function AppDialogs({
           <CreateProjectDialog
             open={createProjectOpen}
             hubId={createProjectHubId}
+            initialStartMode={createProjectStartMode}
             onOpenChange={(open) => {
               if (!open) useDialogStore.getState().closeCreateProject()
             }}

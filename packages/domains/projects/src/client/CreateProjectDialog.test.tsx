@@ -69,3 +69,33 @@ describe('CreateProjectDialog hub', () => {
     expect(screen.getByTestId('hub-scope').dataset.hub).toBe('hub-2')
   })
 })
+
+describe('CreateProjectDialog start mode', () => {
+  const withStart = (open: boolean, initialStartMode: 'scratch' | 'github' | 'linear' | null) => (
+    <QueryClientProvider client={new QueryClient()}>
+      <CreateProjectDialog
+        open={open}
+        initialStartMode={initialStartMode}
+        onOpenChange={() => undefined}
+        onCreated={() => undefined}
+      />
+    </QueryClientProvider>
+  )
+
+  it('starts from scratch when no start mode is asked for', () => {
+    render(withStart(true, null))
+    expect(screen.getByRole('button', { name: 'Create' })).toBeTruthy()
+  })
+
+  it('opens with the start mode it was opened for (the empty Home’s Sync buttons)', () => {
+    render(withStart(true, 'linear'))
+    expect(screen.getByRole('button', { name: 'Create and continue' })).toBeTruthy()
+  })
+
+  it('each open with a start mode starts on that mode', () => {
+    const { rerender } = render(withStart(true, 'github'))
+    rerender(withStart(false, null))
+    rerender(withStart(true, 'scratch'))
+    expect(screen.getByRole('button', { name: 'Create' })).toBeTruthy()
+  })
+})

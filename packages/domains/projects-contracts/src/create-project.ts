@@ -5,6 +5,13 @@ import { validateColumns } from './columns'
 // component kit — this subpath is a handful of side-effect-free functions.
 import { safeRandomUUID } from '@slayzone/ui/secure-context'
 
+/**
+ * How a new project starts: empty, or set up to sync tasks from GitHub Projects or
+ * Linear. Chosen in the Create Project dialog; a surface that opens the dialog can
+ * preselect it (`openCreateProject`).
+ */
+export type ProjectStartMode = 'scratch' | 'github' | 'linear'
+
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/
 
 function normalizeProjectName(name: string): string {

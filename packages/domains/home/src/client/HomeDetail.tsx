@@ -41,6 +41,7 @@ import { getViewConfig } from '@slayzone/tasks/hooks'
 import { ProjectTaskLibrary } from '@slayzone/tasks/client'
 import { useHomePanel, HOME_PANEL_SIZE_KEY } from './useHomePanel'
 import { useHomeRepos } from './useHomeRepos'
+import { ProjectsEmptyState } from './ProjectsEmptyState'
 import {
   FilterBar,
   KanbanBoard,
@@ -70,6 +71,8 @@ export interface HomeDetailProps {
   selectedProject: Project | null
   selectedProjectId: string
   projects: Project[]
+  /** False until at least one hub's projects have loaded, so an empty list is real. */
+  projectsLoaded?: boolean
   refreshData: () => Promise<void>
   isRefreshing: boolean
   refreshErrors: string[]
@@ -134,6 +137,7 @@ export function HomeDetail({
   selectedProject,
   selectedProjectId,
   projects,
+  projectsLoaded = true,
   refreshData,
   isRefreshing,
   refreshErrors,
@@ -221,6 +225,15 @@ export function HomeDetail({
           schedule={selectedProject.lock_config?.schedule}
           onUnlocked={updateProject}
         />
+      ) : projects.length === 0 ? (
+        <>
+          {refreshErrors.length > 0 && (
+            <p role="alert" className="text-sm text-destructive window-no-drag">
+              Couldn’t refresh: {refreshErrors.join(', ')}. Some data may be out of date.
+            </p>
+          )}
+          {projectsLoaded && <ProjectsEmptyState />}
+        </>
       ) : (
         <>
           <header className="mb-4 window-no-drag space-y-2">
@@ -389,11 +402,7 @@ export function HomeDetail({
             )}
           </header>
 
-          {projects.length === 0 ? (
-            <div className="text-center text-muted-foreground">
-              Click + in sidebar to create a project
-            </div>
-          ) : projectPathMissing && selectedProjectId ? (
+          {projectPathMissing && selectedProjectId ? (
             <div className="flex-1 flex items-center justify-center">
               <div className="text-center space-y-4">
                 <AlertTriangle className="h-8 w-8 text-amber-500 mx-auto" />
