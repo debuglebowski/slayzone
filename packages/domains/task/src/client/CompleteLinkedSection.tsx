@@ -1,4 +1,15 @@
-import { AlertTriangle, Check, Circle, FolderGit2, GitPullRequest, Loader2, X } from 'lucide-react'
+import type { ReactNode } from 'react'
+import {
+  AlertTriangle,
+  Check,
+  Circle,
+  FolderGit2,
+  GitBranch,
+  GitPullRequest,
+  GitPullRequestDraft,
+  Loader2,
+  X
+} from 'lucide-react'
 import type { CompletionLinkedChoice } from '@slayzone/dialogs'
 import {
   prCanMerge,
@@ -14,6 +25,11 @@ import {
   type PrMergeStrategy
 } from '@slayzone/task-contracts'
 import { Checkbox, SegmentedControl, cn } from '@slayzone/ui'
+
+const WORKTREE_CHOICES: ReadonlyArray<readonly ['keep' | 'remove', string]> = [
+  ['keep', 'Keep'],
+  ['remove', 'Remove']
+]
 
 const PR_CHOICES: ReadonlyArray<readonly [PrChoice, string]> = [
   ['keep', 'Keep'],
@@ -47,9 +63,9 @@ export function initialLinkedChoices(
 }
 
 /**
- * The Complete dialog's worktree and PR rows: remove the worktree (on when nothing is
- * lost; what would be lost said in red, commits only on its branch in yellow), and
- * keep / close / merge the PR with its state and checks.
+ * The Complete dialog's "When it's done" box: per task a worktree row (Keep / Remove,
+ * with whether removing it loses work) and a PR row (Keep / Close / Merge, with its
+ * state and checks). Each row: icon, name, a one-line status, notes, the choice.
  */
 export function CompleteLinkedSection({
   links,
@@ -83,34 +99,44 @@ export function CompleteLinkedSection({
     )
   const shown = links.filter((l) => l.worktree || l.pr || l.prError)
   if (shown.length === 0) return null
-  const anyMerge = choices.some((c) => c.pr === 'merge')
 
   return (
     <div
       className="min-w-0 overflow-hidden rounded-lg border border-border"
       data-testid="complete-linked"
     >
+      <div className="flex min-w-0 items-center gap-2 border-b border-border bg-surface-1 py-1.5 pr-3 pl-3 text-sm">
+        <span className="min-w-0 flex-1 truncate font-medium">When it's done</span>
+        <label className="flex shrink-0 cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+          <Checkbox
+            checked={remember}
+            onCheckedChange={(on) => onRemember(on === true)}
+            data-testid="complete-linked-remember"
+          />
+          Don't ask again
+        </label>
+      </div>
       <ul className="divide-y divide-border">
         {shown.map((l) => {
           const choice = choices.find((c) => c.taskId === l.taskId)
           if (!choice) return null
           const w = l.worktree
           return (
-            <li key={l.taskId} className="space-y-2 px-3 py-2.5">
+            <li key={l.taskId} className="divide-y divide-border">
               {titles && (
-                <div className="truncate text-xs font-medium text-muted-foreground">
+                <div className="truncate bg-surface-1/50 px-3 py-1 text-xs font-medium text-muted-foreground">
                   {titles.get(l.taskId)}
                 </div>
               )}
               {w && (
                 <WorktreeRow
                   worktree={w}
-                  checked={choice.removeWorktree}
-                  onChange={(on) =>
+                  remove={choice.removeWorktree}
+                  onChange={(remove) =>
                     onChoice(l.taskId, {
-                      removeWorktree: on,
-                      // Ticking one that loses work is the user agreeing to lose it.
-                      discardChanges: on && worktreeLosesWork(w)
+                      removeWorktree: remove,
+                      // Removing one that loses work is the user agreeing to lose it.
+                      discardChanges: remove && worktreeLosesWork(w)
                     })
                   }
                   taskId={l.taskId}
@@ -121,11 +147,13 @@ export function CompleteLinkedSection({
                   pr={l.pr}
                   value={choice.pr}
                   onChange={(pr) => onChoice(l.taskId, { pr })}
+                  strategy={strategy}
+                  onStrategy={onStrategy}
                   taskId={l.taskId}
                 />
               )}
               {!l.pr && l.prError && (
-                <div className="truncate text-xs text-muted-foreground">
+                <div className="truncate px-3 py-2 text-xs text-muted-foreground">
                   Couldn't read the pull request: {l.prError}
                 </div>
               )}
@@ -133,41 +161,91 @@ export function CompleteLinkedSection({
           )
         })}
       </ul>
-      <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 border-t border-border bg-surface-1 px-3 py-2">
-        <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
-          <Checkbox
-            checked={remember}
-            onCheckedChange={(on) => onRemember(on === true)}
-            data-testid="complete-linked-remember"
-          />
-          Don't ask again
-        </label>
-        {anyMerge && (
-          <>
-            <span className="flex-1" />
-            <SegmentedControl
-              label="Merge method"
-              value={strategy}
-              options={STRATEGIES}
-              onChange={onStrategy}
-              testIdPrefix="complete-merge-strategy"
-            />
-          </>
-        )}
-      </div>
     </div>
   )
 }
 
+/** One row: icon tile, name, status line and notes, the choice on the right. */
+function LinkedRow({
+  icon,
+  name,
+  status,
+  notes,
+  choice,
+  danger,
+  testId
+}: {
+  icon: ReactNode
+  name: ReactNode
+  status: ReactNode
+  notes?: ReactNode
+  choice: ReactNode
+  danger?: boolean
+  testId: string
+}) {
+  return (
+    <div
+      className={cn('flex min-w-0 items-start gap-3 px-3 py-2.5', danger && 'bg-destructive/5')}
+      data-testid={testId}
+    >
+      <div className="grid size-7 shrink-0 place-items-center rounded-md bg-surface-2 [&>svg]:size-4">
+        {icon}
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 items-baseline gap-1.5 text-sm">{name}</div>
+        <div
+          className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-muted-foreground [&_svg]:size-3"
+          data-testid={`${testId.replace(/-(?=[^-]+$)/, '-status-')}`}
+        >
+          {status}
+        </div>
+        {notes}
+      </div>
+      <div className="shrink-0">{choice}</div>
+    </div>
+  )
+}
+
+function Dot({ className }: { className: string }) {
+  return <span className={cn('inline-block size-1.5 shrink-0 rounded-full', className)} />
+}
+
+function Note({
+  tone,
+  children,
+  testId
+}: {
+  tone: 'danger' | 'warning'
+  children: ReactNode
+  testId?: string
+}) {
+  return (
+    <div
+      className={cn(
+        'mt-2 flex min-w-0 items-start gap-1.5 rounded-md px-2 py-1.5 text-xs',
+        tone === 'danger'
+          ? 'bg-destructive/10 text-destructive'
+          : 'bg-warning/10 text-warning-foreground'
+      )}
+      data-testid={testId}
+    >
+      <AlertTriangle className="mt-px size-3.5 shrink-0" />
+      <div className="min-w-0">{children}</div>
+    </div>
+  )
+}
+
+const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+
 function WorktreeRow({
   worktree: w,
-  checked,
+  remove,
   onChange,
   taskId
 }: {
   worktree: CompletionWorktreeLink
-  checked: boolean
-  onChange: (on: boolean) => void
+  remove: boolean
+  onChange: (remove: boolean) => void
   taskId: string
 }) {
   const loss = worktreeLossText(w)
@@ -175,66 +253,84 @@ function WorktreeRow({
   const branchNote = worktreeBranchNote(w)
   const name = w.path.split(/[\\/]/).filter(Boolean).pop() ?? w.path
   const files = w.uncommitted.files
+  const fileCount = w.uncommitted.staged + w.uncommitted.unstaged + w.uncommitted.untracked
+  const notPushed = w.unpushedCommits > 0 || w.unmergedCommits > 0
+
+  const [label, dot, tone] = w.shared
+    ? ['Used by another open task', 'bg-muted-foreground', '']
+    : !w.exists
+      ? ['Already gone from disk', 'bg-muted-foreground', '']
+      : unsafe
+        ? ['Uncommitted work', 'bg-destructive', 'text-destructive']
+        : notPushed
+          ? [
+              w.unpushedCommits > 0 ? 'Not pushed' : 'Not merged',
+              'bg-warning-foreground',
+              'text-warning-foreground'
+            ]
+          : ['Clean', 'bg-success-foreground', 'text-success-foreground']
+
   return (
-    <div className="space-y-1.5">
-      <label
-        className={cn(
-          'flex min-w-0 items-center gap-2.5 text-sm',
-          w.shared ? 'cursor-default text-muted-foreground' : 'cursor-pointer'
-        )}
-        data-testid={`complete-worktree-${taskId}`}
-      >
-        <Checkbox
-          checked={checked}
-          disabled={w.shared}
-          onCheckedChange={(on) => onChange(on === true)}
-        />
-        <FolderGit2 className="size-4 shrink-0 text-muted-foreground" />
-        <span className="shrink-0">Remove worktree</span>
-        <span className="min-w-0 truncate font-mono text-xs text-muted-foreground" title={w.path}>
-          {name}
-          {/* A folder named after its branch shows the name once. */}
-          {!w.branch ? ' · detached' : w.branch !== name ? ` · ${w.branch}` : null}
-        </span>
-      </label>
-      {w.shared && (
-        <div className="pl-[26px] text-xs text-muted-foreground">
-          Kept: another open task uses it.
-        </div>
-      )}
-      {!w.shared && !w.exists && (
-        <div className="pl-[26px] text-xs text-muted-foreground">
-          Already gone from disk: only the link is removed.
-        </div>
-      )}
-      {!w.shared && unsafe && loss && (
-        <div
-          className="flex items-start gap-1.5 rounded-md bg-destructive/10 px-2 py-1.5 text-xs text-destructive"
-          data-testid={`complete-worktree-loss-${taskId}`}
-        >
-          <AlertTriangle className="mt-px size-3.5 shrink-0" />
-          <span className="min-w-0">
-            Removing it loses {loss}.
-            {files.length > 0 && (
-              <span className="block truncate font-mono opacity-80" title={files.join('\n')}>
-                {files.slice(0, 4).join(', ')}
-                {w.uncommitted.staged + w.uncommitted.unstaged + w.uncommitted.untracked > 4 &&
-                  ', …'}
-              </span>
-            )}
+    <LinkedRow
+      testId={`complete-worktree-${taskId}`}
+      danger={remove && unsafe}
+      icon={<FolderGit2 className="text-muted-foreground" />}
+      name={
+        <>
+          <span className="shrink-0">Worktree</span>
+          <span className="min-w-0 truncate font-mono text-xs text-muted-foreground" title={w.path}>
+            {name}
           </span>
-        </div>
-      )}
-      {!w.shared && !unsafe && branchNote && (
-        <div
-          className="flex items-start gap-1.5 rounded-md bg-warning/10 px-2 py-1.5 text-xs"
-          data-testid={`complete-worktree-branch-${taskId}`}
-        >
-          <AlertTriangle className="mt-px size-3.5 shrink-0 text-warning-foreground" />
-          <span className="min-w-0">{branchNote}</span>
-        </div>
-      )}
-    </div>
+        </>
+      }
+      status={
+        <>
+          <span className={cn('inline-flex items-center gap-1.5', tone)}>
+            <Dot className={dot} />
+            {label}
+          </span>
+          {/* A folder named after its branch shows the name once. */}
+          {w.exists && (!w.branch || w.branch !== name) && (
+            <span className="inline-flex min-w-0 items-center gap-1" title="Branch">
+              <GitBranch />
+              <span className="truncate">{w.branch ?? 'detached'}</span>
+            </span>
+          )}
+        </>
+      }
+      notes={
+        <>
+          {!w.shared && unsafe && loss && (
+            <Note tone="danger" testId={`complete-worktree-loss-${taskId}`}>
+              {remove
+                ? `Removing it deletes ${loss}.`
+                : `${capitalize(loss)}: kept unless you remove it.`}
+              {files.length > 0 && (
+                <span className="block truncate font-mono opacity-80" title={files.join('\n')}>
+                  {files.slice(0, 4).join(', ')}
+                  {fileCount > 4 && ', …'}
+                </span>
+              )}
+            </Note>
+          )}
+          {!w.shared && !unsafe && branchNote && remove && (
+            <Note tone="warning" testId={`complete-worktree-branch-${taskId}`}>
+              {capitalize(branchNote)}.
+            </Note>
+          )}
+        </>
+      }
+      choice={
+        <SegmentedControl
+          label="Worktree"
+          value={remove ? 'remove' : 'keep'}
+          options={WORKTREE_CHOICES}
+          onChange={(v) => onChange(v === 'remove')}
+          disabled={w.shared ? ['remove'] : undefined}
+          testIdPrefix={`complete-worktree-choice-${taskId}`}
+        />
+      }
+    />
   )
 }
 
@@ -242,33 +338,97 @@ function PrRow({
   pr,
   value,
   onChange,
+  strategy,
+  onStrategy,
   taskId
 }: {
   pr: CompletionPrLink
   value: PrChoice
   onChange: (choice: PrChoice) => void
+  strategy: PrMergeStrategy
+  onStrategy: (s: PrMergeStrategy) => void
   taskId: string
 }) {
   const open = pr.state === 'OPEN'
   const c = pr.checks
-  const stateLabel = !open
-    ? pr.state === 'MERGED'
-      ? 'Merged'
-      : 'Closed'
+  const [label, dot, tone] = !open
+    ? [pr.state === 'MERGED' ? 'Merged' : 'Closed', 'bg-muted-foreground', '']
     : pr.isDraft
-      ? 'Draft'
-      : 'Open'
+      ? ['Draft', 'bg-muted-foreground', '']
+      : ['Open', 'bg-success-foreground', 'text-success-foreground']
+  const Icon = pr.isDraft ? GitPullRequestDraft : GitPullRequest
+
   return (
-    <div className="space-y-1.5" data-testid={`complete-pr-${taskId}`}>
-      <div className="flex min-w-0 items-center gap-2.5 text-sm">
-        <GitPullRequest className="ml-[26px] size-4 shrink-0 text-muted-foreground" />
-        <span className="min-w-0 flex-1 truncate" title={pr.title}>
+    <LinkedRow
+      testId={`complete-pr-${taskId}`}
+      icon={
+        <Icon
+          className={open && !pr.isDraft ? 'text-success-foreground' : 'text-muted-foreground'}
+        />
+      }
+      name={
+        <span className="min-w-0 truncate" title={pr.title}>
           <span className="text-muted-foreground">#{pr.number}</span> {pr.title}
         </span>
-        <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
-          {stateLabel}
-        </span>
-        {open && (
+      }
+      status={
+        <>
+          <span className={cn('inline-flex items-center gap-1.5', tone)}>
+            <Dot className={dot} />
+            {label}
+          </span>
+          {open &&
+            (c.total === 0 ? (
+              <span>No checks</span>
+            ) : (
+              <>
+                {c.passed > 0 && (
+                  <span
+                    className="inline-flex items-center gap-1 text-success-foreground"
+                    title="Checks passed"
+                  >
+                    <Check />
+                    {c.passed}
+                  </span>
+                )}
+                {c.failed > 0 && (
+                  <span className="inline-flex items-center gap-1 text-destructive">
+                    <X />
+                    {c.failed} failing
+                  </span>
+                )}
+                {c.pending > 0 && (
+                  <span className="inline-flex items-center gap-1">
+                    <Circle />
+                    {c.pending} pending
+                  </span>
+                )}
+              </>
+            ))}
+          {open && pr.mergeable === 'CONFLICTING' && (
+            <span className="text-destructive">Conflicts</span>
+          )}
+        </>
+      }
+      notes={
+        value === 'merge' && (
+          <>
+            <div className="mt-2 flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              Merge as
+              <SegmentedControl
+                label="Merge method"
+                value={strategy}
+                options={STRATEGIES}
+                onChange={onStrategy}
+                testIdPrefix={`complete-merge-strategy-${taskId}`}
+              />
+            </div>
+            {c.failed > 0 && <Note tone="warning">Merging with failing checks.</Note>}
+          </>
+        )
+      }
+      choice={
+        open && (
           <SegmentedControl
             label="Pull request"
             value={value}
@@ -277,44 +437,8 @@ function PrRow({
             disabled={prCanMerge(pr) ? undefined : ['merge']}
             testIdPrefix={`complete-pr-choice-${taskId}`}
           />
-        )}
-      </div>
-      {open && (
-        <div className="flex items-center gap-3 pl-[50px] text-xs text-muted-foreground">
-          {c.total === 0 ? (
-            <span>No checks</span>
-          ) : (
-            <>
-              {c.passed > 0 && (
-                <span className="inline-flex items-center gap-1" title="Checks passed">
-                  <Check className="size-3" />
-                  {c.passed}
-                </span>
-              )}
-              {c.failed > 0 && (
-                <span
-                  className="inline-flex items-center gap-1 text-destructive"
-                  title="Checks failed"
-                >
-                  <X className="size-3" />
-                  {c.failed}
-                </span>
-              )}
-              {c.pending > 0 && (
-                <span className="inline-flex items-center gap-1" title="Checks running">
-                  <Circle className="size-2.5" />
-                  {c.pending}
-                </span>
-              )}
-            </>
-          )}
-          {pr.mergeable === 'CONFLICTING' && <span className="text-destructive">Conflicts</span>}
-          {pr.isDraft && <span>Drafts can't be merged</span>}
-          {value === 'merge' && c.failed > 0 && (
-            <span className="text-destructive">Merging with failing checks</span>
-          )}
-        </div>
-      )}
-    </div>
+        )
+      }
+    />
   )
 }

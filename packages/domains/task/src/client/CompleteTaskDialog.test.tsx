@@ -247,16 +247,18 @@ describe('CompleteTaskDialog', () => {
       w: CompletionWorktreeLink | null,
       p: CompletionPrLink | null
     ): CompletionLinks[] => [{ taskId: 'p', worktree: w, pr: p }]
-    const box = (testId: string) =>
-      screen.getByTestId(testId).querySelector('[role="checkbox"]') as HTMLElement
+    const picked = (prefix: string, v: string) =>
+      screen.getByTestId(`${prefix}-${v}`).getAttribute('aria-checked')
+    const status = (testId: string) => screen.getByTestId(testId).textContent
 
     it('a clean worktree: removed by default; an open PR: kept by default', async () => {
       const { answer } = ask({ subtasks: [], links: links(wt(), pr()) })
-      expect(box('complete-worktree-p').getAttribute('data-state')).toBe('checked')
+      expect(picked('complete-worktree-choice-p', 'remove')).toBe('true')
+      expect(picked('complete-pr-choice-p', 'keep')).toBe('true')
+      expect(screen.getByTestId('complete-worktree-p').textContent).toContain('Worktreep')
+      expect(status('complete-worktree-status-p')).toBe('Cleanfeat-x')
       expect(screen.getByTestId('complete-pr-p').textContent).toContain('#7')
-      expect(screen.getByTestId('complete-worktree-p').textContent).toBe(
-        'Remove worktreep · feat-x'
-      )
+      expect(status('complete-pr-status-p')).toBe('Open2')
       fireEvent.click(main())
       await expect(answer).resolves.toEqual({
         kind: 'complete',
@@ -278,9 +280,15 @@ describe('CompleteTaskDialog', () => {
           null
         )
       })
-      expect(box('complete-worktree-p').getAttribute('data-state')).toBe('unchecked')
-      expect(screen.getByTestId('complete-worktree-loss-p').textContent).toMatch(/3 uncommitted/)
-      fireEvent.click(box('complete-worktree-p'))
+      expect(picked('complete-worktree-choice-p', 'keep')).toBe('true')
+      expect(status('complete-worktree-status-p')).toBe('Uncommitted workfeat-x')
+      expect(screen.getByTestId('complete-worktree-loss-p').textContent).toMatch(
+        /3 uncommitted files, 1 commit on no branch: kept unless you remove it/
+      )
+      fireEvent.click(screen.getByTestId('complete-worktree-choice-p-remove'))
+      expect(screen.getByTestId('complete-worktree-loss-p').textContent).toMatch(
+        /Removing it deletes 3 uncommitted/
+      )
       fireEvent.click(main())
       await expect(answer).resolves.toMatchObject({
         linked: [{ taskId: 'p', removeWorktree: true, discardChanges: true, pr: 'keep' }]
@@ -289,7 +297,25 @@ describe('CompleteTaskDialog', () => {
 
     it('a folder named after its branch shows the name once', () => {
       ask({ subtasks: [], links: links(wt({ path: '/wt/feat-x' }), null) })
-      expect(screen.getByTestId('complete-worktree-p').textContent).toBe('Remove worktreefeat-x')
+      expect(status('complete-worktree-status-p')).toBe('Clean')
+    })
+
+    it('a shared worktree cannot be removed; a draft PR says so', () => {
+      ask({
+        subtasks: [],
+        links: links(
+          wt({ shared: true }),
+          pr({ isDraft: true, checks: { total: 0, passed: 0, failed: 0, pending: 0 } })
+        )
+      })
+      expect(
+        (screen.getByTestId('complete-worktree-choice-p-remove') as HTMLButtonElement).disabled
+      ).toBe(true)
+      expect(status('complete-worktree-status-p')).toBe('Used by another open taskfeat-x')
+      expect(status('complete-pr-status-p')).toBe('DraftNo checks')
+      expect((screen.getByTestId('complete-pr-choice-p-merge') as HTMLButtonElement).disabled).toBe(
+        true
+      )
     })
 
     it('merge is offered only for a mergeable PR', () => {
@@ -311,8 +337,9 @@ describe('CompleteTaskDialog', () => {
         setWorktreeBehavior,
         setPrBehavior
       })
+      expect(screen.queryByTestId('complete-merge-strategy-p-rebase')).toBeNull()
       fireEvent.click(screen.getByTestId('complete-pr-choice-p-merge'))
-      fireEvent.click(screen.getByTestId('complete-merge-strategy-rebase'))
+      fireEvent.click(screen.getByTestId('complete-merge-strategy-p-rebase'))
       fireEvent.click(screen.getByTestId('complete-linked-remember'))
       fireEvent.click(main())
       await expect(answer).resolves.toMatchObject({

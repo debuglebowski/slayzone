@@ -81,9 +81,10 @@ test.describe('Done: linked worktree and PR', () => {
       '1 uncommitted',
       { timeout: 10_000 }
     )
-    await expect(
-      dialog.getByTestId(`complete-worktree-${taskId}`).getByRole('checkbox')
-    ).toHaveAttribute('data-state', 'unchecked')
+    await expect(dialog.getByTestId(`complete-worktree-choice-${taskId}-keep`)).toHaveAttribute(
+      'aria-checked',
+      'true'
+    )
     await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
     await expect(dialog).toBeHidden()
     expect(await status(mainWindow, taskId)).toBe('todo')
@@ -97,9 +98,10 @@ test.describe('Done: linked worktree and PR', () => {
     await expect(dialog.getByTestId(`complete-pr-${taskId}`)).toContainText('#192', {
       timeout: 10_000
     })
-    await expect(
-      dialog.getByTestId(`complete-worktree-${taskId}`).getByRole('checkbox')
-    ).toHaveAttribute('data-state', 'checked')
+    await expect(dialog.getByTestId(`complete-worktree-choice-${taskId}-remove`)).toHaveAttribute(
+      'aria-checked',
+      'true'
+    )
     await dialog.getByTestId(`complete-pr-choice-${taskId}-close`).click()
     await dialog.getByTestId('complete-task-main').click()
 
