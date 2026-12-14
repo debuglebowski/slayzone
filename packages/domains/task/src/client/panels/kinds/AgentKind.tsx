@@ -60,6 +60,7 @@ import { WorkspaceDirPicker } from '@slayzone/file-editor/client/WorkspaceDirPic
 import { useTRPCClient } from '../../trpc'
 import { useAgentPause } from '../../useAgentPause'
 import { PanelFrame } from '../PanelFrame'
+import { useUnlinkWorktreeKeepAgent } from './useUnlinkWorktreeKeepAgent'
 import { useAgentHeaderPins } from '../useAgentHeaderPins'
 import { useTaskPageContext } from '../TaskPageContext'
 import type { PanelKindProps } from './types'
@@ -218,6 +219,8 @@ export function AgentKind({ panelId, instance }: PanelKindProps): React.JSX.Elem
       trpcClient.task.startMainAgent.mutate({ taskId: task.id }).then(() => undefined)
     )
   )
+  // A folder move's Unlink (the waiting card): undoes the link, restarts nothing.
+  const unlinkWorktreeKeepAgent = useUnlinkWorktreeKeepAgent()
   const terminalInjectTitleShortcut = useShortcutDisplay('terminal-inject-title')
   const terminalInjectDescShortcut = useShortcutDisplay('terminal-inject-desc')
   const terminalRestartShortcut = useShortcutDisplay('terminal-restart')
@@ -574,6 +577,9 @@ export function AgentKind({ panelId, instance }: PanelKindProps): React.JSX.Elem
                   )
                 })
               }
+              {...(unlinkWorktreeKeepAgent
+                ? { worktree: { onUnlink: unlinkWorktreeKeepAgent } }
+                : {})}
             />
           </div>
         )}
@@ -635,6 +641,9 @@ export function AgentKind({ panelId, instance }: PanelKindProps): React.JSX.Elem
               onOpenArtifact={handleChatOpenArtifact}
               onOpenTask={handleChatOpenTask}
               {...(worktreePath ? { onUnlinkWorktree: handleUnlinkWorktree } : {})}
+              {...(unlinkWorktreeKeepAgent
+                ? { onUnlinkWorktreeKeepAgent: unlinkWorktreeKeepAgent }
+                : {})}
               onMainReset={handleResetTerminal}
               onSwitchSession={handleSwitchSession}
               {...(handoffMode ? { onMainHandoff: () => void handleHandoff() } : {})}

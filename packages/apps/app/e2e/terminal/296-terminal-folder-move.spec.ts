@@ -3,8 +3,9 @@
  * its agent works. The agent must NOT be killed mid-turn (it was: the task page's
  * update killed the main pty at once, taking the turn, background jobs and
  * sub-agents down). It keeps working in the old folder, the pane says it moves
- * after, and once the turn ends it restarts in the new folder. "Move now" moves at
- * once. A link made outside the page (CLI-style `task.update`) moves it too.
+ * after, and once the turn ends it restarts in the new folder. "Restart there
+ * now" moves at once. A link made outside the page (CLI-style `task.update`)
+ * moves it too.
  *
  * The claude-code mode runs a stand-in script (prints its folder, stays up); its
  * turn is driven through the real agent-hook route.
@@ -174,7 +175,8 @@ test.describe('Terminal agent folder move (worktree linked under a running agent
     expect(await agentFolder(mainWindow, sessionId)).toBe(gitDir)
     const banner = mainWindow.getByTestId('terminal-folder-move')
     await expect(banner).toBeVisible({ timeout: 10_000 })
-    await expect(banner).toContainText('Moves to move-branch after the turn')
+    await expect(banner).toContainText('Worktree linked: move-branch')
+    await expect(banner).toContainText('The agent finishes this reply in')
 
     // The turn ends: it restarts in the worktree.
     await hook(mainWindow, taskId, 'Stop')
@@ -184,7 +186,9 @@ test.describe('Terminal agent folder move (worktree linked under a running agent
     await expect(banner).toHaveCount(0)
   })
 
-  test('unlinked outside the page mid-turn: Move now moves at once', async ({ mainWindow }) => {
+  test('unlinked outside the page mid-turn: Restart there now moves at once', async ({
+    mainWindow
+  }) => {
     test.setTimeout(60_000)
     await hook(mainWindow, taskId, 'UserPromptSubmit')
     await expect.poll(() => state(mainWindow, sessionId)).toBe('running')
@@ -198,9 +202,34 @@ test.describe('Terminal agent folder move (worktree linked under a running agent
     const banner = mainWindow.getByTestId('terminal-folder-move')
     await expect(banner).toBeVisible({ timeout: 10_000 })
     expect(await agentFolder(mainWindow, sessionId)).toBe(worktreePath)
+    await expect(banner).toContainText('Folder changed')
+    await expect(banner.getByRole('button', { name: 'Unlink' })).toHaveCount(0)
 
-    await banner.getByRole('button', { name: 'Move now' }).click()
+    await banner.getByRole('button', { name: /Restart there now/ }).click()
     await expect.poll(() => agentFolder(mainWindow, sessionId), { timeout: 20_000 }).toBe(gitDir)
     await expect(banner).toHaveCount(0)
+  })
+
+  test('linked outside the page mid-turn: Unlink keeps the agent where it runs', async ({
+    mainWindow
+  }) => {
+    test.setTimeout(60_000)
+    await hook(mainWindow, taskId, 'UserPromptSubmit')
+    await expect.poll(() => state(mainWindow, sessionId)).toBe('running')
+
+    await mainWindow.evaluate((d) => window.getTrpcVanillaClient().task.update.mutate(d), {
+      id: taskId,
+      worktreePath
+    })
+    const banner = mainWindow.getByTestId('terminal-folder-move')
+    await expect(banner).toContainText('Worktree linked: move-branch', { timeout: 10_000 })
+
+    await banner.getByRole('button', { name: 'Unlink' }).click()
+    await expect(banner).toHaveCount(0, { timeout: 10_000 })
+    await expect.poll(async () => (await taskPaths(mainWindow, taskId)).worktreePath).toBeNull()
+    // No restart: the turn goes on in the folder it ran in.
+    await mainWindow.waitForTimeout(1_500)
+    expect(await agentFolder(mainWindow, sessionId)).toBe(gitDir)
+    expect(await state(mainWindow, sessionId)).toBe('running')
   })
 })

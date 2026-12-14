@@ -5,6 +5,7 @@ import { PanelFrame, PanelStripContext } from '../PanelFrame'
 import { useTaskPageContext } from '../TaskPageContext'
 import { useAgentHeaderPins } from '../useAgentHeaderPins'
 import { AgentProviderMenu } from './AgentProviderMenu'
+import { useUnlinkWorktreeKeepAgent } from './useUnlinkWorktreeKeepAgent'
 import type { PanelKindProps } from './types'
 
 /**
@@ -44,6 +45,7 @@ export function TerminalInstanceKind({ panelId, instance }: PanelKindProps): Rea
   // An agent panel's provider: on its tab when the group has a strip, else here.
   const inStrip = use(PanelStripContext)
   const headerPins = useAgentHeaderPins()
+  const unlinkWorktreeKeepAgent = useUnlinkWorktreeKeepAgent()
   return (
     <PanelFrame kind={kind} panelId={panelId} className="overflow-hidden flex flex-col">
       {mainAgentCwd ? (
@@ -84,6 +86,9 @@ export function TerminalInstanceKind({ panelId, instance }: PanelKindProps): Rea
           onOpenTask={agent.handleChatOpenTask}
           onTabSessionReset={agent.session.handleTabSessionReset}
           onTabSessionSwitch={agent.session.handleTabSessionSwitch}
+          {...(unlinkWorktreeKeepAgent
+            ? { onUnlinkWorktreeKeepAgent: unlinkWorktreeKeepAgent }
+            : {})}
           headerPins={headerPins}
           rightContent={
             kind === 'agent' && !inStrip ? (
