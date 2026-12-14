@@ -1,6 +1,7 @@
 import { useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react'
 import { FileCode, Globe, Mail, MonitorSmartphone } from 'lucide-react'
-import { cn, formatKeysForDisplay, Tooltip, TooltipContent, TooltipTrigger } from '@slayzone/ui'
+import { TINTED_CHIP, TINTED_CHIP_ICON } from '@slayzone/refs/client'
+import { cn, Tooltip, TooltipContent, TooltipTrigger } from '@slayzone/ui'
 import type { ChatLinkKind, ChatLinkView } from './link-view'
 
 /** Each kind's colour: theme tokens only, so every theme (and light/dark) tints its own way. */
@@ -20,14 +21,12 @@ const KIND_COLOR: Record<ChatLinkKind, string> = {
 }
 
 /**
- * The chip's tint: `--k` (the kind's colour) mixed into the surface. Shares the reference
- * chips' shape (`@slayzone/refs` `RefChip`) but not their neutral fill, so a link out reads
- * apart from a link to something in SlayZone.
+ * The chip: the reference chips' shape and tint (`@slayzone/refs` `TINTED_CHIP`), `--k` set
+ * to the kind's colour, so a link out reads apart from a link into SlayZone by colour alone.
  */
 const CHIP =
-  'not-prose mx-px inline-flex max-w-72 min-w-0 items-center gap-[5px] rounded-md border px-2 py-px align-middle text-xs font-normal leading-[18px] text-foreground no-underline transition-colors hover:no-underline ' +
-  'border-[color-mix(in_oklch,var(--k)_38%,transparent)] bg-[color-mix(in_oklch,var(--k)_13%,var(--color-surface-2))] ' +
-  'hover:border-(--k) hover:bg-[color-mix(in_oklch,var(--k)_22%,var(--color-surface-2))]'
+  'not-prose mx-px inline-flex max-w-72 min-w-0 items-center gap-[5px] rounded-md border px-2 py-px align-middle text-xs font-normal leading-[18px] text-foreground no-underline hover:no-underline ' +
+  TINTED_CHIP
 
 const ICON = 'size-3 shrink-0 text-(--k)'
 
@@ -68,20 +67,12 @@ function KindIcon({ view }: { view: ChatLinkView }): React.JSX.Element {
   return <Globe aria-hidden className={ICON} />
 }
 
-const modKey = formatKeysForDisplay('mod')
-
-function hint(view: ChatLinkView): string {
-  if (view.kind === 'file') return 'Click to open in the editor'
-  if (view.kind === 'mail' && !/^https?:/.test(view.target)) return 'Click to write an email'
-  return `Click to open · ${modKey}+Click in the task browser`
-}
-
 type AnchorProps = Omit<ComponentProps<'a'>, 'children'>
 
 /**
  * A link in a chat message as a chip: the site's favicon (or its kind's icon), then the
- * link's own text, or for a bare URL a short form of it (`vercel/next.js #58421`). The full
- * target is in the tooltip. A plain `<a href>`: the chat's click handling opens it
+ * link's own text, or for a bare URL a short form of it (`vercel/next.js #58421`). The
+ * tooltip is the full target alone, after the same icon. A plain `<a href>`: the chat's click handling opens it
  * (`openChatLink`), so behaviour is the same as before chips.
  */
 export function LinkChip({
@@ -95,6 +86,7 @@ export function LinkChip({
   anchor: AnchorProps
 }): React.JSX.Element {
   const { className, style, ...rest } = anchor
+  const k = { '--k': KIND_COLOR[view.kind] } as CSSProperties
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -102,16 +94,18 @@ export function LinkChip({
           {...rest}
           data-chat-link={view.kind}
           className={cn(CHIP, className)}
-          style={{ ...style, '--k': KIND_COLOR[view.kind] } as CSSProperties}
+          style={{ ...style, ...k }}
         >
-          <KindIcon view={view} />
+          <span className={cn('inline-flex', TINTED_CHIP_ICON)}>
+            <KindIcon view={view} />
+          </span>
           {label != null ? (
             <span className="min-w-0 truncate">{label}</span>
           ) : (
             <>
               <span className="min-w-0 truncate">{view.main}</span>
               {view.sub && (
-                <span className="min-w-0 shrink-[1000] truncate text-muted-foreground">
+                <span className="min-w-0 shrink-[1000] truncate text-muted-foreground transition-colors group-hover/chip:text-[color-mix(in_oklch,var(--k)_55%,var(--foreground))]">
                   {view.sub}
                 </span>
               )}
@@ -119,9 +113,15 @@ export function LinkChip({
           )}
         </a>
       </TooltipTrigger>
-      <TooltipContent side="top" className="max-w-[min(32rem,90vw)]">
-        <div className="break-all font-mono text-2xs">{view.target}</div>
-        <div className="mt-0.5 opacity-70">{hint(view)}</div>
+      <TooltipContent
+        side="top"
+        sideOffset={6}
+        showArrow={false}
+        style={k}
+        className="flex max-w-[min(28rem,90vw)] items-center gap-1.5 rounded-[7px] border border-border bg-popover px-2 py-1 text-popover-foreground shadow-md"
+      >
+        <KindIcon view={view} />
+        <span className="break-all font-mono text-2xs">{view.target}</span>
       </TooltipContent>
     </Tooltip>
   )

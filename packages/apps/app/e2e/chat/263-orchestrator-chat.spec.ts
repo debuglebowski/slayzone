@@ -91,6 +91,12 @@ test.describe('Orchestrator panel chat and task chips', () => {
       'data-state',
       'idle'
     )
+    // Tinted with its project's colour (`--k`), the same tint family as the link chips.
+    const tinted = reply.locator(`[data-task-chip="${referenced}"]`).first()
+    await expect(tinted).toHaveAttribute('data-ref-tint', '')
+    expect(await tinted.evaluate((a) => (a as HTMLElement).style.getPropertyValue('--k'))).toMatch(
+      /^#[0-9a-f]{6}$/i
+    )
     await expect(reply.locator('code')).toContainText(`task:${ref}`)
     await expect(reply.locator('code [data-task-chip]')).toHaveCount(0)
 

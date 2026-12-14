@@ -16,5 +16,12 @@ export {
   type RefSuggester,
   type RefSuggestion
 } from './context'
-export { RefChip, RefDot, type RefChipProps, type RefDotTone } from './RefChip'
+export {
+  RefChip,
+  RefDot,
+  TINTED_CHIP,
+  TINTED_CHIP_ICON,
+  type RefChipProps,
+  type RefDotTone
+} from './RefChip'
 export { RefAnchor, RefText, type RefAnchorProps } from './RefText'

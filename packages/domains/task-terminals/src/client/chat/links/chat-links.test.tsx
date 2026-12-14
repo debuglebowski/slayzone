@@ -1,11 +1,18 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest'
-import { cleanup, render } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { TooltipProvider } from '@slayzone/ui'
 import { ChatMarkdown } from './ChatMarkdown'
 import { ChatLinkedText } from './ChatLinkedText'
 
 afterEach(cleanup)
+
+// Radix positions tooltips with ResizeObserver; jsdom has none.
+globalThis.ResizeObserver ??= class {
+  observe(): void {}
+  unobserve(): void {}
+  disconnect(): void {}
+} as unknown as typeof ResizeObserver
 
 const md = (markdown: string) =>
   render(
@@ -21,6 +28,14 @@ describe('ChatMarkdown links', () => {
     expect(a?.getAttribute('href')).toBe('https://github.com/vercel/next.js/issues/58421')
     expect(a?.textContent).toBe('vercel/next.js#58421')
     expect(a?.querySelector('img')?.getAttribute('src')).toBe('https://github.com/favicon.ico')
+  })
+
+  it('the tooltip is the full URL alone', async () => {
+    const url = 'https://github.com/vercel/next.js/issues/58421'
+    const a = md(`See ${url}`).querySelector('a') as HTMLElement
+    fireEvent.focus(a)
+    const tip = await screen.findByRole('tooltip')
+    expect(tip.textContent).toBe(url)
   })
 
   it('a labelled link is a chip with its own text', () => {

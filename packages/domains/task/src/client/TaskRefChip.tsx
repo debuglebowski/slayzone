@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { isCompletedStatus, type Project } from '@slayzone/projects-contracts'
 import { RefChip, RefDot, resolveIdRef, type RefDotTone } from '@slayzone/refs/client'
@@ -16,8 +17,9 @@ import { getColumnById } from '@slayzone/workflow'
 import { useTRPC } from './trpc'
 
 /**
- * A task reference as a chip (`@slayzone/refs`): the task's state as a dot and its title;
- * on hover its project, status, newest report and subtasks. A click opens the task.
+ * A task reference as a chip (`@slayzone/refs`): the task's state as a dot and its title,
+ * tinted with its project's colour; on hover its project, status, newest report and
+ * subtasks. A click opens the task.
  */
 
 export type TaskChipState = 'waiting' | 'running' | 'done' | 'idle'
@@ -91,6 +93,7 @@ export function TaskRefChip({
   label
 }: TaskRefChipProps): React.JSX.Element {
   const state = useTaskChipState(task, projects)
+  const tint = projects.find((p) => p.id === task.project_id)?.color || undefined
   return (
     <RefChip
       target={{ kind: 'task', ref: task.id }}
@@ -98,6 +101,7 @@ export function TaskRefChip({
       label={label ?? task.title}
       title={`${task.title} · ${STATE_LABEL[state]}`}
       data={{ 'data-task-chip': task.id, 'data-state': state }}
+      tint={tint}
       hover={
         <TaskRefPreview task={task} projects={projects} tasks={tasks} hubId={hubId} state={state} />
       }
@@ -107,7 +111,10 @@ export function TaskRefChip({
 
 const SUBTASKS_SHOWN = 6
 
-/** The hover card: what a task is about without opening it. */
+/**
+ * The hover card: what a task is about without opening it. Its head is a link preview: the
+ * state dot on a tile in the project's colour, the title, then state · project · column.
+ */
 function TaskRefPreview({
   task,
   projects,
@@ -119,18 +126,25 @@ function TaskRefPreview({
   const column = getColumnById(task.status, project?.columns_config)
   const subtasks = tasks.filter((t) => t.parent_id === task.id && !t.archived_at)
   const parent = task.parent_id ? tasks.find((t) => t.id === task.parent_id) : undefined
+  const k = { '--k': project?.color || 'var(--muted-foreground)' } as CSSProperties
   return (
-    <div data-testid="task-ref-preview" className="flex flex-col gap-2">
-      <div className="flex items-start gap-2">
-        <span className="mt-1.5">
+    <div data-testid="task-ref-preview" className="flex flex-col gap-2" style={k}>
+      <div className="flex items-start gap-2.5">
+        <span className="grid size-9 shrink-0 place-items-center rounded-[9px] border border-[color-mix(in_oklch,var(--k)_35%,transparent)] bg-[color-mix(in_oklch,var(--k)_18%,var(--color-surface-2))] [&>span]:size-2.5">
           <RefDot tone={STATE_TONE[state]} />
         </span>
-        <span className="font-medium leading-snug text-foreground">{task.title}</span>
-      </div>
-      <div className="text-xs text-muted-foreground">
-        {[project?.name, column?.label ?? task.status, STATE_LABEL[state]]
-          .filter(Boolean)
-          .join(' · ')}
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <span className="font-medium leading-snug text-foreground">{task.title}</span>
+          <span className="text-xs text-muted-foreground">
+            <span className="font-medium text-[color-mix(in_oklch,var(--k)_70%,var(--foreground))]">
+              {STATE_LABEL[state]}
+            </span>
+            {[project?.name, column?.label ?? task.status]
+              .filter(Boolean)
+              .map((part) => ` · ${part}`)
+              .join('')}
+          </span>
+        </div>
       </div>
       {parent && (
         <div className="truncate text-xs text-muted-foreground">Subtask of {parent.title}</div>

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { cn, HoverCard, HoverCardContent, HoverCardTrigger } from '@slayzone/ui'
 import { refHref, type RefTarget } from '../grammar'
 import { useRefOpener, useRefScope } from './context'
@@ -16,11 +16,31 @@ export interface RefChipProps {
   data?: Record<`data-${string}`, string>
   /** The task the target belongs to (an artifact's, a process's), for the opener. */
   taskId?: string
+  /** A colour (a task's project) the chip is tinted with; none: the neutral fill. */
+  tint?: string
   className?: string
 }
 
-const CHIP =
-  'not-prose mx-px inline-flex max-w-72 items-center gap-1.5 rounded-md border border-border bg-surface-2 px-2 py-px align-middle text-xs font-normal leading-[18px] text-foreground no-underline hover:border-muted-foreground hover:no-underline'
+const SHAPE =
+  'not-prose mx-px inline-flex max-w-72 items-center gap-1.5 rounded-md border px-2 py-px align-middle text-xs font-normal leading-[18px] text-foreground no-underline hover:no-underline'
+
+const NEUTRAL = 'border-border bg-surface-2 hover:border-muted-foreground'
+
+/**
+ * A chip tinted by `--k`: the colour mixed into the surface, and on hover a deeper tint, a
+ * `--k` border with a soft ring, a half-pixel lift. A `group/chip`: its parts can react
+ * (`group-hover/chip:`). The chat's link chips use it too, so both read as one family.
+ */
+export const TINTED_CHIP =
+  'group/chip transition-[background-color,border-color,box-shadow,transform] duration-150 ' +
+  'border-[color-mix(in_oklch,var(--k)_38%,transparent)] bg-[color-mix(in_oklch,var(--k)_13%,var(--color-surface-2))] ' +
+  'hover:border-(--k) hover:bg-[color-mix(in_oklch,var(--k)_22%,var(--color-surface-2))] ' +
+  'hover:shadow-[0_0_0_2px_color-mix(in_oklch,var(--k)_12%,transparent),0_2px_6px_-3px_color-mix(in_oklch,var(--k)_45%,transparent)] ' +
+  'hover:-translate-y-[0.5px] motion-reduce:hover:translate-y-0'
+
+/** A tinted chip's icon grows a little on hover. */
+export const TINTED_CHIP_ICON =
+  'transition-transform duration-150 group-hover/chip:scale-[1.08] motion-reduce:group-hover/chip:scale-100'
 
 /**
  * A reference as a chip: an icon and a label, opened by the host's opener on click (⌘-click:
@@ -36,6 +56,7 @@ export function RefChip({
   hover,
   data,
   taskId,
+  tint,
   className
 }: RefChipProps): React.JSX.Element {
   const open = useRefOpener()
@@ -47,7 +68,9 @@ export function RefChip({
       data-ref-chip={target.kind}
       data-ref-opens={open ? 'self' : undefined}
       title={hover ? undefined : title}
-      className={cn(CHIP, className)}
+      data-ref-tint={tint ? '' : undefined}
+      className={cn(SHAPE, tint ? TINTED_CHIP : NEUTRAL, className)}
+      style={tint ? ({ '--k': tint } as CSSProperties) : undefined}
       onClick={
         open
           ? (e) => {
@@ -58,7 +81,7 @@ export function RefChip({
           : undefined
       }
     >
-      {icon}
+      {tint ? <span className={cn('inline-flex', TINTED_CHIP_ICON)}>{icon}</span> : icon}
       <span className="truncate">{label}</span>
     </a>
   )
