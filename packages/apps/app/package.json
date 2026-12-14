@@ -32,7 +32,6 @@
     "@reflink/reflink": "0.1.19",
     "@slayzone/settings-core": "workspace:*",
     "@trpc/server": "^11.29.0",
-    "adm-zip": "0.6.1",
     "better-sqlite3": "^13.2.0",
     "bufferutil": "^4.2.0",
     "electron-chrome-extensions": "^4.10.0",
@@ -41,7 +40,6 @@
     "express": "^5.3.0",
     "node-datachannel": "^0.33.6",
     "node-pty": "^1.1.0",
-    "pbf": "4.0.2",
     "sherpa-onnx-node": "2.0.1",
     "ws": "^8.23.0",
     "zod": "^4.6.7"

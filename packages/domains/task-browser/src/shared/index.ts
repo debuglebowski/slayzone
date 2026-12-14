@@ -28,8 +28,6 @@ export type {
   BrowserHostMethod,
   BrowserHostEvents,
   BrowserHostEvent,
-  OnePasswordAction,
-  OnePasswordStatus,
   BrowserReloadTrigger,
   RelayedTabOpts
 } from './browser-host'

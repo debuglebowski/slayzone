@@ -4,7 +4,6 @@
     "src/renderer/src/env.d.ts",
     "src/renderer/src/**/*",
     "src/renderer/src/**/*.tsx",
-    "src/shared/launch-browser.ts",
     "src/preload/*.d.ts"
   ],
   "compilerOptions": {

@@ -2,7 +2,6 @@ import { ipcMain, type WebContents } from 'electron'
 import { isAppWindowWebContents } from './task-windows'
 import type { EventEmitter } from 'node:events'
 import { recipientsFor } from './browser-host-routing'
-import { isBrowserAccessibleContents } from './human-sign-in-context'
 import {
   BROWSER_HOST_METHODS,
   type BrowserHostEvent,
@@ -39,8 +38,6 @@ export interface BrowserHostIpcDeps {
   impl: BrowserHostImpl
   /** The view manager's emitter: `event`, `shortcut`, `focused`, `engaged`, `create-task-from-link`. */
   viewEvents: Pick<EventEmitter, 'on'>
-  launchEvents: Pick<EventEmitter, 'on'>
-  primaryRenderer: () => WebContents | undefined
   /** The DOM `<webview>` shortcut emitter (`shortcut`). */
   webviewEvents: Pick<EventEmitter, 'on'>
 }
@@ -51,11 +48,11 @@ const VIEW_EVENTS = ['event', 'shortcut', 'focused', 'engaged', 'create-task-fro
 /** One of the app's own windows' renderer (task-windows registry) — not a panel web
  *  view, a popup a page opened, nor an extension page. */
 export function isAppRenderer(sender: WebContents): boolean {
-  if (!isBrowserAccessibleContents(sender) || !isAppWindowWebContents(sender)) return false
+  if (sender.isDestroyed() || !isAppWindowWebContents(sender)) return false
   return !sender.getURL().startsWith('chrome-extension:')
 }
 
-export function registerBrowserHostIpc(deps: BrowserHostIpcDeps): () => void {
+export function registerBrowserHostIpc(deps: BrowserHostIpcDeps): void {
   const subscribers = new Set<WebContents>()
 
   const send = <E extends BrowserHostEvent>(event: E, payload: BrowserHostEvents[E]): void => {
@@ -70,13 +67,6 @@ export function registerBrowserHostIpc(deps: BrowserHostIpcDeps): () => void {
       send(event, payload as BrowserHostEvents[typeof event])
     )
   }
-  const sendLaunchEvent = (event: 'launch-event' | 'launch-urls-available', payload?: unknown) => {
-    const sender = deps.primaryRenderer()
-    if (sender && subscribers.has(sender) && !sender.isDestroyed()) {
-      sender.send('browser-host:event', event, payload)
-    }
-  }
-  deps.launchEvents.on('event', (payload: unknown) => sendLaunchEvent('launch-event', payload))
   deps.webviewEvents.on('shortcut', (payload: unknown) =>
     send('webview-shortcut', payload as BrowserHostEvents['webview-shortcut'])
   )
@@ -93,18 +83,10 @@ export function registerBrowserHostIpc(deps: BrowserHostIpcDeps): () => void {
     if (typeof method !== 'string' || !ALLOWED.has(method)) {
       throw new Error(`browser host: unknown method ${String(method)}`)
     }
-    if (
-      method.startsWith('launch.') &&
-      (e.sender !== deps.primaryRenderer() || e.senderFrame !== e.sender.mainFrame)
-    ) {
-      throw new Error('The launch browser belongs to the primary window.')
-    }
     const fn = deps.impl[method as BrowserHostMethod] as (
       sender: WebContents,
       ...a: unknown[]
     ) => unknown
     return fn(e.sender, ...(Array.isArray(args) ? args : []))
   })
-
-  return () => sendLaunchEvent('launch-urls-available')
 }

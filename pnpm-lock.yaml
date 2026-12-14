@@ -431,9 +431,6 @@ importers:
       '@trpc/server':
         specifier: ^11.29.0
         version: 11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261202.1)
-      adm-zip:
-        specifier: 0.6.1
-        version: 0.6.1
       better-sqlite3:
         specifier: ^13.2.0
         version: 13.2.0
@@ -458,9 +455,6 @@ importers:
       node-pty:
         specifier: ^1.1.0
         version: 1.1.0(patch_hash=ebcebb34d72b871cafe3c1cd596b64453dc68fcd368e7e0e2adabac7221dcee3)
-      pbf:
-        specifier: 4.0.2
-        version: 4.0.2
       sherpa-onnx-node:
         specifier: 2.0.1
         version: 2.0.1

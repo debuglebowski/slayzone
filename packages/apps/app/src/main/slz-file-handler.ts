@@ -1,5 +1,5 @@
-import { readFile, realpath } from 'node:fs/promises'
-import { isAbsolute, normalize, posix, relative, sep } from 'node:path'
+import { readFile } from 'node:fs/promises'
+import { normalize, posix, sep } from 'node:path'
 import { contentTypeForPath } from '@slayzone/platform/mime-types'
 import { injectForcedHtmlTheme } from '@slayzone/platform/forced-html-theme'
 import {
@@ -41,7 +41,6 @@ export interface SlzFileHandlerDeps {
   homeDir: string
   /** Null when the hub is not in the registry (removed) or not running. */
   resolveHub: (hubId: string) => Promise<HubEndpoint | null>
-  protectedLocalRoots?: () => readonly string[]
   fetch?: typeof fetch
   readFile?: (path: string) => Promise<Buffer<ArrayBuffer>>
 }
@@ -181,22 +180,7 @@ export function createSlzFileHandler(deps: SlzFileHandlerDeps) {
     }
     let data: Buffer<ArrayBuffer>
     try {
-      let readablePath = filePath
-      const protectedRoots = deps.protectedLocalRoots?.() ?? []
-      if (protectedRoots.length > 0) {
-        if (protectedRoots.some((root) => isWithin(root, filePath))) {
-          return new Response('Forbidden', { status: 403 })
-        }
-        const [canonicalPath, ...canonicalRoots] = await Promise.all([
-          realpath(filePath),
-          ...protectedRoots.map((root) => realpath(root).catch(() => root))
-        ])
-        if (canonicalRoots.some((root) => isWithin(root, canonicalPath))) {
-          return new Response('Forbidden', { status: 403 })
-        }
-        readablePath = canonicalPath
-      }
-      data = await doRead(readablePath)
+      data = await doRead(filePath)
     } catch {
       return messagePage('File not found', filePath)
     }
@@ -296,11 +280,6 @@ export function createSlzFileHandler(deps: SlzFileHandlerDeps) {
     if (parsed.kind === 'local') return serveLocal(url, parsed.path)
     return serveSource(url, request, parsed.source, parsed.relPath)
   }
-}
-
-function isWithin(root: string, filePath: string): boolean {
-  const rel = relative(root, filePath)
-  return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel))
 }
 
 function pick(from: Headers): Headers {

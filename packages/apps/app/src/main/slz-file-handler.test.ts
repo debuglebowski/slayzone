@@ -1,7 +1,4 @@
 import { describe, expect, it, vi } from 'vitest'
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import {
   toHtmlArtifactPreviewUrl,
   toSlzFileUrl,
@@ -74,37 +71,6 @@ describe('isolated HTML artifact URLs', () => {
 })
 
 describe('local URLs', () => {
-  it('refuses private profile files and aliases while serving sibling files', async () => {
-    const home = await mkdtemp(join(tmpdir(), 'slz-private-preview-'))
-    try {
-      const privateRoot = join(home, 'Partitions', 'human-sign-in')
-      const siblingRoot = `${privateRoot}-other`
-      await mkdir(privateRoot, { recursive: true })
-      await mkdir(siblingRoot)
-      const privateFile = join(privateRoot, 'state.txt')
-      const ordinaryFile = join(siblingRoot, 'state.txt')
-      const alias = join(home, 'alias')
-      await writeFile(privateFile, 'private fixture')
-      await writeFile(ordinaryFile, 'ordinary fixture')
-      await symlink(privateRoot, alias, 'dir')
-
-      const handler = createSlzFileHandler({
-        homeDir: home,
-        resolveHub: async () => null,
-        protectedLocalRoots: () => [privateRoot, join(home, 'inactive-profile')]
-      })
-      for (const path of [privateFile, join(alias, 'state.txt')]) {
-        const res = await handler(req(toSlzFileUrl(path)))
-        expect(res.status).toBe(403)
-        expect(await res.text()).not.toContain('private fixture')
-      }
-      const res = await handler(req(toSlzFileUrl(ordinaryFile)))
-      expect(await res.text()).toBe('ordinary fixture')
-    } finally {
-      await rm(home, { recursive: true, force: true })
-    }
-  })
-
   it('serves a file under home with its mime type', async () => {
     const { handler, readFile } = setup()
     const res = await handler(req(toSlzFileUrl(`${HOME}/a.png`)))

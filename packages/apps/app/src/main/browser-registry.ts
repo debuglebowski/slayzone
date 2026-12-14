@@ -1,9 +1,6 @@
+import { webContents } from 'electron'
 import type { RelayedTabOpts } from '@slayzone/task-browser/shared'
 import { untrustedOpRefusal, type PanelNetworkPolicy } from './browser-panel-policy'
-import {
-  browserAccessibleContentsFromId,
-  isBrowserAccessibleContents
-} from './human-sign-in-context'
 
 /**
  * This client's (taskId, tabId) → live tab registry.
@@ -17,11 +14,7 @@ import {
  */
 interface TaskEntry {
   activeTabId: string | null
-  tabs: Map<string, Registration>
-}
-
-interface Registration {
-  contents: Electron.WebContents
+  tabs: Map<string, number> // tabId → webContentsId
 }
 
 const registry = new Map<string, TaskEntry>()
@@ -49,30 +42,37 @@ function getOrCreateEntry(taskId: string): TaskEntry {
   return entry
 }
 
-function resolveTab(taskId: string, tabId: string | null) {
+function resolveWc(taskId: string, tabId: string | undefined): Electron.WebContents | null {
   const entry = registry.get(taskId)
   if (!entry) return null
   const targetTabId = tabId ?? entry.activeTabId
   if (!targetTabId) return null
-  const registration = entry.tabs.get(targetTabId)
-  if (!registration) return null
-  if (!isBrowserAccessibleContents(registration.contents)) {
-    unregisterBrowserTab(taskId, targetTabId)
+  const wcId = entry.tabs.get(targetTabId)
+  if (wcId == null) return null
+  const wc = webContents.fromId(wcId)
+  if (!wc || wc.isDestroyed()) {
+    entry.tabs.delete(targetTabId)
+    if (entry.activeTabId === targetTabId) entry.activeTabId = null
     return null
   }
-  return { tabId: targetTabId, registration }
+  return wc
 }
 
 export function registerBrowserTab(taskId: string, tabId: string, webContentsId: number): void {
-  const contents = browserAccessibleContentsFromId(webContentsId)
-  if (!contents) throw new Error('Browser tab unavailable.')
   const entry = getOrCreateEntry(taskId)
-  if (entry.tabs.get(tabId)?.contents === contents) return
-  const registration = { contents }
-  entry.tabs.set(tabId, registration)
-  contents.once('destroyed', () => {
-    if (registry.get(taskId)?.tabs.get(tabId) === registration) unregisterBrowserTab(taskId, tabId)
-  })
+  entry.tabs.set(tabId, webContentsId)
+  const wc = webContents.fromId(webContentsId)
+  if (wc) {
+    wc.once('destroyed', () => {
+      const e = registry.get(taskId)
+      if (!e) return
+      if (e.tabs.get(tabId) === webContentsId) {
+        e.tabs.delete(tabId)
+        if (e.activeTabId === tabId) e.activeTabId = null
+      }
+      if (e.tabs.size === 0 && e.activeTabId == null) registry.delete(taskId)
+    })
+  }
 }
 
 export function unregisterBrowserTab(taskId: string, tabId: string): void {
@@ -97,34 +97,14 @@ export function clearBrowserRegistry(): void {
  * for `slay browser`. Each resolves the tab at call time, so a tab destroyed between
  * the request and its run fails loudly here instead of throwing from inside Electron.
  */
-function unavailable(taskId: string, tabId: string | null): Error {
-  return new Error(
-    `Browser tab not available (task ${taskId}${tabId ? `, tab ${tabId}` : ''}) — it may have closed.`
-  )
-}
-
-async function withRegisteredTab<T>(
-  taskId: string,
-  tabId: string | null,
-  run: (contents: Electron.WebContents, assertCurrent: () => void) => Promise<T>
-): Promise<T> {
-  const target = resolveTab(taskId, tabId)
-  if (!target) throw unavailable(taskId, tabId)
-  const { registration } = target
-  const assertCurrent = (): void => {
-    if (
-      registry.get(taskId)?.tabs.get(target.tabId) !== registration ||
-      !isBrowserAccessibleContents(registration.contents)
-    ) {
-      throw unavailable(taskId, tabId)
-    }
+function requireWc(taskId: string, tabId: string | null): Electron.WebContents {
+  const wc = resolveWc(taskId, tabId ?? undefined)
+  if (!wc) {
+    throw new Error(
+      `Browser tab not available (task ${taskId}${tabId ? `, tab ${tabId}` : ''}) — it may have closed.`
+    )
   }
-  try {
-    return await run(registration.contents, assertCurrent)
-  } finally {
-    // Drop results and errors if this request's tab was closed or replaced mid-operation.
-    assertCurrent()
-  }
+  return wc
 }
 
 /**
@@ -153,18 +133,17 @@ export async function browserExecJs(
   code: string,
   opts?: RelayedTabOpts
 ): Promise<unknown> {
-  return withRegisteredTab(taskId, tabId, async (wc, assertCurrent) => {
-    refuseUnlessIsolated(wc, opts)
-    const frame = wc.mainFrame
-    if (!frame) throw new Error('No main frame')
-    const result = await frame.executeJavaScript(code)
-    assertCurrent()
-    // Size is measured here, before the value is copied to the renderer and serialized.
-    if (opts?.maxResultBytes !== undefined) {
-      refuseTooLarge(jsonSizeUpTo(result, opts.maxResultBytes + 1), opts)
-    }
-    return result
-  })
+  const wc = requireWc(taskId, tabId)
+  const frame = wc.mainFrame
+  if (!frame) throw new Error('No main frame')
+  refuseUnlessIsolated(wc, opts)
+  const result = await frame.executeJavaScript(code)
+  // Measured here, where the value is produced — before it is copied to the renderer
+  // and serialized for the hub. Stops counting at the limit.
+  if (opts?.maxResultBytes !== undefined) {
+    refuseTooLarge(jsonSizeUpTo(result, opts.maxResultBytes + 1), opts)
+  }
+  return result
 }
 
 export async function browserLoadUrl(
@@ -173,16 +152,14 @@ export async function browserLoadUrl(
   url: string,
   opts?: RelayedTabOpts
 ): Promise<void> {
-  return withRegisteredTab(taskId, tabId, async (wc, assertCurrent) => {
-    refuseUnlessIsolated(wc, opts)
-    if (opts?.untrusted) {
-      if (!policy) throw new Error('The browser is not ready.')
-      // Says why up front; the session policy refuses the same, and every request after.
-      await policy.checkTarget(url, wc.id)
-      assertCurrent()
-    }
-    await wc.loadURL(url)
-  })
+  const wc = requireWc(taskId, tabId)
+  refuseUnlessIsolated(wc, opts)
+  if (opts?.untrusted) {
+    if (!policy) throw new Error('The browser is not ready.')
+    // Says why up front; the session policy refuses the same, and every request after.
+    await policy.checkTarget(url, wc.id)
+  }
+  await wc.loadURL(url)
 }
 
 export async function browserGetUrl(
@@ -190,7 +167,7 @@ export async function browserGetUrl(
   tabId: string | null,
   opts?: RelayedTabOpts
 ): Promise<string | null> {
-  const wc = resolveTab(taskId, tabId)?.registration.contents
+  const wc = resolveWc(taskId, tabId ?? undefined)
   if (!wc) return null
   refuseUnlessIsolated(wc, opts)
   return wc.getURL()
@@ -202,16 +179,14 @@ export async function browserCapturePng(
   tabId: string | null,
   opts?: RelayedTabOpts
 ): Promise<Uint8Array | null> {
-  return withRegisteredTab(taskId, tabId, async (wc, assertCurrent) => {
-    refuseUnlessIsolated(wc, opts)
-    const image = await wc.capturePage()
-    assertCurrent()
-    if (image.isEmpty()) return null
-    const png = image.toPNG()
-    // The relay carries it base64-encoded: 4 bytes per 3.
-    refuseTooLarge(Math.ceil(png.length / 3) * 4, opts)
-    return new Uint8Array(png)
-  })
+  const wc = requireWc(taskId, tabId)
+  refuseUnlessIsolated(wc, opts)
+  const image = await wc.capturePage()
+  if (image.isEmpty()) return null
+  const png = image.toPNG()
+  // The relay carries it base64-encoded: 4 bytes per 3.
+  refuseTooLarge(Math.ceil(png.length / 3) * 4, opts)
+  return new Uint8Array(png)
 }
 
 /**

@@ -34,10 +34,7 @@ const INITIAL_STATE: BrowserViewState = {
   hasLoadedRealPage: false
 }
 
-export function useBrowserViewEvents(
-  viewId: string | null,
-  scope: 'view' | 'launch' = 'view'
-): BrowserViewState {
+export function useBrowserViewEvents(viewId: string | null): BrowserViewState {
   const [state, setState] = useState<BrowserViewState>(INITIAL_STATE)
 
   // Reset to initial state when the view clears. Matches the old effect's
@@ -149,7 +146,7 @@ export function useBrowserViewEvents(
     }
   }
 
-  useBrowserHostEvent(scope === 'launch' ? 'launch-event' : 'event', handleEvent, !!viewId)
+  useBrowserHostEvent('event', handleEvent, !!viewId)
 
   return state
 }

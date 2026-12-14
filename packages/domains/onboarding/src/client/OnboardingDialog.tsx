@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, type ReactNode } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Dialog, DialogContent, useDepsChanged } from '@slayzone/ui'
 import { Button, IconButton } from '@slayzone/ui'
@@ -18,15 +18,11 @@ import { SuccessStep } from './SuccessStep'
 interface OnboardingDialogProps {
   externalOpen?: boolean
   onExternalClose?: () => void
-  browserEntry?: ReactNode
-  suspended?: boolean
 }
 
 export function OnboardingDialog({
   externalOpen,
-  onExternalClose,
-  browserEntry,
-  suspended
+  onExternalClose
 }: OnboardingDialogProps): React.JSX.Element | null {
   const trpc = useTRPC()
   const [autoOpen, setAutoOpen] = useState(false)
@@ -115,7 +111,7 @@ export function OnboardingDialog({
   }, [closing, finishOnboarding])
 
   // Keep dialog mounted during fade-out
-  if (suspended || (!open && !closing)) return null
+  if (!open && !closing) return null
 
   return (
     <Dialog
@@ -220,7 +216,6 @@ export function OnboardingDialog({
               </div>
             )}
           </div>
-          {browserEntry && <div className="border-t border-border px-8 py-4">{browserEntry}</div>}
         </motion.div>
       </DialogContent>
     </Dialog>

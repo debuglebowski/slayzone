@@ -55,12 +55,6 @@ nsis:
   createDesktopShortcut: always
 afterPack: build/afterPack.cjs
 mac:
-  protocols:
-    - name: Web URL
-      role: Viewer
-      schemes: [http, https]
-    - name: SlayZone
-      schemes: [slayzone]
   # The Mac bundle id = the Apple App ID the passkeys provisioning profile is made for
   # (build/entitlements.mac.passkeys.plist). Windows/Linux keep the top-level appId:
   # NSIS derives its install GUID from it, so changing that orphans every install.

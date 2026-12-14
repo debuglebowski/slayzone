@@ -22,7 +22,6 @@ import { OPEN_MANAGE_LAYOUTS_EVENT, type Task } from '@slayzone/task-contracts'
 import type { Project } from '@slayzone/projects-contracts'
 import type { Tag } from '@slayzone/tags/shared'
 import { type GlobalAgentPanelState } from '@slayzone/agent-panels'
-import { LaunchAddressField, useLaunchBrowser } from './LaunchBrowser'
 import {
   CreateTaskDialog,
   EditTaskDialog,
@@ -169,7 +168,6 @@ export function AppDialogs({
   updateVersion,
   setUpdateToastDismissed
 }: AppDialogsProps): React.JSX.Element {
-  const launchBrowser = useLaunchBrowser()
   // "Move to hub…" on a project's menu (store-driven, like the sidebar's other menus).
   const createProjectHubId = useDialogStore((s) => s.createProjectHubId)
   const projectTransferMode = useDialogStore((s) => s.projectTransferMode)
@@ -335,10 +333,6 @@ export function AppDialogs({
         <Suspense fallback={null}>
           <OnboardingDialog
             externalOpen={onboardingOpen}
-            suspended={launchBrowser?.showing}
-            browserEntry={
-              launchBrowser && <LaunchAddressField onNavigate={launchBrowser.openUrl} />
-            }
             onExternalClose={async () => {
               useDialogStore.getState().closeOnboarding()
               const [onboardingCompleted, prompted] = await Promise.all([

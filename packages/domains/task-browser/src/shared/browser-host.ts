@@ -103,31 +103,7 @@ export type BrowserReloadTrigger = 'panel' | 'shortcut'
  * `tabs.*`    the (taskId, tabId) → live tab registry. The `slay browser` relay runs
  *             its operations against THIS registry, on the client that owns the tab.
  */
-export type OnePasswordAction = 'install' | 'open' | 'manage'
-
-export interface OnePasswordStatus {
-  version: string | null
-}
-
 export interface BrowserHostMethods {
-  /** Drain macOS web destinations pending for the primary renderer. */
-  'launch.takeUrls': () => string[]
-  'launch.create': (tabId: string, url: string) => string | null
-  'launch.destroy': (viewId: string) => void
-  'launch.setBounds': (viewId: string, bounds: BrowserViewBounds) => void
-  'launch.setVisible': (viewId: string, visible: boolean) => void
-  'launch.focus': (viewId: string) => void
-  'launch.navigate': (viewId: string, url: string) => void
-  'launch.goBack': (viewId: string) => void
-  'launch.goForward': (viewId: string) => void
-  'launch.reload': (viewId: string) => void
-  'launch.stateSnapshots': () => BrowserViewEvent[]
-  'launch.onePasswordStatus': () => OnePasswordStatus | null
-  'launch.onePassword': (
-    action: OnePasswordAction,
-    viewId: string | null,
-    anchorY: number
-  ) => OnePasswordStatus | null
   'view.create': (opts: CreateBrowserViewOptions) => string | null
   'view.destroy': (viewId: string) => void
   'view.destroyAllForTask': (taskId: string) => void
@@ -226,10 +202,6 @@ export type BrowserHostMethod = keyof BrowserHostMethods
 
 /** Events the host pushes to the renderer. */
 export interface BrowserHostEvents {
-  /** The primary renderer can drain newly queued URLs. */
-  'launch-urls-available': undefined
-  /** Launch browser view events, delivered only to the primary renderer. */
-  'launch-event': BrowserViewEvent
   /** Nav/load events per view. A new listener first gets one `state-snapshot` per
    *  live view (`view.stateSnapshots`), so it cannot miss did-navigate/dom-ready. */
   event: BrowserViewEvent
@@ -258,19 +230,6 @@ export interface RelayedTabOpts {
 
 /** Every method name, for the host-side dispatcher's allowlist. */
 export const BROWSER_HOST_METHODS = [
-  'launch.takeUrls',
-  'launch.create',
-  'launch.destroy',
-  'launch.setBounds',
-  'launch.setVisible',
-  'launch.focus',
-  'launch.navigate',
-  'launch.goBack',
-  'launch.goForward',
-  'launch.reload',
-  'launch.stateSnapshots',
-  'launch.onePasswordStatus',
-  'launch.onePassword',
   'view.create',
   'view.destroy',
   'view.destroyAllForTask',
