@@ -605,9 +605,16 @@ export function setActiveTab<T extends LayoutTree>(tree: T, instanceId: string):
 
 /**
  * Hide or show a group in place. Showing a hidden group clears its column's size
- * override, like opening a panel resets its size today.
+ * override, like opening a panel resets its size today — unless `keepSize` (a layout
+ * whose panels are only ever hidden, never closed: Slay Mode's, where a panel switched
+ * on comes back at the width it was dragged to).
  */
-export function setSlotHidden<T extends LayoutTree>(tree: T, slotId: string, hidden: boolean): T {
+export function setSlotHidden<T extends LayoutTree>(
+  tree: T,
+  slotId: string,
+  hidden: boolean,
+  opts: { keepSize?: boolean } = {}
+): T {
   return edit(tree, (d) => {
     const loc = findSlot(d, slotId)
     if (!loc) return
@@ -616,7 +623,7 @@ export function setSlotHidden<T extends LayoutTree>(tree: T, slotId: string, hid
     if (hidden) slot.hidden = true
     else if (slot.hidden) {
       delete slot.hidden
-      delete column.sizeOverride
+      if (!opts.keepSize) delete column.sizeOverride
     }
   })
 }

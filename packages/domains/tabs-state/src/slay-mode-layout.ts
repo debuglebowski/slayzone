@@ -210,13 +210,16 @@ export function slayModePanelsOnScreen(layout: TaskLayout): SlayModePanel[] {
   return SLAY_MODE_PANELS.filter((p) => isInstanceOnScreen(layout, slayModeInstanceId(p)))
 }
 
-/** `panel` on screen: shown in place, its group too, and its group's shown tab. */
+/**
+ * `panel` on screen: shown in place, its group too, and its group's shown tab — at the
+ * width its column was dragged to (a panel here is only ever hidden, never closed).
+ */
 function showPanel(layout: TaskLayout, panel: SlayModePanel): TaskLayout {
   const id = slayModeInstanceId(panel)
   const at = findTab(layout, id)
   if (!at) return layout
   const slotId = layout.columns[at.columnIndex].slots[at.slotIndex].id
-  return setSlotHidden(setActiveTab(layout, id), slotId, false)
+  return setSlotHidden(setActiveTab(layout, id), slotId, false, { keepSize: true })
 }
 
 /** `panel` hidden in place; the same layout back when that would leave none shown. */
