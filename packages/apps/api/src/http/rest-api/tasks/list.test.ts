@@ -76,6 +76,31 @@ describe('GET /api/tasks', () => {
     expect(res.body.data.map((t) => t.id)).toEqual([t1, t2])
   })
 
+  test('filter: project by id prefix, as every --project takes it', async () => {
+    const res = await rest.request<ListResponse>('GET', `/api/tasks?project=${p1.slice(0, 8)}`)
+    expect(res.status).toBe(200)
+    expect(res.body.data.map((t) => t.id)).toEqual([t1, t2])
+  })
+
+  test('filter: status aliases resolve against the project an id prefix names', async () => {
+    const res = await rest.request<ListResponse>(
+      'GET',
+      `/api/tasks?project=${p1.slice(0, 8)}&status=in_progress`
+    )
+    expect(res.status).toBe(200)
+    expect(res.body.data.map((t) => t.id)).toEqual([t1])
+  })
+
+  test('404: a project this hub does not have (the CLI then asks the other hubs)', async () => {
+    const res = await rest.request<{ ok: boolean; error: string }>(
+      'GET',
+      '/api/tasks?project=0f0f0f0f'
+    )
+    expect(res.status).toBe(404)
+    expect(res.body.ok).toBe(false)
+    expect(res.body.error).toContain('No project matching "0f0f0f0f"')
+  })
+
   test('filter: status', async () => {
     const res = await rest.request<ListResponse>('GET', '/api/tasks?status=in_progress')
     expect(res.status).toBe(200)

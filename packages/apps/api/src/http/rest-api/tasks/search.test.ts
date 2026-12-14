@@ -52,6 +52,24 @@ describe('GET /api/tasks/search', () => {
     expect(res.body.data.map((t) => t.id)).toEqual([otherProject])
   })
 
+  test('filter: project by id prefix, as every --project takes it', async () => {
+    const res = await rest.request<SearchResponse>(
+      'GET',
+      `/api/tasks/search?q=login&project=${p2.slice(0, 8)}`
+    )
+    expect(res.status).toBe(200)
+    expect(res.body.data.map((t) => t.id)).toEqual([otherProject])
+  })
+
+  test('404: a project this hub does not have (the CLI then asks the other hubs)', async () => {
+    const res = await rest.request<{ ok: boolean; error: string }>(
+      'GET',
+      '/api/tasks/search?q=login&project=0f0f0f0f'
+    )
+    expect(res.status).toBe(404)
+    expect(res.body.ok).toBe(false)
+  })
+
   test('limit caps result count', async () => {
     const res = await rest.request<SearchResponse>('GET', '/api/tasks/search?q=login&limit=1')
     expect(res.status).toBe(200)

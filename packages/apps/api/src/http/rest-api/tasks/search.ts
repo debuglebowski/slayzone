@@ -1,12 +1,13 @@
 import type { Express } from 'express'
 import type { RestApiDeps } from '../types'
-import { queryString } from '../resolve'
+import { isResolveFailure, queryString, resolveProjectRef } from '../resolve'
 import { ownedProjectsClause } from '../../owner-scope'
 
 /**
  * GET /api/tasks/search — title/description substring search.
  * Mirrors `slay tasks search` (cli/src/commands/tasks/search.ts): `q`
- * (required), `project` (id or name substring), `limit` (default 50).
+ * (required), `project` (resolveProjectRef: id, id prefix or name; 404 when this hub has
+ * no such project, so the CLI asks the app's other hubs), `limit` (default 50).
  * NOTE: must be registered BEFORE GET /api/tasks/:id so "search" isn't
  * captured as an id prefix.
  */
@@ -33,9 +34,15 @@ export function registerSearchTasksRoute(app: Express, deps: RestApiDeps): void 
         "(LOWER(t.title) LIKE ? OR LOWER(COALESCE(t.description, '')) LIKE ?)"
       ]
       const params: unknown[] = [q, q]
+      // `--project` means what it means everywhere else: full id, name, or id prefix.
       if (project) {
-        conditions.push('(p.id = ? OR LOWER(p.name) LIKE ?)')
-        params.push(project, `%${project.toLowerCase()}%`)
+        const resolved = await resolveProjectRef(deps.db, project)
+        if (isResolveFailure(resolved)) {
+          res.status(resolved.status).json({ ok: false, error: resolved.error })
+          return
+        }
+        conditions.push('t.project_id = ?')
+        params.push(resolved.row.id)
       }
 
       // The caller's projects only on a hub with login (T-18), so `limit` counts theirs.

@@ -10,13 +10,14 @@ import {
   type ColumnConfig
 } from '@slayzone/projects-contracts'
 import type { RestApiDeps } from '../types'
-import { queryString } from '../resolve'
+import { isResolveFailure, queryString, resolveProjectRef } from '../resolve'
 import { ownedProjectsClause } from '../../owner-scope'
 
 /**
  * GET /api/tasks — list tasks with the slay CLI's filters.
  * Mirrors `slay tasks list` (packages/apps/cli/src/commands/tasks/list.ts):
- * query params `triage` (triage tasks, newest first), `project` (id or name substring), `status` (alias-resolved
+ * query params `triage` (triage tasks, newest first), `project` (resolveProjectRef: id, id prefix or name;
+ * 404 when this hub has no such project, so the CLI asks the app's other hubs), `status` (alias-resolved
  * against the project's columns config), `done` (completed-only), `limit`
  * (default 100). Response rows use the CLI's stable `--json` contract
  * (task-json.ts): narrow column set + `is_blocked` + tag names.
@@ -83,15 +84,20 @@ export function registerListTasksRoute(app: Express, deps: RestApiDeps): void {
       // `limit` counts the caller's rows. Nothing on the desktop app's hub.
       const owned = await ownedProjectsClause('p.id')
 
-      if (status) {
-        let listColumns: ColumnConfig[] | null = null
-        if (project) {
-          const row = await db.get<{ id: string }>(
-            `SELECT p.id FROM projects p WHERE (p.id = ? OR LOWER(p.name) LIKE ?)${owned.sql} LIMIT 1`,
-            [project, `%${project.toLowerCase()}%`, ...owned.params]
-          )
-          if (row) listColumns = await columnsFor(row.id)
+      // `--project` means what it means everywhere else (create, update, projects):
+      // full id, name, or id prefix — the caller's projects only.
+      let projectId: string | null = null
+      if (project) {
+        const resolved = await resolveProjectRef(db, project)
+        if (isResolveFailure(resolved)) {
+          res.status(resolved.status).json({ ok: false, error: resolved.error })
+          return
         }
+        projectId = resolved.row.id
+      }
+
+      if (status) {
+        const listColumns = projectId ? await columnsFor(projectId) : null
         status = resolveStatusId(status, listColumns) ?? status
       }
 
@@ -101,9 +107,9 @@ export function registerListTasksRoute(app: Express, deps: RestApiDeps): void {
         conditions.push('t.status = ?')
         params.push(status)
       }
-      if (project) {
-        conditions.push('(p.id = ? OR LOWER(p.name) LIKE ?)')
-        params.push(project, `%${project.toLowerCase()}%`)
+      if (projectId) {
+        conditions.push('t.project_id = ?')
+        params.push(projectId)
       }
 
       const limitClause = byCategory ? '' : 'LIMIT ?'
