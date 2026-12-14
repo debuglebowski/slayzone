@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import fixture from './__fixtures__/review-prs-search.json'
 import { sectionOf } from '../shared/review-prs'
 import { setGhAccountRoute, type GhAccountRoute } from './gh-cli'
+import { clearGhHealth } from './gh-health'
 import {
   REVIEW_PRS_CACHE_MS,
   REVIEW_PRS_QUERY,
@@ -167,14 +168,17 @@ describe('searchReviewPrs', () => {
   afterEach(() => {
     setGhAccountRoute(null)
     clearReviewPrsCache()
+    clearGhHealth()
   })
 
-  function route(answer: () => { status: number | null; stdout: string; stderr: string }) {
-    const exec = vi.fn(async () => answer())
-    const r: GhAccountRoute = {
-      computer: async () => ({ id: 'c1', name: 'golden-comet' }),
-      exec
-    }
+  type Candidates = Awaited<ReturnType<GhAccountRoute['candidates']>>
+  const comet = { id: 'c1', name: 'golden-comet', isDefault: true, state: 'ok' as const }
+  function route(
+    answer: (computerId: string) => { status: number | null; stdout: string; stderr: string },
+    candidates: () => Candidates = () => [comet]
+  ) {
+    const exec = vi.fn(async (computerId: string) => answer(computerId))
+    const r: GhAccountRoute = { candidates: async () => candidates(), exec }
     setGhAccountRoute(r)
     return exec
   }
@@ -186,10 +190,12 @@ describe('searchReviewPrs', () => {
     const res = await searchReviewPrs({ now: () => t })
     expect(res.viewer).toBe('me-dev')
     expect(res.prs).toHaveLength(11)
-    expect(res.computer).toEqual({ id: 'c1', name: 'golden-comet' })
+    expect(res.computer).toEqual({ id: 'c1', name: 'golden-comet', fallbackFrom: null })
     expect(res.syncedAt).toBe('2026-12-06T11:00:00.000Z')
+    // A poll is a background read: refused at once while that gh is known signed out.
     expect(exec).toHaveBeenCalledWith('c1', expect.arrayContaining(['api', 'graphql']), {
-      timeout: 30_000
+      timeout: 30_000,
+      background: true
     })
 
     // Cached for 60 s per computer (and filter); `force` asks anew.
@@ -200,6 +206,10 @@ describe('searchReviewPrs', () => {
     expect(exec).toHaveBeenCalledTimes(2)
     await searchReviewPrs({ now: () => t, force: true })
     expect(exec).toHaveBeenCalledTimes(3)
+    expect(exec).toHaveBeenLastCalledWith('c1', expect.anything(), {
+      timeout: 30_000,
+      background: false
+    })
     t += REVIEW_PRS_CACHE_MS
     await searchReviewPrs({ now: () => t })
     expect(exec).toHaveBeenCalledTimes(4)
@@ -216,9 +226,9 @@ describe('searchReviewPrs', () => {
   })
 
   it('gh failed: its stderr, named by computer; partial data is used', async () => {
-    route(() => ({ status: 1, stdout: '', stderr: 'gh: not logged in' }))
+    route(() => ({ status: 1, stdout: '', stderr: 'gh: rate limited' }))
     await expect(searchReviewPrs()).rejects.toThrow(
-      'gh api graphql failed on golden-comet: gh: not logged in'
+      'gh api graphql failed on golden-comet: gh: rate limited'
     )
     clearReviewPrsCache()
     route(() => ({
@@ -227,5 +237,54 @@ describe('searchReviewPrs', () => {
       stderr: 'gh: merged: timeout'
     }))
     expect((await searchReviewPrs()).prs).toHaveLength(11)
+  })
+
+  const mac = { id: 'mac', name: 'mac', isDefault: false, state: 'ok' as const }
+
+  it('the default computer predates gh.account: another one answers, and says which it passed over', async () => {
+    const exec = route(ok, () => [{ ...comet, state: 'needs-update' }, mac])
+    const res = await searchReviewPrs()
+    expect(exec).toHaveBeenCalledTimes(1)
+    expect(exec.mock.calls[0]![0]).toBe('mac')
+    expect(res.computer).toEqual({
+      id: 'mac',
+      name: 'mac',
+      fallbackFrom: { name: 'golden-comet', reason: 'needs-update' }
+    })
+  })
+
+  it('learned on the first call (the default could not answer): asks the next one at once', async () => {
+    let lacking = false
+    const exec = route(
+      (id) => {
+        if (id === 'c1') {
+          lacking = true
+          throw new Error('older than this hub and cannot do this yet (gh.account)')
+        }
+        return ok()
+      },
+      () => [{ ...comet, state: lacking ? 'needs-update' : 'ok' }, mac]
+    )
+    const res = await searchReviewPrs()
+    expect(exec.mock.calls.map((c) => c[0])).toEqual(['c1', 'mac'])
+    expect(res.computer.id).toBe('mac')
+  })
+
+  it("the user's choice is asked, never passed over", async () => {
+    const exec = route(ok, () => [comet, mac])
+    const res = await searchReviewPrs({ chosenComputerId: 'mac' })
+    expect(exec.mock.calls[0]![0]).toBe('mac')
+    expect(res.computer.fallbackFrom).toBeNull()
+  })
+
+  it('gh not signed in: the typed refusal, then not asked again until a re-check is due', async () => {
+    const exec = route(() => ({ status: 4, stdout: '', stderr: 'please run: gh auth login' }))
+    await expect(searchReviewPrs()).rejects.toThrow(/not signed in on golden-comet/)
+    clearReviewPrsCache()
+    await expect(searchReviewPrs()).rejects.toThrow(/not signed in on golden-comet/)
+    expect(exec).toHaveBeenCalledTimes(1)
+    // ↻ (force) always asks gh.
+    await expect(searchReviewPrs({ force: true })).rejects.toThrow(/gh auth login/)
+    expect(exec).toHaveBeenCalledTimes(2)
   })
 })

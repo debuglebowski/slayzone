@@ -131,6 +131,20 @@ describe('RefChip', () => {
     ])
   })
 
+  it('a tint colours the chip by --k; without one it stays neutral', () => {
+    const { getAllByRole } = render(
+      <>
+        <RefChip target={{ kind: 'task', ref: 'a' }} label="a" tint="#f97316" />
+        <RefChip target={{ kind: 'task', ref: 'b' }} label="b" />
+      </>
+    )
+    const [tinted, plain] = getAllByRole('link')
+    expect(tinted.style.getPropertyValue('--k')).toBe('#f97316')
+    expect(tinted.dataset.refTint).toBe('')
+    expect(plain.style.getPropertyValue('--k')).toBe('')
+    expect(plain.dataset.refTint).toBeUndefined()
+  })
+
   it('without an opener, leaves the click to the host', () => {
     const { getByRole } = render(<RefChip target={{ kind: 'task', ref: 'abc' }} label="x" />)
     expect(getByRole('link').dataset.refOpens).toBeUndefined()

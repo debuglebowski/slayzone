@@ -32,7 +32,9 @@ const transport: GitOpTransport = {
 beforeAll(() => {
   setWorktreesRouterDeps({
     getWorkspace: () => ({ fs: {} as never, resolveComputer: async () => 'c1' }),
-    shellOpenPath: async () => ''
+    shellOpenPath: async () => '',
+
+    projectRootOn: async () => null
   })
   setGitOpTransport(transport)
 })

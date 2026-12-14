@@ -24,6 +24,13 @@ import type {
 } from '../shared/types'
 import { refuseNoComputer } from '@slayzone/platform/hub-switch-refusal'
 import { recordDiagnosticEvent } from '@slayzone/diagnostics/server'
+import { isGhSignedOut, runGhChecked } from './gh-health'
+import {
+  pickGhAccountComputer,
+  type GhAccountCandidate,
+  type GhAccountPick,
+  type GhComputerState
+} from './review-gh-computer'
 
 const GH_PR_JSON_FIELDS =
   'number,title,body,url,state,headRefName,baseRefName,isCrossRepository,isDraft,author,createdAt,reviewDecision,statusCheckRollup'
@@ -44,8 +51,20 @@ const GH_PR_JSON_FIELDS =
 export interface GhExecutor {
   (
     args: string[],
-    opts: { cwd?: string; timeout?: number; stdin?: string }
+    opts: GhExecOpts
   ): Promise<{ status: number | null; stdout: string; stderr: string }>
+}
+
+export interface GhExecOpts {
+  cwd?: string
+  timeout?: number
+  stdin?: string
+  /**
+   * A read nobody clicked for (a poll, the hub's PR watcher): refused at once while
+   * that computer's gh is known not signed in, and refused (typed) when gh says so
+   * (gh-health.ts). Explicit actions leave it unset: they always run gh.
+   */
+  background?: boolean
 }
 
 /** This machine has no `gh` on its login-shell PATH. */
@@ -76,63 +95,85 @@ export interface GhAccountComputer {
   name: string
 }
 
+/** What transport knows of a candidate's gh.account; gh-health adds `signed-out`. */
+export type GhAccountTransportState = Exclude<GhComputerState, 'signed-out'>
+
 /**
  * Where an ACCOUNT-LEVEL `gh` call runs: one about the GitHub account, not a checkout
  * (`gh api graphql` search across every repo — the review inbox). It names no task or
- * project, so it has no path scope: the hub runs it on the caller's DEFAULT computer
- * (the one a project without its own default uses), in that computer's home folder.
- * The computer admits only `gh api` there (`gh.account`), never a repo command.
+ * project, so it has no path scope: it runs on one of the caller's computers (the
+ * user's choice, else their default, else another that can — review-gh-computer.ts),
+ * in that computer's home folder. The computer admits only `gh api` there
+ * (`gh.account`), never a repo command.
  *
  * Two steps, so a caller can key a cache by the computer (its gh is its account)
  * before it spends a call.
  */
 export interface GhAccountRoute {
-  /** The caller's default computer; null: none is connected. */
-  computer(): Promise<GhAccountComputer | null>
+  /**
+   * The caller's connected computers (with login: their own), the default flagged,
+   * each with what the hub knows of its `gh.account`: `needs-update` (its SlayZone
+   * predates it), `update-pending` (only maintenance is served until it reconnects).
+   */
+  candidates(): Promise<
+    Array<{ id: string; name: string; isDefault: boolean; state: GhAccountTransportState }>
+  >
   /** Run `gh api …` on `computerId`, in its home folder. */
   exec(
     computerId: string,
     args: string[],
-    opts: { timeout?: number }
+    opts: { timeout?: number; background?: boolean }
   ): Promise<{ status: number | null; stdout: string; stderr: string }>
 }
 
 const noAccountRoute: GhAccountRoute = {
-  computer: async () => null,
+  candidates: async () => [],
   exec: async () => refuseNoComputer({ op: 'gh' })
 }
 
 let ghAccountRoute: GhAccountRoute = noAccountRoute
 
-/** Point account-level gh calls at the caller's default computer; null = none. */
+/** Point account-level gh calls at the caller's computers; null = none. */
 export function setGhAccountRoute(route: GhAccountRoute | null): void {
   ghAccountRoute = route ?? noAccountRoute
 }
 
-/**
- * The computer account-level gh calls of this request run on. Refuses with "connect a
- * computer" when there is none — the hub never runs gh itself.
- */
-export async function ghAccountComputer(): Promise<GhAccountComputer> {
-  const computer = await ghAccountRoute.computer()
-  if (!computer) refuseNoComputer({ op: 'gh' })
-  return computer
+/** The caller's computers for account-level gh, with what is known of each one's gh. */
+export async function ghAccountCandidates(): Promise<GhAccountCandidate[]> {
+  return (await ghAccountRoute.candidates()).map((c) =>
+    c.state === 'ok' && isGhSignedOut(c.id) ? { ...c, state: 'signed-out' } : c
+  )
 }
 
-/** Run an account-level `gh api …` (no checkout) on `computerId`. */
+/**
+ * The computer account-level gh calls of this request run on: `chosenId` when it is one
+ * of the caller's connected computers, else automatic (review-gh-computer.ts). Refuses
+ * with "connect a computer" when there is none — the hub never runs gh itself — and
+ * with {@link GhComputerUnavailableError} when none can answer.
+ */
+export async function ghAccountComputer(chosenId: string | null = null): Promise<GhAccountPick> {
+  const pick = pickGhAccountComputer(await ghAccountCandidates(), chosenId)
+  if (!pick) refuseNoComputer({ op: 'gh' })
+  return pick
+}
+
+/**
+ * Run an account-level `gh api …` (no checkout) on `computer`. A `background` read (a
+ * poll) is refused at once while its gh is known signed out (gh-health.ts).
+ */
 export async function spawnGhAccount(
-  computerId: string,
+  computer: GhAccountComputer,
   args: string[],
-  opts: { timeout?: number } = {}
+  opts: { timeout?: number; background?: boolean } = {}
 ) {
-  return ghAccountRoute.exec(computerId, args, opts)
+  const background = opts.background === true
+  return runGhChecked({ id: computer.id, name: async () => computer.name }, background, () =>
+    ghAccountRoute.exec(computer.id, args, { ...opts, background })
+  )
 }
 
 /** Run `gh` through the executor. Exported for gh-backed modules beside this one (pr-merge-done-gh). */
-export async function spawnGh(
-  args: string[],
-  opts: { cwd?: string; timeout?: number; stdin?: string } = {}
-) {
+export async function spawnGh(args: string[], opts: GhExecOpts = {}) {
   return ghExecutor(args, opts)
 }
 
@@ -262,7 +303,12 @@ export async function getPrForCheckout(
   checkoutPath: string,
   _branch: string
 ): Promise<GhPullRequest | null> {
-  const result = await spawnGh(['pr', 'view', '--json', GH_PR_JSON_FIELDS], { cwd: checkoutPath })
+  // A poll (useBranchPr): a background read — refused at once while this computer's
+  // gh is known not signed in (gh-health.ts), rather than a `gh pr view` per tick.
+  const result = await spawnGh(['pr', 'view', '--json', GH_PR_JSON_FIELDS], {
+    cwd: checkoutPath,
+    background: true
+  })
   if (result.status === 0) return parseGhPr(JSON.parse(result.stdout))
   const stderr = result.stderr?.trim() ?? ''
   if (NO_PR_FOR_CHECKOUT.some((re) => re.test(stderr))) return null

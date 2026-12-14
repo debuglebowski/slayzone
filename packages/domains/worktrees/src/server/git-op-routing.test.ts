@@ -27,7 +27,9 @@ beforeAll(() => {
         return resolved
       }
     }),
-    shellOpenPath: async () => ''
+    shellOpenPath: async () => '',
+
+    projectRootOn: async () => null
   })
   setGitOpTransport({
     request: async (computerId, params) => {

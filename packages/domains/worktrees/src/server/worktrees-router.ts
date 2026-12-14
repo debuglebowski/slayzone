@@ -10,6 +10,7 @@ import {
   type WorktreeSetupExec
 } from './composite-ops'
 import { detectChildRepos, listProjectRepos } from './list-project-repos'
+import { resolveDiscoveryRoot, type DiscoveryTarget } from './repo-discovery-root'
 import { getGitWatcher } from './git-watcher'
 import {
   checkGhInstalled,
@@ -143,6 +144,17 @@ function checkPrNow(target: Target): void {
   )
 }
 
+/** The workspace fs plus where discovery for `target` runs and the folder it walks. */
+async function discoveryRoot(db: SlayzoneDb, target: DiscoveryTarget) {
+  const deps = getWorktreesRouterDeps()
+  const { fs, resolveComputer } = deps.getWorkspace()
+  const { computerId, root } = await resolveDiscoveryRoot(db, target, {
+    resolveComputer,
+    projectRootOn: deps.projectRootOn
+  })
+  return { fs, computerId, root }
+}
+
 /** Run `fn` in the path scope `target` names (gh calls route by it). */
 const scoped = <T>(db: SlayzoneDb, target: Target, op: string, fn: () => Promise<T>) =>
   inPathScopeOf(db, target, `worktrees.${op}`, fn)
@@ -205,25 +217,27 @@ export const worktreesRouter = router({
   // Repo discovery runs on the machine that owns the directory — it decides the
   // terminal cwd, the editor root, and the git panel, so a hub-local walk pointed
   // all three at the wrong filesystem for any project living on a computer.
-  // `projectId`/`taskId` resolve that machine the same way a pty spawn does.
+  // `taskId`/`projectId` resolve that machine the same way a pty spawn does, and the
+  // folder walked is the project's folder ON that machine (repo-discovery-root.ts):
+  // a `projectPath` the client sends is accepted for older clients but never read.
   listProjectRepos: publicProcedure
-    .input(scopedTop({ projectPath: s, opts: u.optional() }))
-    .query(async ({ ctx, input }) => {
-      const { fs, resolveComputer } = getWorktreesRouterDeps().getWorkspace()
-      return scoped(ctx.db, input, 'listProjectRepos', async () => {
-        const computerId = await resolveComputer(input)
-        return listProjectRepos(fs, computerId, input.projectPath, (input.opts ?? {}) as never)
+    .input(scopedTop({ projectPath: s.optional(), opts: u.optional() }))
+    .query(async ({ ctx, input }) =>
+      scoped(ctx.db, input, 'listProjectRepos', async () => {
+        const { fs, computerId, root } = await discoveryRoot(ctx.db, input)
+        if (!root) return []
+        return listProjectRepos(fs, computerId, root, (input.opts ?? {}) as never)
       })
-    }),
+    ),
   detectChildRepos: publicProcedure
-    .input(scopedTop({ projectPath: s }))
-    .query(async ({ ctx, input }) => {
-      const { fs, resolveComputer } = getWorktreesRouterDeps().getWorkspace()
-      return scoped(ctx.db, input, 'detectChildRepos', async () => {
-        const computerId = await resolveComputer(input)
-        return detectChildRepos(fs, computerId, input.projectPath)
+    .input(scopedTop({ projectPath: s.optional() }))
+    .query(async ({ ctx, input }) =>
+      scoped(ctx.db, input, 'detectChildRepos', async () => {
+        const { fs, computerId, root } = await discoveryRoot(ctx.db, input)
+        if (!root) return []
+        return detectChildRepos(fs, computerId, root)
       })
-    }),
+    ),
   // The git runs on the checkout's computer; the worktree colors are the hub's.
   detectWorktrees: publicProcedure
     .input(obj({ repoPath: s, target: gitTarget }))

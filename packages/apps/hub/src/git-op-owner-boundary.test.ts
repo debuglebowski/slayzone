@@ -51,7 +51,9 @@ beforeAll(() => {
           ? 'computer-A'
           : (target.computerId ?? (actor === 'userA' ? 'computer-A' : 'computer-B'))
     }),
-    shellOpenPath: async () => ''
+    shellOpenPath: async () => '',
+
+    projectRootOn: async () => null
   })
   setGitOpTransport({
     request: async (computerId, _params, _timeoutMs, target) => {

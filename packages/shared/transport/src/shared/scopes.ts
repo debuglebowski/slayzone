@@ -645,6 +645,9 @@ export const SCOPE_POLICY: Record<string, ProcedureScope> = {
   'rest.onState': 'read',
   'rest.state': 'read',
   'reviews.list': 'never',
+  // Which of the caller's computers reads GitHub for the review inbox (account access).
+  'reviews.ghComputers': 'never',
+  'reviews.setGhComputer': 'never',
   'reviews.projectRepos': 'read',
   'reviews.taskLinks': 'read',
   'hub.describe': 'read',

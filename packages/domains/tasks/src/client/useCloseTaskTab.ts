@@ -19,6 +19,10 @@ export interface CloseTaskTabOptions {
  * closes now; the scratch kill waits for that write and is skipped if it fails, so
  * a rolled-back close finds its agent still running. The closers then reject with
  * the write's error; a failed stop itself is only logged.
+ *
+ * The hub also stops a temporary task's agents itself once its last open tab closes
+ * there (`apps/hub/src/scratch-agent-stop.ts`, after a grace period): this stop is the
+ * immediate one, that one the guarantee.
  */
 export function useCloseTaskTab() {
   const trpcClient = useTRPCClient()

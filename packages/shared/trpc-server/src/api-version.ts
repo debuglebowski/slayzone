@@ -79,6 +79,10 @@ export const HUB_FEATURES = [
   /** `reviews.list` / `reviews.projectRepos` / `reviews.taskLinks`: the review inbox —
    *  my PRs across GitHub from the default computer's gh, repos, task links. */
   'reviews',
+  /** `reviews.ghComputers` / `reviews.setGhComputer`: which computer's gh reads the
+   *  review inbox (the user's choice, else automatic with fallback), and `reviews.list`
+   *  answers which computer it passed over (`computer.fallbackFrom`). */
+  'reviews-gh-computer',
   /** The PR panel's reads and actions: `worktrees.getPrDetail` / `getPrBehindBy` /
    *  `getPrRangeDiff` and its review, thread, reviewer, auto-merge, ready, update-branch
    *  and file-viewed mutations. An older hub has the PR tab's old reads only. */

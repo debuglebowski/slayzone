@@ -22,6 +22,7 @@ import { connectTraceFor } from './connectTrace'
 import { type HostResumeSource, watchHostResume } from './hostResume'
 import { watchHubSocketClose } from './hubSocketLog'
 import { createSocketLiveness } from './socketLiveness'
+import { shareSubscriptionsLink } from './shareSubscriptionsLink'
 
 /**
  * The ONE tRPC client runtime, ROUTER-AGNOSTIC: the React context (one
@@ -208,6 +209,7 @@ export function createTrpcWsClient(opts: CreateTrpcClientOpts) {
         deadlineMs: opts.connectDeadlineMs,
         hubUrl: opts.url
       }),
+      shareSubscriptionsLink(), // one hub-side subscription per path + input
       // superjson plus the compact-bytes transformer: serializes an unmarked value
       // byte-for-byte like plain superjson (`@slayzone/trpc-server/wire`).
       wsLink({ client: wsClient, transformer: wireSuperjson })
@@ -510,6 +512,17 @@ export function closeHubClient(id: string): boolean {
   void entry.wsClient.close()
   hubClientsChanged()
   return true
+}
+
+/**
+ * The socket behind a client this runtime made (the boot singleton or a hub's), or
+ * null for any other. Lets code that holds only a client follow its connection, e.g.
+ * to resend state a hub forgets when its socket drops.
+ */
+export function socketOf(client: unknown): HubSocket | null {
+  if (client != null && client === vanillaClientSingleton) return wsClientSingleton
+  for (const entry of hubClients.values()) if (entry.client === client) return entry.wsClient
+  return null
 }
 
 /** Every hub client created so far (default + any federated remotes). Used by

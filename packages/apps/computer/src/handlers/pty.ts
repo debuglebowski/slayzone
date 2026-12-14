@@ -65,7 +65,8 @@ import {
   ComputerNotificationMethods,
   ComputerTransportErrorCodes,
   cwdMissingError,
-  projectNotPlacedError
+  projectNotPlacedError,
+  warmPoolFullError
 } from '@slayzone/computer-transport/shared'
 import { writeSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -1267,7 +1268,7 @@ export function createPtyHandlers(
     const waiting = queued.get(params.warmId)
     if (waiting) return waiting.promise
     if (admission.acceptsWarm?.() === false) {
-      return Promise.reject(new Error('This computer’s warm pool is full'))
+      return Promise.reject(warmPoolFullError(admission.warmPool?.().size ?? 0))
     }
     return enqueueSpawn(params.warmId, 'warm', params, (slot, item) => {
       const session = startWarm(params, slot, item.cols, item.rows)

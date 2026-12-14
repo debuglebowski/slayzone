@@ -1778,6 +1778,20 @@ describe('agent-start admission', () => {
     pty.disposeAll()
   })
 
+  it('a full warm pool refuses with its own error code, not the generic one', async () => {
+    const { ctx } = makeCtx()
+    const admission = createSpawnAdmission({
+      resources: () => ({ cap: 10, warmPoolSize: 0, pressure: false })
+    })
+    const pty = createPtyHandlers(ctx, undefined, { admission })
+    const refused = await Promise.resolve(
+      pty.handlers['pty.warmSpawn']({ projectId: 'p1', warmId: 'warm-full', command: 'cat', cwd })
+    ).catch((e: unknown) => e)
+    expect(refused).toBeInstanceOf(RpcError)
+    expect((refused as RpcError).code).toBe(ComputerTransportErrorCodes.warmPoolFull)
+    pty.disposeAll()
+  })
+
   it('warmKill of a still-queued warm agent: it never boots', async () => {
     const { ctx } = makeCtx()
     const pty = createPtyHandlers(ctx, undefined, { admission: oneSlot() })

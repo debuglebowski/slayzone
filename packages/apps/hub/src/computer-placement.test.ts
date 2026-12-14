@@ -278,3 +278,16 @@ test("T-100: a user's request reaches only that user's computers, even for work 
   expect(await as(null, () => rejection(gate('cA', { kind: 'task', id: 'tA' })))).toBe(null)
   sql(`DELETE FROM project_members WHERE project_id = 'pA'`)
 })
+
+test("callerComputers: the caller's usable computers (account-level gh chooses among them)", async () => {
+  usable = [{ computerId: 'cA' }, { computerId: 'cB' }, { computerId: 'cU' }]
+  expect(
+    (await placementFor(false).callerComputers()).map((c) => c.computerId),
+    'no login: every usable one'
+  ).toEqual(['cA', 'cB', 'cU'])
+  expect(
+    (await as(A, () => p.callerComputers())).map((c) => c.computerId),
+    "A's own"
+  ).toEqual(['cA'])
+  expect(await as(null, () => p.callerComputers()), 'no caller: none').toEqual([])
+})

@@ -14,16 +14,19 @@ import {
   claimWarmShell,
   reserveWarmTaskId,
   unadoptedWarmAgent,
+  warmAgentsByTaskIdPrefix,
   teardownAllWarm,
   getWarmStatus,
   reapOrphanWarms,
   reconcileWarmPool,
+  warmCapacityChanged,
+  warmAdoptionSettled,
   __resetForTests,
   createDbWarmPoolDataOps,
   type WarmPoolDataOps
 } from './warm-process-manager'
 import { createFakeTaskSessionStore } from './fake-task-session-store'
-import { setPtyBackend, type PtyBackend } from './pty-backend'
+import { setPtyBackend, WarmPoolFullError, type PtyBackend } from './pty-backend'
 import { setReinstallHooks, buildBaseEnv } from './pty-manager'
 
 // The old runner reset the manager before every test.
@@ -57,6 +60,12 @@ let listResult: Array<{ warmId: string; cwd: string; pid: number }> = []
 // Pooled-row INSERTs already written when each warmSpawn was sent.
 let rowsAtSpawn: number[] = []
 let failNextSpawn = false
+/** While set, warm spawns wait for it (an agent still booting on the computer). */
+let spawnGate: Promise<void> | null = null
+/** Projects whose next warm spawn the computer refuses as pool-full. */
+let refuseFullFor = new Set<string>()
+/** What each computer's last health report says about its warm pool. */
+let capacity: Record<string, { size: number | null; used: number } | undefined> = {}
 
 const spawnCount = (): number => spawnCalls.length
 const lastSpawn = (): WarmSpawnCall | undefined => spawnCalls[spawnCalls.length - 1]
@@ -68,9 +77,13 @@ const fakeBackend = {
   async warmSpawn(computerId: string, spec: Omit<WarmSpawnCall, 'computerId'>) {
     rowsAtSpawn.push(sessionCalls('recordSessionSpawn').length)
     spawnCalls.push({ computerId, ...spec })
+    if (spawnGate) await spawnGate
     if (failNextSpawn) {
       failNextSpawn = false
       throw new Error('computer refused the warm spawn')
+    }
+    if (refuseFullFor.delete(spec.projectId)) {
+      throw new WarmPoolFullError('This computer’s warm pool is full')
     }
     return { pid: 4242 }
   },
@@ -121,6 +134,9 @@ function init(opts: { reserveTtlMs?: number } = {}): void {
   taskStore = createFakeTaskSessionStore()
   rowsAtSpawn = []
   failNextSpawn = false
+  refuseFullFor = new Set()
+  spawnGate = null
+  capacity = {}
   enabled = true
   spawnsAllowed = true
   computerId = 'computer-1'
@@ -132,6 +148,7 @@ function init(opts: { reserveTtlMs?: number } = {}): void {
     isEnabled: () => enabled,
     getProjectRoot: async (projectId, onComputer) => projectRootFor(projectId, onComputer),
     resolveComputerId: async () => computerId,
+    warmCapacity: (onComputer) => capacity[onComputer],
     spawnsAllowed: () => spawnsAllowed,
     ...(opts.reserveTtlMs !== undefined ? { reserveTtlMs: opts.reserveTtlMs } : {})
   })
@@ -271,6 +288,18 @@ test('warm agent boots with its own reserved task id — never a session id', as
   expect(agent?.projectId).toBe('p1')
   expect(agent?.computerId).toBe('computer-1')
   expect(UUID.test(agent?.sessionId ?? '')).toBe(true)
+})
+
+test('a warm agent is found by a prefix of its task id (slay tasks view on a warm id)', async () => {
+  init()
+  setProjectTabCounts(1, { p1: 1 })
+  await settle()
+  const taskId = lastSpawn()!.env.SLAYZONE_TASK_ID!
+  expect(warmAgentsByTaskIdPrefix(taskId.slice(0, 8))).toEqual([
+    { taskId, projectId: 'p1', state: 'ready' }
+  ])
+  expect(warmAgentsByTaskIdPrefix('not-a-warm-id')).toEqual([])
+  expect(warmAgentsByTaskIdPrefix('')).toEqual([])
 })
 
 test('the pooled row is recorded BEFORE the agent is asked to boot', async () => {
@@ -628,6 +657,178 @@ test('injected ops seam handles mode lookup + session writes (db untouched)', as
   await wait(10)
   expect(deadIds.length).toBe(1)
   expect(deadIds[0]).toBe(recorded!.id)
+})
+
+// ── Computer warm-pool capacity ────────────────────────────────────────────────
+// A computer bounds its warm agents (`agentResources.warmPoolSize`, default 1) and
+// refuses one more. The pool used to ask for one per project anyway and retry on
+// every tab-count push: ~2,100 refused spawns a day on one remote hub (2026-12-14).
+
+const spawnedProjects = (): string[] => spawnCalls.map((c) => c.projectId)
+
+test('pool size 1: only the most recently focused project is warmed', async () => {
+  init()
+  capacity['computer-1'] = { size: 1, used: 0 }
+  setProjectTabCounts(1, { p1: 1, p2: 1 }, 'p2')
+  await settle()
+  expect(spawnedProjects()).toEqual(['p2'])
+  expect(getWarmStatus()).toEqual({ p2: 'ready' })
+})
+
+test('focus moves to another project: the older agent is killed and the new one warmed', async () => {
+  init()
+  capacity['computer-1'] = { size: 1, used: 0 }
+  setProjectTabCounts(1, { p1: 1, p2: 1 }, 'p1')
+  await settle()
+  const p1Warm = lastSpawn()!.warmId
+  setProjectTabCounts(1, { p1: 1, p2: 1 }, 'p2')
+  await settle()
+  expect(killCalls.map((k) => k.warmId)).toEqual([p1Warm])
+  expect(spawnedProjects()).toEqual(['p1', 'p2'])
+  expect(getWarmStatus()).toEqual({ p2: 'ready' })
+})
+
+test('a project out-ranked while its agent still boots: that agent is killed when it lands', async () => {
+  init()
+  capacity['computer-1'] = { size: 1, used: 0 }
+  let boot!: () => void
+  spawnGate = new Promise((resolve) => {
+    boot = resolve
+  })
+  setProjectTabCounts(1, { p1: 1, p2: 1 }, 'p1')
+  await settle()
+  const p1Warm = lastSpawn()!.warmId
+  setProjectTabCounts(1, { p1: 1, p2: 1 }, 'p2')
+  await settle()
+  spawnGate = null
+  boot()
+  await settle()
+  expect(killCalls.filter((k) => k.warmId === p1Warm).length).toBeGreaterThan(0)
+  expect(getWarmStatus()).toEqual({ p2: 'ready' })
+})
+
+test('a quick focus flip that is undone before the reconcile does not churn', async () => {
+  init()
+  capacity['computer-1'] = { size: 1, used: 0 }
+  setProjectTabCounts(1, { p1: 1, p2: 1 }, 'p1')
+  await settle()
+  setProjectTabCounts(1, { p1: 1, p2: 1 }, 'p2')
+  setProjectTabCounts(1, { p1: 1, p2: 1 }, 'p1')
+  await settle()
+  expect(killCalls).toEqual([])
+  expect(spawnedProjects()).toEqual(['p1'])
+})
+
+test('projects never reported focused rank after focused ones, then by first appearance', async () => {
+  init()
+  capacity['computer-1'] = { size: 1, used: 0 }
+  // An older renderer reports no focus at all.
+  setProjectTabCounts(1, { p1: 1 })
+  await settle()
+  setProjectTabCounts(1, { p1: 1, p2: 1 })
+  await settle()
+  expect(getWarmStatus()).toEqual({ p1: 'ready' })
+  setProjectTabCounts(2, { p2: 1 }, 'p2')
+  await settle()
+  expect(getWarmStatus()).toEqual({ p2: 'ready' })
+})
+
+test('no reported pool size (unmanaged or older computer): every project is warmed, as before', async () => {
+  init()
+  capacity['computer-1'] = { size: null, used: 0 }
+  setProjectTabCounts(1, { p1: 1, p2: 1 }, 'p1')
+  await settle()
+  expect(spawnedProjects().sort()).toEqual(['p1', 'p2'])
+})
+
+test('a pool-full refusal: that computer is asked for nothing more on later pushes', async () => {
+  init()
+  refuseFullFor.add('p1')
+  setProjectTabCounts(1, { p1: 1 })
+  await settle()
+  expect(spawnCount()).toBe(1)
+  setProjectTabCounts(1, { p1: 2 })
+  await settle()
+  setProjectTabCounts(1, { p1: 2, p2: 1 }, 'p2')
+  await settle()
+  reconcileWarmPool()
+  await settle()
+  expect(spawnCount()).toBe(1)
+  expect(getWarmStatus()).toEqual({})
+})
+
+test('a refusal lifts once the computer reports a changed pool', async () => {
+  init()
+  refuseFullFor.add('p1')
+  setProjectTabCounts(1, { p1: 1 })
+  await settle()
+  capacity['computer-1'] = { size: 1, used: 0 }
+  warmCapacityChanged('computer-1')
+  await settle()
+  expect(spawnCount()).toBe(2)
+  expect(getWarmStatus()).toEqual({ p1: 'ready' })
+})
+
+test('a refusal lifts once one of this hub’s agents on that computer is killed', async () => {
+  init()
+  setProjectTabCounts(1, { p1: 1 }, 'p1')
+  await settle()
+  refuseFullFor.add('p2')
+  setProjectTabCounts(1, { p1: 1, p2: 1 }, 'p1')
+  await settle()
+  expect(spawnedProjects()).toEqual(['p1', 'p2'])
+  // Still blocked: more pushes ask for nothing.
+  setProjectTabCounts(1, { p1: 2, p2: 1 }, 'p1')
+  await settle()
+  expect(spawnCount()).toBe(2)
+  // p1's tabs close: its agent is killed, which frees a slot on that computer.
+  setProjectTabCounts(1, { p2: 1 }, 'p2')
+  await settle()
+  await settle()
+  expect(spawnedProjects()).toEqual(['p1', 'p2', 'p2'])
+  expect(getWarmStatus()).toEqual({ p2: 'ready' })
+})
+
+test('other spawn failures are not a full pool: the next push retries', async () => {
+  init()
+  failNextSpawn = true
+  setProjectTabCounts(1, { p1: 1 })
+  await settle()
+  setProjectTabCounts(1, { p1: 2 })
+  await settle()
+  expect(spawnCount()).toBe(2)
+  expect(getWarmStatus()).toEqual({ p1: 'ready' })
+})
+
+test('reserved and adopting agents hold their slot until the adoption settles', async () => {
+  init()
+  capacity['computer-1'] = { size: 1, used: 0 }
+  setProjectTabCounts(1, { p1: 1 }, 'p1')
+  await settle()
+  const taskId = (await reserve())!
+  await settle()
+  // The reserved agent still fills the only slot: no re-arm yet.
+  expect(spawnCount()).toBe(1)
+  expect(claim(taskId)).not.toBeNull()
+  await settle()
+  // Being adopted (the computer rekeys it): still holds the slot.
+  expect(spawnCount()).toBe(1)
+  warmAdoptionSettled(taskId)
+  await settle()
+  expect(spawnCount()).toBe(2)
+  expect(getWarmStatus()).toEqual({ p1: 'ready' })
+})
+
+test('reapOrphanWarms leaves an agent being adopted alone', async () => {
+  init()
+  setProjectTabCounts(1, { p1: 1 })
+  await settle()
+  const adoptingWarmId = lastSpawn()!.warmId
+  const taskId = (await reserve())!
+  claim(taskId)
+  listResult = [{ warmId: adoptingWarmId, cwd: PROJECT_ROOT, pid: 1 }]
+  await reapOrphanWarms('computer-1')
+  expect(killCalls).toEqual([])
 })
 
 // buildBaseEnv is the shared base for EVERY pty spawn (cold createPty + warm

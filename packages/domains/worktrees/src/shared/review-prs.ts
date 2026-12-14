@@ -87,6 +87,12 @@ export interface ReviewPr {
 }
 
 /** What `reviews.list` answers. */
+/**
+ * The computer whose gh reads the review inbox, as the user chose it (per user, on each
+ * hub; read by the hub's `reviews.list`). Unset or empty: automatic.
+ */
+export const REVIEWS_GH_COMPUTER_SETTING = 'reviews_gh_computer_id'
+
 export interface ReviewPrsResult {
   prs: ReviewPr[]
   /** The GitHub account the computer's gh is signed in as. */
@@ -94,7 +100,19 @@ export interface ReviewPrsResult {
   /** When gh answered (ISO); a cached answer keeps its own time. */
   syncedAt: string
   /** The computer whose gh answered ("via golden-comet"). */
-  computer: { id: string; name: string }
+  computer: {
+    id: string
+    name: string
+    /**
+     * Automatic choice only: the computer passed over for it — the default, which
+     * cannot read GitHub (`reason`), or the user's choice, not connected (`offline`,
+     * name unknown). Null/absent (hubs before 0.48): none was.
+     */
+    fallbackFrom?: {
+      name: string | null
+      reason: 'needs-update' | 'update-pending' | 'signed-out' | 'offline' | 'ok'
+    } | null
+  }
 }
 
 // ── sections ──────────────────────────────────────────────────────────────────

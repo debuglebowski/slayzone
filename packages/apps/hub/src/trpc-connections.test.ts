@@ -216,3 +216,14 @@ test('pending: a recheck that throws counts as unavailable; a closed socket is f
   await flush()
   expect(checks).toBe(1)
 })
+
+test('userOf names the account a tracked socket signed in as; null for any other socket', () => {
+  const registry = createTrpcConnectionRegistry({ timers: fakeClock().timers })
+  const a = socket()
+  const b = socket()
+  registry.track(a, 'u1', async () => 'u1')
+  expect(registry.userOf(a)).toBe('u1')
+  expect(registry.userOf(b)).toBeNull()
+  registry.stop()
+  expect(registry.userOf(a)).toBeNull()
+})

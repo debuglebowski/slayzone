@@ -2,9 +2,9 @@ import { useQuery } from '@tanstack/react-query'
 import { taskCheckoutPath, useTaskFolders } from './task-folders'
 import { useTRPC } from './trpc'
 import { useCatchUpOnReveal } from './useCatchUpOnReveal'
+import { useWindowFocused } from './useWindowFocused'
+import { branchPrPollMs, type BranchPrPollQuery } from './branch-pr-poll'
 import type { Task } from '@slayzone/task-contracts'
-
-const POLL_MS = 30_000
 
 /**
  * The PR gh resolves for the task's checked-out branch. Only consulted while the
@@ -18,6 +18,11 @@ const POLL_MS = 30_000
  *
  * `poll: false` (a hidden tab's title chip) reads once and keeps it, without the
  * timer or focus refetches; shown again, what went stale meanwhile re-reads at once.
+ * The timer also stops while the window is in the background (another app in
+ * front) and catches up the same way on focus. After a failure it waits longer
+ * (`branchPrPollMs`: doubling per failure in a row, capped), and when the hub says
+ * gh is not signed in on that computer it stops until a change (shown again, window
+ * focused again, a refresh) re-reads it.
  */
 export function useBranchPr({
   task,
@@ -35,9 +40,16 @@ export function useBranchPr({
   const folders = useTaskFolders(task)
   const checkoutPath = task ? taskCheckoutPath(task, folders, projectPath) : null
   const active = enabled && !!task && !task.pr_url && !!checkoutPath
+  const focused = useWindowFocused()
+  const ticking = poll && focused
+  // Always counted (failures in a row), whether the timer runs or not.
+  const refetchInterval = (query: BranchPrPollQuery) => {
+    const ms = branchPrPollMs(query)
+    return ticking ? ms : false
+  }
   const branchOptions = trpc.worktrees.getCurrentBranch.queryOptions(
     { path: checkoutPath ?? '' },
-    { enabled: active, refetchInterval: poll ? POLL_MS : false, refetchOnWindowFocus: poll }
+    { enabled: active, refetchInterval, refetchOnWindowFocus: poll }
   )
   const branchQuery = useQuery(branchOptions)
   const branch = branchQuery.data ?? null
@@ -45,13 +57,13 @@ export function useBranchPr({
     { repoPath: checkoutPath ?? '', branch: branch ?? '' },
     {
       enabled: active && !!branch,
-      refetchInterval: poll ? POLL_MS : false,
+      refetchInterval,
       refetchOnWindowFocus: poll,
       staleTime: 15_000
     }
   )
   const prQuery = useQuery(prOptions)
-  useCatchUpOnReveal(poll, [branchOptions.queryKey, prOptions.queryKey])
+  useCatchUpOnReveal(ticking, [branchOptions.queryKey, prOptions.queryKey])
   const pr = active && branch ? (prQuery.data ?? null) : null
   return {
     pr,

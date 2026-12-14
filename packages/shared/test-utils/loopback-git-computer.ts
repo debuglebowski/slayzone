@@ -45,7 +45,9 @@ export function installLoopbackGitComputer(): void {
       fs: {} as never,
       resolveComputer: async () => LOOPBACK_COMPUTER_ID
     }),
-    shellOpenPath: async () => ''
+    shellOpenPath: async () => '',
+
+    projectRootOn: async () => null
   })
   const watcher = createGitWatcher({ refuse: () => undefined })
   const watchIds = new Map<string, string>()

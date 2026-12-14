@@ -102,6 +102,12 @@ export interface ComputerPlacement {
   forTarget(target: WorkspaceComputerTarget): Promise<string | null>
   /** The caller's default computer (`gh`, a picker with no target). */
   forCaller(): Promise<string | null>
+  /**
+   * The usable computers the caller may work on — what {@link forCaller} picks its
+   * default among (with login: their own; without: every enabled one). Account-level
+   * `gh` falls back among these when the default cannot answer.
+   */
+  callerComputers(): Promise<UsableComputer[]>
   /** The connected default for work owned by `ownerUserId` whose task and project rows
    *  may already be gone (permanent deletion's worktree cleanup). Without login: the
    *  connected default. With login: among the owner's own computers; no owner, none. */
@@ -206,15 +212,19 @@ export function createComputerPlacement(deps: ComputerPlacementDeps): ComputerPl
     return usable.filter((c) => !disabled.has(c.computerId))
   }
 
-  /** The connected default among the acting user's computers that may do `work`. */
-  const pickFor = async (work: OwnedResource | null): Promise<string | null> => {
+  /** The acting user's usable computers that may do `work`. */
+  const eligibleFor = async (work: OwnedResource | null): Promise<UsableComputer[]> => {
     const asked = await asCallersWork(work)
     const candidates: UsableComputer[] = []
     for (const c of await enabledUsable())
       if ((await callerOwns(c.computerId)) && (await serves(c.computerId, asked)))
         candidates.push(c)
-    return pickDefault(candidates)
+    return candidates
   }
+
+  /** The connected default among the acting user's computers that may do `work`. */
+  const pickFor = async (work: OwnedResource | null): Promise<string | null> =>
+    pickDefault(await eligibleFor(work))
 
   const projectBinding = async (projectId: string): Promise<string | null> => {
     const row = await db.get<{ default_computer_id?: string | null }>(
@@ -255,6 +265,9 @@ export function createComputerPlacement(deps: ComputerPlacementDeps): ComputerPl
   const forCaller = async (): Promise<string | null> =>
     requireLogin ? pickFor(null) : pickDefault(await enabledUsable())
 
+  const callerComputers = async (): Promise<UsableComputer[]> =>
+    requireLogin ? eligibleFor(null) : enabledUsable()
+
   const forOwner = async (ownerUserId: string | null): Promise<string | null> => {
     if (!requireLogin) return pickDefault(await enabledUsable())
     if (ownerUserId === null) return null
@@ -271,6 +284,7 @@ export function createComputerPlacement(deps: ComputerPlacementDeps): ComputerPl
     forTask,
     forProject,
     forCaller,
+    callerComputers,
     forOwner,
     async forTarget({ computerId, taskId, projectId }) {
       // An id the user explicitly chose wins — the create-project flow picks a

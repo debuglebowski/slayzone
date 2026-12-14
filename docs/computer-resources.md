@@ -73,6 +73,10 @@ opt the desktop app's local computer in, add `agentResources` to its
   a chat hibernates at whichever comes first: the idle-close window, or under
   pressure after `idleBeforeHibernateMs`.
 - `warmPoolSize` bounds spare agents across the computer. Set it to `0` to disable prewarming.
+  The computer reports the bound and its use in its health heartbeat, and each hub warms
+  at most that many projects there, the most recently focused first. A computer whose
+  pool is full refuses another warm agent (error `warmPoolFull`), and the hub asks it for
+  none until its report changes or one of the hub's warm agents there is adopted or killed.
 - `startConcurrency` accepts a positive integer. Omit it for the default of 2–4 parallel
   starts, based on CPU cores.
 - `pinnedTaskIds` adds machine-local exceptions to both memory reclamation and

@@ -168,9 +168,11 @@ export {
   initWarmProcessManager,
   reconcileWarmPool,
   reapOrphanWarms,
+  warmCapacityChanged,
   reserveWarmTaskId,
   teardownAllWarm,
   unadoptedWarmAgent,
+  warmAgentsByTaskIdPrefix,
   type WarmPoolDataOps
 } from './runtime/warm-process-manager'
 export {
@@ -354,5 +356,5 @@ export type {
 export { setChatSessionSource, getSessionMode, listSessions } from './runtime/session-registry'
 
 export { localPtyBackend, spawnLocalPty } from './runtime/pty-backend-local'
-export { NodePtyUnavailableError } from './runtime/pty-backend'
+export { NodePtyUnavailableError, WarmPoolFullError } from './runtime/pty-backend'
 export { analyzePtyInput, type PtyInputFacts } from './pty-input'

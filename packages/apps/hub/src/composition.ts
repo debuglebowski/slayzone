@@ -109,6 +109,7 @@ import { createHubSlackApp } from './slack-app'
 import { createAttentionPush, createExpoPushClient } from '@slayzone/push/server'
 import { createChatCompaction } from './chat-compaction'
 import { wireTerminalDisposal } from './terminal-disposal'
+import { wireScratchAgentStop } from './scratch-agent-stop'
 import {
   createComputerChatMaintenance,
   createComputerChatCommandBarrier
@@ -274,6 +275,7 @@ import {
   createDbWarmPoolDataOps,
   reapOrphanWarms,
   reconcileWarmPool,
+  warmCapacityChanged,
   reserveWarmTaskId,
   onGlobalStateChange,
   hasSessionUserInput,
@@ -383,6 +385,8 @@ import { noComputerWorkspaceFs, setWorkspaceDeps } from '@slayzone/file-editor/h
 import {
   setGhExecutor,
   setGhAccountRoute,
+  runGhChecked,
+  clearGhHealth,
   setReviewProjectOriginReader,
   invalidateProjectReposCache,
   resetWorktreeColorsForTest,
@@ -412,7 +416,8 @@ import {
   mayWaitForAgentAdmission,
   projectListResultSchema,
   projectOriginResultSchema,
-  projectSetPathResultSchema
+  projectSetPathResultSchema,
+  parseComputerHealth
 } from '@slayzone/computer-transport/shared'
 import {
   createHubComputerGateway,
@@ -489,6 +494,7 @@ import { createTrpcConnectionRegistry, type TrpcConnectionRegistry } from './trp
 import { createUserAccessRevoker, type UserAccessRevoker } from './user-access.js'
 import { getDatabasePathFromEnv } from './db.js'
 import { resolveAuthDbPath } from './auth-db.js'
+import { createWarmPoolReports } from './warm-pool-reports.js'
 import { createPtyEnricher, tabsEvents } from '@slayzone/task-terminals/server'
 // Loads the TxnRegistry augmentation that types this file's `db.namedTxn` calls.
 import type {} from '@slayzone/api/txns'
@@ -1277,6 +1283,8 @@ export function composeServer(opts: {
   const ptyOps = createPtyOps(db, sessionStore)
   setPtyDeps({ ops: ptyOps, events: ptyEvents })
   wireTerminalDisposal(db, ptyOps)
+  // A temporary task's last open tab closed → its agents stop (whichever client closed it).
+  wireScratchAgentStop(db, { stopTaskAgents })
 
   // `terminal_tabs.agent_state` recorder — wired HERE for the same reason as
   // `wireIdleClose` below: the pty/chat runtimes live in THIS process, so the
@@ -1345,6 +1353,19 @@ export function composeServer(opts: {
     )
       void refreshPrewarm()
   })
+  // Each computer's warm pool (size, use) from its heartbeats: the pool warms no
+  // more there than it allows. Seeded from the saved reports so a hub restart does
+  // not warm blind until the first heartbeat.
+  const warmPoolReports = createWarmPoolReports({ onChange: warmCapacityChanged })
+  bootBestEffort('warm-pool-reports', async () => {
+    const rows = await db.all<{ id: string; health_json: string | null }>(
+      'SELECT id, health_json FROM computers WHERE revoked_at IS NULL'
+    )
+    for (const row of rows) {
+      const health = parseComputerHealth(row.health_json)
+      if (health) warmPoolReports.seed(row.id, health)
+    }
+  })
   initWarmProcessManager({
     db,
     ops: createDbWarmPoolDataOps(db, sessionStore),
@@ -1360,6 +1381,7 @@ export function composeServer(opts: {
     // project's default binding through the SAME resolver a spawn uses, so a warm
     // agent is never booted on a machine no task will land on.
     resolveComputerId: (projectId) => resolveComputerForProject(projectId),
+    warmCapacity: (computerId) => warmPoolReports.capacity(computerId),
     spawnsAllowed: () => !warmHeldForRestore
   })
 
@@ -2914,6 +2936,7 @@ export function composeServer(opts: {
     })
     const computerGateway = createHubComputerGateway({
       onComputerHealth: (computerId, health, receivedAt) => {
+        warmPoolReports.record(computerId, health)
         void db
           .run(
             'UPDATE computers SET health_json=?, last_seen_at=? WHERE id=? AND revoked_at IS NULL AND (last_seen_at IS NULL OR last_seen_at<=?)',
@@ -3450,30 +3473,58 @@ export function composeServer(opts: {
       // No computer: `gh` has nowhere to run ("connect a computer") — the hub never
       // runs it itself.
       if (computerId == null || !opts.cwd) refuseNoComputer({ op: 'gh' })
-      const res = await computerGateway.request(
-        computerId,
-        HubToComputerMethods.ghExec,
+      const cwd = opts.cwd
+      // Every answer teaches gh-health whether this computer's gh is signed in; a
+      // background read (a poll, the PR watcher) is refused while it is known not to be.
+      return runGhChecked(
         {
-          args,
-          cwd: opts.cwd,
-          ...(opts.timeout ? { timeoutMs: opts.timeout } : {}),
-          ...(opts.stdin === undefined ? {} : { stdin: opts.stdin })
+          id: computerId,
+          name: async () => (await getComputer(db, computerId))?.name ?? computerId
         },
-        // `gh` ends itself at its own limit; the reply gets room after it.
-        (opts.timeout ?? GH_DEFAULT_TIMEOUT_MS) + EXEC_RUN_REPLY_GRACE_MS
+        opts.background === true,
+        async () =>
+          ghExecResultSchema.parse(
+            await computerGateway.request(
+              computerId,
+              HubToComputerMethods.ghExec,
+              {
+                args,
+                cwd,
+                ...(opts.timeout ? { timeoutMs: opts.timeout } : {}),
+                ...(opts.stdin === undefined ? {} : { stdin: opts.stdin })
+              },
+              // `gh` ends itself at its own limit; the reply gets room after it.
+              (opts.timeout ?? GH_DEFAULT_TIMEOUT_MS) + EXEC_RUN_REPLY_GRACE_MS
+            )
+          )
       )
-      return ghExecResultSchema.parse(res)
     })
     // ACCOUNT-LEVEL gh (the review inbox: my PRs across GitHub): about the GitHub
-    // account, not a checkout, so no path scope — it runs on the caller's DEFAULT
-    // computer (the connected default a project without its own uses; with login,
-    // among the caller's own), in that computer's home folder (`gh.account` admits
-    // only `gh api`). None connected: "connect a computer".
+    // account, not a checkout, so no path scope — it runs on one of the caller's
+    // computers (with login, their own; the user's choice, else their DEFAULT, else
+    // another that can answer: worktrees review-gh-computer.ts), in that computer's
+    // home folder (`gh.account` admits only `gh api`). Each candidate says what the
+    // gateway knows: a SlayZone that predates `gh.account` (learned once per
+    // connection), or an update pending (only maintenance served until it reconnects).
+    // None connected: "connect a computer".
     setGhAccountRoute({
-      computer: async () => {
-        const id = await placement.forCaller()
-        if (id == null) return null
-        return { id, name: (await getComputer(db, id))?.name ?? id }
+      candidates: async () => {
+        const defaultId = await placement.forCaller()
+        const out = []
+        for (const c of await placement.callerComputers()) {
+          const id = c.computerId
+          out.push({
+            id,
+            name: c.name ?? (await getComputer(db, id))?.name ?? id,
+            isDefault: id === defaultId,
+            state: computerGateway.isUpdatePending(id)
+              ? ('update-pending' as const)
+              : computerGateway.lacksMethod(id, HubToComputerMethods.ghAccount)
+                ? ('needs-update' as const)
+                : ('ok' as const)
+          })
+        }
+        return out
       },
       exec: async (computerId, args, opts) =>
         ghExecResultSchema.parse(
@@ -3485,6 +3536,14 @@ export function composeServer(opts: {
           )
         )
     })
+    // A computer that (re)connects may have been updated or signed in: what was known
+    // of its gh is forgotten (the gateway forgets its lacking methods the same way).
+    computerGateway.events.on('computer-connected', ({ computer }) =>
+      clearGhHealth(computer.computerId)
+    )
+    computerGateway.events.on('computer-disconnected', ({ computerId }) =>
+      clearGhHealth(computerId)
+    )
     // The review inbox's repo → project map: each project's `origin` as the computer
     // holding its folder reads it (none placed there: null).
     setReviewProjectOriginReader(async (projectId) => {

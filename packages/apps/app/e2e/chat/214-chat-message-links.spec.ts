@@ -142,6 +142,10 @@ test.describe('Chat message links', () => {
       }))
       expect(colors.border).not.toBe(colors.text)
 
+      // Hover: the tooltip is the full URL alone.
+      await chip.hover()
+      await expect(t.page.locator('[data-slot="tooltip-content"]')).toHaveText(issue)
+
       await chip.click()
       await expect
         .poll(() =>

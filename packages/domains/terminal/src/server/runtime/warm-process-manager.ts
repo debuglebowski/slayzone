@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { SlayzoneDb } from '@slayzone/platform'
 import { recordDiagnosticEvent } from '@slayzone/diagnostics/server'
 import { maybeReinstallHooksForSpawn } from './pty-manager'
-import { getPtyBackend } from './pty-backend'
+import { getPtyBackend, WarmPoolFullError } from './pty-backend'
 import { buildMcpEnv } from '../mcp-env'
 import { buildExecCommand, getShellStartupArgs, resolveUserShell } from '@slayzone/platform'
 import { interpolateTemplate } from '../adapters/template-interpolation'
@@ -18,6 +18,16 @@ import type { TaskSessionStore } from './task-session-store'
  *
  * Gate: a (computer, project) keeps a warm agent while that project has ≥1 open task
  * tab (unioned across windows).
+ *
+ * **Capacity.** A computer bounds its warm agents (`agentResources.warmPoolSize`,
+ * shared by every hub it serves) and reports the bound in its health. Where projects
+ * outnumber it, the pool warms the most recently focused ones (`setProjectTabCounts`'s
+ * `focusedProjectId`, stamped on arrival) and kills the agent of a project that drops
+ * out of that set. Focus is ranked at reconcile time, after the debounce, so a focus
+ * flip undone within it changes nothing. A computer that refuses one more agent
+ * (`WarmPoolFullError`, or a computer too old to report a bound) is asked for no
+ * more until its report changes or one of this hub's agents there is adopted or
+ * killed. Without a bound (an unmanaged computer) every project is warmed.
  *
  * **The agent is pre-BOOTED, not merely a warm shell.** `spawnWarm` execs the mode's
  * provider command immediately, with the mode's DEFAULT flags and a pre-minted
@@ -181,6 +191,13 @@ interface WarmDeps {
    * would boot a billable agent nobody can adopt.
    */
   resolveComputerId: (projectId: string) => Promise<string | null>
+  /**
+   * The computer's warm pool as its last health report gave it: `size` (`null` = no
+   * bound) and `used` (warm agents of every hub it serves). `undefined` = no report
+   * of it (a computer from before the report): unbounded until it refuses one.
+   * Call {@link warmCapacityChanged} when it changes.
+   */
+  warmCapacity?: (computerId: string) => { size: number | null; used: number } | undefined
   /** Override of {@link DEFAULT_RESERVE_TTL_MS} (tests). */
   reserveTtlMs?: number
   /**
@@ -209,19 +226,58 @@ const warm = new Map<string /* projectId */, WarmHandle>()
 /** Reserved for a task being created, keyed by that task's id, until its first
  *  `pty:create` claims it or its TTL runs out. */
 const reserved = new Map<string /* taskId */, { handle: WarmHandle; timer: NodeJS.Timeout }>()
-const spawning = new Set<string /* projectId */>()
+/**
+ * Claimed by a task's `pty:create` and being adopted (the computer rekeys it), keyed
+ * by task id, until {@link warmAdoptionSettled}. Its pool slot on the computer is
+ * held until the rekey lands, so the pool must not count it free before then.
+ */
+const adopting = new Map<string /* taskId */, WarmHandle>()
+/** Projects whose warm spawn is in flight, with the computer it goes to. */
+const spawning = new Map<string /* projectId */, string /* computerId */>()
+/** The last reconcile's pick: which projects get a warm agent, and where. A spawn
+ *  still in flight when its project drops out of it does not register. */
+const wanted = new Map<string /* projectId */, string /* computerId */>()
+/**
+ * Computers that refused a warm agent as pool-full, with how many of this hub's
+ * agents fit there (as many as it held at the refusal). Cleared when the computer's
+ * report changes or one of this hub's agents there is adopted or killed.
+ */
+const fullComputers = new Map<string /* computerId */, number>()
 // Full per-window snapshot of open-task-tab counts keyed by projectId (renderer-sourced).
 const tabCountsByWindow = new Map<number /* windowId */, Record<string, number>>()
+/** Each window's last reported focused project. */
+const focusByWindow = new Map<number /* windowId */, string>()
+/** When each project last became a window's focus, as a hub-side sequence number (no
+ *  clock: windows on different devices compare without skew). Higher = more recent. */
+const focusedAt = new Map<string /* projectId */, number>()
+/** When each desired project first appeared: the order among never-focused ones. */
+const firstDesiredAt = new Map<string /* projectId */, number>()
+let sequence = 0
 let reconcileTimer: NodeJS.Timeout | undefined
+/** A reconcile in progress; a request meanwhile runs one more after it. */
+let reconciling: Promise<void> | null = null
+let reconcileAgain = false
 
 export function initWarmProcessManager(d: WarmDeps): void {
   deps = { ...d }
   shuttingDown = false
 }
 
-/** Receive a window's full open-task-tab snapshot (keyed by projectId) and reconcile. */
-export function setProjectTabCounts(windowId: number, counts: Record<string, number>): void {
+/**
+ * Receive a window's full open-task-tab snapshot (keyed by projectId) and reconcile.
+ * `focusedProjectId` is the project of the window's active task tab; absent or null
+ * (an older renderer, or no task tab active) keeps what the window reported before.
+ */
+export function setProjectTabCounts(
+  windowId: number,
+  counts: Record<string, number>,
+  focusedProjectId?: string | null
+): void {
   tabCountsByWindow.set(windowId, counts)
+  if (focusedProjectId && focusByWindow.get(windowId) !== focusedProjectId) {
+    focusByWindow.set(windowId, focusedProjectId)
+    focusedAt.set(focusedProjectId, ++sequence)
+  }
   // Diagnostic (d6efb204): confirms the renderer's report reaches THIS process,
   // and captures isEnabled + whether counts are non-empty — the three prime
   // suspects for "warm pass never fires".
@@ -232,11 +288,32 @@ export function setProjectTabCounts(windowId: number, counts: Record<string, num
     payload: {
       windowId,
       counts,
+      focusedProjectId: focusedProjectId ?? null,
       enabled: deps ? deps.isEnabled() : null,
       hasDeps: !!deps
     }
   })
   scheduleReconcile()
+}
+
+/**
+ * The computer's warm pool report changed (size or used): a refusal it gave no longer
+ * stands, and a slot may have freed. Reconcile.
+ */
+export function warmCapacityChanged(computerId: string): void {
+  fullComputers.delete(computerId)
+  scheduleReconcile()
+}
+
+/**
+ * The `pty:create` that claimed this task's warm agent finished (adopted or failed):
+ * its slot on the computer is no longer the pool's. Reconcile, so the project re-arms.
+ */
+export function warmAdoptionSettled(taskId: string): void {
+  const handle = adopting.get(taskId)
+  if (!handle) return
+  adopting.delete(taskId)
+  slotFreed(handle.computerId)
 }
 
 /** Drop a window's contribution (on window close) and reconcile. */
@@ -246,6 +323,7 @@ export function reconcileWarmPool(): void {
 }
 
 export function clearWindowTabCounts(windowId: number): void {
+  focusByWindow.delete(windowId)
   if (tabCountsByWindow.delete(windowId)) scheduleReconcile()
 }
 
@@ -306,8 +384,9 @@ export async function reserveWarmTaskId(criteria: {
     taskId: handle.taskId,
     payload: { projectId: handle.projectId, computerId: handle.computerId }
   })
-  // The task being opened will count as an open tab, so re-arm now.
-  void spawnWarm(criteria.projectId)
+  // The task being opened will count as an open tab, so re-arm now — where the
+  // computer's pool has room (the reserved agent still holds its slot).
+  scheduleReconcile()
   return handle.taskId
 }
 
@@ -377,9 +456,11 @@ export function claimWarmShell(criteria: {
   }
 
   // Hand it off. No output plumbing to unwind: the computer has been buffering all
-  // along and replays it in the `pty.warmAdopt` reply.
+  // along and replays it in the `pty.warmAdopt` reply. It keeps its pool slot until
+  // the caller reports the adoption settled (`warmAdoptionSettled`).
   clearTimeout(entry.timer)
   reserved.delete(criteria.taskId)
+  adopting.set(criteria.taskId, handle)
   recordDiagnosticEvent({
     level: 'info',
     source: 'pty',
@@ -404,12 +485,15 @@ export function claimWarmShell(criteria: {
 /** Kill every held warm shell. Call on app quit (also suppresses further spawns). */
 export function teardownAllWarm(): void {
   shuttingDown = true
+  for (const projectId of [...warm.keys()]) killWarm(projectId)
+  for (const taskId of [...reserved.keys()]) killReserved(taskId)
+  // After the kills: each one asks for a reconcile.
   if (reconcileTimer) {
     clearTimeout(reconcileTimer)
     reconcileTimer = undefined
   }
-  for (const projectId of [...warm.keys()]) killWarm(projectId)
-  for (const taskId of [...reserved.keys()]) killReserved(taskId)
+  // Being adopted: they are becoming the tasks' own terminals, not the pool's.
+  adopting.clear()
   tabCountsByWindow.clear()
 }
 
@@ -433,6 +517,23 @@ export function unadoptedWarmAgent(
   }
 }
 
+/**
+ * The not-yet-adopted warm agents whose task id starts with `prefix` (at most 2: one,
+ * or proof of an ambiguity). For a lookup of a task that does not exist: an id read
+ * off a running agent (`SLAYZONE_TASK_ID`, `ps`) may be a warm agent's, whose task is
+ * only created when one takes it — so "not found" can say what it is instead.
+ */
+export function warmAgentsByTaskIdPrefix(
+  prefix: string
+): { taskId: string; projectId: string; state: WarmHandle['state'] }[] {
+  if (!prefix) return []
+  const handles = [...warm.values(), ...[...reserved.values()].map((r) => r.handle)]
+  return handles
+    .filter((h) => h.taskId.startsWith(prefix))
+    .slice(0, 2)
+    .map((h) => ({ taskId: h.taskId, projectId: h.projectId, state: h.state }))
+}
+
 /** Test/diagnostic hook: current warm state per project. */
 export function getWarmStatus(): Record<string, WarmHandle['state']> {
   const out: Record<string, WarmHandle['state']> = {}
@@ -442,16 +543,26 @@ export function getWarmStatus(): Record<string, WarmHandle['state']> {
 
 /** Test-only: kill all warm shells and clear every module-level bit of state. */
 export function __resetForTests(): void {
+  for (const projectId of [...warm.keys()]) killWarm(projectId)
+  for (const taskId of [...reserved.keys()]) killReserved(taskId)
+  // After the kills: each one asks for a reconcile.
   if (reconcileTimer) {
     clearTimeout(reconcileTimer)
     reconcileTimer = undefined
   }
-  for (const projectId of [...warm.keys()]) killWarm(projectId)
-  for (const taskId of [...reserved.keys()]) killReserved(taskId)
   warm.clear()
   reserved.clear()
+  adopting.clear()
   spawning.clear()
+  wanted.clear()
+  fullComputers.clear()
   tabCountsByWindow.clear()
+  focusByWindow.clear()
+  focusedAt.clear()
+  firstDesiredAt.clear()
+  sequence = 0
+  reconciling = null
+  reconcileAgain = false
   shuttingDown = false
   epoch++
 }
@@ -460,15 +571,73 @@ function scheduleReconcile(): void {
   if (reconcileTimer) clearTimeout(reconcileTimer)
   reconcileTimer = setTimeout(() => {
     reconcileTimer = undefined
-    void reconcile()
+    runReconcile()
   }, RECONCILE_DEBOUNCE_MS)
+}
+
+/** One reconcile at a time: its awaits must not interleave with another's plan. */
+function runReconcile(): void {
+  if (reconciling) {
+    reconcileAgain = true
+    return
+  }
+  const run = reconcile()
+    .catch((err: unknown) => {
+      recordDiagnosticEvent({
+        level: 'warn',
+        source: 'pty',
+        event: 'warm.reconcile_failed',
+        message: err instanceof Error ? err.message : String(err)
+      })
+    })
+    .then(() => {
+      if (reconciling !== run) return
+      reconciling = null
+      if (reconcileAgain) {
+        reconcileAgain = false
+        runReconcile()
+      }
+    })
+  reconciling = run
+}
+
+/** A slot this hub held on `computerId` is free: a refusal there no longer stands. */
+function slotFreed(computerId: string): void {
+  fullComputers.delete(computerId)
+  scheduleReconcile()
+}
+
+/** This hub's agents on `computerId` that hold a pool slot but are not the pool's to
+ *  move: reserved for a task, or being adopted by one. */
+function heldOn(computerId: string): number {
+  let n = 0
+  for (const { handle } of reserved.values()) if (handle.computerId === computerId) n++
+  for (const handle of adopting.values()) if (handle.computerId === computerId) n++
+  return n
+}
+
+/** How many warm agents this hub may keep on `computerId` (reserved and adopting
+ *  ones included): the reported bound, lowered to what fit at a refusal. */
+function capacityOf(computerId: string): number {
+  const size = deps?.warmCapacity?.(computerId)?.size
+  const full = fullComputers.get(computerId)
+  return Math.min(size ?? Number.POSITIVE_INFINITY, full ?? Number.POSITIVE_INFINITY)
+}
+
+/** Most recently focused first; never-focused ones after, in order of appearance. */
+function byFocus(a: string, b: string): number {
+  const fa = focusedAt.get(a) ?? 0
+  const fb = focusedAt.get(b) ?? 0
+  if (fa !== fb) return fb - fa
+  return (firstDesiredAt.get(a) ?? 0) - (firstDesiredAt.get(b) ?? 0)
 }
 
 async function reconcile(): Promise<void> {
   if (!deps || shuttingDown) return
+  const reconcileEpoch = epoch
   // Pick up a pre-warm toggle made since the last pass (see `refreshEnabled`).
   await deps.refreshEnabled?.()
-  if (shuttingDown) return
+  if (shuttingDown || reconcileEpoch !== epoch) return
   if (!deps.isEnabled()) {
     // Diagnostic (d6efb204): disabled → skip. Distinguishes "off" from "on but
     // never triggered".
@@ -477,6 +646,7 @@ async function reconcile(): Promise<void> {
       source: 'pty',
       event: 'warm.reconcile_skip_disabled'
     })
+    wanted.clear()
     for (const projectId of [...warm.keys()]) killWarm(projectId)
     for (const taskId of [...reserved.keys()]) killReserved(taskId)
     return
@@ -487,50 +657,94 @@ async function reconcile(): Promise<void> {
       if (count > 0 && (deps.isEnabledForProject?.(projectId) ?? true)) desired.add(projectId)
     }
   }
-  const willSpawn = [...desired].filter((p) => !warm.has(p) && !spawning.has(p))
-  // Diagnostic (d6efb204): the reconcile decision — desired projects, already-warm
-  // keys, and which will actually spawn. Empty willSpawn with empty desired ⇒ no
-  // counts reached us; empty desired with counts ⇒ projectId mapping issue.
-  recordDiagnosticEvent({
-    level: 'info',
-    source: 'pty',
-    event: 'warm.reconcile',
-    payload: { desired: [...desired], warmKeys: [...warm.keys()], willSpawn }
-  })
+  // Ranking state lives only as long as the project is wanted.
+  for (const map of [focusedAt, firstDesiredAt]) {
+    for (const projectId of [...map.keys()]) if (!desired.has(projectId)) map.delete(projectId)
+  }
+  for (const projectId of desired) {
+    if (!firstDesiredAt.has(projectId)) firstDesiredAt.set(projectId, ++sequence)
+  }
   // Tear down warm shells for projects with no open tabs.
   for (const projectId of [...warm.keys()]) {
     if (!desired.has(projectId)) killWarm(projectId)
   }
+  for (const projectId of [...wanted.keys()]) if (!desired.has(projectId)) wanted.delete(projectId)
   if (deps.spawnsAllowed && !deps.spawnsAllowed()) {
     recordDiagnosticEvent({ level: 'info', source: 'pty', event: 'warm.reconcile_held' })
     return
   }
-  // Spawn warm shells for newly active projects.
-  for (const projectId of desired) {
-    if (!warm.has(projectId) && !spawning.has(projectId)) void spawnWarm(projectId)
+  // Where each project's tasks run now: a warm agent anywhere else is never adopted.
+  const ranked = [...desired].sort(byFocus)
+  const resolved = await Promise.all(
+    ranked.map(async (projectId) => [projectId, await deps!.resolveComputerId(projectId)] as const)
+  )
+  if (!deps || shuttingDown || reconcileEpoch !== epoch || !deps.isEnabled()) return
+  const byComputer = new Map<string, string[]>()
+  for (const [projectId, computerId] of resolved) {
+    const handle = warm.get(projectId)
+    // Booted where the project resolved before: no task can adopt it any more.
+    if (handle && handle.computerId !== computerId) killWarm(projectId)
+    if (computerId == null) {
+      wanted.delete(projectId)
+      if (!spawning.has(projectId)) {
+        recordDiagnosticEvent({
+          level: 'info',
+          source: 'pty',
+          event: 'warm.spawn_skip_no_computer',
+          payload: { projectId }
+        })
+      }
+      continue
+    }
+    byComputer.set(computerId, [...(byComputer.get(computerId) ?? []), projectId])
   }
+  const willSpawn: string[] = []
+  const evicted: string[] = []
+  const capacities: Record<string, number | null> = {}
+  for (const [computerId, projects] of byComputer) {
+    const capacity = capacityOf(computerId)
+    capacities[computerId] = Number.isFinite(capacity) ? capacity : null
+    const slots = Math.max(0, capacity - heldOn(computerId))
+    projects.forEach((projectId, rank) => {
+      if (rank >= slots) {
+        // Out-ranked by more recently focused projects on a full pool.
+        wanted.delete(projectId)
+        if (warm.has(projectId)) {
+          evicted.push(projectId)
+          killWarm(projectId)
+        }
+        return
+      }
+      wanted.set(projectId, computerId)
+      if (!warm.has(projectId) && !spawning.has(projectId)) willSpawn.push(projectId)
+    })
+  }
+  // Diagnostic (d6efb204): the reconcile decision — desired projects (most recently
+  // focused first), already-warm keys, which will spawn, and each computer's bound.
+  recordDiagnosticEvent({
+    level: 'info',
+    source: 'pty',
+    event: 'warm.reconcile',
+    payload: {
+      desired: ranked,
+      warmKeys: [...warm.keys()],
+      willSpawn,
+      evicted,
+      capacities,
+      full: Object.fromEntries(fullComputers)
+    }
+  })
+  for (const projectId of willSpawn) void spawnWarm(projectId, wanted.get(projectId)!)
 }
 
-async function spawnWarm(projectId: string): Promise<void> {
+async function spawnWarm(projectId: string, computerId: string): Promise<void> {
   if (!deps || shuttingDown || !deps.isEnabled()) return
   // Held (see `spawnsAllowed`): the reconcile on release spawns what is missing.
   if (deps.spawnsAllowed && !deps.spawnsAllowed()) return
   if (warm.has(projectId) || spawning.has(projectId)) return
-  spawning.add(projectId)
+  spawning.set(projectId, computerId)
   const spawnEpoch = epoch
   try {
-    // Which machine will this project's tasks actually run on? Warming anywhere
-    // else boots an agent (billable, with no task) that nothing can ever adopt.
-    const computerId = await deps.resolveComputerId(projectId)
-    if (computerId == null) {
-      recordDiagnosticEvent({
-        level: 'info',
-        source: 'pty',
-        event: 'warm.spawn_skip_no_computer',
-        payload: { projectId }
-      })
-      return
-    }
     // The folder on THAT computer. A folder that is gone there makes the computer
     // refuse the spawn, caught below as `warm.spawn_failed` — "no warm agent",
     // never a wrong one.
@@ -574,8 +788,14 @@ async function spawnWarm(projectId: string): Promise<void> {
       })
       return
     }
-    // Re-check after awaits (gate may have closed / shutdown / raced).
-    if (shuttingDown || spawnEpoch !== epoch || warm.has(projectId)) return
+    // Re-check after awaits (gate may have closed / shutdown / raced / out-ranked).
+    if (
+      shuttingDown ||
+      spawnEpoch !== epoch ||
+      warm.has(projectId) ||
+      wanted.get(projectId) !== computerId
+    )
+      return
     // Spawn-time hook self-heal for the WARM path. A pre-warmed agent's notify.sh
     // hooks fire from warm time (before any task), and it's NEVER healed at
     // adoption (createPty skips preWarmedAgent) — so if we don't heal here, the
@@ -644,6 +864,21 @@ async function spawnWarm(projectId: string): Promise<void> {
         // Best-effort: a pooled row is only ever bound through this handle, which is
         // gone, so a stale one is never resumed.
       })
+      if (err instanceof WarmPoolFullError) {
+        // The computer has no room (other hubs share its pool). Ask it for no more
+        // than this hub holds there now, until its report changes or a slot of ours
+        // frees — not again on every tab-count push.
+        const fits = [...warm.values()].filter((h) => h.computerId === computerId).length
+        fullComputers.set(computerId, fits + heldOn(computerId))
+        recordDiagnosticEvent({
+          level: 'info',
+          source: 'pty',
+          event: 'warm.pool_full',
+          message: err.message,
+          payload: { projectId, computerId, fits: fullComputers.get(computerId) }
+        })
+        return
+      }
       throw err
     }
     if (warm.get(projectId) !== handle) {
@@ -678,7 +913,7 @@ async function spawnWarm(projectId: string): Promise<void> {
       payload: { projectId }
     })
   } finally {
-    if (spawnEpoch === epoch) spawning.delete(projectId)
+    if (spawnEpoch === epoch && spawning.get(projectId) === computerId) spawning.delete(projectId)
   }
 }
 
@@ -716,6 +951,8 @@ function releaseHandle(handle: WarmHandle): void {
     // The row is already off the pool map, so a failed write can only leave a
     // stale `pooled` row that the next `reapOrphanWarms` pass clears anyway.
   })
+  // Its pool slot on that computer is free again.
+  slotFreed(handle.computerId)
 }
 
 /**
@@ -733,7 +970,7 @@ export async function reapOrphanWarms(computerId: string): Promise<void> {
   try {
     const remote = await backend.warmList(computerId)
     const tracked = new Set(
-      [...warm.values(), ...[...reserved.values()].map((r) => r.handle)]
+      [...warm.values(), ...[...reserved.values()].map((r) => r.handle), ...adopting.values()]
         .filter((h) => h.computerId === computerId)
         .map((h) => h.warmId)
     )

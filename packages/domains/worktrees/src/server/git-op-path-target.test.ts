@@ -50,7 +50,9 @@ describe('the router routes by path scope, never by path (§9 Phase 7b)', () => 
           return 'resolved'
         }
       }),
-      shellOpenPath: async () => ''
+      shellOpenPath: async () => '',
+
+      projectRootOn: async () => null
     })
     setGitOpTransport({
       request: async () => {

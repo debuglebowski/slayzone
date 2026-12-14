@@ -401,7 +401,8 @@ export interface PtyBackend {
   /**
    * Pre-boot a warm session on `computerId`. It buffers output but streams nothing
    * until `adopt` gives it a real session id — the hub has nowhere to route it to
-   * before then.
+   * before then. Rejects with {@link WarmPoolFullError} when the computer's warm pool
+   * has no room.
    */
   warmSpawn?(
     computerId: string,
@@ -497,6 +498,20 @@ export interface BackgroundJobQuery {
 export interface BackgroundJobLiveness {
   id: string
   listening: number[]
+}
+
+/**
+ * `warmSpawn` refused because the computer's warm pool is full (its
+ * `agentResources.warmPoolSize`, shared by every hub it serves). Not a failure of the
+ * agent: the pool holds off that computer until a slot frees.
+ */
+export class WarmPoolFullError extends Error {
+  readonly code = 'WARM_POOL_FULL'
+
+  constructor(message: string, options?: { cause?: unknown }) {
+    super(message, options)
+    this.name = 'WarmPoolFullError'
+  }
 }
 
 /**

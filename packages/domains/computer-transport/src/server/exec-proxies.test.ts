@@ -9,6 +9,7 @@ import type { ProcHandle, ProcSpawnSpec } from '@slayzone/processes/server'
 import { WORKSPACE_READ_BYTES_MAX_CHUNK, type LocalWorkspaceFs } from '@slayzone/file-editor/server'
 import type { WorktreeExecAdapters } from '@slayzone/task/server'
 import type { PtyHandle, PtySpawnSpec } from '@slayzone/terminal/server'
+import { WarmPoolFullError } from '@slayzone/terminal/pty-backend'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { currentPathScope, runInPathScope, type WirePathScope } from '@slayzone/platform/path-scope'
 import { TypedEventEmitter } from '../shared/events'
@@ -1583,6 +1584,40 @@ describe('createRoutingPtyBackend', () => {
       env: {}
     })
     expect(requireCall(gateway, 'pty.warmSpawn').timeoutMs).toBe(0)
+  })
+
+  it('warmSpawn: a full warm pool (current or legacy computer) rejects as WarmPoolFullError; other refusals pass through', async () => {
+    const refusals: unknown[] = [
+      new RpcError(ComputerTransportErrorCodes.warmPoolFull, 'full'),
+      // A computer from before the dedicated code: generic code, fixed message.
+      new RpcError(JSON_RPC_INTERNAL_ERROR, 'This computer’s warm pool is full'),
+      new RpcError(ComputerTransportErrorCodes.projectNotPlaced, 'no folder'),
+      new RpcError(JSON_RPC_INTERNAL_ERROR, 'something else')
+    ]
+    const results: boolean[] = []
+    for (const refusal of refusals) {
+      const gateway = new FakeGateway()
+      gateway.onMethod('pty.warmSpawn', () => {
+        throw refusal
+      })
+      const backend = createRoutingPtyBackend({
+        gateway,
+        resolveComputerId: (s) => s.computerId ?? null
+      })
+      const err = await backend
+        .warmSpawn?.('computer-1', {
+          warmId: 'warm:1',
+          projectId: 'p1',
+          command: 'zsh',
+          args: [],
+          cwd: '/tmp',
+          env: {}
+        })
+        .catch((e: unknown) => e)
+      results.push(err instanceof WarmPoolFullError)
+      if (!(err instanceof WarmPoolFullError)) expect(err).toBe(refusal)
+    }
+    expect(results).toEqual([true, true, false, false])
   })
 
   it('a computer that does not acknowledge the deadline leaves it to the hub', async () => {

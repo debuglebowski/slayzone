@@ -1241,7 +1241,12 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
   // The review inbox. `list` names nothing: it asks GitHub as the caller's OWN default
   // computer's account (placement picks among the caller's computers).
   'reviews.list': none(
-    "the caller's GitHub account via gh on the caller's own default computer (placement.forCaller)"
+    "the caller's GitHub account via gh on the caller's chosen or default computer, among their own (placement.callerComputers)"
+  ),
+  // The caller's own computers, and their own per-user choice among them.
+  'reviews.ghComputers': none("the caller's own computers (placement.callerComputers)"),
+  'reviews.setGhComputer': none(
+    "the caller's own per-user setting; used only among their own computers"
   ),
   // One row per project / task: the caller's only.
   'reviews.projectRepos': listed(rows('projectId', 'project')),
@@ -1501,7 +1506,7 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
   // `taskId` (optional): Doctor also asks that task's computer about its node-pty install.
   'pty.validate': checked(taskRunner('taskId')),
   'pty.setShellOverride': none(`${HUB_CONFIG}: the shell override`),
-  'pty.warmSetProjectTabCounts': checked(projOwner('counts{}')),
+  'pty.warmSetProjectTabCounts': checked(projOwner('counts{}'), projOwner('focusedProjectId')),
   'pty.onData': streamed(on('sessionId', 'session')),
   'pty.onStateChange': streamed(on('sessionId', 'session')),
   'pty.onOutputAvailability': streamed(on('sessionId', 'session')),

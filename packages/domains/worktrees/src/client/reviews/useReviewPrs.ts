@@ -59,6 +59,13 @@ export interface UseReviewPrsOptions {
   enabled?: boolean
 }
 
+/** One hub's computer for GitHub, as its last answer says (see `ReviewPrs.ghComputers`). */
+export interface ReviewGhComputer {
+  hubId: string
+  name: string
+  fallbackFrom: ReviewPrsResult['computer']['fallbackFrom']
+}
+
 export interface ReviewPrs {
   /** Visible PRs (not hidden), in section order (`REVIEW_SECTIONS`), newest first within one. */
   rows: ReviewPrRow[]
@@ -72,6 +79,12 @@ export interface ReviewPrs {
   syncedAt: string | null
   /** The computers whose gh answered ("via golden-comet, work-pc"); null before one did. */
   computerName: string | null
+  /**
+   * Per hub that answered: the computer whose gh it used and the one it passed over
+   * (`fallbackFrom`: the default could not read GitHub, or the chosen one is offline).
+   * `fallbackFrom` undefined: a hub before 0.48, which has no choice of computer.
+   */
+  ghComputers: ReviewGhComputer[]
   /** The hubs that answered (their list may be empty), the default hub first. */
   answeredHubIds: string[]
   /** True until the first hub answers (or every hub failed or is too old). */
@@ -189,6 +202,11 @@ export function useReviewPrs(opts: UseReviewPrsOptions = {}): ReviewPrs {
     ...derived,
     syncedAt: merged?.syncedAt ?? null,
     computerName: merged?.computerName ?? null,
+    ghComputers: answered.map((a) => ({
+      hubId: a.hubId,
+      name: a.result.computer.name,
+      fallbackFrom: a.result.computer.fallbackFrom
+    })),
     answeredHubIds: answered.map((a) => a.hubId),
     loading: enabled && !merged && pending > 0,
     error: !merged && pending === 0 ? (hubErrors[0]?.error ?? null) : null,

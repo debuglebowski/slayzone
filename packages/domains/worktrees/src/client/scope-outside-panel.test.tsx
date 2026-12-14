@@ -53,6 +53,13 @@ describe('worktrees / file editor callers outside any scope provider', () => {
     expect(() => renderHook(() => useDetectedRepos('/p'), { wrapper })).not.toThrow()
   })
 
+  it("a task's repos are asked by the task: the hub reads its folder on the task's computer", () => {
+    renderHook(() => useProjectRepos('/p', null, 'p1', 't1'), { wrapper })
+    expect(seen).toContainEqual(['listProjectRepos', { projectPath: '/p', taskId: 't1' }])
+    renderHook(() => useDetectedRepos('/p', 'p1', 't1'), { wrapper })
+    expect(seen).toContainEqual(['detectChildRepos', { projectPath: '/p', taskId: 't1' }])
+  })
+
   it('a scoped proc built outside a panel goes out unscoped (the hub refuses), no throw', () => {
     expect(() =>
       renderHook(() => useTRPC().worktrees.getCurrentBranch.queryOptions({ path: '/p' }), {

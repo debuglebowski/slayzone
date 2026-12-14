@@ -197,6 +197,8 @@ run_harness packages/apps/hub/src/direct-link.test.ts
 run_harness packages/apps/hub/src/trpc-connections.test.ts
 # A /trpc socket's sign-in: refused (4401 for a client that asks), none, pending (re-checked).
 run_harness packages/apps/hub/src/trpc-auth-refusal.test.ts
+# /trpc heartbeat: pings, terminates a socket silent for the /computers window.
+run_harness packages/apps/hub/src/trpc-socket-heartbeat.test.ts
 # An open /trpc socket fenced by persisted IdP-role state changed by another runtime.
 run_harness packages/apps/hub/src/trpc-live-fence.test.ts
 # The IdP-role mode through native hub routes + the shared contract's acceptance suite.
@@ -402,6 +404,8 @@ run_harness packages/shared/workflow/src/columns.test.ts
 run_harness packages/shared/workflow/src/triage.test.ts
 # Tab store — Home-icon nav forces home/kanban tab across project switch.
 run_harness packages/domains/tabs-state/src/useTabStore.test.ts
+# Warm-pool report: pushed per hub only when it changes; focus; resent on reconnect.
+run_harness packages/domains/tabs-state/src/warm-push.test.ts
 run_harness packages/domains/tabs-state/src/spaces.test.ts
 run_harness packages/domains/tabs-state/src/spaces-migration.test.ts
 run_harness packages/domains/tabs-state/src/views.test.ts
@@ -538,6 +542,8 @@ run_harness_node packages/shared/platform/src/computer-launcher.test.ts
 run_harness_node packages/domains/computer-runtime/src/runtime.test.ts
 # A closed window's warm-pool tab counts are dropped (after a reconnect grace).
 run_harness packages/apps/hub/src/warm-window-sockets.test.ts
+# Each computer's warm pool (size, used) from its heartbeats; a change re-plans the pool.
+run_harness packages/apps/hub/src/warm-pool-reports.test.ts
 run_harness packages/apps/hub/src/web-assets.test.ts
 run_harness packages/apps/hub/src/export-frame.test.ts
 # Hub port block — hubs bind a KNOWN range so `slay hub ls` can find them (P3).
@@ -1823,6 +1829,8 @@ run_vitest_files "vitest (jsdom client suites)" \
   packages/shared/transport/src/client/electron-bootstrap.test.ts \
   packages/shared/editor/src/use-artifact-upload.test.tsx \
   packages/shared/transport/src/client/connectDeadlineLink.test.ts \
+  packages/shared/transport/src/client/shareSubscriptionsLink.test.ts \
+  packages/shared/transport/src/client/shareSubscriptions.ws.test.ts \
   packages/shared/transport/src/client/connectPacing.test.ts \
   packages/shared/transport/src/client/connectHandshake.test.ts \
   packages/shared/transport/src/client/wsReconnect.test.ts \
@@ -2092,6 +2100,7 @@ run_vitest_files "vitest (jsdom client suites)" \
   packages/domains/computer-transport/src/server/exec-proxies-chat.test.ts \
   packages/apps/api/src/host-paths.test.ts \
   packages/apps/api/src/scopes.test.ts \
+  packages/apps/api/src/subscription-sharing.test.ts \
   packages/apps/api/src/settings-admin.test.ts \
   packages/apps/api/src/trpc.test.ts \
   packages/shared/trpc-server/src/trpc-transformer.test.ts \

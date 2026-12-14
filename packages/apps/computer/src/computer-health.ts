@@ -331,6 +331,7 @@ export function createComputerHealth(opts: {
     admission,
     snapshot(): ComputerHealth {
       const { live, warm, queued } = admission.load()
+      const pool = admission.warmPool()
       return {
         ...memory,
         sampledAt,
@@ -345,6 +346,8 @@ export function createComputerHealth(opts: {
         ),
         cap: cap(),
         managed: opts.managed,
+        warmPoolSize: pool.size,
+        warmPoolUsed: pool.used,
         oomIsolation: isolation !== null
       }
     },

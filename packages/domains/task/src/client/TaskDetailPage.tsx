@@ -597,7 +597,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   const chosenFolder = placementOn(project, workComputerId(task, project))?.path ?? null
 
   // Multi-repo detection (drives the *task-bound* axis: terminal cwd, editor root, browser, worktree creation)
-  const detectedRepos = useTaskDetectedRepos(projectRoot, project?.id)
+  const detectedRepos = useTaskDetectedRepos(projectRoot, project?.id, task?.id)
   // Task-bound repo name: only what the user has explicitly bound to this task or to the project default.
   // Intentionally NO fallback to first-detected — wrapper folder stays wrapper folder for the bound axis,
   // so the terminal/editor don't silently jump into an arbitrary child repo.
@@ -647,7 +647,8 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   const { repos: viewableRepos, settled: viewableReposSettled } = useTaskProjectRepos(
     projectRoot,
     taskBoundRepoForView,
-    project?.id
+    project?.id,
+    task?.id
   )
   const [gitViewRepoPath, setGitViewRepoPath] = useState<string | null>(null)
   // Resolve the active git-panel target (see gitViewPath). Recomputed on each render so

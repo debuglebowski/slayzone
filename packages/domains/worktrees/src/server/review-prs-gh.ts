@@ -26,6 +26,7 @@ import type {
   ReviewPrsResult
 } from '../shared/review-prs'
 import { ghAccountComputer, spawnGhAccount } from './gh-cli'
+import type { GhAccountPick } from './review-gh-computer'
 
 /** How long one computer's answer is served again without asking GitHub. */
 export const REVIEW_PRS_CACHE_MS = 60_000
@@ -329,25 +330,61 @@ export function clearReviewPrsCache(): void {
 }
 
 /**
- * The account's review PRs, from the caller's default computer. A cached answer
- * younger than {@link REVIEW_PRS_CACHE_MS} is served as is (its own `syncedAt`)
- * unless `force`; concurrent askers share one gh call.
+ * The account's review PRs, from the computer the user chose for GitHub
+ * (`chosenComputerId`), else the caller's default, else another of theirs that can
+ * answer (review-gh-computer.ts). A cached answer younger than
+ * {@link REVIEW_PRS_CACHE_MS} is served as is (its own `syncedAt`) unless `force`;
+ * concurrent askers share one gh call. A poll is a background read (gh-health.ts);
+ * `force` (the panel's ↻) always asks gh. Automatic, a computer that fails is passed
+ * over at once when the next pick differs (it was just learned to lack `gh.account`).
  */
 export async function searchReviewPrs(
-  opts: { onlyDirect?: boolean; force?: boolean; now?: () => number } = {}
+  opts: {
+    onlyDirect?: boolean
+    force?: boolean
+    now?: () => number
+    chosenComputerId?: string | null
+  } = {}
+): Promise<ReviewPrsResult> {
+  const pick = await ghAccountComputer(opts.chosenComputerId ?? null)
+  try {
+    return await searchOn(pick, opts)
+  } catch (err) {
+    if (pick.chosen) throw err
+    const next = await ghAccountComputer(opts.chosenComputerId ?? null).catch(() => null)
+    if (!next || next.computer.id === pick.computer.id) throw err
+    return searchOn(next, opts)
+  }
+}
+
+async function searchOn(
+  pick: GhAccountPick,
+  opts: { onlyDirect?: boolean; force?: boolean; now?: () => number }
 ): Promise<ReviewPrsResult> {
   const now = opts.now ?? Date.now
   const onlyDirect = opts.onlyDirect === true
-  const computer = await ghAccountComputer()
+  const computer = { id: pick.computer.id, name: pick.computer.name }
+  const said = (result: ReviewPrsResult): ReviewPrsResult => ({
+    ...result,
+    computer: {
+      ...computer,
+      fallbackFrom: pick.fallbackFrom
+        ? { name: pick.fallbackFrom.name, reason: pick.fallbackFrom.state }
+        : null
+    }
+  })
   const key = `${computer.id}\0${onlyDirect ? 'direct' : 'all'}`
   const hit = cache.get(key)
-  if (!opts.force && hit && now() - hit.at < REVIEW_PRS_CACHE_MS) return hit.result
+  if (!opts.force && hit && now() - hit.at < REVIEW_PRS_CACHE_MS) return said(hit.result)
   const running = inflight.get(key)
-  if (running) return running
+  if (running) return said(await running)
   const call = (async () => {
     const at = now()
     const args = reviewSearchArgs(reviewSearchQueries({ onlyDirect, now: new Date(at) }))
-    const res = await spawnGhAccount(computer.id, args, { timeout: GH_TIMEOUT_MS })
+    const res = await spawnGhAccount(computer, args, {
+      timeout: GH_TIMEOUT_MS,
+      background: opts.force !== true
+    })
     // gh exits 1 on a GraphQL error but still prints the answer: partial data (one
     // search failed) is used, none at all is the error.
     let json: unknown
@@ -374,5 +411,5 @@ export async function searchReviewPrs(
     return result
   })().finally(() => inflight.delete(key))
   inflight.set(key, call)
-  return call
+  return said(await call)
 }

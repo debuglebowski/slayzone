@@ -79,7 +79,13 @@ export interface SpawnAdmission {
   /** Defer lower-priority starts until this read finishes. Returns an idempotent release. */
   holdHistoryRead?(): () => void
   stats(): { queued: number; active: number; concurrency: number }
+  /** Whether another warm agent fits the pool: {@link SpawnAdmission.warmPool} has room. */
   acceptsWarm?(): boolean
+  /**
+   * The warm pool: its `size` (`null` = no limit, an admission without resources) and
+   * the warm agents `used` against it — running unadopted, or queued to start.
+   */
+  warmPool?(): { size: number | null; used: number }
 }
 
 /** How long a start may hold its slot without printing anything. */
@@ -188,6 +194,13 @@ export function createSpawnAdmission(opts: SpawnAdmissionOptions = {}): Required
   const activeAgents = (): number => [...active].filter((s) => !s.warm).length
   const activeWarm = (): number => [...active].filter((s) => s.warm).length
   const warmReservations = (): number => [...agents].filter((s) => s.warm).length
+
+  function warmPool(): { size: number | null; used: number } {
+    return {
+      size: opts.resources?.().warmPoolSize ?? null,
+      used: warmReservations() + queue.filter((t) => t.lane === 'warm').length
+    }
+  }
 
   function evictWarm(): void {
     const agent = [...agents].find((s) => s.warm && s.evict)
@@ -381,12 +394,10 @@ export function createSpawnAdmission(opts: SpawnAdmissionOptions = {}): Required
       }
     },
     acceptsWarm() {
-      const limit = opts.resources?.().warmPoolSize
-      return (
-        limit === undefined ||
-        warmReservations() + queue.filter((t) => t.lane === 'warm').length < limit
-      )
+      const { size, used } = warmPool()
+      return size === null || used < size
     },
+    warmPool,
     recheck: pump
   }
 }
