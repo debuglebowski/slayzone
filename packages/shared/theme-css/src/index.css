@@ -1239,6 +1239,14 @@
  * (aurora — the second turned on the hue wheel), moved by transform and opacity
  * only (compositor, no repaint). Keys on the task (data-mode=task): the glow
  * softens and all but the task dims (below).
+ *
+ * Kept cheap on the GPU: each light is a composited layer, so each box is only as
+ * big as the light it draws (the gradient fades out at its edge — `closest-side`),
+ * and both blend normally. Drawn 24% larger than the panels, the second one blended
+ * with `screen`, they took ~400 MB of tile memory on a 4K window at 1x and ran
+ * Chromium out of its tile budget: the window flickered and went black in places.
+ * e2e/core/299-slay-mode-glow-tile-memory.spec.ts holds them to that. The boxes,
+ * pivots and drift below draw the lights where the 24%-larger boxes did.
  */
 @property --slay-mode-glow { syntax: '<color>'; inherits: true; initial-value: transparent; }
 @property --slay-mode-glow-a { syntax: '<percentage>'; inherits: true; initial-value: 30%; }
@@ -1255,34 +1263,39 @@
   content: '';
   position: absolute;
   z-index: -1;
-  inset: -12%;
   pointer-events: none;
   will-change: transform, opacity;
 }
+/* Centered at (50%, 40%) of the panels, 82% wide and 96% tall. */
 [data-slay-mode-body]::before {
-  background: radial-gradient(46% 54% at 50% 42%, color-mix(in oklab, var(--slay-mode-glow) var(--slay-mode-glow-a), transparent), transparent 72%);
+  inset: -8.13% 8.93% 11.71% 8.93%;
+  transform-origin: 50% 60.29%;
+  background: radial-gradient(closest-side, color-mix(in oklab, var(--slay-mode-glow) var(--slay-mode-glow-a), transparent), transparent);
   animation:
     slay-mode-glow-drift calc(26s / var(--slay-mode-glow-speed)) ease-in-out infinite,
     slay-mode-glow-pulse calc(11s / var(--slay-mode-glow-speed)) ease-in-out infinite;
 }
+/* Centered at (67%, 65%) of the panels, 61% wide and 71% tall. */
 [data-slay-mode-body]::after {
-  mix-blend-mode: screen;
-  background: radial-gradient(34% 40% at 64% 62%, color-mix(in oklab, oklch(from var(--slay-mode-glow) l c calc(h + 70)) calc(var(--slay-mode-glow-a) * .8), transparent), transparent 72%);
+  inset: 29.17% 2.28% -0.59% 37%;
+  transform-origin: 21.41% 29.17%;
+  background: radial-gradient(closest-side, color-mix(in oklab, oklch(from var(--slay-mode-glow) l c calc(h + 70)) calc(var(--slay-mode-glow-a) * .8), transparent), transparent);
   animation:
     slay-mode-glow-drift-b calc(37s / var(--slay-mode-glow-speed)) ease-in-out infinite,
     slay-mode-glow-pulse calc(13s / var(--slay-mode-glow-speed)) ease-in-out infinite reverse;
 }
 @keyframes slay-mode-glow-pulse { 0%, 100% { opacity: .78; } 50% { opacity: 1; } }
+/* Translations are of each light's own box: the same distances on the panels as before. */
 @keyframes slay-mode-glow-drift {
-  0%, 100% { transform: translate3d(-2.5%, -1.5%, 0) scale(1); }
-  25% { transform: translate3d(2%, -2.5%, 0) scale(1.04); }
-  50% { transform: translate3d(3%, 1.5%, 0) scale(.98); }
-  75% { transform: translate3d(-1.5%, 2.5%, 0) scale(1.03); }
+  0%, 100% { transform: translate3d(-3.774%, -1.929%, 0) scale(1); }
+  25% { transform: translate3d(3.019%, -3.215%, 0) scale(1.04); }
+  50% { transform: translate3d(4.529%, 1.929%, 0) scale(.98); }
+  75% { transform: translate3d(-2.264%, 3.215%, 0) scale(1.03); }
 }
 @keyframes slay-mode-glow-drift-b {
-  0%, 100% { transform: translate3d(4%, 2%, 0) scale(1.02); }
-  33% { transform: translate3d(-5%, 4%, 0) scale(.95); }
-  66% { transform: translate3d(-2%, -4%, 0) scale(1.06); }
+  0%, 100% { transform: translate3d(8.17%, 3.472%, 0) scale(1.02); }
+  33% { transform: translate3d(-10.21%, 6.945%, 0) scale(.95); }
+  66% { transform: translate3d(-4.085%, -6.945%, 0) scale(1.06); }
 }
 /* Keys on the task: all of Slay Mode but the task dims, so where the keys go shows at a
    glance. Slay Mode's own panels (`slay-mode:*` in its layout; `data-slay-mode-frame` in
