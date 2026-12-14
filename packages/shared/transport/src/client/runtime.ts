@@ -19,6 +19,7 @@ import { createWatchedWebSocket, type HandshakeTiming } from './connectHandshake
 import { connectTraceFor } from './connectTrace'
 import { type HostResumeSource, watchHostResume } from './hostResume'
 import { createSocketLiveness } from './socketLiveness'
+import { shareSubscriptionsLink } from './shareSubscriptionsLink'
 
 /**
  * The ONE tRPC client runtime, ROUTER-AGNOSTIC: the React context (one
@@ -151,6 +152,7 @@ export function createTrpcWsClient(opts: CreateTrpcClientOpts) {
         deadlineMs: opts.connectDeadlineMs,
         hubUrl: opts.url
       }),
+      shareSubscriptionsLink(), // one hub-side subscription per path + input
       // superjson plus the compact-bytes transformer: serializes an unmarked value
       // byte-for-byte like plain superjson (`@slayzone/trpc-server/wire`).
       wsLink({ client: wsClient, transformer: wireSuperjson })

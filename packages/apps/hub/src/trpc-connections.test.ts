@@ -122,3 +122,14 @@ test('without setDeadline (mode off) no deadline timer exists: unchanged behavio
   clock.advanceTo(clock.now + 10 * 3_600_000)
   expect(s.open).toBe(true)
 })
+
+test('userOf names the account a tracked socket signed in as; null for any other socket', () => {
+  const registry = createTrpcConnectionRegistry({ timers: fakeClock().timers })
+  const a = socket()
+  const b = socket()
+  registry.track(a, 'u1', async () => 'u1')
+  expect(registry.userOf(a)).toBe('u1')
+  expect(registry.userOf(b)).toBeNull()
+  registry.stop()
+  expect(registry.userOf(a)).toBeNull()
+})
