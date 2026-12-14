@@ -277,6 +277,16 @@ describe('hide / show keeps position', () => {
     expect(shown.rev).toBe(l.rev + 2)
   })
 
+  test('keepSize: showing a hidden slot keeps its column override', () => {
+    const l = resizeColumns(layout([[['terminal']], [['browser']]]), {
+      'c-browser': { unit: 'px', value: 321 }
+    })
+    const hidden = setSlotHidden(l, 's-browser', true)
+    const shown = setSlotHidden(hidden, 's-browser', false, { keepSize: true })
+    expect(shown.columns[1].slots[0].hidden).toBeUndefined()
+    expect(shown.columns[1].sizeOverride).toEqual({ unit: 'px', value: 321 })
+  })
+
   test('showing an already visible slot keeps its override', () => {
     const l = resizeColumns(layout([[['terminal']]]), { 'c-terminal': { unit: 'fr', value: 2 } })
     expect(setSlotHidden(l, 's-terminal', false).columns[0].sizeOverride).toEqual({
