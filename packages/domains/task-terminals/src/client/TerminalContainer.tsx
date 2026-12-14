@@ -83,6 +83,8 @@ interface TerminalContainerProps {
   onOpenTask?: (taskRef: string) => void
   /** Unlink the task's worktree whose folder is gone, then start its agent anew. */
   onUnlinkWorktree?: () => Promise<void>
+  /** The task has a worktree: unlink it, restarting nothing (a chat folder move's Unlink). */
+  onUnlinkWorktreeKeepAgent?: () => Promise<void>
   onMainReset?: () => void
   /**
    * The main agent's conversation moves to its chat ↔ terminal partner
@@ -190,6 +192,7 @@ export const TerminalContainer = forwardRef<TerminalContainerHandle, TerminalCon
       onOpenArtifact,
       onOpenTask,
       onUnlinkWorktree,
+      onUnlinkWorktreeKeepAgent,
       onMainReset,
       onMainHandoff,
       onSwitchSession,
@@ -946,6 +949,7 @@ export const TerminalContainer = forwardRef<TerminalContainerHandle, TerminalCon
                       onOpenArtifact={onOpenArtifact}
                       onOpenTask={onOpenTask}
                       onUnlinkWorktree={onUnlinkWorktree}
+                      onUnlinkWorktreeKeepAgent={onUnlinkWorktreeKeepAgent}
                     />
                   </div>
                 )

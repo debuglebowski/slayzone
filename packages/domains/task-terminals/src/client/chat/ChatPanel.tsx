@@ -153,6 +153,8 @@ export interface ChatPanelProps {
   onOpenTask?: (taskRef: string) => void
   /** The task's worktree folder is gone: unlink it and start the agent anew (the card's button). */
   onUnlinkWorktree?: () => Promise<void>
+  /** The task has a worktree: unlink it, restarting nothing (the folder-move card's Unlink). */
+  onUnlinkWorktreeKeepAgent?: () => Promise<void>
   /**
    * From `terminal_tabs.agent_state`: how this tab's agent last ended. With the
    * startup mode it decides whether chat.start runs after hydrate (see
@@ -222,6 +224,7 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
       onOpenArtifact,
       onOpenTask,
       onUnlinkWorktree,
+      onUnlinkWorktreeKeepAgent,
       agentState,
       isMain,
       isTemporary,
@@ -1358,6 +1361,20 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
                                           )
                                         })
                                     }
+                                    {...(onUnlinkWorktreeKeepAgent
+                                      ? {
+                                          worktree: {
+                                            onUnlink: () =>
+                                              onUnlinkWorktreeKeepAgent().catch(
+                                                (error: unknown) => {
+                                                  toast(
+                                                    `Couldn't unlink the worktree: ${error instanceof Error ? error.message : String(error)}`
+                                                  )
+                                                }
+                                              )
+                                          }
+                                        }
+                                      : {})}
                                   />
                                   {/* Collapsed, side by side; an opened one takes the row. */}
                                   <div className="flex flex-wrap items-start gap-x-2">

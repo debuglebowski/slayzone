@@ -69,6 +69,7 @@ interface TerminalSplitGroupProps {
   onOpenArtifact?: (artifactId: string) => void
   onOpenTask?: (taskRef: string) => void
   onUnlinkWorktree?: () => Promise<void>
+  onUnlinkWorktreeKeepAgent?: () => Promise<void>
 }
 
 export const TerminalSplitGroup = forwardRef<TerminalSplitGroupHandle, TerminalSplitGroupProps>(
@@ -84,7 +85,8 @@ export const TerminalSplitGroup = forwardRef<TerminalSplitGroupHandle, TerminalS
       onOpenFile,
       onOpenArtifact,
       onOpenTask,
-      onUnlinkWorktree
+      onUnlinkWorktree,
+      onUnlinkWorktreeKeepAgent
     },
     ref
   ) {
@@ -188,6 +190,7 @@ export const TerminalSplitGroup = forwardRef<TerminalSplitGroupHandle, TerminalS
             onOpenArtifact={onOpenArtifact}
             onOpenTask={onOpenTask}
             onUnlinkWorktree={onUnlinkWorktree}
+            onUnlinkWorktreeKeepAgent={onUnlinkWorktreeKeepAgent}
             agentState={pane.tab.agentState}
             isMain={pane.tab.isMain}
             isTemporary={pane.isTemporary}
