@@ -482,7 +482,7 @@ export async function getModeDefaultFlags(
   return fallback ? (fallback.defaultFlags ?? '') : undefined
 }
 
-/** Kill PTY only — used for soft-delete (preserves worktree for undo) */
+/** Kill the task's PTYs only — delete (its folders go with the erasure) and `cleanupTaskFull`. */
 export function cleanupTaskImmediate(taskId: string): void {
   runtimeAdapters.killPtysByTaskId(taskId)
 }

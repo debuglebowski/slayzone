@@ -136,7 +136,8 @@ export {
   warmCapacityChanged,
   reserveWarmTaskId,
   teardownAllWarm,
-  unadoptedWarmAgent
+  unadoptedWarmAgent,
+  warmAgentsByTaskIdPrefix
 } from './runtime/warm-process-manager'
 export {
   onTaskReachedTerminal,

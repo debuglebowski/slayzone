@@ -11,9 +11,19 @@ import { closeTab, listOpenTabs, openTab, reorderTabs } from './open-tabs-store'
  * that user's other clients to read it again. Which tab is ACTIVE stays on each
  * client: two screens show two tasks.
  */
-type OpenTabsEvents = { changed: [user: string] }
+type OpenTabsEvents = { changed: [user: string]; closed: [taskId: string] }
 const openTabsEvents = new TypedEmitter<OpenTabsEvents>()
 openTabsEvents.setMaxListeners(0)
+
+/**
+ * A user's tab of `taskId` was closed on this hub (a real close: it was open). Other
+ * users may still have it open. For the hub's own policies on what a closed tab ends
+ * (a temporary task's agents). Returns the unsubscribe.
+ */
+export function onOpenTabClosed(listener: (taskId: string) => void): () => void {
+  openTabsEvents.on('closed', listener)
+  return () => openTabsEvents.off('closed', listener)
+}
 
 /** The user from the verified connection; '' on a hub without login. */
 const userOf = (ctx: TrpcContext): string => ctx.principal?.userId ?? ''
@@ -32,7 +42,9 @@ export const openTabsRouter = router({
   }),
 
   close: publicProcedure.input(taskInput).mutation(async ({ ctx, input }) => {
-    changed(ctx, await closeTab(ctx.db, userOf(ctx), input.taskId))
+    const didClose = await closeTab(ctx.db, userOf(ctx), input.taskId)
+    changed(ctx, didClose)
+    if (didClose) openTabsEvents.emit('closed', input.taskId)
   }),
 
   reorder: publicProcedure

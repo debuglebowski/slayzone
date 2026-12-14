@@ -172,6 +172,7 @@ export {
   reserveWarmTaskId,
   teardownAllWarm,
   unadoptedWarmAgent,
+  warmAgentsByTaskIdPrefix,
   type WarmPoolDataOps
 } from './runtime/warm-process-manager'
 export {

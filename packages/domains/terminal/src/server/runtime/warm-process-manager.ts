@@ -517,6 +517,23 @@ export function unadoptedWarmAgent(
   }
 }
 
+/**
+ * The not-yet-adopted warm agents whose task id starts with `prefix` (at most 2: one,
+ * or proof of an ambiguity). For a lookup of a task that does not exist: an id read
+ * off a running agent (`SLAYZONE_TASK_ID`, `ps`) may be a warm agent's, whose task is
+ * only created when one takes it — so "not found" can say what it is instead.
+ */
+export function warmAgentsByTaskIdPrefix(
+  prefix: string
+): { taskId: string; projectId: string; state: WarmHandle['state'] }[] {
+  if (!prefix) return []
+  const handles = [...warm.values(), ...[...reserved.values()].map((r) => r.handle)]
+  return handles
+    .filter((h) => h.taskId.startsWith(prefix))
+    .slice(0, 2)
+    .map((h) => ({ taskId: h.taskId, projectId: h.projectId, state: h.state }))
+}
+
 /** Test/diagnostic hook: current warm state per project. */
 export function getWarmStatus(): Record<string, WarmHandle['state']> {
   const out: Record<string, WarmHandle['state']> = {}

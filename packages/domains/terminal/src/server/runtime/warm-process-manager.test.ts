@@ -14,6 +14,7 @@ import {
   claimWarmShell,
   reserveWarmTaskId,
   unadoptedWarmAgent,
+  warmAgentsByTaskIdPrefix,
   teardownAllWarm,
   getWarmStatus,
   reapOrphanWarms,
@@ -287,6 +288,18 @@ test('warm agent boots with its own reserved task id — never a session id', as
   expect(agent?.projectId).toBe('p1')
   expect(agent?.computerId).toBe('computer-1')
   expect(UUID.test(agent?.sessionId ?? '')).toBe(true)
+})
+
+test('a warm agent is found by a prefix of its task id (slay tasks view on a warm id)', async () => {
+  init()
+  setProjectTabCounts(1, { p1: 1 })
+  await settle()
+  const taskId = lastSpawn()!.env.SLAYZONE_TASK_ID!
+  expect(warmAgentsByTaskIdPrefix(taskId.slice(0, 8))).toEqual([
+    { taskId, projectId: 'p1', state: 'ready' }
+  ])
+  expect(warmAgentsByTaskIdPrefix('not-a-warm-id')).toEqual([])
+  expect(warmAgentsByTaskIdPrefix('')).toEqual([])
 })
 
 test('the pooled row is recorded BEFORE the agent is asked to boot', async () => {

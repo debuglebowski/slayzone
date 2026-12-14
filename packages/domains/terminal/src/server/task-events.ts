@@ -7,7 +7,8 @@
  * Default is a no-op so the server package works headless until then.
  *
  * Callers: a task reaching a terminal status (`onTaskReachedTerminal`, e.g.
- * integrations sync) and closing a scratch terminal's tab (`pty.killTask`). The
+ * integrations sync), closing a scratch terminal's tab (`pty.killTask`) and the
+ * hub when a scratch task's last open tab closed (`apps/hub/src/scratch-agent-stop.ts`). The
  * task itself and its saved conversations are never touched.
  */
 type TaskAgentsStopper = (taskId: string) => void | Promise<void>

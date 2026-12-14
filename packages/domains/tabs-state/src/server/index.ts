@@ -1,4 +1,9 @@
-export { openTabsRouter, type OpenTabsRouter, type OpenTabsMounts } from './router'
+export {
+  onOpenTabClosed,
+  openTabsRouter,
+  type OpenTabsRouter,
+  type OpenTabsMounts
+} from './router'
 export {
   adoptLegacyOpenTabs,
   listOpenTabs,

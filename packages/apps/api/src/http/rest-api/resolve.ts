@@ -1,5 +1,6 @@
 import type { SlayzoneDb } from '@slayzone/platform'
 import { projectNotInTransitSql } from '@slayzone/projects/server'
+import { warmAgentsByTaskIdPrefix } from '@slayzone/terminal/hub'
 import { matchProjectRefIn, ownedRowsClause, visibleRowsOf } from '../owner-scope'
 
 /**
@@ -69,7 +70,10 @@ export async function resolveByIdPrefix<T extends { id: string }>(
     [prefix, ...owned.params]
   )
   const rows = (await visibleRowsOf(table, candidates)).slice(0, 2)
-  if (rows.length === 0) return { status: 404, error: `${entity} not found: ${prefix}` }
+  if (rows.length === 0) {
+    const warm = table === 'tasks' ? await warmAgentNote(db, prefix) : ''
+    return { status: 404, error: `${entity} not found: ${prefix}${warm}` }
+  }
   if (rows.length > 1) {
     return {
       status: 400,
@@ -77,6 +81,27 @@ export async function resolveByIdPrefix<T extends { id: string }>(
     }
   }
   return { row: rows[0] }
+}
+
+/**
+ * When `prefix` names no task but does name a warm agent of the pool (one pre-started
+ * per project, booted with the id its task will get once a new task takes it), what
+ * to add to "not found": an id read off a running agent then explains itself. Only
+ * for a project the caller sees; '' otherwise.
+ */
+async function warmAgentNote(db: SlayzoneDb, prefix: string): Promise<string> {
+  const agents = warmAgentsByTaskIdPrefix(prefix)
+  if (agents.length !== 1) return ''
+  const owned = await ownedRowsClause('projects')
+  const project = await db.get<{ name: string }>(
+    `SELECT name FROM projects WHERE id = ?${owned.sql}`,
+    [agents[0].projectId, ...owned.params]
+  )
+  if (!project) return ''
+  return (
+    `. It is a warm agent: pre-started for the next new task in project "${project.name}". ` +
+    'Its task exists once a new task takes it.'
+  )
 }
 
 export interface ResolvedProject {

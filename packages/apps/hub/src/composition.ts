@@ -109,6 +109,7 @@ import { createHubSlackApp } from './slack-app'
 import { createAttentionPush, createExpoPushClient } from '@slayzone/push/server'
 import { createChatCompaction } from './chat-compaction'
 import { wireTerminalDisposal } from './terminal-disposal'
+import { wireScratchAgentStop } from './scratch-agent-stop'
 import {
   createComputerChatMaintenance,
   createComputerChatCommandBarrier
@@ -1282,6 +1283,8 @@ export function composeServer(opts: {
   const ptyOps = createPtyOps(db, sessionStore)
   setPtyDeps({ ops: ptyOps, events: ptyEvents })
   wireTerminalDisposal(db, ptyOps)
+  // A temporary task's last open tab closed → its agents stop (whichever client closed it).
+  wireScratchAgentStop(db, { stopTaskAgents })
 
   // `terminal_tabs.agent_state` recorder — wired HERE for the same reason as
   // `wireIdleClose` below: the pty/chat runtimes live in THIS process, so the
