@@ -8,3 +8,4 @@ export {
   type SlackService
 } from './service'
 export { parseSlackCommand, type SlackCommand } from './commands'
+export { slackRunChatMode } from './run-mode'

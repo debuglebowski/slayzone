@@ -6,10 +6,15 @@ import type { SlayzoneDb } from '@slayzone/platform'
 import { hubIntegrationsEnabled } from '@slayzone/platform/hub-switch-refusal'
 import { runWithSecurityContext } from '@slayzone/platform/security-log'
 import { readEffectiveSettingValue } from '@slayzone/settings-core/server'
-import { createSlackService, type SlackService } from '@slayzone/slack/server'
+import { createSlackService, slackRunChatMode, type SlackService } from '@slayzone/slack/server'
 import { createTaskOp } from '@slayzone/task/server'
-import type { TasksChange } from '@slayzone/task-contracts'
-import { chatAgentIdForTerminal, isChatSupported } from '@slayzone/terminal-contracts'
+import type { ProviderConfig, TasksChange } from '@slayzone/task-contracts'
+import {
+  chatAgentIdForTerminal,
+  defaultChatModeSettingKey,
+  isChatSupported,
+  resolveDefaultChatMode
+} from '@slayzone/terminal-contracts'
 import type { EventEmitter } from 'node:events'
 
 /**
@@ -37,6 +42,34 @@ export function createHubSlackApp(deps: {
   const { db } = deps
   const asUser = <T>(userId: string, fn: () => Promise<T>): Promise<T> =>
     runWithSecurityContext({ actor: userId, ip: null, route: 'slack' }, fn)
+
+  /**
+   * A run's chat starts in the mode `slackRunChatMode` allows (never bypass): written
+   * as the chat's starting value, which its computer takes when it first starts it.
+   * The task is new and not opened, so no computer holds its chat yet and no warm
+   * agent was booted for it (`openAfterCreate` unset).
+   */
+  async function setRunChatMode(
+    task: { id: string; project_id: string; provider_config: ProviderConfig },
+    agentId: string
+  ): Promise<void> {
+    const entry = task.provider_config[agentId] ?? {}
+    const start =
+      typeof entry.chatMode === 'string'
+        ? entry.chatMode
+        : resolveDefaultChatMode(
+            agentId,
+            await readEffectiveSettingValue(db, defaultChatModeSettingKey(agentId), task.project_id)
+          )
+    const config = {
+      ...task.provider_config,
+      [agentId]: { ...entry, chatMode: slackRunChatMode(agentId, start) }
+    }
+    await db.run('UPDATE tasks SET provider_config = ? WHERE id = ?', [
+      JSON.stringify(config),
+      task.id
+    ])
+  }
 
   return createSlackService({
     db,
@@ -86,6 +119,7 @@ export function createHubSlackApp(deps: {
         )
       )
       if (!task) throw new Error('The task could not be created.')
+      if (input.temporary && input.agentId) await setRunChatMode(task, input.agentId)
       return { id: task.id, title: task.title }
     },
     async runAgentId(projectId) {

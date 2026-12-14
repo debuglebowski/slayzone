@@ -414,6 +414,7 @@ run_harness packages/domains/push/src/server/attention-push.test.ts
 run_harness packages/domains/push/src/server/expo-client.test.ts
 run_harness packages/domains/slack/src/manifest.test.ts
 run_harness packages/domains/slack/src/server/commands.test.ts
+run_harness packages/domains/slack/src/server/run-mode.test.ts
 run_harness packages/domains/slack/src/server/markup.test.ts
 run_harness packages/domains/slack/src/server/socket-mode.test.ts
 run_harness packages/domains/slack/src/server/web-api.test.ts

@@ -31,8 +31,11 @@ The app runs only on a hub with sign-in (`SLAYZONE_HUB_REQUIRE_LOGIN=1`). On a h
 without it, everyone in the Slack workspace would act as its owner, so it refuses and
 Settings says why. It also stays off where integrations are off.
 
-A run's agent starts with the user's own chat settings (agent, model, permission mode),
-as if they had started it in the app.
+A run's agent starts with the user's own chat settings (agent, model), but never in
+bypass mode: nobody watches it, and its prompt holds the thread, which anyone in the
+channel can write. A Claude agent runs in auto mode (it reviews each action and refuses
+risky ones). A Codex agent keeps its starting mode, with full access lowered to
+auto-accept edits.
 
 ## Set it up
 
