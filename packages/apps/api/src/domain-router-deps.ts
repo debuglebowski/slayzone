@@ -22,7 +22,7 @@ import { setHostCapabilitiesDeps } from '@slayzone/host-capabilities/server'
 import { setUsageRouterDeps } from '@slayzone/terminal/hub'
 import { setAgentPanelsRouterDeps } from '@slayzone/agent-panels/server'
 import { setUsageAnalyticsRouterDeps } from '@slayzone/usage-analytics/server'
-import { setComputersRouterDeps } from '@slayzone/computers/server'
+import { recordedProjectRoot, setComputersRouterDeps } from '@slayzone/computers/server'
 import { setExportImportOpsFactory } from '@slayzone/settings/server'
 import { createAccessScope, invalidateAccessCache } from './access'
 import { filterManagedComputers, mayManageComputer } from './computer-access'
@@ -78,6 +78,17 @@ setProjectsRouterDeps({
 // `worktrees` seam, since worktrees does not otherwise reach into file-editor's state.
 setWorktreesRouterDeps({
   getWorkspace: () => getWorkspaceDeps(),
+  // A project's folder is per computer (`project_placements`). No computer (a host
+  // without a gateway: the fork sidecar, tests): the hub's own folder for it, as the
+  // task runtime's unwired `projectRootForTask` reads it.
+  projectRootOn: async (db, projectId, computerId) =>
+    computerId
+      ? recordedProjectRoot(db, projectId, computerId)
+      : ((
+          await db.get<{ path: string | null }>('SELECT path FROM projects WHERE id = ?', [
+            projectId
+          ])
+        )?.path ?? null),
   shellOpenPath: (absPath) => getAppDeps().shellOpenPath(absPath)
 })
 

@@ -404,7 +404,9 @@ export interface TaskPanels {
   useProjectRepos: (
     projectPath: string | null,
     taskBoundPath: string | null,
-    projectId?: string
+    projectId?: string,
+    /** A task's page: scanned on the task's computer, not the project's. */
+    taskId?: string
   ) => {
     repos: readonly DetectedRepo[]
     /** The list answered (or failed), or there is no project to list. */
@@ -412,9 +414,14 @@ export interface TaskPanels {
   }
   /**
    * Child repos of a project directory, discovered on the machine that owns it
-   * (`projectId` routes the scan there). Empty while `projectPath` is null.
+   * (`taskId` routes the scan to the task's computer, else `projectId` to the
+   * project's). Empty while `projectPath` is null.
    */
-  useDetectedRepos: (projectPath: string | null, projectId?: string) => DetectedRepo[]
+  useDetectedRepos: (
+    projectPath: string | null,
+    projectId?: string,
+    taskId?: string
+  ) => DetectedRepo[]
   /**
    * The task's pull request in its title row (state, number, review, checks): its
    * `pr_url`, else the PR of its branch. Renders nothing while the task has none.
@@ -465,15 +472,17 @@ export function useTaskArtifacts(taskId: string | null | undefined): { artifacts
 export function useTaskProjectRepos(
   projectPath: string | null,
   taskBoundPath: string | null,
-  projectId?: string
+  projectId?: string,
+  taskId?: string
 ): ReturnType<TaskPanels['useProjectRepos']> {
-  return getTaskPanels().useProjectRepos(projectPath, taskBoundPath, projectId)
+  return getTaskPanels().useProjectRepos(projectPath, taskBoundPath, projectId, taskId)
 }
 
 /** The injected `useDetectedRepos` (fixed for the app's lifetime — see registerTaskPanels). */
 export function useTaskDetectedRepos(
   projectPath: string | null,
-  projectId?: string
+  projectId?: string,
+  taskId?: string
 ): DetectedRepo[] {
-  return getTaskPanels().useDetectedRepos(projectPath, projectId)
+  return getTaskPanels().useDetectedRepos(projectPath, projectId, taskId)
 }

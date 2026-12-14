@@ -40,7 +40,9 @@ const OLD_TREE: IgnoredFileNode[] = [
 beforeAll(() => {
   setWorktreesRouterDeps({
     getWorkspace: () => ({ fs: {} as never, resolveComputer: async () => 'computer-1' }),
-    shellOpenPath: async () => ''
+    shellOpenPath: async () => '',
+
+    projectRootOn: async () => null
   })
   setGitOpTransport({
     supports: (computerId, feature) =>

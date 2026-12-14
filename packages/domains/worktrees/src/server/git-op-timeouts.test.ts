@@ -16,7 +16,9 @@ const sent: Array<{ op: string; timeoutMs: number | undefined; target: unknown }
 beforeAll(() => {
   setWorktreesRouterDeps({
     getWorkspace: () => ({ fs: {} as never, resolveComputer: async () => 'c1' }),
-    shellOpenPath: async () => ''
+    shellOpenPath: async () => '',
+
+    projectRootOn: async () => null
   })
   setGitOpTransport({
     request: async (_computerId, params, timeoutMs, target) => {

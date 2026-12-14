@@ -4,6 +4,7 @@
 // most of them), so api wires this seam at load and each member reads its registry
 // live on every call (`api/src/domain-router-deps.ts`).
 import type { WorkspaceFsAdapters } from '@slayzone/file-editor/server'
+import type { DiscoveryRootDeps } from './repo-discovery-root'
 
 /** Which machine a workspace path belongs to, as a pty spawn resolves it. */
 export type WorktreesComputerTarget = {
@@ -23,6 +24,12 @@ export type WorktreesRouterDeps = {
     fs: WorkspaceFsAdapters
     resolveComputer: (target: WorktreesComputerTarget) => Promise<string | null>
   }
+  /**
+   * The project's folder on a computer (its usable placement); computer null — a host
+   * with no computers — the hub's own folder for it. Repo discovery reads it for the
+   * computer it routes to, so path and computer come from one resolution.
+   */
+  projectRootOn: DiscoveryRootDeps['projectRootOn']
   /** Electron shell op (host-only), over the capability bridge. */
   shellOpenPath: (absPath: string) => Promise<string>
 }
