@@ -1,6 +1,12 @@
 /** Slay Mode's panels as a layout: switched on and off, checked when read. */
 import { describe, expect, it } from 'vitest'
-import { findTab, joinTab, mergeInto, type TaskLayout } from '@slayzone/task-contracts'
+import {
+  findTab,
+  joinTab,
+  mergeInto,
+  resizeColumns,
+  type TaskLayout
+} from '@slayzone/task-contracts'
 import {
   DEFAULT_SLAY_MODE_LAYOUT,
   hideSlayModePanel,
@@ -48,6 +54,21 @@ describe('Slay Mode layout', () => {
     expect(slayModePanelsOnScreen(alone)).toEqual(['task'])
     expect(toggleSlayModePanel(alone, 'task')).toBe(alone)
     expect(hideSlayModePanel(alone, 'task')).toBe(alone)
+  })
+
+  it('a panel switched off and on again keeps its dragged width', () => {
+    const dragged = resizeColumns(DEFAULT_SLAY_MODE_LAYOUT, {
+      [id('agent')]: { unit: 'px', value: 560 }
+    })
+    const width = (l: TaskLayout) => l.columns.find((c) => c.id === id('agent'))!.sizeOverride
+    const off = toggleSlayModePanel(dragged, 'agent')
+    expect(width(off)).toEqual({ unit: 'px', value: 560 })
+    expect(width(toggleSlayModePanel(off, 'agent'))).toEqual({ unit: 'px', value: 560 })
+    expect(width(showSlayModePanel(off, 'agent'))).toEqual({ unit: 'px', value: 560 })
+    expect(width(parseSlayModeLayout(JSON.parse(JSON.stringify(off)))!)).toEqual({
+      unit: 'px',
+      value: 560
+    })
   })
 
   it('a panel stacked behind another comes to the front, then goes off', () => {
