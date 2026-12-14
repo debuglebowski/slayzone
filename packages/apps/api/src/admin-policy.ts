@@ -522,6 +522,8 @@ export const TRPC_ADMIN_POLICY: Record<string, AccessClass> = {
   'controls.set': 'user',
   'timeline.lanes': 'user',
   'reviews.list': 'user',
+  'reviews.ghComputers': 'user',
+  'reviews.setGhComputer': 'user',
   'reviews.projectRepos': 'user',
   'reviews.taskLinks': 'user',
   'hub.describe': 'open',

@@ -359,6 +359,18 @@ export interface HubComputerGateway {
   listUsableComputers(): ComputerDescriptor[]
   /** {@link listUsableComputers} for one computer. */
   isComputerUsable(computerId: string): boolean
+  /**
+   * The connected computer answered "unknown method" to `method` on this connection
+   * (its SlayZone is older than this hub): asking again fails at once until it
+   * reconnects. False when not connected or not known.
+   */
+  lacksMethod(computerId: string, method: string): boolean
+  /**
+   * The connected computer said in its handshake that an update is pending: its old
+   * session host still runs work, and only maintenance methods are served until it is
+   * replaced (a new connection). False when not connected.
+   */
+  isUpdatePending(computerId: string): boolean
   readonly events: TypedEventEmitter<ComputerGatewayEvents>
   /**
    * Drop one computer's connection now and reject its in-flight requests — for a
@@ -418,6 +430,13 @@ interface ComputerConnection {
   liveness: 'usable' | 'recovering' | 'stale'
   probe: Promise<unknown> | null
   slowRequests: Map<string, number>
+  /**
+   * Methods this connection's computer answered "unknown method" to, with the code it
+   * used. Fixed for the connection's life: its connector is bound to one session host,
+   * and a replaced host brings a new connector — a new connection. Asked again, they
+   * fail at once ({@link ComputerUpdatePendingError}) instead of a round trip per poll.
+   */
+  lackedMethods: Map<string, number>
   /** Why the socket is closing, when the gateway knows better than "it closed". */
   closeReason: string | null
   /** When it authenticated (wall clock), for how long a dropped connection had lasted. */
@@ -1299,6 +1318,7 @@ export function createHubComputerGateway(options: HubComputerGatewayOptions): Hu
       liveness: 'usable',
       probe: null,
       slowRequests: new Map(),
+      lackedMethods: new Map(),
       closeReason: null,
       connectedAt: null,
       closeCode: null,
@@ -1447,6 +1467,12 @@ export function createHubComputerGateway(options: HubComputerGatewayOptions): Hu
         audit('failure', err)
         return Promise.reject(err)
       }
+      const lackedCode = conn.lackedMethods.get(method)
+      if (lackedCode !== undefined) {
+        const err = new ComputerUpdatePendingError(method, lackedCode, conn.descriptor?.version)
+        audit('failure', err)
+        return Promise.reject(err)
+      }
       // Who asked, for the computer's local request log (T-27). Same context the
       // audit line above reads; none = the hub acting on its own behalf.
       const ctx = currentSecurityContext()
@@ -1486,8 +1512,10 @@ export function createHubComputerGateway(options: HubComputerGatewayOptions): Hu
               limitBytes: data.limitBytes ?? null
             })
           }
-          if (isUnknownMethodAnswer(err, method))
+          if (isUnknownMethodAnswer(err, method)) {
+            conn.lackedMethods.set(method, err.code)
             throw new ComputerUpdatePendingError(method, err.code, conn.descriptor?.version)
+          }
           throw err
         })
         .finally(() => {
@@ -1553,6 +1581,12 @@ export function createHubComputerGateway(options: HubComputerGatewayOptions): Hu
     isComputerUsable(computerId: string): boolean {
       const conn = byComputerId.get(computerId)
       return conn !== undefined && isUsable(conn)
+    },
+    lacksMethod(computerId: string, method: string): boolean {
+      return byComputerId.get(computerId)?.lackedMethods.has(method) ?? false
+    },
+    isUpdatePending(computerId: string): boolean {
+      return byComputerId.get(computerId)?.descriptor?.chatRuntimeReady === false
     },
     disconnect(computerId: string, reason: string): boolean {
       const conn = byComputerId.get(computerId)

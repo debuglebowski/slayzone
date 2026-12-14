@@ -104,7 +104,10 @@ export async function runGhPerTask<R>(
         : await deps.projectRootForTask(task.id, task.projectId)
       return await work(task, cwd ?? null, (args) =>
         inPathScopeOf(deps.db, { taskId: task.id }, 'worktrees.prMergeDone', () =>
-          spawnGh(args, { cwd: cwd ?? undefined, timeout: GH_TIMEOUT_MS })
+          // The hub's own sweep: a background read, refused at once while this
+          // computer's gh is known not signed in (gh-health.ts) — the task's
+          // `{ error }`, as for a computer that is gone.
+          spawnGh(args, { cwd: cwd ?? undefined, timeout: GH_TIMEOUT_MS, background: true })
         )
       )
     } catch (error) {

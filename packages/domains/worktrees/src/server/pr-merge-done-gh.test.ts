@@ -15,6 +15,7 @@ for (const id of ['linked', 'linked-wt', 'branch', 'offline', 'fails', 'throws']
 interface Call {
   args: string[]
   cwd?: string
+  background?: boolean
   scope: unknown
   actor: string | null | undefined
 }
@@ -43,6 +44,7 @@ beforeEach(() => {
     calls.push({
       args,
       cwd: opts.cwd,
+      background: opts.background,
       scope: currentPathScope(),
       actor: currentSecurityContext()?.actor
     })
@@ -82,6 +84,13 @@ const t = (id: string, over: Partial<PrWatchTask> = {}): PrWatchTask => ({
 const FIELDS = 'url,number,state,mergedAt,isDraft,reviewDecision,createdAt'
 
 describe('observeTaskPrs', () => {
+  it("the watcher's gh calls are background reads (skipped while that gh is signed out)", async () => {
+    calls.length = 0
+    await observeTaskPrs([t('branch')], deps)
+    expect(calls.map((c) => c.background)).toEqual([true])
+    calls.length = 0
+  })
+
   it('reads a PR without a review decision or open time as none / unknown', async () => {
     answer = () => ({
       status: 0,
@@ -120,6 +129,7 @@ describe('observeTaskPrs', () => {
       {
         args: ['pr', 'view', url, '--json', FIELDS],
         cwd: '/home/p1',
+        background: true,
         scope: expect.objectContaining({ kind: 'task', taskId: 'linked', projectId: 'p1' }),
         // The hub's own work, never the request that triggered it.
         actor: null

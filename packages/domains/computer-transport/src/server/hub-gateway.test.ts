@@ -362,6 +362,64 @@ describe('hub → computer requests', () => {
     expect((err as Error).message).not.toMatch(/^unimplemented/)
   })
 
+  // A connection's methods never change: its connector is bound to one session host
+  // (a replaced host brings a new connector, so a new connection). A method it said it
+  // lacks fails at once on that connection — no round trip per poll (gh.account was
+  // asked every 2 min of a computer that could never answer it) — until it reconnects.
+  it('a method the computer lacks is not asked again on that connection; a reconnect clears it', async () => {
+    const hub = await startHub()
+    const store = createMemoryCredentialStore()
+    const asked: string[] = []
+    const lacking = (method: string) => {
+      asked.push(method)
+      if (method === 'gh.account')
+        throw new RpcError(ComputerTransportErrorCodes.unimplemented, `unimplemented: ${method}`)
+      return { ok: true }
+    }
+    const first = makeDialer(hub.url, { credentialStore: store, onHubRequest: lacking })
+    first.start()
+    await first.events.once('connected')
+    const call = (method: string) =>
+      hub.gateway.request('computer-1', method, {}).then(
+        () => null,
+        (e: unknown) => e
+      )
+
+    expect(await call('gh.account')).toBeInstanceOf(ComputerUpdatePendingError)
+    expect(hub.gateway.lacksMethod('computer-1', 'gh.account')).toBe(true)
+    const again = await call('gh.account')
+    expect(again).toBeInstanceOf(ComputerUpdatePendingError)
+    expect((again as RpcError).code).toBe(ComputerTransportErrorCodes.unimplemented)
+    expect(asked, 'asked once').toEqual(['gh.account'])
+    expect(await call('pty.list'), 'other methods still go').toBeNull()
+    expect(asked).toEqual(['gh.account', 'pty.list'])
+
+    const disconnected = hub.gateway.events.once('computer-disconnected')
+    await first.stop()
+    await disconnected
+    const updated = makeDialer(hub.url, {
+      credentialStore: store,
+      onHubRequest: (method) => {
+        asked.push(method)
+        return { ok: true }
+      }
+    })
+    updated.start()
+    await updated.events.once('connected')
+    expect(hub.gateway.lacksMethod('computer-1', 'gh.account')).toBe(false)
+    expect(await call('gh.account')).toBeNull()
+    expect(asked).toEqual(['gh.account', 'pty.list', 'gh.account'])
+  })
+
+  it('an update pending: the handshake said only maintenance works (until it reconnects)', async () => {
+    const hub = await startHub()
+    const dialer = makeDialer(hub.url, { identity: { ...IDENTITY, chatRuntimeReady: false } })
+    dialer.start()
+    await dialer.events.once('connected')
+    expect(hub.gateway.isUpdatePending('computer-1')).toBe(true)
+    expect(hub.gateway.isUpdatePending('computer-2'), 'not connected: not known').toBe(false)
+  })
+
   it('another -32001 (not an unknown method) is left as is', async () => {
     const hub = await startHub()
     const dialer = makeDialer(hub.url, {

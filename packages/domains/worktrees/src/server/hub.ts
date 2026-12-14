@@ -28,6 +28,8 @@ export {
   type GhAccountRoute,
   type GhAccountComputer
 } from './gh-cli'
+// What the hub knows of each computer's gh sign-in (background reads skip a signed-out one).
+export { runGhChecked, clearGhHealth } from './gh-health'
 // The review inbox (account-level: my PRs across GitHub, repos, task links).
 export { reviewsRouter, type ReviewsRouter, type ReviewsMounts } from './reviews-router'
 export {

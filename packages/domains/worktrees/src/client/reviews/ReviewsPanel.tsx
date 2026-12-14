@@ -62,7 +62,8 @@ import {
   useReviewSelection
 } from './selection'
 import { useReviewActions } from './useReviewActions'
-import { useReviewPrs } from './useReviewPrs'
+import { useReviewPrs, type ReviewGhComputer } from './useReviewPrs'
+import { GhComputerPicker } from './GhComputerPicker'
 
 export interface ReviewsPanelProps {
   panelId: string
@@ -218,12 +219,16 @@ function HubNotes({
   )
 }
 
-/** "Only requests to me", and when GitHub last answered (via which computer), ↻. */
+/**
+ * "Only requests to me", and when GitHub last answered (via which computer — a picker
+ * per hub, GhComputerPicker), ↻.
+ */
 function SyncBar({
   onlyDirect,
   onOnlyDirect,
   synced,
-  computer,
+  computers,
+  hubLabel,
   refreshing,
   onRefresh,
   inline
@@ -231,7 +236,9 @@ function SyncBar({
   onlyDirect: boolean
   onOnlyDirect: (on: boolean) => void
   synced: string
-  computer: string | null
+  computers: ReviewGhComputer[]
+  /** A hub's label, for when several answered. */
+  hubLabel: (hubId: string) => string
   refreshing: boolean
   onRefresh: () => void
   inline?: boolean
@@ -255,10 +262,17 @@ function SyncBar({
         </Label>
       </div>
       <div className="flex min-w-0 items-center gap-1.5" data-testid="prs-synced">
-        <span className="truncate">
-          {synced}
-          {computer ? ` · via ${computer}` : ''}
-        </span>
+        <span className="shrink-0">{synced}</span>
+        {computers.map((c) => (
+          <span key={c.hubId} className="flex min-w-0 items-center gap-1">
+            <span aria-hidden>·</span>
+            <GhComputerPicker
+              computer={c}
+              hubLabel={computers.length > 1 ? hubLabel(c.hubId) : null}
+              onChanged={onRefresh}
+            />
+          </span>
+        ))}
         <button
           type="button"
           aria-label="Refresh"
@@ -310,6 +324,7 @@ export function ReviewsPanel({
 
   // A view of some projects asks their hubs; of all projects, every hub.
   const hubIdByProject = useHubOwnershipStore((s) => s.hubIdByProject)
+  const fed = useFederationOrNull()
   const data = useReviewPrs({ onlyDirect, hubIds: reviewHubIdsOf(projectIds, hubIdByProject) })
   const actions = useReviewActions(projects)
   const now = useNow(30_000)
@@ -580,7 +595,8 @@ export function ReviewsPanel({
       onlyDirect={onlyDirect}
       onOnlyDirect={(on) => setSettings({ onlyDirect: on ? true : undefined })}
       synced={syncedLabel(data.syncedAt, now)}
-      computer={data.computerName}
+      computers={data.ghComputers}
+      hubLabel={(hubId) => fed?.hubs.find((h) => h.id === hubId)?.label ?? 'A hub'}
       refreshing={refreshing}
       onRefresh={refresh}
     />
