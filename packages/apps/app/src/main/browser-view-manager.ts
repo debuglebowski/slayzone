@@ -19,9 +19,9 @@ import {
 const isTrustedPanelPartition = (partition: string): boolean =>
   partition === LOCAL_BROWSER_PARTITION || partition === WEB_PANEL_PARTITION
 
-/** Extensions are installed on the user's own browser session only. */
+/** Each extension host serves one of these user-owned browser sessions. */
 const usesExtensions = (entry: { partition: string }): boolean =>
-  entry.partition === LOCAL_BROWSER_PARTITION
+  entry.partition === LOCAL_BROWSER_PARTITION || entry.partition === LAUNCH_BROWSER_PARTITION
 import { EventEmitter } from 'node:events'
 import { recordDiagnosticEvent } from '@slayzone/diagnostics/server'
 import { clientEvents } from './client-events'
@@ -60,6 +60,11 @@ import {
   type BrowserLinkContextMenuAction
 } from './browser-link-context-menu'
 import { classifyBrowserViewKey } from './browser-view-keys'
+import {
+  isBrowserAccessibleContents,
+  isHumanSignInPartition,
+  isHumanSignInSession
+} from './human-sign-in-context'
 import { focusRestoreTarget, NavFocusGuard } from './browser-view-nav-focus-guard'
 import {
   isOutsideWindow,
@@ -73,6 +78,7 @@ import {
   BROWSER_CREATE_TASK_FROM_LINK_INSTALLED_KEY,
   buildBrowserCreateTaskFromLinkCaptureScript
 } from '../shared/browser-link-task-capture-script'
+import { LAUNCH_BROWSER_PARTITION } from '../shared/launch-browser'
 
 // Ensure the modified-link capture listener exists on every document swap.
 const MODIFIED_LINK_CAPTURE_SCRIPT = buildBrowserCreateTaskFromLinkCaptureScript(
@@ -179,6 +185,16 @@ export class BrowserViewManager {
   private mainWindow: BrowserWindow | null = null
   private sessionResolver: ((partition: string) => Electron.Session) | null = null
 
+  // A separate instance owns the launch browser. Its map is reachable only from
+  // primary-window launch IPC, so generic task methods cannot resolve its view IDs.
+  constructor(
+    private readonly launch?: { getSession: () => Electron.Session; events: EventEmitter }
+  ) {}
+
+  private get events(): EventEmitter {
+    return this.launch?.events ?? browserViewEvents
+  }
+
   /** How a partition becomes a configured session (validated by the host). */
   setSessionResolver(resolve: (partition: string) => Electron.Session): void {
     this.sessionResolver = resolve
@@ -235,15 +251,19 @@ export class BrowserViewManager {
     }
 
     const viewId = `bv-${++viewCounter}`
-    const partition = opts.partition || 'persist:browser-tabs'
+    const partition = this.launch
+      ? LAUNCH_BROWSER_PARTITION
+      : opts.partition || LOCAL_BROWSER_PARTITION
+    if (!this.launch && isHumanSignInPartition(partition)) return null
     // Validates the partition and sets its session up (marker header, network guard).
-    const viewSession = this.sessionResolver
-      ? this.sessionResolver(partition)
-      : session.fromPartition(partition)
+    const viewSession =
+      this.launch?.getSession() ??
+      (this.sessionResolver ? this.sessionResolver(partition) : session.fromPartition(partition))
+    if (isHumanSignInSession(viewSession) !== Boolean(this.launch)) return null
     const kind: ViewKind = opts.kind ?? 'browser-tab'
 
     // LRU eviction: enforce cap for single-device views (skip web-panel kind)
-    if (kind !== 'web-panel') {
+    if (kind !== 'web-panel' && !this.launch) {
       this.evictIfNeeded(opts.taskId)
     }
 
@@ -252,6 +272,7 @@ export class BrowserViewManager {
         sandbox: true,
         contextIsolation: true,
         nodeIntegration: false,
+        devTools: !this.launch,
         session: viewSession,
         preload: join(__dirname, '../preload/browser-chrome-preload.js')
       }
@@ -306,7 +327,7 @@ export class BrowserViewManager {
     // for a web contents of any other (an isolated tab, a remote hub's partition).
     if (kind !== 'web-panel' && usesExtensions(entry) && this.chromeExtensions && win) {
       this.chromeExtensions.addTab(view.webContents, win)
-      this.chromeExtensions.selectTab(view.webContents)
+      if (!this.launch) this.chromeExtensions.selectTab(view.webContents)
     }
 
     // Mirror initial handoff policy so main-process hardening listeners see it immediately
@@ -704,7 +725,7 @@ export class BrowserViewManager {
       // The panel shows the zoom (its ⋯ Zoom row) and remembers it for the site.
       const found = this.entryForWebContents(wc)
       if (!found) return
-      browserViewEvents.emit('event', {
+      this.events.emit('event', {
         viewId: found[0],
         type: 'zoom-changed',
         zoomPct: next,
@@ -790,9 +811,8 @@ export class BrowserViewManager {
    * missing did-navigate/dom-ready and stranding its loading overlay. */
   getStateSnapshot(viewId: string): BrowserViewEvent | null {
     const entry = this.views.get(viewId)
-    if (!entry) return null
-    const wc = entry.view.webContents
-    if (wc.isDestroyed()) return null
+    const wc = this.getWebContents(viewId)
+    if (!entry || !wc) return null
     return {
       viewId,
       type: 'state-snapshot',
@@ -855,6 +875,8 @@ export class BrowserViewManager {
   }> {
     const out: ReturnType<BrowserViewManager['listViews']> = []
     for (const [viewId, entry] of this.views) {
+      const contents = entry.view.webContents
+      if (!contents.isDestroyed() && !isBrowserAccessibleContents(contents)) continue
       const win =
         entry.currentWindow && !entry.currentWindow.isDestroyed()
           ? entry.currentWindow
@@ -868,7 +890,7 @@ export class BrowserViewManager {
       }
       let url = ''
       try {
-        url = entry.view.webContents.isDestroyed() ? '<destroyed>' : entry.view.webContents.getURL()
+        url = contents.isDestroyed() ? '<destroyed>' : contents.getURL()
       } catch {
         /* ignore */
       }
@@ -904,10 +926,21 @@ export class BrowserViewManager {
   getActiveWebContents(): Electron.WebContents | null {
     let best: ViewEntry | null = null
     for (const entry of this.views.values()) {
-      if (!entry.visible || entry.view.webContents.isDestroyed()) continue
+      if (!entry.visible || !isBrowserAccessibleContents(entry.view.webContents)) continue
       if (!best || entry.lastUsed > best.lastUsed) best = entry
     }
     return best?.view.webContents ?? null
+  }
+
+  getVisibleExtensionTab(viewId: string): {
+    window: BrowserWindow
+    tab: Electron.WebContents
+  } | null {
+    const entry = this.views.get(viewId)
+    if (!entry?.visible || this.allHidden || !usesExtensions(entry)) return null
+    const window = this.windowFor(entry)
+    const tab = this.getWebContents(viewId)
+    return window && !window.isDestroyed() && tab ? { window, tab } : null
   }
 
   /** Returns the ACTUAL native view bounds (what Electron is rendering), not the bookkeeping bounds. */
@@ -1049,7 +1082,7 @@ export class BrowserViewManager {
       source: payload.source
     }
 
-    browserViewEvents.emit('create-task-from-link', intent)
+    this.events.emit('create-task-from-link', intent)
     return true
   }
 
@@ -1083,7 +1116,7 @@ export class BrowserViewManager {
           // A tab opened from an isolated tab stays isolated.
           isolated: isIsolatedPartition(entry.partition)
         }
-        browserViewEvents.emit('event', newTabEvent)
+        this.events.emit('event', newTabEvent)
         return true
       }
       case 'copy-link':
@@ -1236,7 +1269,7 @@ export class BrowserViewManager {
         resolve(entry)
       })
     })
-    browserViewEvents.emit('event', {
+    this.events.emit('event', {
       viewId: sourceViewId,
       type: 'new-tab-request',
       url: details.url || 'about:blank',
@@ -1256,7 +1289,7 @@ export class BrowserViewManager {
     const found = this.entryForWebContents(wc)
     if (!found) return
     const [viewId, entry] = found
-    browserViewEvents.emit('event', {
+    this.events.emit('event', {
       viewId,
       type: 'select-tab-request',
       taskId: entry.taskId,
@@ -1269,7 +1302,7 @@ export class BrowserViewManager {
     const found = this.entryForWebContents(wc)
     if (!found) return
     const [viewId, entry] = found
-    browserViewEvents.emit('event', {
+    this.events.emit('event', {
       viewId,
       type: 'close-tab-request',
       taskId: entry.taskId,
@@ -1278,9 +1311,9 @@ export class BrowserViewManager {
   }
 
   private getWebContents(viewId: string): Electron.WebContents | null {
-    const entry = this.views.get(viewId)
-    if (!entry || entry.view.webContents.isDestroyed()) return null
-    return entry.view.webContents
+    const contents = this.views.get(viewId)?.view.webContents
+    if (this.launch) return contents && !contents.isDestroyed() ? contents : null
+    return isBrowserAccessibleContents(contents) ? contents : null
   }
 
   /** Resolves the BrowserWindow currently hosting this view (defaults to mainWindow). */
@@ -1436,7 +1469,7 @@ export class BrowserViewManager {
     const wc = view.webContents
     const entry = this.views.get(viewId)!
     const send = (event: BrowserViewEvent) => {
-      browserViewEvents.emit('event', event)
+      this.events.emit('event', event)
     }
 
     if (entry.kind === 'web-panel') {
@@ -1562,7 +1595,7 @@ export class BrowserViewManager {
           control: false,
           kind: entry.kind
         }
-        browserViewEvents.emit('shortcut', escapeShortcut)
+        this.events.emit('shortcut', escapeShortcut)
         return
       }
 
@@ -1599,7 +1632,7 @@ export class BrowserViewManager {
         control: Boolean(input.control),
         kind: entry.kind
       }
-      browserViewEvents.emit('shortcut', cmdShortcut)
+      this.events.emit('shortcut', cmdShortcut)
     })
 
     // Navigation focus-steal guard — see browser-view-nav-focus-guard.ts.
@@ -1618,11 +1651,11 @@ export class BrowserViewManager {
         // idle clock fresh so it isn't hibernated out from under an active user.
         // The sessions live in the hub, which touches on this event (relayed over
         // the desktop bridge — apps/hub/src/idle-close.ts).
-        browserViewEvents.emit('engaged', {
+        this.events.emit('engaged', {
           taskId: entry.taskId,
           hostWebContentsId: this.windowFor(entry)?.webContents.id ?? null
         })
-        browserViewEvents.emit('focused', { viewId })
+        this.events.emit('focused', { viewId })
       },
       onStolen: (owner) => {
         pendingHandBack = setImmediate(() => {
@@ -1675,7 +1708,7 @@ export class BrowserViewManager {
       const now = Date.now()
       if (!shouldReportEngagement(lastEngagementTouchAt, now)) return
       lastEngagementTouchAt = now
-      browserViewEvents.emit('engaged', {
+      this.events.emit('engaged', {
         taskId: entry.taskId,
         hostWebContentsId: this.windowFor(entry)?.webContents.id ?? null
       })

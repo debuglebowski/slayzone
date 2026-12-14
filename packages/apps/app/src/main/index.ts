@@ -31,8 +31,10 @@ import { homedir, hostname } from 'os'
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { readFileSync, promises as fsp, mkdirSync, appendFileSync, existsSync } from 'fs'
-import { ElectronChromeExtensions } from 'electron-chrome-extensions'
+import { ElectronChromeExtensions, setSessionPartitionResolver } from 'electron-chrome-extensions'
 import { installChromeWebStore } from 'electron-chrome-web-store'
+import { initializeLaunchOnePassword, initializeOnePasswordPilot } from './one-password-pilot'
+import { isOnePasswordPreview, onePasswordTestRoot } from './one-password-pilot-profile'
 import {
   enableTouchIdPasskeys,
   installWebAuthnAccountPicker,
@@ -78,6 +80,9 @@ import {
   browserCapturePng
 } from './browser-registry'
 import { isAppRenderer, registerBrowserHostIpc, type BrowserHostImpl } from './browser-host-ipc'
+import { createBrowserUrlRouter } from './browser-url-routing'
+import { LAUNCH_BROWSER_PARTITION } from '../shared/launch-browser'
+import { createLaunchBrowserHost } from './launch-browser-host'
 import { registerClientHostIpc } from './client-host-ipc'
 import { oauthLoopback } from './oauth-loopback'
 import { registerVoiceHostIpc, stopVoiceEngine } from './voice-host'
@@ -220,7 +225,10 @@ protocol.registerSchemesAsPrivileged([
 ])
 
 // Use consistent app name for userData path (paired with legacy DB migration)
-app.name = 'slayzone'
+const testRoot = onePasswordTestRoot()
+const onePasswordPreview = isOnePasswordPreview()
+const pilotRoot = onePasswordPreview ? null : testRoot
+if (!testRoot) app.name = 'slayzone'
 const isPlaywright = process.env.PLAYWRIGHT === '1'
 /**
  * Running under `pnpm dev` (electron-vite dev via dev.mjs). Lifecycle is tied
@@ -545,7 +553,9 @@ const BUILD_GOOGLE_CLIENT = ((): { clientId: string; clientSecret: string } | nu
 const BUILD_CONVEX_URL = typeof __SLAYZONE_CONVEX_URL__ === 'string' ? __SLAYZONE_CONVEX_URL__ : ''
 // The one Convex deployment this app's renderer (app:get-boot-config) and its hub
 // (convexAddress below) both use — the build's, or an e2e override (convex-deployment.ts).
-const APP_CONVEX_URL = resolveAppConvexUrl(BUILD_CONVEX_URL, process.env, isPlaywright)
+const APP_CONVEX_URL = testRoot
+  ? ''
+  : resolveAppConvexUrl(BUILD_CONVEX_URL, process.env, isPlaywright)
 
 /**
  * One-shot latch for the Linux CLI-symlink warning. Client-scoped by nature —
@@ -650,6 +660,18 @@ import { sidecarFailureMessage } from './sidecar-failure-message'
 import { decryptLegacyForBridge, resetSyncFlags } from '@slayzone/integrations/server'
 import { closeAllWatchers } from '@slayzone/file-editor/electron'
 import { captureBrowserViewScreenshot } from './screenshot'
+import {
+  browserAccessibleContentsFromId,
+  createHumanSignInContext,
+  humanSignInUnavailableReason,
+  humanSignInStorageRoots,
+  isBrowserAccessibleContents,
+  isHumanSignInPartition,
+  PILOT_SIGN_IN_PARTITION,
+  privateBrowserExtensionsPath,
+  registerHumanSignInSession,
+  resolveBrowserExtensionPartition
+} from './human-sign-in-context'
 import { writeFilePaths, readFilePaths, hasFilePaths } from './clipboard-handlers'
 import { createLastDirStore, createRememberingDialog } from './dialog-last-dir'
 import { discoverBrowserExtensions } from './browser-extension-discovery'
@@ -1435,7 +1457,7 @@ let rendererReloading = false
 const APP_PROTOCOL_SCHEME = 'slayzone'
 // Avoid stealing the global slayzone:// handler from packaged builds during local dev.
 const SHOULD_REGISTER_PROTOCOL_CLIENT =
-  app.isPackaged || process.env.SLAYZONE_REGISTER_DEV_PROTOCOL === '1'
+  !testRoot && (app.isPackaged || process.env.SLAYZONE_REGISTER_DEV_PROTOCOL === '1')
 type ProtocolClientStatusReason = 'registered' | 'dev-skipped' | 'registration-failed'
 type ProtocolClientStatus = {
   scheme: string
@@ -1722,14 +1744,23 @@ function handleOAuthDeepLink(url: string): void {
   emitOAuthCallback({ code, error })
 }
 
-function handleOAuthDeepLinkFromArgv(argv: string[]): void {
-  for (const arg of argv) {
-    if (typeof arg === 'string' && arg.startsWith(`${APP_PROTOCOL_SCHEME}://`)) {
-      handleOAuthDeepLink(arg)
-      break
+let canOpenMainWindow = false
+let launchBrowserRendererReady = false
+let notifyLaunchUrls: (() => void) | undefined
+let launchBrowserViews: BrowserViewManager | undefined
+const launchBrowserEvents = new EventEmitter()
+const launchBrowserUrls = createBrowserUrlRouter({
+  isMac: process.platform === 'darwin',
+  handleAppUrl: handleOAuthDeepLink,
+  notify: () => {
+    if (!canOpenMainWindow || quitRequested) return
+    if (!mainWindow || mainWindow.isDestroyed()) createMainWindow()
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (launchBrowserRendererReady) notifyLaunchUrls?.()
+      presentWindow(mainWindow)
     }
   }
-}
+})
 
 if (!gotSingleInstanceLock) {
   console.error(
@@ -1739,7 +1770,7 @@ if (!gotSingleInstanceLock) {
   app.quit()
 } else if (shouldEnforceSingleInstanceLock) {
   app.on('second-instance', (_event, argv) => {
-    handleOAuthDeepLinkFromArgv(argv)
+    if (!testRoot) launchBrowserUrls.openArgv(argv)
     presentWindow(mainWindow)
   })
 }
@@ -1748,7 +1779,7 @@ if (!gotSingleInstanceLock) {
 // Register before app ready so early callback events are not missed.
 app.on('open-url', (event, url) => {
   event.preventDefault()
-  handleOAuthDeepLink(url)
+  if (!testRoot) launchBrowserUrls.openUrl(url)
 })
 
 function emitOpenSettings(): void {
@@ -1770,7 +1801,7 @@ function getCliSrc(): string {
 }
 
 async function installSlayCli(): Promise<void> {
-  const result = await installCli(getCliSrc())
+  const result = await installAppCli()
   if (result.ok) {
     let msg = `'slay' installed to ${result.path}`
     if (result.pathNotInPATH)
@@ -1787,6 +1818,11 @@ async function installSlayCli(): Promise<void> {
   } else {
     dialog.showErrorBox('Install failed', result.error ?? 'Unknown error')
   }
+}
+
+async function installAppCli(): ReturnType<typeof installCli> {
+  if (testRoot) return { ok: false, error: 'CLI installation is unavailable in this test build.' }
+  return installCli(getCliSrc())
 }
 
 function closeSplash(): void {
@@ -1842,6 +1878,7 @@ function createSplashWindow(): void {
 }
 
 function createMainWindow(): void {
+  launchBrowserRendererReady = false
   mainWindowReady = false
   rendererDataReady = false
   setTimeout(() => {
@@ -1870,6 +1907,7 @@ function createMainWindow(): void {
   })
 
   browserViewManager.setMainWindow(mainWindow)
+  launchBrowserViews?.setMainWindow(mainWindow)
   // .once: Chromium re-emits 'ready-to-show' a second time ~400ms after first
   // paint (compositor surface re-allocates after React mount). The second fire
   // is benign — handler is idempotent — but using .once keeps the boot
@@ -1895,6 +1933,7 @@ function createMainWindow(): void {
   attachAppWindowNavigationGuard(mainWindow.webContents, (url) => void shell.openExternal(url))
 
   mainWindow.on('closed', () => {
+    launchBrowserViews?.reset()
     mainWindow = null
   })
 
@@ -1905,6 +1944,7 @@ function createMainWindow(): void {
     console.error('[renderer] process gone:', details.reason, details.exitCode)
     rendererReloading = true
     browserViewManager.reset()
+    launchBrowserViews?.reset()
     if (!mainWindow || mainWindow.isDestroyed()) return
     setTimeout(() => {
       if (!mainWindow || mainWindow.isDestroyed()) return
@@ -1917,13 +1957,20 @@ function createMainWindow(): void {
     }, 500)
   })
 
+  mainWindow.webContents.on('did-start-navigation', (event) => {
+    if (event.isMainFrame && !event.isSameDocument) launchBrowserRendererReady = false
+  })
+
   mainWindow.webContents.on('did-finish-load', () => {
     // Clean up orphaned WebContentsViews from previous renderer session
     browserViewManager.reset()
+    launchBrowserViews?.reset()
     if (rendererReloading) {
       console.log('[renderer] reload complete')
       rendererReloading = false
     }
+    launchBrowserRendererReady = true
+    notifyLaunchUrls?.()
   })
 
   mainWindow.webContents.on('unresponsive', () => {
@@ -2086,7 +2133,7 @@ app
       )
       logBoot('protocol client registration skipped in dev')
     }
-    handleOAuthDeepLinkFromArgv(process.argv)
+    if (!testRoot) launchBrowserUrls.openArgv(process.argv)
     logBoot('oauth deep-link handlers initialized')
 
     // Initialize databases. The worker thread owns the only better-sqlite3
@@ -2197,10 +2244,12 @@ app
     // Windows copies slay.js (macOS/Linux symlink into the bundle), so an upgrade left the
     // v0.35.0 copy in place — and that one writes straight into the abandoned database.
     // Refresh an existing install to the bundled CLI; never installs, never edits PATH.
-    const cliRefresh = refreshInstalledCliSync(getCliSrc())
-    if (cliRefresh.status === 'refreshed') logBoot('slay CLI refreshed to the bundled version')
-    else if (cliRefresh.status === 'failed')
-      console.error(`[slay-cli] refresh failed, will retry next launch: ${cliRefresh.error}`)
+    if (!testRoot) {
+      const cliRefresh = refreshInstalledCliSync(getCliSrc())
+      if (cliRefresh.status === 'refreshed') logBoot('slay CLI refreshed to the bundled version')
+      else if (cliRefresh.status === 'failed')
+        console.error(`[slay-cli] refresh failed, will retry next launch: ${cliRefresh.error}`)
+    }
 
     // Migrate CLI symlink from /usr/local/bin to ~/.local/bin on Linux
     if (process.platform === 'linux') {
@@ -2230,6 +2279,9 @@ app
       return toElectronAccelerator(keys) ?? undefined
     }
 
+    // The opt-in pilot bootstrap installs this only after its private context is ready.
+    // The command lives in the native menu, outside the renderer and hub command buses.
+    let openHumanSignInWindow: (() => Promise<void>) | undefined
     function buildAppMenu(overrides: Record<string, string | null>): void {
       if (process.platform !== 'darwin') return
 
@@ -2283,7 +2335,18 @@ app
               click: () => {
                 clientEvents.emit('sync-session-id')
               }
-            }
+            },
+            ...(openHumanSignInWindow
+              ? [
+                  {
+                    label: 'Open Private Sign-In',
+                    click: () =>
+                      void openHumanSignInWindow?.().catch(() => {
+                        dialog.showErrorBox('Private Sign-In', 'Could not open private sign-in.')
+                      })
+                  }
+                ]
+              : [])
           ]
         },
         {
@@ -2580,6 +2643,7 @@ app
     // graph off the hot import path. `installNotifyScript` writes under
     // getSlayzoneHomeDir() (honors SLAYZONE_ROOT) so E2E stays sandboxed.
     setReinstallHooks(async () => {
+      if (testRoot) return
       const [{ installNotifyScript }, { NOTIFY_SCRIPT_SOURCE }] = await Promise.all([
         import('@slayzone/platform/agent-hooks'),
         import('./agent-hooks/sources')
@@ -2698,7 +2762,7 @@ app
               appGetProtocolClientStatus: () => protocolClientStatus,
               appGetRendererZoomFactor: () => mainWindow?.webContents.zoomFactor ?? null,
               appCheckCliInstalled: () => checkCliInstalled({ expectedVersion: app.getVersion() }),
-              appInstallCli: () => installCli(getCliSrc()),
+              appInstallCli: installAppCli,
               appGetSidecarStatus: getSidecarStatusSnapshot,
               appRevealSidecarLog: revealSidecarLogInFinder,
               appWindowGetContentBounds: () => mainWindow?.getContentBounds() ?? null,
@@ -2717,25 +2781,25 @@ app
                 return fileDialog().showSaveDialog(BrowserWindow.getFocusedWindow(), opts)
               },
               windowClose: (windowId) => {
-                const wc = webContents.fromId(windowId)
+                const wc = browserAccessibleContentsFromId(windowId)
                 const win = wc ? BrowserWindow.fromWebContents(wc) : null
                 if (win) win.close()
               },
               appWindowSetTrafficLightPosition: (windowId, pos) => {
                 if (process.platform !== 'darwin' || windowId == null) return
-                const wc = webContents.fromId(windowId)
+                const wc = browserAccessibleContentsFromId(windowId)
                 const win = wc ? BrowserWindow.fromWebContents(wc) : null
                 if (win) win.setWindowButtonPosition(pos ?? { x: 10, y: 12 })
               },
               appWindowSetWindowButtonVisibility: (windowId, visible) => {
                 if (process.platform !== 'darwin' || windowId == null) return
-                const wc = webContents.fromId(windowId)
+                const wc = browserAccessibleContentsFromId(windowId)
                 const win = wc ? BrowserWindow.fromWebContents(wc) : null
                 if (win) win.setWindowButtonVisibility(visible)
               },
               appFocusRenderer: (windowId) => {
                 if (windowId == null) return
-                const wc = webContents.fromId(windowId)
+                const wc = browserAccessibleContentsFromId(windowId)
                 const win = wc ? BrowserWindow.fromWebContents(wc) : null
                 if (!wc || !win || win.isDestroyed() || !win.isFocused()) return
                 wc.focus()
@@ -2743,7 +2807,12 @@ app
               // Raise/show+focus the main window — the CLI/agent `tasks/open`
               // foreground path, forwarded from the side-car REST over the bridge.
               appRaiseMainWindow: () => {
-                presentWindow(mainWindow ?? BrowserWindow.getAllWindows()[0])
+                presentWindow(
+                  mainWindow ??
+                    BrowserWindow.getAllWindows().find((win) =>
+                      isBrowserAccessibleContents(win.webContents)
+                    )
+                )
               },
               // Credential cipher — Electron safeStorage. The hub encrypts integration
               // credentials with its own key now; it uses ONLY `decryptStringFromB64`,
@@ -2870,9 +2939,11 @@ app
               // keeps the OS-assigned port and the `settings.server_port` channel.
               // A spec that restarts the app pins it (SLAYZONE_E2E_HUB_PORT), so both
               // launches are the same hub to the computer.
-              fixedPort: isPlaywright
-                ? e2eHubPort()
-                : SIDECAR_FIXED_PORT[app.isPackaged ? 'prod' : 'dev'],
+              fixedPort: testRoot
+                ? undefined
+                : isPlaywright
+                  ? e2eHubPort()
+                  : SIDECAR_FIXED_PORT[app.isPackaged ? 'prod' : 'dev'],
               // Diagnostics only — the SAME derivation the sidecar performs from the
               // SLAYZONE_ROOT handed over below + the SLAYZONE_DEV bit, computed here
               // so the Diagnostics "Database" row can name the file.
@@ -3029,7 +3100,7 @@ app
     // Skipped under Playwright unless the spec explicitly opts in — most E2E
     // tests share one Electron window and would otherwise mutate the dev user's
     // real ~/.claude/settings.json.
-    if (!process.env.PLAYWRIGHT || process.env.SLAYZONE_E2E_INSTALL_HOOKS === '1') {
+    if (!testRoot && (!process.env.PLAYWRIGHT || process.env.SLAYZONE_E2E_INSTALL_HOOKS === '1')) {
       setImmediate(async () => {
         try {
           // Defense-in-depth: under Playwright every hook installer must write
@@ -3150,6 +3221,7 @@ app
     // slz-file-handler.ts.
     const slzFileHandler = createSlzFileHandler({
       homeDir: homedir(),
+      protectedLocalRoots: humanSignInStorageRoots,
       resolveHub: async (hubId) => {
         const cfg = readBootConfig(getClientStateRoot(), getLegacyClientStateRoot())
         const hub = resolveHubRegistry(cfg).find((h) => h.id === hubId)
@@ -3436,80 +3508,126 @@ app
       sess.setDevicePermissionHandler(() => false)
       return sess
     }
+    let launchBrowserSession: Electron.Session | undefined
+    const getLaunchBrowserSession = () => {
+      if (launchBrowserSession) return launchBrowserSession
+
+      const sess = session.fromPartition(
+        onePasswordPreview ? PILOT_SIGN_IN_PARTITION : LAUNCH_BROWSER_PARTITION
+      )
+      registerHumanSignInSession(sess)
+      sess.setUserAgent(_chromeUa)
+      sess.webRequest.onBeforeSendHeaders(panelRequestHeaders)
+      sess.webRequest.onBeforeRequest(panelBeforeRequest(false, sess))
+      for (const scheme of BLOCKED_EXTERNAL_PROTOCOLS) sess.protocol.handle(scheme, blockProtocol)
+      sess.setPermissionRequestHandler(panelPermissionRequest)
+      sess.setDevicePermissionHandler(panelDevicePermission)
+      installWebAuthnAccountPicker(sess, askWebAuthnAccount)
+      launchBrowserSession = sess
+      return sess
+    }
+    launchBrowserViews = new BrowserViewManager({
+      getSession: getLaunchBrowserSession,
+      events: launchBrowserEvents
+    })
     browserViewManager.setSessionResolver((partition) => ensurePanelPartition!(partition))
     browserViewManager.setUserActedCheck((id) => panelGestures.consume(id))
     // The reload shortcut pressed inside a tab: main saw the key itself.
     browserViewManager.setUserReloadHook((id) => userLocalAccess.userNavigates(id, null))
 
-    // Initialize Chrome Web Store support for service worker lifecycle management.
     const extensionsPath = join(app.getPath('userData'), 'Extensions')
-    logBoot('chrome-web-store install start')
-    await installChromeWebStore({
-      session: browserSession,
-      extensionsPath,
-      loadExtensions: true,
-      allowUnpackedExtensions: true
-    })
-    logBoot('chrome-web-store install done')
+    setSessionPartitionResolver(resolveBrowserExtensionPartition)
 
-    // Initialize Chrome extension API support for the browser panel session.
-    const chromeExtensions = new ElectronChromeExtensions({
-      session: browserSession,
-      // How extensions open, focus and close tabs (chrome.tabs.*): browser-panel tabs.
-      // Without these, 1Password could not open its own sign-in page at all.
-      createTab: (details) => browserViewManager.createTabForExtension(details),
-      selectTab: (tab) => browserViewManager.selectTabForExtension(tab),
-      removeTab: (tab) => browserViewManager.removeTabForExtension(tab),
-      // chrome.windows.create (unlock / sign-in popups): a real window on the
-      // browser-panel session, registered as a tab so the extension can drive it.
-      createWindow: async (details) => {
-        const url = Array.isArray(details.url) ? details.url[0] : details.url
-        const win = new BrowserWindow({
-          width: details.width ?? 420,
-          height: details.height ?? 640,
-          ...(details.left !== undefined && details.top !== undefined
-            ? { x: details.left, y: details.top }
-            : {}),
-          parent: details.type === 'popup' && mainWindow ? mainWindow : undefined,
-          autoHideMenuBar: true,
-          webPreferences: { session: browserSession, sandbox: true, contextIsolation: true }
+    // Register the shim preloads and extension-loaded listeners before restoring
+    // Web Store extensions, whose manifest handlers depend on that initial event.
+    const chromeExtensions: ElectronChromeExtensions | null = pilotRoot
+      ? null
+      : new ElectronChromeExtensions({
+          session: browserSession,
+          // How extensions open, focus and close tabs (chrome.tabs.*): browser-panel tabs.
+          // Without these, 1Password could not open its own sign-in page at all.
+          createTab: (details) => browserViewManager.createTabForExtension(details),
+          selectTab: (tab) => browserViewManager.selectTabForExtension(tab),
+          removeTab: (tab) => browserViewManager.removeTabForExtension(tab),
+          // chrome.windows.create (unlock / sign-in popups): a real window on the
+          // browser-panel session, registered as a tab so the extension can drive it.
+          createWindow: async (details) => {
+            const url = Array.isArray(details.url) ? details.url[0] : details.url
+            const win = new BrowserWindow({
+              width: details.width ?? 420,
+              height: details.height ?? 640,
+              ...(details.left !== undefined && details.top !== undefined
+                ? { x: details.left, y: details.top }
+                : {}),
+              parent: details.type === 'popup' && mainWindow ? mainWindow : undefined,
+              autoHideMenuBar: true,
+              webPreferences: { session: browserSession, sandbox: true, contextIsolation: true }
+            })
+            chromeExtensions?.addTab(win.webContents, win)
+            if (url) await win.loadURL(url)
+            return win
+          },
+          removeWindow: (win) => {
+            if (!win.isDestroyed()) win.close()
+          },
+          // chrome.permissions.request: ask, as Chrome does.
+          requestPermissions: async (extension, permissions) => {
+            const asked = [...(permissions.permissions ?? []), ...(permissions.origins ?? [])]
+            const options: Electron.MessageBoxOptions = {
+              type: 'question',
+              buttons: ['Allow', 'Deny'],
+              defaultId: 0,
+              cancelId: 1,
+              message: `"${extension.name}" wants additional permissions`,
+              detail: asked.join('\n') || 'No details given.'
+            }
+            const { response } = mainWindow
+              ? await dialog.showMessageBox(mainWindow, options)
+              : await dialog.showMessageBox(options)
+            return response === 0
+          }
         })
-        chromeExtensions.addTab(win.webContents, win)
-        if (url) await win.loadURL(url)
-        return win
-      },
-      removeWindow: (win) => {
-        if (!win.isDestroyed()) win.close()
-      },
-      // chrome.permissions.request: ask, as Chrome does.
-      requestPermissions: async (extension, permissions) => {
-        const asked = [...(permissions.permissions ?? []), ...(permissions.origins ?? [])]
-        const options: Electron.MessageBoxOptions = {
-          type: 'question',
-          buttons: ['Allow', 'Deny'],
-          defaultId: 0,
-          cancelId: 1,
-          message: `"${extension.name}" wants additional permissions`,
-          detail: asked.join('\n') || 'No details given.'
+    if (chromeExtensions) {
+      ElectronChromeExtensions.handleCRXProtocol(browserSession)
+      browserViewManager.setChromeExtensions(chromeExtensions)
+      chromeExtensions.on(
+        'browser-action-popup-created',
+        (popup: { browserWindow: Electron.BrowserWindow }) => {
+          if (popup.browserWindow && mainWindow && !mainWindow.isDestroyed()) {
+            popup.browserWindow.setParentWindow(mainWindow)
+          }
         }
-        const { response } = mainWindow
-          ? await dialog.showMessageBox(mainWindow, options)
-          : await dialog.showMessageBox(options)
-        return response === 0
-      }
-    })
-    ElectronChromeExtensions.handleCRXProtocol(browserSession)
-    browserViewManager.setChromeExtensions(chromeExtensions)
+      )
 
-    // When an extension popup is created (e.g. 1Password vault), add it to the main window
-    chromeExtensions.on(
-      'browser-action-popup-created',
-      (popup: { browserWindow: Electron.BrowserWindow }) => {
-        if (popup.browserWindow && mainWindow && !mainWindow.isDestroyed()) {
-          popup.browserWindow.setParentWindow(mainWindow)
-        }
-      }
-    )
+      logBoot('chrome-web-store install start')
+      await installChromeWebStore({
+        session: browserSession,
+        extensionsPath,
+        loadExtensions: true,
+        allowUnpackedExtensions: true
+      })
+      logBoot('chrome-web-store install done')
+    }
+
+    if (pilotRoot) {
+      const context = createHumanSignInContext({ enabled: true })
+      if (!context) throw new Error('The 1Password pilot requires the private sign-in context.')
+      context.session.setUserAgent(_chromeUa)
+      context.session.webRequest.onBeforeSendHeaders(panelRequestHeaders)
+      openHumanSignInWindow = await initializeOnePasswordPilot(
+        context,
+        join(pilotRoot, 'Extensions')
+      )
+      buildAppMenu(currentOverrides)
+    }
+    const launchOnePassword =
+      !pilotRoot && app.isPackaged && process.platform === 'darwin' && !humanSignInUnavailableReason()
+        ? await initializeLaunchOnePassword(
+            createHumanSignInContext({ enabled: true, session: getLaunchBrowserSession() })!,
+            testRoot ? join(testRoot, 'Extensions') : privateBrowserExtensionsPath(),
+            launchBrowserViews
+          )
+        : undefined
 
     // Extension persistence — save/restore imported extension paths
     // (installChromeWebStore handles its own extensions, but we also support
@@ -3573,13 +3691,13 @@ app
         /* no saved extensions or file doesn't exist */
       }
     }
-    void loadSavedExtensions()
+    if (chromeExtensions) void loadSavedExtensions()
 
     // Shared Chrome-extension ops — single impl behind the client-local browser host
     // (`extensions.*`) and the Playwright-only `browser:*` IPC test channels.
     const browserExtensionOps = {
       getExtensions: () =>
-        browserSession.getAllExtensions().map((ext) => ({
+        (chromeExtensions ? browserSession.getAllExtensions() : []).map((ext) => ({
           id: ext.id,
           name: ext.name,
           version: ext.manifest.version,
@@ -3592,7 +3710,7 @@ app
             : undefined
         })),
       loadExtension: async () => {
-        if (!mainWindow) return null
+        if (!chromeExtensions || !mainWindow) return null
         const result = await fileDialog().showOpenDialog(mainWindow, {
           properties: ['openDirectory'],
           title: 'Select Chrome Extension Directory'
@@ -3607,15 +3725,20 @@ app
         }
       },
       removeExtension: (extensionId: string) => {
+        if (!chromeExtensions) return
         browserSession.removeExtension(extensionId)
         saveExtensionPaths()
       },
       discoverBrowserExtensions: () =>
-        discoverBrowserExtensions({
-          appSupportDir: join(homedir(), 'Library', 'Application Support'),
-          loadedIds: new Set(browserSession.getAllExtensions().map((e) => e.id))
-        }),
+        chromeExtensions
+          ? discoverBrowserExtensions({
+              appSupportDir: join(homedir(), 'Library', 'Application Support'),
+              loadedIds: new Set(browserSession.getAllExtensions().map((e) => e.id))
+            })
+          : Promise.resolve([]),
       importExtension: async (extPath: string) => {
+        if (!chromeExtensions)
+          return { error: 'Use Private Sign-In to manage the pilot extension.' }
         const id = await manifestExtensionId(extPath)
         const installed = id ? browserSession.getExtension(id) : null
         if (installed && isWebStoreInstall(installed.path)) {
@@ -3630,6 +3753,7 @@ app
         }
       },
       activateExtension: (extensionId: string) => {
+        if (!chromeExtensions) return false
         // Trigger the extension's browser action by accessing the library's internal API.
         // The public API doesn't expose activate(), so we reach into the context's router.
         try {
@@ -3672,6 +3796,12 @@ app
       if (wcId != null) userLocalAccess.userNavigates(wcId, url)
     }
     const browserHostImpl: BrowserHostImpl = {
+      ...createLaunchBrowserHost({
+        views: launchBrowserViews,
+        ready: () => process.platform === 'darwin' && launchBrowserRendererReady,
+        takeUrls: launchBrowserUrls.takeUrls,
+        onePassword: launchOnePassword
+      }),
       'view.create': (_s, opts) => browserViewManager.createView(opts),
       'view.destroy': (_s, viewId) => browserViewManager.destroyView(viewId),
       'view.destroyAllForTask': (_s, taskId) => browserViewManager.destroyAllForTask(taskId),
@@ -3760,8 +3890,10 @@ app
       'tabs.getUrl': (_s, taskId, tabId, opts) => browserGetUrl(taskId, tabId, opts),
       'tabs.capturePng': (_s, taskId, tabId, opts) => browserCapturePng(taskId, tabId, opts)
     }
-    registerBrowserHostIpc({
+    notifyLaunchUrls = registerBrowserHostIpc({
       viewEvents: browserViewEvents,
+      launchEvents: launchBrowserEvents,
+      primaryRenderer: () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : undefined),
       webviewEvents,
       impl: browserHostImpl
     })
@@ -3784,6 +3916,7 @@ app
     // Open DevTools by F12 in development
     if (!app.isPackaged) {
       app.on('browser-window-created', (_, window) => {
+        if (!isBrowserAccessibleContents(window.webContents)) return
         window.webContents.on('before-input-event', (event, input) => {
           if (input.type === 'keyDown' && input.code === 'F12') {
             const wc = window.webContents
@@ -4246,7 +4379,7 @@ app
       ipcMain.handle('app:cli-status', () =>
         checkCliInstalled({ expectedVersion: app.getVersion() })
       )
-      ipcMain.handle('app:install-cli', () => installCli(getCliSrc()))
+      ipcMain.handle('app:install-cli', installAppCli)
 
       ipcMain.handle('window:close', (event) => {
         const win = BrowserWindow.fromWebContents(event.sender)
@@ -4763,6 +4896,7 @@ app
       })
     }
 
+    canOpenMainWindow = true
     createWindow()
     logBoot('windows created')
     if (mainWindow) setProcessManagerWindow(mainWindow)
@@ -4874,18 +5008,18 @@ const webviewEvents = new EventEmitter() as EventEmitter & {
 // (`webview.*`) and the `webview:*` IPC handlers.
 const webviewOps = {
   closeDevTools: (webviewId: number) => {
-    const wc = webContents.fromId(webviewId)
-    if (!wc || wc.isDestroyed()) return false
+    const wc = browserAccessibleContentsFromId(webviewId)
+    if (!wc) return false
     if (wc.isDevToolsOpened()) wc.closeDevTools()
     return true
   },
   isDevToolsOpened: (webviewId: number) => {
-    const wc = webContents.fromId(webviewId)
-    if (!wc || wc.isDestroyed()) return false
+    const wc = browserAccessibleContentsFromId(webviewId)
+    if (!wc) return false
     return wc.isDevToolsOpened()
   },
   disableDeviceEmulation: (webviewId: number) => {
-    const wc = webContents.fromId(webviewId)
+    const wc = browserAccessibleContentsFromId(webviewId)
     if (!wc) return false
     wc.disableDeviceEmulation()
     wc.setUserAgent(_chromeUa)
@@ -4894,7 +5028,7 @@ const webviewOps = {
   // Browser-host subscribers receive browser-tab shortcuts via webviewEvents.
   registerShortcuts: (webviewId: number) => {
     if (registeredWebviews.has(webviewId)) return
-    const wc = webContents.fromId(webviewId)
+    const wc = browserAccessibleContentsFromId(webviewId)
     if (!wc) return
     registeredWebviews.add(webviewId)
     wc.on('before-input-event', (e, input) => {
@@ -4915,12 +5049,12 @@ const webviewOps = {
     })
   },
   setKeyboardPassthrough: (webviewId: number, enabled: boolean) => {
-    if (enabled) keyboardPassthroughWebviews.add(webviewId)
-    else keyboardPassthroughWebviews.delete(webviewId)
+    if (!enabled) keyboardPassthroughWebviews.delete(webviewId)
+    else if (browserAccessibleContentsFromId(webviewId)) keyboardPassthroughWebviews.add(webviewId)
   },
   setDesktopHandoffPolicy: (webviewId: number, policy: DesktopHandoffPolicy | null) => {
-    const wc = webContents.fromId(webviewId)
-    if (!wc || wc.isDestroyed() || wc.getType() !== 'webview') return false
+    const wc = browserAccessibleContentsFromId(webviewId)
+    if (!wc || wc.getType() !== 'webview') return false
     if (policy === null) {
       webviewDesktopHandoffPolicy.delete(webviewId)
       return true
@@ -4942,8 +5076,8 @@ const webviewOps = {
     return true
   },
   openDevToolsBottom: async (webviewId: number, options?: { probe?: boolean }) => {
-    const wc = webContents.fromId(webviewId)
-    if (!wc || wc.isDestroyed()) {
+    const wc = browserAccessibleContentsFromId(webviewId)
+    if (!wc) {
       console.warn('[webview:open-devtools-bottom] missing/destroyed webContents', { webviewId })
       return false
     }
@@ -4987,6 +5121,7 @@ const webviewOps = {
         { mode: 'detach', activate: true }
       ]
     for (const variant of variants) {
+      if (!isBrowserAccessibleContents(wc)) return false
       try {
         if (wc.isDevToolsOpened()) {
           wc.closeDevTools()
@@ -4996,6 +5131,7 @@ const webviewOps = {
         // continue probing
       }
       await wait(50)
+      if (!isBrowserAccessibleContents(wc)) return false
       const before = wc.isDevToolsOpened()
       let error: string | undefined
       const startedAt = Date.now()
@@ -5008,6 +5144,7 @@ const webviewOps = {
         error = err instanceof Error ? err.message : String(err)
       }
       await wait(80)
+      if (!isBrowserAccessibleContents(wc)) return false
       const after = wc.isDevToolsOpened()
       const elapsedMs = Date.now() - startedAt
       attempts.push({
@@ -5037,8 +5174,8 @@ const webviewOps = {
     return wc.isDevToolsOpened()
   },
   openDevToolsDetached: async (webviewId: number) => {
-    const wc = webContents.fromId(webviewId)
-    if (!wc || wc.isDestroyed()) {
+    const wc = browserAccessibleContentsFromId(webviewId)
+    if (!wc) {
       console.warn('[webview:open-devtools-detached] missing/destroyed webContents', { webviewId })
       return false
     }
@@ -5065,6 +5202,7 @@ const webviewOps = {
       const openedPromise = waitForOpened()
       wc.openDevTools({ mode: 'detach', activate: true })
       const opened = await openedPromise
+      if (!isBrowserAccessibleContents(wc)) return false
       if (opened) return true
       return wc.isDevToolsOpened()
     } catch (err) {
@@ -5085,7 +5223,7 @@ const webviewOps = {
       userAgent?: string
     }
   ) => {
-    const wc = webContents.fromId(webviewId)
+    const wc = browserAccessibleContentsFromId(webviewId)
     if (!wc) return false
     wc.enableDeviceEmulation({
       screenPosition: params.screenPosition,
@@ -5116,6 +5254,10 @@ app.on('web-contents-created', (_, wc) => {
   // keep the panel's marker header and network policy.
   wc.on('will-attach-webview', (event, preferences, params) => {
     const partition = params.partition
+    if (!isBrowserAccessibleContents(wc) || (partition && isHumanSignInPartition(partition))) {
+      event.preventDefault()
+      return
+    }
     if (!partition) return
     if (partition === ARTIFACT_DEVICE_PARTITION) {
       if (!artifactDevicePreviews?.prepare(preferences, params.src)) event.preventDefault()

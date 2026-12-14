@@ -10,6 +10,7 @@ interface DesktopHandoffPolicy {
 }
 
 interface UseBrowserViewLifecycleOpts {
+  scope?: 'view' | 'launch'
   tabId: string
   taskId: string
   url: string
@@ -30,7 +31,16 @@ interface UseBrowserViewLifecycleOpts {
 export function useBrowserViewLifecycle(opts: UseBrowserViewLifecycleOpts): {
   viewId: string | null
 } {
-  const { tabId, taskId, url, partition, kind, desktopHandoffPolicy, keep = false } = opts
+  const {
+    tabId,
+    taskId,
+    url,
+    partition,
+    kind,
+    desktopHandoffPolicy,
+    keep = false,
+    scope = 'view'
+  } = opts
   const hubId = useHubId()
   const [viewId, setViewId] = useState<string | null>(null)
   const mountedRef = useRef(true)
@@ -59,7 +69,7 @@ export function useBrowserViewLifecycle(opts: UseBrowserViewLifecycleOpts): {
     const stillWanted = (): boolean => mountedRef.current && currentTabIdRef.current === tabId
     const letGo = (id: string): void => {
       if (initial.keep) browserViewKeeper.release(taskId, tabId, id)
-      else callBrowserHost('view.destroy', id)
+      else callBrowserHost(`${scope}.destroy`, id)
     }
 
     // The tab's view, kept while no panel showed it: the same page, scroll, login and
@@ -97,16 +107,19 @@ export function useBrowserViewLifecycle(opts: UseBrowserViewLifecycleOpts): {
 
       // Promise chain, not try/catch: React Compiler can't lower value blocks
       // inside try. `.catch` after `.then` covers the same span the try did.
-      return host
-        .call('view.create', {
-          taskId,
-          tabId,
-          partition: initial.partition,
-          url: startUrl || 'about:blank',
-          bounds: { x: 0, y: 0, width: 1, height: 1 },
-          kind: initial.kind,
-          desktopHandoffPolicy: initial.desktopHandoffPolicy
-        })
+      const create =
+        scope === 'launch'
+          ? host.call('launch.create', tabId, startUrl)
+          : host.call('view.create', {
+              taskId,
+              tabId,
+              partition: initial.partition,
+              url: startUrl || 'about:blank',
+              bounds: { x: 0, y: 0, width: 1, height: 1 },
+              kind: initial.kind,
+              desktopHandoffPolicy: initial.desktopHandoffPolicy
+            })
+      return create
         .then((id) => {
           if (!id) {
             // Manager returned null (window not ready) — retry
@@ -148,7 +161,7 @@ export function useBrowserViewLifecycle(opts: UseBrowserViewLifecycleOpts): {
       if (createdViewId) letGo(createdViewId)
       setViewId(null)
     }
-  }, [tabId, taskId])
+  }, [tabId, taskId, scope])
 
   return { viewId }
 }

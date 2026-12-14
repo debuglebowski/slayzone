@@ -1,5 +1,6 @@
 import './assets/main.css'
 
+import type { ReactNode } from 'react'
 import { isDeviceSetting } from '@slayzone/settings-core/device-keys'
 import { createRoot } from 'react-dom/client'
 import { ThemeProvider, primeDateLocale } from '@slayzone/settings'
@@ -23,7 +24,7 @@ import {
   getClientHost,
   loadClientSettings
 } from '@slayzone/transport/client'
-import { adoptShortcutsFromHub, parseHubShortcuts } from '@slayzone/shortcuts'
+import { adoptShortcutsFromHub, detectPlatform, parseHubShortcuts } from '@slayzone/shortcuts'
 import { getHubClient, getTrpcClient, initTrpcClient } from './trpc'
 import { onToastShown, setShortcutBackend, TooltipProvider } from '@slayzone/ui'
 import { taskDetailCache } from '@slayzone/task/client/taskDetailCache'
@@ -53,6 +54,7 @@ import { isBenignWindowError } from './lib/benignWindowError'
 import { startBootTimingsReport } from './lib/bootTimings'
 import { ConvexAuthBootstrap } from './lib/convexAuth'
 import { MaybeProfiler } from './lib/perfProfiler'
+import { LaunchBrowser } from './app-shell/LaunchBrowser'
 
 /**
  * Links of this window's own hub connection: device-only preferences (fonts, theme,
@@ -184,6 +186,12 @@ if (isFloatingGlobalAgentPanel) {
     }
   )
 } else {
+  const root = createRoot(document.getElementById('root')!)
+  const hasLaunchBrowser = detectPlatform() === 'mac'
+  const renderWorkspace = (workspace?: ReactNode) => {
+    root.render(hasLaunchBrowser ? <LaunchBrowser>{workspace}</LaunchBrowser> : workspace)
+  }
+  if (hasLaunchBrowser) renderWorkspace()
   electronBootstrap.bootMark('renderer script entered')
   // One `renderer.boot.timings` diagnostics row per boot (sends ~10s in).
   startBootTimingsReport((payload) =>
@@ -214,9 +222,7 @@ if (isFloatingGlobalAgentPanel) {
         ? (await electronBootstrap.probeServerHealth(server.url)).ok
         : false
       if (!reachable) {
-        createRoot(document.getElementById('root')!).render(
-          <RemoteConfigScreen initialUrl={server.url} />
-        )
+        renderWorkspace(<RemoteConfigScreen initialUrl={server.url} />)
         return
       }
     }
@@ -317,7 +323,7 @@ if (isFloatingGlobalAgentPanel) {
     await dateLocaleReady
     performance.mark('sz:reactMount')
     electronBootstrap.bootMark('reactMount')
-    createRoot(document.getElementById('root')!).render(
+    renderWorkspace(
       // FederatedRoot (registry) + HubScope (the default hub's client) must
       // be OUTERMOST: ConvexAuthBootstrap (and Pty/Theme/Telemetry providers) now
       // call tRPC hooks, so they need the tRPC context. With one hub this is

@@ -1,0 +1,187 @@
+import AdmZip from 'adm-zip'
+import { mkdir, mkdtemp, open, rename, rm, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { verifyWebStoreCrx } from './web-store-crx'
+
+export const ONE_PASSWORD_ID = 'aeblfdkhhhdcdjpifhhbdiojplfjncoa'
+
+const STORE_URL = 'https://clients2.google.com/service/update2/crx'
+const MAX_PACKAGE_BYTES = 128 * 1024 * 1024
+const VERSION = /^\d{1,5}(\.\d{1,5}){0,3}$/
+
+type ExtensionHost = Pick<Electron.Session['extensions'], 'loadExtension' | 'removeExtension'>
+
+interface LoadedPackage {
+  directory: string
+  contents: string
+  version: string
+}
+
+function compareVersions(next: string, previous: string): number {
+  const nextParts = next.split('.').map(Number)
+  const previousParts = previous.split('.').map(Number)
+  for (let i = 0; i < 4; i++) {
+    const order = (nextParts[i] ?? 0) - (previousParts[i] ?? 0)
+    if (order !== 0) return order
+  }
+  return 0
+}
+
+async function downloadPackage(chromiumVersion: string, version?: string): Promise<Buffer | null> {
+  const url = new URL(STORE_URL)
+  const request = new URLSearchParams({ id: ONE_PASSWORD_ID })
+  if (version) request.set('v', version)
+  request.set('uc', '')
+  url.search = new URLSearchParams({
+    response: 'redirect',
+    acceptformat: 'crx3',
+    prodversion: chromiumVersion,
+    x: request.toString()
+  }).toString()
+
+  // Chrome's redirect endpoint returns 204 when the installed version is current.
+  const response = await fetch(url, { signal: AbortSignal.timeout(60000) })
+  if (version && response.status === 204) return null
+  if (!response.ok || !response.body || !response.url.startsWith('https://')) {
+    throw new Error(`The Chrome Web Store package download failed (HTTP ${response.status}).`)
+  }
+
+  const reader = response.body.getReader()
+  const chunks: Uint8Array[] = []
+  let size = 0
+  try {
+    for (;;) {
+      const chunk = await reader.read()
+      if (chunk.done) break
+      size += chunk.value.length
+      if (size > MAX_PACKAGE_BYTES) {
+        await reader.cancel()
+        throw new Error('The Chrome Web Store package is too large.')
+      }
+      chunks.push(chunk.value)
+    }
+  } finally {
+    reader.releaseLock()
+  }
+  return Buffer.concat(chunks, size)
+}
+
+export function createOnePasswordStore(
+  extensions: ExtensionHost,
+  extensionsPath: string,
+  chromiumVersion: string
+) {
+  const directory = join(extensionsPath, ONE_PASSWORD_ID)
+  const runtime = join(directory, 'runtime')
+  const cachePath = join(directory, 'verified.crx')
+  let loaded: LoadedPackage | undefined
+
+  async function loadPackage(candidate: LoadedPackage): Promise<void> {
+    const extension = await extensions.loadExtension(candidate.contents)
+    if (extension.id !== ONE_PASSWORD_ID || extension.version !== candidate.version) {
+      extensions.removeExtension(extension.id)
+      throw new Error('Electron loaded an unexpected 1Password extension.')
+    }
+  }
+
+  async function activate(crx: Buffer, save: boolean): Promise<void> {
+    const { archive, manifestKey } = verifyWebStoreCrx(crx, ONE_PASSWORD_ID)
+    const zip = new AdmZip(archive)
+    const manifest: Record<string, unknown> | null = JSON.parse(zip.readAsText('manifest.json'))
+    const version = manifest?.version
+    if (manifest?.manifest_version !== 3 || typeof version !== 'string' || !VERSION.test(version)) {
+      throw new Error('The verified 1Password package has an invalid manifest.')
+    }
+
+    const previous = loaded
+    if (previous) {
+      const order = compareVersions(version, previous.version)
+      if (order < 0) throw new Error('The Chrome Web Store returned an older 1Password version.')
+      if (order === 0) return
+    }
+
+    await mkdir(runtime, { mode: 0o700, recursive: true })
+    const staging = await mkdtemp(join(runtime, 'package-'))
+    const candidate = { directory: staging, contents: join(staging, 'extension'), version }
+    const stagedCrx = join(staging, 'verified.crx')
+    try {
+      zip.extractAllTo(candidate.contents, false)
+      // Electron loads unpacked extensions. Retain the identity from the verified developer proof.
+      await writeFile(
+        join(candidate.contents, 'manifest.json'),
+        JSON.stringify({ ...manifest, key: manifestKey })
+      )
+      if (save) await writeFile(stagedCrx, crx, { mode: 0o600, flag: 'wx' })
+
+      if (previous) extensions.removeExtension(ONE_PASSWORD_ID)
+      let candidateLoaded = false
+      try {
+        await loadPackage(candidate)
+        candidateLoaded = true
+        // Commit the signed archive only after Electron accepts the candidate.
+        if (save) await rename(stagedCrx, cachePath)
+      } catch (error) {
+        if (candidateLoaded) extensions.removeExtension(ONE_PASSWORD_ID)
+        if (previous) {
+          try {
+            await loadPackage(previous)
+          } catch (rollbackError) {
+            loaded = undefined
+            throw new AggregateError(
+              [error, rollbackError],
+              '1Password could not reload. Restart to retry the saved package.'
+            )
+          }
+        }
+        throw error
+      }
+      loaded = candidate
+      if (previous) {
+        await rm(previous.directory, { recursive: true, force: true }).catch(() => {
+          // Startup will clear obsolete runtime directories.
+        })
+      }
+    } finally {
+      if (loaded !== candidate) {
+        await rm(staging, { recursive: true, force: true }).catch(() => {
+          // Preserve the activation error. Startup will clear the staging directory.
+        })
+      }
+    }
+  }
+
+  return {
+    async restore(): Promise<void> {
+      if (loaded) return
+      // Start from signed bytes. Old unpacked pilot files are never opened.
+      await rm(runtime, { recursive: true, force: true })
+      const file = await open(cachePath, 'r').catch((error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') return null
+        throw error
+      })
+      if (!file) return
+      let crx: Buffer
+      try {
+        if ((await file.stat()).size > MAX_PACKAGE_BYTES) {
+          throw new Error('The saved Chrome Web Store package is too large.')
+        }
+        crx = await file.readFile()
+      } finally {
+        await file.close()
+      }
+      await activate(crx, false)
+    },
+
+    async installOrUpdate(): Promise<void> {
+      const crx = await downloadPackage(chromiumVersion, loaded?.version)
+      if (crx) await activate(crx, true)
+    },
+
+    async remove(): Promise<void> {
+      await rm(cachePath, { force: true })
+      if (loaded) extensions.removeExtension(ONE_PASSWORD_ID)
+      loaded = undefined
+      await rm(directory, { recursive: true, force: true })
+    }
+  }
+}

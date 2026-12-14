@@ -662,6 +662,10 @@ run_harness packages/apps/app/src/main/browser-webauthn.test.ts
 # The panel page link bridge acts only on a real user act; system browser only from own tabs
 run_harness packages/apps/app/src/main/panel-link-bridge.test.ts
 run_harness packages/apps/app/src/main/browser-host-routing.test.ts
+run_harness packages/apps/app/src/main/human-sign-in-context.test.ts
+run_harness packages/apps/app/src/main/browser-registry.test.ts
+run_harness packages/apps/app/src/main/browser-url-routing.test.ts
+run_harness packages/apps/app/src/main/launch-browser-host.test.ts
 # Client host over IPC: sender check, allowlist, inputs, fan-out, update-status replay.
 run_harness packages/apps/app/src/main/client-host-ipc.test.ts
 run_harness packages/apps/app/src/main/oauth-loopback.test.ts
@@ -818,6 +822,8 @@ run_harness packages/apps/app/src/main/dialog-last-dir.test.ts
 run_harness packages/apps/app/src/main/browser-extension-discovery.test.ts
 # Chrome extension ID from manifest key (one copy per extension; Web Store wins).
 run_harness packages/apps/app/src/main/extension-id.test.ts
+run_harness packages/apps/app/src/main/web-store-crx.test.ts
+run_harness packages/apps/app/src/main/one-password-pilot-extension.test.ts
 # Dev launcher (dev.mjs) ↔ main: relaunch exit code, shutdown grace > quit watchdog.
 run_harness packages/apps/app/src/main/dev-launcher-contract.test.ts
 # macOS update manifest: OS-minimum stamp (Electron 44 = macOS 13+) survives the arch merge.
@@ -934,6 +940,7 @@ run_harness packages/domains/worktrees/src/server/git-op-routing.test.ts
 run_harness packages/domains/worktrees/src/server/git-op-timeouts.test.ts
 run_harness packages/domains/worktrees/src/server/carry-commit.test.ts
 run_harness packages/domains/worktrees/src/server/git-op-path-target.test.ts
+run_harness packages/domains/worktrees/src/server/repo-discovery-root.test.ts
 run_harness packages/domains/worktrees/src/server/panel-reads.test.ts
 run_harness packages/domains/worktrees/src/server/panel-reads-routing.test.ts
 run_harness packages/domains/worktrees/src/server/git-watch-routing.test.ts
@@ -1911,6 +1918,7 @@ run_vitest_files "vitest (jsdom client suites)" \
   packages/apps/app/src/renderer/src/app-shell/useProjectPathGuard.hub.test.tsx \
   packages/apps/app/src/renderer/src/app-shell/ActiveTabSync.read-clear.test.tsx \
   packages/apps/app/src/renderer/src/app-shell/AppSidePanels.hub.test.tsx \
+  packages/apps/app/src/renderer/src/app-shell/LaunchBrowser.test.tsx \
   packages/apps/app/src/renderer/src/floatingGlobalAgentBoot.test.tsx \
   packages/apps/renderer-app/src/ExtensionsModal.test.tsx \
   packages/domains/agent-panels/src/agent-status/agent-status-hooks.test.tsx \
@@ -2318,6 +2326,9 @@ run_harness packages/domains/task/src/server/ops/pr-state.test.ts
 run_harness packages/domains/settings/src/client/view/pr-status-mapping.test.ts
 run_harness packages/domains/worktrees/src/server/pr-status-sync.test.ts
 run_harness packages/domains/worktrees/src/server/gh-pr-detail.test.ts
+run_harness packages/domains/worktrees/src/server/gh-health.test.ts
+run_harness packages/domains/worktrees/src/server/review-gh-computer.test.ts
+run_harness packages/domains/worktrees/src/server/reviews-router.test.ts
 run_harness packages/domains/worktrees/src/server/pr-merge-done.test.ts
 run_harness packages/domains/worktrees/src/server/pr-merge-done-gh.test.ts
 run_harness packages/domains/worktrees/src/server/pr-merge-done-router.test.ts
@@ -2327,6 +2338,8 @@ run_harness packages/domains/worktrees/src/server/pr-watch.test.ts
 run_harness packages/domains/worktrees/src/server/pr-watch-gh.test.ts
 run_harness packages/domains/worktrees/src/server/pr-watch-store.test.ts
 run_harness packages/domains/worktrees/src/client/pr-view/pr-view-model.test.ts
+run_harness packages/domains/worktrees/src/client/branch-pr-poll.test.ts
+run_harness packages/domains/worktrees/src/client/reviews/gh-computer-choice.test.ts
 run_vitest_files 'pull requests: PR panel, chip, Watch PR, since review, Reviews reads' \
   packages/domains/worktrees/src/client/pr-view/PrHeader.test.tsx \
   packages/domains/worktrees/src/client/pr-view/PrViewHubFeatures.test.tsx \
@@ -2335,6 +2348,7 @@ run_vitest_files 'pull requests: PR panel, chip, Watch PR, since review, Reviews
   packages/domains/worktrees/src/client/pr-view/usePrView.speed.test.tsx \
   packages/domains/worktrees/src/client/TaskPrChip.speed.test.tsx \
   packages/domains/worktrees/src/client/usePullRequestTab.speed.test.tsx \
+  packages/domains/worktrees/src/client/useBranchPr.poll.test.tsx \
   packages/domains/worktrees/src/client/reviews/useReviewPrs.test.tsx \
   packages/domains/worktrees/src/client/LinkWorktreeDialog.test.tsx \
   packages/domains/tasks/src/client/TaskPrStateChip.test.tsx \
@@ -2443,6 +2457,7 @@ run_harness packages/shared/workflow/src/columns.cache.test.ts
 run_vitest_files 'Slay Mode + snooze: Blocked dialog, watch state, tips, messages hook, stable app refs' \
   packages/apps/app/src/renderer/src/app-shell/AppRefs.stable.test.tsx \
   packages/domains/task/src/client/BlockedDialog.test.tsx \
+  packages/domains/task/src/client/slay-mode/TaskFieldDialog.test.tsx \
   packages/domains/task/src/client/slay-mode/slayModeMessages.hook.test.tsx \
   packages/domains/task/src/client/slay-mode/SlayModeTip.test.tsx \
   packages/domains/task/src/client/WatchStateSelect.test.tsx \

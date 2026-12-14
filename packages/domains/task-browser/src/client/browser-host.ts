@@ -63,8 +63,9 @@ export function getBrowserHost(): BrowserHostClient | null {
       // after a view's did-navigate/dom-ready already fired (createView resolved, the
       // hook subscribed a tick later). Electron delivers sends and invoke replies to a
       // frame in order, so the snapshot is never older than an event already delivered.
-      if (event === 'event') {
-        raw.invoke('view.stateSnapshots', []).then(
+      if (event === 'event' || event === 'launch-event') {
+        const method = event === 'event' ? 'view.stateSnapshots' : 'launch.stateSnapshots'
+        raw.invoke(method, []).then(
           (snapshots) => {
             if (!active || !Array.isArray(snapshots)) return
             for (const s of snapshots) listener(s as BrowserHostEvents[typeof event])
