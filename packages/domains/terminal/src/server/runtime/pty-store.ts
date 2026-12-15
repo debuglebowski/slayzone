@@ -48,9 +48,11 @@ import { getAdapter, type ExecutionContext } from '../adapters'
 import type {
   AgentId,
   AgentDefinition,
+  CcsSyncResult,
   CreateAgentDefinitionInput,
   UpdateAgentDefinitionInput
 } from '@slayzone/terminal-contracts'
+import { ccsAgentTemplate, parseCcsAuthList, planCcsSync } from '../ccs-agents'
 import { DEFAULT_AGENTS } from '@slayzone/terminal-contracts'
 import { parseShellArgs } from '../adapters/flag-parser'
 import { resolveUserShell, setShellOverride } from '@slayzone/platform'
@@ -66,6 +68,19 @@ export type TerminalCommandProbe = (
 let commandProbe: TerminalCommandProbe = async () => refuseNoComputer({ op: 'agents.test' })
 export function setTerminalCommandProbe(next: TerminalCommandProbe | null): void {
   commandProbe = next ?? (async () => refuseNoComputer({ op: 'agents.test' }))
+}
+
+/**
+ * `ccs auth list --json` (`CCS_AUTH_LIST_ARGV`) run on a computer — the given one,
+ * else the caller's. The hub wires `exec.run`; none wired: "connect a computer".
+ * Status 127 = no `ccs` on that computer.
+ */
+export type CcsProfilesProbe = (
+  computerId?: string
+) => Promise<{ status: number | null; stdout: string; stderr: string; timedOut: boolean }>
+let ccsProfilesProbe: CcsProfilesProbe = async () => refuseNoComputer({ op: 'agents.sync_ccs' })
+export function setCcsProfilesProbe(next: CcsProfilesProbe | null): void {
+  ccsProfilesProbe = next ?? (async () => refuseNoComputer({ op: 'agents.sync_ccs' }))
 }
 
 /**
@@ -191,31 +206,33 @@ export function createPtyOps(db: SlayzoneDb, taskStore: TaskSessionStore) {
     id: string,
     updates: UpdateAgentDefinitionInput
   ): Promise<AgentDefinition | null> => {
-    const builtinRow = (await db.prepare('SELECT is_builtin FROM agents WHERE id = ?').get(id)) as
-      | { is_builtin: number }
-      | undefined
+    const builtinRow = (await db
+      .prepare('SELECT is_builtin, source FROM agents WHERE id = ?')
+      .get(id)) as { is_builtin: number; source: string | null } | undefined
     const isBuiltin = Boolean(builtinRow?.is_builtin)
+    // A synced agent's label and commands are its sync's (rewritten every run).
+    const isSynced = builtinRow?.source != null
 
     const sets: string[] = []
     const params: unknown[] = []
 
-    if (updates.label !== undefined && !isBuiltin) {
+    if (updates.label !== undefined && !isBuiltin && !isSynced) {
       sets.push('label = ?')
       params.push(updates.label)
     }
-    if (updates.type !== undefined && !isBuiltin) {
+    if (updates.type !== undefined && !isBuiltin && !isSynced) {
       sets.push('type = ?')
       params.push(updates.type)
     }
-    if (updates.initialCommand !== undefined && !isBuiltin) {
+    if (updates.initialCommand !== undefined && !isBuiltin && !isSynced) {
       sets.push('initial_command = ?')
       params.push(updates.initialCommand)
     }
-    if (updates.resumeCommand !== undefined && !isBuiltin) {
+    if (updates.resumeCommand !== undefined && !isBuiltin && !isSynced) {
       sets.push('resume_command = ?')
       params.push(updates.resumeCommand ?? null)
     }
-    if (updates.headlessCommand !== undefined) {
+    if (updates.headlessCommand !== undefined && !isSynced) {
       sets.push('headless_command = ?')
       params.push(updates.headlessCommand ?? null)
     }
@@ -255,14 +272,104 @@ export function createPtyOps(db: SlayzoneDb, taskStore: TaskSessionStore) {
   }
 
   const agentsDelete = async (id: string): Promise<boolean> => {
-    const deleteRow = (await db.prepare('SELECT is_builtin FROM agents WHERE id = ?').get(id)) as
-      | { is_builtin: number }
-      | undefined
-    if (deleteRow?.is_builtin) {
-      return false // Built-in modes cannot be deleted
+    const deleteRow = (await db
+      .prepare('SELECT is_builtin, source FROM agents WHERE id = ?')
+      .get(id)) as { is_builtin: number; source: string | null } | undefined
+    // Built-ins cannot be deleted; nor can a synced agent (its next sync would
+    // re-add it) — it is disabled instead.
+    if (deleteRow?.is_builtin || deleteRow?.source != null) {
+      return false
     }
     await db.prepare('DELETE FROM agents WHERE id = ?').run(id)
     return true
+  }
+
+  /**
+   * One agent per CCS account profile on the computer (`ccs-agents.ts`): new
+   * profiles are added (enabled, with the Claude agent's current default flags),
+   * every listed one gets the current command templates, a gone one is disabled.
+   * Only profile names cross from the computer.
+   */
+  const agentsSyncCcs = async (computerId?: string): Promise<CcsSyncResult> => {
+    const r = await ccsProfilesProbe(computerId)
+    if (r.status === 127) return { status: 'not-installed' }
+    if (r.timedOut) return { status: 'failed', error: 'ccs timed out' }
+    const profiles = r.status === 0 ? parseCcsAuthList(r.stdout) : null
+    if (!profiles) {
+      const firstLine = r.stderr.trim().split(/\r?\n/)[0]?.slice(0, 200) ?? ''
+      return {
+        status: 'failed',
+        error: r.status === 0 ? 'unrecognised ccs output' : firstLine || `exit ${r.status}`
+      }
+    }
+    const rows = (await db
+      .prepare(
+        `SELECT id, source_ref, enabled, source_missing, "order" FROM agents WHERE source = 'ccs'`
+      )
+      .all()) as {
+      id: string
+      source_ref: string | null
+      enabled: number
+      source_missing: number
+    }[]
+    const plan = planCcsSync(
+      profiles,
+      rows.map((row) => ({
+        id: row.id,
+        sourceRef: row.source_ref ?? '',
+        enabled: Boolean(row.enabled),
+        sourceMissing: Boolean(row.source_missing)
+      }))
+    )
+    const claude = (await db
+      .prepare(`SELECT default_flags FROM agents WHERE id = 'claude-code'`)
+      .get()) as { default_flags: string | null } | undefined
+    const defaultFlags =
+      claude?.default_flags ?? DEFAULT_AGENTS.find((a) => a.id === 'claude-code')?.defaultFlags
+    const maxOrder = (await db.prepare('SELECT MAX("order") AS m FROM agents').get()) as
+      | { m: number | null }
+      | undefined
+    const ops: { type: 'run'; sql: string; params: unknown[] }[] = []
+    // An id a user agent already has is left to it: that profile is not synced.
+    plan.add.forEach((profile, i) => {
+      const t = ccsAgentTemplate(profile)
+      ops.push({
+        type: 'run',
+        sql: `INSERT OR IGNORE INTO agents (id, label, type, initial_command, resume_command, headless_command, default_flags, enabled, is_builtin, "order", source, source_ref)
+              VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, ?, 'ccs', ?)`,
+        params: [
+          t.id,
+          t.label,
+          t.type,
+          t.initialCommand,
+          t.resumeCommand,
+          t.headlessCommand,
+          defaultFlags ?? null,
+          (maxOrder?.m ?? 0) + 1 + i,
+          profile
+        ]
+      })
+    })
+    for (const profile of plan.refresh) {
+      const t = ccsAgentTemplate(profile)
+      ops.push({
+        type: 'run',
+        sql: `UPDATE agents SET label = ?, type = ?, initial_command = ?, resume_command = ?, headless_command = ?,
+                enabled = CASE WHEN source_missing = 1 THEN 1 ELSE enabled END, source_missing = 0,
+                updated_at = datetime('now')
+              WHERE source = 'ccs' AND source_ref = ?`,
+        params: [t.label, t.type, t.initialCommand, t.resumeCommand, t.headlessCommand, profile]
+      })
+    }
+    for (const id of plan.disable) {
+      ops.push({
+        type: 'run',
+        sql: `UPDATE agents SET enabled = 0, source_missing = 1, updated_at = datetime('now') WHERE id = ? AND source = 'ccs'`,
+        params: [id]
+      })
+    }
+    if (ops.length > 0) await db.batchTxn(ops)
+    return { status: 'synced', profiles, added: plan.add.length, disabled: plan.disable.length }
   }
 
   const agentsRestoreDefaults = async (): Promise<void> => {
@@ -626,6 +733,7 @@ export function createPtyOps(db: SlayzoneDb, taskStore: TaskSessionStore) {
 
   return {
     agentsList,
+    agentsSyncCcs,
     dispose: () => {
       unsubscribeBackend()
       unattached.stop()

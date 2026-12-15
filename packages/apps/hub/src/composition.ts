@@ -291,6 +291,8 @@ import {
   getChatDeps,
   setExecutionContextProbe,
   setTerminalCommandProbe,
+  setCcsProfilesProbe,
+  CCS_AUTH_LIST_ARGV,
   getPtyDirectTarget,
   onPtyInputSubmit,
   setUnattachedLaunchResolver,
@@ -3371,6 +3373,22 @@ export function composeServer(opts: {
     })
     setTerminalCommandProbe(computerProbes.command)
     setExecutionContextProbe(computerProbes.executionContext)
+    // CCS account profiles become agents (terminal ccs-agents.ts): listed on the given
+    // computer, else the caller's — and synced on every computer (re)connect, so a
+    // profile made or removed in CCS shows without opening Settings.
+    setCcsProfilesProbe(async (computerId) => {
+      const target = computerId ?? (await placement.forCaller())
+      if (target == null) return refuseNoComputer({ op: 'agents.sync_ccs' })
+      return execRunOnComputer(computerGateway, target, {
+        argv: { file: CCS_AUTH_LIST_ARGV.file, args: [...CCS_AUTH_LIST_ARGV.args] },
+        timeoutMs: 15_000
+      })
+    })
+    computerGateway.events.on('computer-connected', ({ computer }) => {
+      void ptyOps
+        .agentsSyncCcs(computer.computerId)
+        .catch((err: unknown) => console.warn('[ccs] profile sync failed', err))
+    })
     // Automation shell actions (run_command, ai) run on the task's, else the project's,
     // computer as one exec.run; with none, the engine refuses ("connect a computer").
     setAutomationCommandRouting({

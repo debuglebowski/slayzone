@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { useAgents } from '@slayzone/terminal'
 import { SettingsTabIntro } from './SettingsTabIntro'
 import { ProviderListView } from './ai-providers/ProviderListView'
@@ -35,8 +36,14 @@ function Providers({ activeTab, navigateTo }: AiProvidersSettingsTabProps) {
     deleteMode,
     testMode,
     restoreDefaults,
-    resetToDefaultState
+    resetToDefaultState,
+    syncCcs
   } = useAgents()
+  // CCS profiles made or removed since the computer connected show on open. No
+  // computer or no ccs: the list stays as it is.
+  useEffect(() => {
+    syncCcs().catch(() => undefined)
+  }, [syncCcs])
   const { defaultAgentId, setDefaultAgentId: onDefaultAgentIdChange } = useDefaultAgent()
 
   const form = useAiProviderForm({ createMode, testMode })

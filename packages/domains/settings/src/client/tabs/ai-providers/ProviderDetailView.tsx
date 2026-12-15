@@ -54,6 +54,8 @@ export function ProviderDetailView({
   const modeId = activeTab.split('/')[1]
   const mode = modes.find((m) => m.id === modeId)
   if (!mode) return null
+  // A built-in's or a synced (CCS) agent's label and commands are not the user's.
+  const editable = !mode.isBuiltin && mode.source == null
   return (
     <div className="space-y-6">
       <PanelBreadcrumb
@@ -68,8 +70,21 @@ export function ProviderDetailView({
             <p className="text-sm text-muted-foreground">
               {mode.isBuiltin
                 ? 'This is a built-in provider. You can only customize its default flags and enabled state.'
-                : 'Configure settings for this custom provider.'}
+                : mode.source === 'ccs'
+                  ? `Claude Code with your CCS profile "${mode.sourceRef}". It follows CCS: you can only customize its default flags and enabled state.`
+                  : 'Configure settings for this custom provider.'}
             </p>
+            {mode.source === 'ccs' && (
+              <p className="text-xs text-muted-foreground">
+                Runs <code className="px-1 bg-muted rounded">{mode.initialCommand}</code>
+              </p>
+            )}
+            {mode.sourceMissing && (
+              <p className="text-xs text-muted-foreground">
+                CCS no longer lists this profile, so it was turned off. It turns back on when the
+                profile returns.
+              </p>
+            )}
           </div>
           <div className="flex items-center gap-3">
             <div className="flex items-center gap-2">
@@ -82,7 +97,7 @@ export function ProviderDetailView({
                 onCheckedChange={(checked) => updateMode(mode.id, { enabled: checked })}
               />
             </div>
-            {!mode.isBuiltin && (
+            {editable && (
               <IconButton
                 variant="ghost"
                 aria-label="Delete provider"
@@ -100,7 +115,7 @@ export function ProviderDetailView({
         </div>
 
         <div className="space-y-4">
-          {!mode.isBuiltin && (
+          {editable && (
             <>
               <div className="grid grid-cols-[140px_minmax(0,1fr)] items-center gap-4">
                 <Label className="text-sm">Label</Label>
@@ -218,7 +233,7 @@ export function ProviderDetailView({
 
           {isChatSupported(mode.id) && <DefaultChatModeRow modeId={mode.id} />}
 
-          {!mode.isBuiltin && (
+          {editable && (
             <div className="pt-4 border-t border-border dark:border-border">
               <div className="rounded-xl border bg-surface-2/50 dark:bg-surface-0/30 p-5 space-y-4">
                 <div className="space-y-1">

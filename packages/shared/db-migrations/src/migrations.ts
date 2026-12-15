@@ -6798,6 +6798,20 @@ export const migrations: Migration[] = [
       // slack_runs has a task_id column: fence it against erased tasks.
       installContentErasureFences(db)
     }
+  },
+  {
+    // Agents a sync owns (`source`, e.g. 'ccs' = one per CCS profile, `source_ref`
+    // = the profile name). `source_missing` = the sync disabled the row because
+    // the profile is gone, so it re-enables it when the profile comes back (a row
+    // the user disabled stays disabled). NULL source = a built-in or user agent.
+    version: 266,
+    up: (db) => {
+      db.exec(`
+        ALTER TABLE agents ADD COLUMN source TEXT;
+        ALTER TABLE agents ADD COLUMN source_ref TEXT;
+        ALTER TABLE agents ADD COLUMN source_missing INTEGER NOT NULL DEFAULT 0;
+      `)
+    }
   }
 ]
 

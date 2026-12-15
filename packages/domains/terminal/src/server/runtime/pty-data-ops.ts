@@ -138,6 +138,9 @@ interface AgentRow {
   pattern_working: string | null
   pattern_error: string | null
   usage_config: string | null
+  source: string | null
+  source_ref: string | null
+  source_missing: number | null
 }
 
 /**
@@ -170,7 +173,10 @@ export function mapAgentRow(row: unknown): AgentDefinition {
     order: r.order,
     patternWorking: r.pattern_working,
     patternError: r.pattern_error,
-    usageConfig
+    usageConfig,
+    source: r.source === 'ccs' ? 'ccs' : null,
+    sourceRef: r.source_ref ?? null,
+    sourceMissing: Boolean(r.source_missing)
   }
 }
 

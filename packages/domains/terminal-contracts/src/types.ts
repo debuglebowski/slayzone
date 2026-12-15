@@ -120,7 +120,32 @@ export interface AgentDefinition {
   patternWorking?: string | null
   patternError?: string | null
   usageConfig?: UsageProviderConfig | null
+  /**
+   * Set on an agent a sync owns (one per CCS profile: `'ccs'`, `sourceRef` = the
+   * profile name). Its label and command templates are the sync's; it cannot be
+   * deleted (the next sync would re-add it), only disabled. Absent = a built-in
+   * or user-defined agent.
+   */
+  source?: AgentSyncSource | null
+  sourceRef?: string | null
+  /** The sync disabled this agent because its profile is gone. */
+  sourceMissing?: boolean
 }
+
+/** Who owns a synced agent row (`agents.source`). */
+export type AgentSyncSource = 'ccs'
+
+/**
+ * One CCS profile sync (`pty.agentsSyncCcs`), run on a computer:
+ *  - `synced`: `ccs` listed its account profiles; `added` new agents, `disabled`
+ *    agents whose profile is gone;
+ *  - `not-installed`: no `ccs` there — nothing changes (another computer may have it);
+ *  - `failed`: `ccs` ran but its answer was unusable — nothing changes.
+ */
+export type CcsSyncResult =
+  | { status: 'synced'; profiles: string[]; added: number; disabled: number }
+  | { status: 'not-installed' }
+  | { status: 'failed'; error: string }
 
 /**
  * Whether a provider's `initialCommand` template lets slay pre-mint the

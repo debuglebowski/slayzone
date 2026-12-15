@@ -126,96 +126,36 @@ export function ProviderListView({
 
       <div className="space-y-6">
         {(() => {
-          const { builtin, custom } = groupAgents(modes)
-          return (
-            <>
-              {builtin.length > 0 && (
-                <div className="space-y-3">
-                  <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                    Built-in
-                  </h4>
-                  <div className="space-y-2">
-                    {builtin.map((mode) => (
-                      <button
-                        key={mode.id}
-                        type="button"
-                        className="flex items-center gap-3 h-11 rounded-lg border px-4 w-full text-left hover:bg-accent/30 transition-colors"
-                        onClick={() => navigateTo(`ai-providers/${mode.id}`)}
-                      >
-                        <div className="size-4 flex items-center justify-center shrink-0">
-                          <div className="size-2 rounded-full bg-blue-500" />
-                        </div>
-                        <span className="text-sm font-medium flex-1">{mode.label}</span>
-                        <span className="text-xs text-muted-foreground truncate max-w-[200px] font-mono">
-                          {mode.initialCommand}
-                        </span>
-                        <div
-                          className="flex items-center gap-2"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <Label
-                            htmlFor={`list-enable-${mode.id}`}
-                            className="text-[10px] uppercase text-muted-foreground font-semibold cursor-pointer"
-                          >
-                            Enabled
-                          </Label>
-                          <Switch
-                            id={`list-enable-${mode.id}`}
-                            checked={mode.enabled}
-                            onCheckedChange={(checked) => updateMode(mode.id, { enabled: checked })}
-                          />
-                        </div>
-                        <ChevronRight className="size-3.5 text-muted-foreground shrink-0" />
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {custom.length > 0 && (
-                <div className="space-y-3 pt-4 border-t border-border dark:border-border">
-                  <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                    Custom
-                  </h4>
-                  <div className="space-y-2">
-                    {custom.map((mode) => (
-                      <button
-                        key={mode.id}
-                        type="button"
-                        className="flex items-center gap-3 h-11 rounded-lg border px-4 w-full text-left hover:bg-accent/30 transition-colors"
-                        onClick={() => navigateTo(`ai-providers/${mode.id}`)}
-                      >
-                        <div className="size-4 flex items-center justify-center shrink-0">
-                          <div className="size-2 rounded-full bg-blue-500" />
-                        </div>
-                        <span className="text-sm font-medium flex-1">{mode.label}</span>
-                        <span className="text-xs text-muted-foreground truncate max-w-[200px] font-mono">
-                          {mode.initialCommand}
-                        </span>
-                        <div
-                          className="flex items-center gap-2"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <Label
-                            htmlFor={`list-enable-${mode.id}`}
-                            className="text-[10px] uppercase text-muted-foreground font-semibold cursor-pointer"
-                          >
-                            Enabled
-                          </Label>
-                          <Switch
-                            id={`list-enable-${mode.id}`}
-                            checked={mode.enabled}
-                            onCheckedChange={(checked) => updateMode(mode.id, { enabled: checked })}
-                          />
-                        </div>
-                        <ChevronRight className="size-3.5 text-muted-foreground shrink-0" />
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </>
-          )
+          const { builtin, custom: nonBuiltin } = groupAgents(modes)
+          const custom = nonBuiltin.filter((m) => m.source == null)
+          const ccs = nonBuiltin.filter((m) => m.source === 'ccs')
+          const sections = [
+            { key: 'builtin', title: 'Built-in', modes: builtin },
+            { key: 'ccs', title: 'CCS profiles', modes: ccs },
+            { key: 'custom', title: 'Custom', modes: custom }
+          ].filter((section) => section.modes.length > 0)
+          return sections.map((section, i) => (
+            <div
+              key={section.key}
+              className={
+                i === 0 ? 'space-y-3' : 'space-y-3 pt-4 border-t border-border dark:border-border'
+              }
+            >
+              <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                {section.title}
+              </h4>
+              <div className="space-y-2">
+                {section.modes.map((mode) => (
+                  <ProviderRow
+                    key={mode.id}
+                    mode={mode}
+                    onOpen={() => navigateTo(`ai-providers/${mode.id}`)}
+                    onEnabledChange={(checked) => updateMode(mode.id, { enabled: checked })}
+                  />
+                ))}
+              </div>
+            </div>
+          ))
         })()}
       </div>
 
@@ -410,5 +350,45 @@ export function ProviderListView({
         </div>
       )}
     </div>
+  )
+}
+
+function ProviderRow({
+  mode,
+  onOpen,
+  onEnabledChange
+}: {
+  mode: AgentDefinition
+  onOpen: () => void
+  onEnabledChange: (checked: boolean) => void
+}) {
+  return (
+    <button
+      type="button"
+      className="flex items-center gap-3 h-11 rounded-lg border px-4 w-full text-left hover:bg-accent/30 transition-colors"
+      onClick={onOpen}
+    >
+      <div className="size-4 flex items-center justify-center shrink-0">
+        <div className="size-2 rounded-full bg-blue-500" />
+      </div>
+      <span className="text-sm font-medium flex-1">{mode.label}</span>
+      <span className="text-xs text-muted-foreground truncate max-w-[200px] font-mono">
+        {mode.initialCommand}
+      </span>
+      <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+        <Label
+          htmlFor={`list-enable-${mode.id}`}
+          className="text-[10px] uppercase text-muted-foreground font-semibold cursor-pointer"
+        >
+          Enabled
+        </Label>
+        <Switch
+          id={`list-enable-${mode.id}`}
+          checked={mode.enabled}
+          onCheckedChange={onEnabledChange}
+        />
+      </div>
+      <ChevronRight className="size-3.5 text-muted-foreground shrink-0" />
+    </button>
   )
 }

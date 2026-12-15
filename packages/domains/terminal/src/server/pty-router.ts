@@ -50,6 +50,8 @@ export const ptyRouter = router({
   agentsDelete: publicProcedure
     .input(z.object({ id: z.string() }))
     .mutation(({ input }) => ops().agentsDelete(input.id)),
+  /** One CCS profile sync on the caller's computer (`ccs-agents.ts`). */
+  agentsSyncCcs: publicProcedure.mutation(() => ops().agentsSyncCcs()),
   agentsRestoreDefaults: publicProcedure.mutation(() => ops().agentsRestoreDefaults()),
   agentsResetToDefaultState: publicProcedure.mutation(() => ops().agentsResetToDefaultState()),
 

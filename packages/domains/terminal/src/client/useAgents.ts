@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { useTRPC, useTRPCClient } from './trpc'
-import { useDepsChanged } from '@slayzone/ui'
+import { useDepsChanged, useStableCallback } from '@slayzone/ui'
 import type {
   AgentDefinition,
   CreateAgentDefinitionInput,
@@ -46,6 +46,7 @@ export function useAgents() {
   const resetToDefaultStateMutation = useMutation(
     trpc.pty.agentsResetToDefaultState.mutationOptions()
   )
+  const syncCcsMutation = useMutation(trpc.pty.agentsSyncCcs.mutationOptions())
 
   const createMode = async (input: CreateAgentDefinitionInput) => {
     const newMode = await createMutation.mutateAsync(input)
@@ -79,6 +80,14 @@ export function useAgents() {
     await refresh()
   }
 
+  /** Agents for the CCS profiles on this computer (`ccs-agents.ts`); reloads the
+   *  list when the sync changed it. */
+  const syncCcs = useStableCallback(async () => {
+    const result = await syncCcsMutation.mutateAsync()
+    if (result.status === 'synced') await refresh()
+    return result
+  })
+
   return {
     modes,
     loading,
@@ -88,6 +97,7 @@ export function useAgents() {
     deleteMode,
     testMode,
     restoreDefaults,
-    resetToDefaultState
+    resetToDefaultState,
+    syncCcs
   }
 }

@@ -65,7 +65,8 @@ export {
 } from './runtime/claude-transcript-locator'
 export { setPtyBackend } from './runtime/pty-backend'
 export { setExecutionContextProbe } from './runtime/pty-manager'
-export { setTerminalCommandProbe } from './runtime/pty-store'
+export { setTerminalCommandProbe, setCcsProfilesProbe } from './runtime/pty-store'
+export { CCS_AUTH_LIST_ARGV } from './ccs-agents'
 export { createDbPtySpawnLookups } from './runtime/pty-data-ops'
 export {
   type AgentStateRecorder,
