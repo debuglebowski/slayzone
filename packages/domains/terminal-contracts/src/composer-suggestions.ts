@@ -15,13 +15,15 @@ export const COMPOSER_SUGGESTIONS_SETTING = 'chat_composer_suggestions'
 
 /**
  * When a badge shows: `always`, at any time the chat can take a message;
- * `new-chat`, only while the chat has no messages yet.
+ * `new-chat`, only while the chat has no messages yet; `has-messages`, only once it
+ * has some.
  */
-export type ComposerSuggestionShowIn = 'always' | 'new-chat'
+export type ComposerSuggestionShowIn = 'always' | 'new-chat' | 'has-messages'
 
 export const COMPOSER_SUGGESTION_SHOW_IN: readonly ComposerSuggestionShowIn[] = [
   'always',
-  'new-chat'
+  'new-chat',
+  'has-messages'
 ]
 
 export interface ComposerSuggestion {
@@ -32,13 +34,18 @@ export interface ComposerSuggestion {
   /** What a click sends. */
   prompt: string
   showIn: ComposerSuggestionShowIn
+  /**
+   * The badge text is the prompt's first line (`label` holds it, shortened), stored
+   * as an empty label so it follows later prompt edits.
+   */
+  labelFromPrompt?: boolean
 }
 
 /** Longest badge text kept; a longer label is cut (the prompt is never cut). */
 export const COMPOSER_SUGGESTION_LABEL_MAX = 80
 
 /** A label for a suggestion saved without one: the prompt's first line, shortened. */
-function labelFromPrompt(prompt: string): string {
+export function composerLabelFromPrompt(prompt: string): string {
   const line = prompt.split('\n', 1)[0]?.trim() ?? ''
   return line.length > 40 ? `${line.slice(0, 39)}…` : line
 }
@@ -46,7 +53,8 @@ function labelFromPrompt(prompt: string): string {
 /**
  * The suggestions stored in `raw` (the setting's value). Lenient: anything that is
  * not a JSON array reads as none, an entry without a prompt is dropped, a missing
- * label falls back to the prompt's first line, an unknown `showIn` is `always`, and
+ * label falls back to the prompt's first line (`labelFromPrompt`), an unknown
+ * `showIn` is `always`, and
  * missing or repeated ids are made unique.
  */
 export function parseComposerSuggestions(raw: string | null | undefined): ComposerSuggestion[] {
@@ -65,7 +73,8 @@ export function parseComposerSuggestions(raw: string | null | undefined): Compos
     const e = entry as Record<string, unknown>
     const prompt = typeof e.prompt === 'string' ? e.prompt.trim() : ''
     if (!prompt) return
-    const label = (typeof e.label === 'string' ? e.label.trim() : '') || labelFromPrompt(prompt)
+    const ownLabel = typeof e.label === 'string' ? e.label.trim() : ''
+    const label = ownLabel || composerLabelFromPrompt(prompt)
     let id = typeof e.id === 'string' && e.id ? e.id : `s${index}`
     while (seen.has(id)) id = `${id}-${index}`
     seen.add(id)
@@ -73,7 +82,8 @@ export function parseComposerSuggestions(raw: string | null | undefined): Compos
       id,
       label: label.slice(0, COMPOSER_SUGGESTION_LABEL_MAX),
       prompt,
-      showIn: e.showIn === 'new-chat' ? 'new-chat' : 'always'
+      showIn: COMPOSER_SUGGESTION_SHOW_IN.find((v) => v === e.showIn) ?? 'always',
+      ...(ownLabel ? {} : { labelFromPrompt: true })
     })
   })
   return out
@@ -89,7 +99,7 @@ export function serializeComposerSuggestions(list: readonly ComposerSuggestion[]
       .filter((s) => s.prompt.trim() !== '')
       .map((s) => ({
         id: s.id,
-        label: s.label.trim(),
+        label: s.labelFromPrompt ? '' : s.label.trim(),
         prompt: s.prompt.trim(),
         showIn: s.showIn
       }))
@@ -118,12 +128,16 @@ export interface ComposerSuggestionsChatState {
 /**
  * The badges to show, in their configured order: none while the chat is busy,
  * blocked or waiting for an answer; otherwise every `always` badge, plus the
- * `new-chat` ones while the chat has no messages.
+ * `new-chat` ones while the chat has no messages and the `has-messages` ones once
+ * it has some.
  */
 export function visibleComposerSuggestions(
   list: readonly ComposerSuggestion[],
   state: ComposerSuggestionsChatState
 ): ComposerSuggestion[] {
   if (list.length === 0 || state.busy || state.blocked || state.questionOpen) return []
-  return list.filter((s) => s.showIn === 'always' || !state.hasMessages)
+  return list.filter(
+    (s) =>
+      s.showIn === 'always' || (s.showIn === 'new-chat' ? !state.hasMessages : state.hasMessages)
+  )
 }

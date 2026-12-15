@@ -3,6 +3,7 @@ import { COMPOSER_SUGGESTIONS_SETTING } from '@slayzone/terminal-contracts'
 import { Button, cn, toast } from '@slayzone/ui'
 import { useTRPC } from '../trpc'
 import { ComposerSuggestionsEditor } from './ComposerSuggestionsEditor'
+import { ComposerSuggestionsPreview } from './ComposerSuggestionsPreview'
 
 /**
  * The project's composer suggestions: the hub's list until edited, then the
@@ -67,7 +68,8 @@ export function ProjectComposerSuggestions({ projectId }: { projectId: string })
           </div>
         )}
       </div>
-      <div className="max-w-xl">
+      <div className="max-w-2xl space-y-3">
+        <ComposerSuggestionsPreview value={data?.value} />
         <ComposerSuggestionsEditor
           value={data === undefined ? undefined : data.value}
           disabled={locked || !data}

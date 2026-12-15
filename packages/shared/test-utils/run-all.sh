@@ -2036,6 +2036,7 @@ run_vitest_files "vitest (jsdom client suites)" \
   packages/domains/task-terminals/src/client/chat/ChatComposer.test.tsx \
   packages/domains/task-terminals/src/client/chat/composer-suggestions/ComposerSuggestionBadges.test.tsx \
   packages/domains/settings/src/client/view/ComposerSuggestionsEditor.test.tsx \
+  packages/domains/settings/src/client/view/ComposerSuggestionsPreview.test.tsx \
   packages/domains/task-terminals/src/client/chat/provider-wording.test.tsx \
   packages/domains/task-terminals/src/client/chat/prompts/codex-approvals.test.tsx \
   packages/shared/ui/src/agent-pills.test.tsx \

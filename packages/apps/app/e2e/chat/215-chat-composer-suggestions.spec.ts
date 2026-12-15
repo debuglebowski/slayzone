@@ -2,7 +2,7 @@
  * Composer suggestion badges: the prompts configured in Settings
  * (`chat_composer_suggestions`) shown as pills above the composer. A click sends
  * the prompt the way a submit does; "New chat only" badges go once the chat has a
- * message; every badge steps aside while a turn runs. Against the scripted fake CLI.
+ * message and "Chats with messages" ones come; every badge steps aside while a turn runs. Against the scripted fake CLI.
  */
 import { writeFileSync } from 'node:fs'
 import { resetApp, seed } from '../fixtures/electron'
@@ -15,7 +15,8 @@ const SUGGESTIONS = [
     prompt: 'Review the uncommitted diff.',
     showIn: 'always'
   },
-  { id: 'plan', label: 'Make a plan', prompt: 'Make a plan first.', showIn: 'new-chat' }
+  { id: 'plan', label: 'Make a plan', prompt: 'Make a plan first.', showIn: 'new-chat' },
+  { id: 'wrap', label: 'Wrap up', prompt: 'Wrap it up.', showIn: 'has-messages' }
 ]
 
 test.describe('Chat composer suggestions', () => {
@@ -24,7 +25,7 @@ test.describe('Chat composer suggestions', () => {
     await seed(mainWindow).setSetting('chat_composer_suggestions', JSON.stringify(SUGGESTIONS))
   })
 
-  test('a click sends the prompt; new-chat badges leave after it; all hide mid-turn', async ({
+  test('a click sends the prompt; new-chat badges leave after it, has-messages ones come; all hide mid-turn', async ({
     chat
   }, info) => {
     const gate = info.outputPath('finish-turn')
@@ -61,10 +62,11 @@ test.describe('Chat composer suggestions', () => {
     await expect(t.panel.getByText('reading the diff')).toBeVisible()
     await expect(t.panel.getByTestId('chat-composer-suggestions')).toHaveCount(0)
 
-    // Turn over, the chat has messages: only the "Always" badge is back.
+    // Turn over, the chat has messages: the "Always" badge is back, with the
+    // "Chats with messages" one in place of "New chat only".
     writeFileSync(gate, '')
     await expect(t.panel.getByText('diff looks fine')).toBeVisible()
-    await expect(badges).toHaveText(['Review the diff'])
+    await expect(badges).toHaveText(['Review the diff', 'Wrap up'])
   })
 
   test('a project list replaces the hub one; reset brings the hub list back', async ({

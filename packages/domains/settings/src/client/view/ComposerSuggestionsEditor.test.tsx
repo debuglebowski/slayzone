@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { parseComposerSuggestions } from '@slayzone/terminal-contracts'
-import { ComposerSuggestionsEditor } from './ComposerSuggestionsEditor'
+import { ComposerSuggestionsEditor, SHOW_IN_LABELS } from './ComposerSuggestionsEditor'
 
 afterEach(cleanup)
 
@@ -42,6 +42,10 @@ describe('ComposerSuggestionsEditor', () => {
     render(<ComposerSuggestionsEditor value={null} onSave={onSave} />)
     fireEvent.click(screen.getByTestId('composer-suggestion-add'))
     expect(rows()).toHaveLength(1)
+    // A new row's badge text follows its prompt until that is turned off.
+    const same = screen.getByTestId('composer-suggestion-same-as-prompt')
+    expect(same.getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(same)
     const label = screen.getByTestId('composer-suggestion-label')
     fireEvent.change(label, { target: { value: 'Tests' } })
     fireEvent.blur(label)
@@ -53,6 +57,28 @@ describe('ComposerSuggestionsEditor', () => {
     expect(lastSaved(onSave)).toMatchObject([
       { label: 'Tests', prompt: 'Run the tests', showIn: 'always' }
     ])
+  })
+
+  it('"Same as prompt" shows the prompt as the badge text and saves the label empty', () => {
+    const onSave = vi.fn()
+    render(<ComposerSuggestionsEditor value={STORED} onSave={onSave} />)
+    const same = screen.getAllByTestId('composer-suggestion-same-as-prompt')[0]!
+    expect(same.getAttribute('aria-checked')).toBe('false')
+    fireEvent.click(same)
+    expect(labels()[0]).toBe('Review the diff')
+    expect(
+      (screen.getAllByTestId('composer-suggestion-label')[0] as HTMLInputElement).disabled
+    ).toBe(true)
+    expect(JSON.parse(onSave.mock.calls.at(-1)?.[0] as string)[0]).toMatchObject({ label: '' })
+    const prompt = screen.getAllByTestId('composer-suggestion-prompt')[0]!
+    fireEvent.change(prompt, { target: { value: 'Check the diff' } })
+    expect(labels()[0]).toBe('Check the diff')
+  })
+
+  it('offers "Chats with messages" as when a badge shows', () => {
+    render(<ComposerSuggestionsEditor value={STORED} onSave={vi.fn()} />)
+    expect(screen.getAllByTestId('composer-suggestion-show-in')).toHaveLength(2)
+    expect(SHOW_IN_LABELS).toContain('Chats with messages')
   })
 
   it('does not save a blur that changed nothing', () => {

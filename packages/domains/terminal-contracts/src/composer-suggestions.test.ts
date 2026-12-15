@@ -15,6 +15,12 @@ const always: ComposerSuggestion = {
 }
 const fresh: ComposerSuggestion = { id: 'n', label: 'Plan', prompt: 'Plan it', showIn: 'new-chat' }
 const later: ComposerSuggestion = { id: 'b', label: 'Test', prompt: 'Test it', showIn: 'always' }
+const ongoing: ComposerSuggestion = {
+  id: 'o',
+  label: 'Wrap up',
+  prompt: 'Wrap it up',
+  showIn: 'has-messages'
+}
 const LIST = [fresh, always, later]
 
 const idle: ComposerSuggestionsChatState = {
@@ -33,6 +39,15 @@ describe('visibleComposerSuggestions', () => {
     expect(visibleComposerSuggestions(LIST, { ...idle, hasMessages: true })).toEqual([
       always,
       later
+    ])
+  })
+
+  it('"has-messages" badges show only once the chat has messages', () => {
+    const list = [ongoing, fresh, always]
+    expect(visibleComposerSuggestions(list, idle)).toEqual([fresh, always])
+    expect(visibleComposerSuggestions(list, { ...idle, hasMessages: true })).toEqual([
+      ongoing,
+      always
     ])
   })
 
@@ -79,7 +94,8 @@ describe('parseComposerSuggestions', () => {
         id: 'y',
         label: 'Summarize the changes so far',
         prompt: 'Summarize the changes so far\nthen list next steps',
-        showIn: 'always'
+        showIn: 'always',
+        labelFromPrompt: true
       }
     ])
   })
@@ -88,15 +104,34 @@ describe('parseComposerSuggestions', () => {
     const raw = JSON.stringify([
       { label: 'A', prompt: 'a', showIn: 'sometimes' },
       { id: 'd', label: 'B', prompt: 'b', showIn: 'new-chat' },
-      { id: 'd', label: 'C', prompt: 'c' }
+      { id: 'd', label: 'C', prompt: 'c' },
+      { id: 'e', label: 'D', prompt: 'd', showIn: 'has-messages' }
     ])
     const parsed = parseComposerSuggestions(raw)
-    expect(parsed.map((s) => s.showIn)).toEqual(['always', 'new-chat', 'always'])
-    expect(new Set(parsed.map((s) => s.id)).size).toBe(3)
+    expect(parsed.map((s) => s.showIn)).toEqual(['always', 'new-chat', 'always', 'has-messages'])
+    expect(new Set(parsed.map((s) => s.id)).size).toBe(4)
   })
 })
 
 describe('serializeComposerSuggestions', () => {
+  it('a label taken from the prompt is stored empty, so it follows prompt edits', () => {
+    const value = serializeComposerSuggestions([
+      { id: '1', label: 'Old', prompt: 'New prompt', showIn: 'always', labelFromPrompt: true }
+    ])
+    expect(JSON.parse(value)).toEqual([
+      { id: '1', label: '', prompt: 'New prompt', showIn: 'always' }
+    ])
+    expect(parseComposerSuggestions(value)).toEqual([
+      {
+        id: '1',
+        label: 'New prompt',
+        prompt: 'New prompt',
+        showIn: 'always',
+        labelFromPrompt: true
+      }
+    ])
+  })
+
   it('leaves out rows without a prompt and trims text', () => {
     const value = serializeComposerSuggestions([
       { id: '1', label: '  Go ', prompt: ' go now ', showIn: 'always' },
