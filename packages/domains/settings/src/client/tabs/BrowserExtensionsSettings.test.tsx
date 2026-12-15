@@ -2,7 +2,9 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { TooltipProvider } from '@slayzone/ui'
-import { BrowserExtensionsSettings } from './BrowserExtensionsSettings'
+import { DEFAULT_PANEL_CONFIG } from '@slayzone/task-contracts'
+import { BrowserPanelSettings } from './panels-settings/BrowserPanelSettings'
+import type { PanelSettingsState } from './panels-settings/usePanelSettings'
 import { FIXED_SECTIONS } from '../view/settings-sections'
 
 const run = vi.fn()
@@ -18,15 +20,31 @@ vi.mock('@slayzone/task-browser/client', () => ({
 }))
 afterEach(cleanup)
 
-it('finds both extensions in a dedicated settings page and targets each action by key', () => {
-  const page = FIXED_SECTIONS.flatMap((s) => s.pages).find((p) => p.label === 'Browser Extensions')
-  expect(page?.route).toEqual({ kind: 'prefs', page: 'panels/browser-extensions' })
-  expect(page?.keywords).toMatch(/1password.*superhuman/)
+it('finds both extensions through Browser without a separate navigation item', () => {
+  const pages = FIXED_SECTIONS.flatMap((s) => s.pages)
+  expect(pages.find((p) => p.label === 'Browser')?.keywords).toMatch(
+    /extensions.*1password.*superhuman/
+  )
+  expect(pages.some((p) => p.label === 'Browser Extensions')).toBe(false)
+})
+
+it('manages both extensions inline with the other browser settings', () => {
+  const device = { enabled: true, width: '393', height: '852' }
+  const state = {
+    panelConfig: DEFAULT_PANEL_CONFIG,
+    browserDevices: { desktop: device, tablet: device, mobile: device },
+    browserDefaultUrl: '',
+    browserDefaultZoom: '100'
+  } as PanelSettingsState
   render(
     <TooltipProvider>
-      <BrowserExtensionsSettings />
+      <BrowserPanelSettings state={state} />
     </TooltipProvider>
   )
+  expect(screen.getByText('General')).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Extensions' })).toBeTruthy()
+  expect(screen.getByText('Layout')).toBeTruthy()
+  expect(screen.getByRole('switch', { name: 'Pin 1Password to toolbar' })).toBeTruthy()
   expect(screen.getByText('8.12')).toBeTruthy()
   expect(screen.getByText('Preview')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Install 1Password' })).toBeNull()

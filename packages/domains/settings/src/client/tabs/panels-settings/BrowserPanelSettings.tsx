@@ -1,5 +1,5 @@
-import { ChevronRight } from 'lucide-react'
-import { Button, Input, Label, Switch } from '@slayzone/ui'
+import { Input, Label, Switch } from '@slayzone/ui'
+import { BrowserExtensionsSettings } from '../BrowserExtensionsSettings'
 import { CARD_CLASS } from './panels-settings.constants'
 import { PanelLayoutControls } from './PanelLayoutControls'
 import type { PanelSettingsState } from './usePanelSettings'
@@ -111,13 +111,7 @@ export function BrowserPanelSettings({ state }: { state: PanelSettingsState }) {
           ))}
         </div>
       </div>
-      <Button
-        variant="outline"
-        className="w-full justify-between"
-        onClick={() => state.navigateTo('panels/browser-extensions')}
-      >
-        Browser Extensions <ChevronRight className="size-4" />
-      </Button>
+      <BrowserExtensionsSettings />
       <div className={CARD_CLASS}>
         <PanelLayoutControls orderId="browser" panelConfig={panelConfig} onSave={savePanelConfig} />
       </div>

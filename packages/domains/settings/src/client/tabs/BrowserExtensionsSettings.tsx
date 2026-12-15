@@ -2,18 +2,23 @@ import { KeyRound, Mail } from 'lucide-react'
 import { useTabStore } from '@slayzone/tabs-state'
 import { extensionPin, useBrowserExtensionCatalog } from '@slayzone/task-browser/client'
 import { Button, Switch } from '@slayzone/ui'
-import { SettingsTabIntro } from './SettingsTabIntro'
+import { CARD_CLASS } from './panels-settings/panels-settings.constants'
 
 export function BrowserExtensionsSettings() {
   const { entries, busy, loading, error, retry, run } = useBrowserExtensionCatalog()
   const pins = useTabStore((state) => state.browserToolbarPins)
   const togglePin = useTabStore((state) => state.toggleBrowserToolbarPin)
   return (
-    <div className="space-y-5">
-      <SettingsTabIntro
-        title="Browser Extensions"
-        description="Install extensions for regular browser tabs on this device. Extensions can read and change website data. Local agents can interact with signed-in tabs."
-      />
+    <section className={CARD_CLASS} aria-labelledby="browser-extensions-title">
+      <div className="space-y-1">
+        <h2 id="browser-extensions-title" className="text-base font-semibold">
+          Extensions
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          Extensions can read and change website data in regular tabs on this device. Local agents
+          can interact with signed-in tabs.
+        </p>
+      </div>
       {loading ? (
         <p role="status">Loading extensions…</p>
       ) : error ? (
@@ -28,23 +33,23 @@ export function BrowserExtensionsSettings() {
           Extensions are unavailable in this environment.
         </p>
       ) : (
-        <div className="divide-y rounded-lg border bg-card">
+        <div className="divide-y">
           {entries.map(({ key, name, icon, version, managed }) => {
             const mail = key === 'superhuman'
             const Icon = mail ? Mail : KeyRound
             const pin = extensionPin(key)
             return (
-              <div key={key} className="flex items-start gap-3 p-4">
-                <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border bg-background">
+              <div key={key} className="flex items-start gap-3 py-4 first:pt-0 last:pb-0">
+                <div className="flex size-8 shrink-0 items-center justify-center">
                   {icon ? (
-                    <img src={icon} alt="" className="size-6" />
+                    <img src={icon} alt="" className="size-5" />
                   ) : (
                     <Icon className="size-5" />
                   )}
                 </div>
-                <div className="min-w-0 flex-1 space-y-3">
+                <div className="min-w-0 flex-1 space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="space-y-1">
+                    <div className="min-w-0 flex-1 basis-64 space-y-1">
                       <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
                         {name}
                         {mail && (
@@ -60,12 +65,12 @@ export function BrowserExtensionsSettings() {
                       </div>
                       <p className="text-sm text-muted-foreground">
                         {mail
-                          ? 'Open Mail in the Browser panel. Push notifications are unavailable.'
-                          : 'Fill logins and use passkeys directly in browser tabs.'}
+                          ? 'Open Mail in a browser tab. Push notifications are unavailable.'
+                          : 'Fill passwords and use passkeys.'}
                       </p>
                     </div>
                     {version ? (
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         {managed && (
                           <Button
                             variant="outline"
@@ -120,6 +125,6 @@ export function BrowserExtensionsSettings() {
           Assign shortcuts under Keyboard Shortcuts → Browser.
         </p>
       )}
-    </div>
+    </section>
   )
 }

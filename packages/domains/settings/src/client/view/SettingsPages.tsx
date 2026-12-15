@@ -19,7 +19,6 @@ import { TaskPrefsSettingsTab } from '../tabs/TaskPrefsSettingsTab'
 import { VoiceSettingsTab } from '../tabs/VoiceSettingsTab'
 import { SpacesSettingsPage } from '@slayzone/sidebar/spaces'
 import { RestSettingsPage, SlayModeSettingsPage, ViewsSettingsPage } from '@slayzone/task/client'
-import { BrowserExtensionsSettings } from '../tabs/BrowserExtensionsSettings'
 import { PanelsSettingsTab } from '../tabs/PanelsSettingsTab'
 import { AiProvidersSettingsTab } from '../tabs/AiProvidersSettingsTab'
 import { WorktreesSettingsTab } from '../tabs/WorktreesSettingsTab'
@@ -89,7 +88,6 @@ export function SettingsPage({
       if (route.page === 'slay-mode') return <SlayModeSettingsPage />
       if (route.page === 'rest') return <RestSettingsPage />
       if (route.page === 'telemetry') return <TelemetryPage />
-      if (route.page === 'panels/browser-extensions') return <BrowserExtensionsSettings />
       if (route.page === 'voice') return <VoiceSettingsTab />
       return (
         <PanelsSettingsTab

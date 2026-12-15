@@ -42,7 +42,10 @@ const PREFS_PAGES = new Set([
   'telemetry'
 ])
 /** Pages renamed since a link to them was made: old key → page. */
-const PREFS_ALIASES: Record<string, string> = { lenses: 'spaces' }
+const PREFS_ALIASES: Record<string, string> = {
+  lenses: 'spaces',
+  'panels/browser-extensions': 'panels/browser'
+}
 const APP_PAGES = new Set(['labs', 'about', 'cli'])
 /** Old dialog tab keys whose content is hub-wide. */
 const HUB_TABS: Record<string, string> = {
@@ -67,8 +70,7 @@ const HUBS_TABS = new Set(['connections', 'hubs', 'server', 'computer'])
 export function routeFromLegacyTab(tab: string | null | undefined): SettingsRoute {
   if (!tab) return DEFAULT_SETTINGS_ROUTE
   if (tab === 'appearance/layout') return { kind: 'prefs', page: 'layout' }
-  if (tab === 'panels' || tab.startsWith('panels/')) return { kind: 'prefs', page: tab }
-  if (PREFS_PAGES.has(tab) || PREFS_ALIASES[tab])
+  if (tab.startsWith('panels/') || PREFS_PAGES.has(tab) || PREFS_ALIASES[tab])
     return normalizeRoute({ kind: 'prefs', page: tab })
   if (APP_PAGES.has(tab)) return { kind: 'app', page: tab }
   // Diagnostics moved into About.
