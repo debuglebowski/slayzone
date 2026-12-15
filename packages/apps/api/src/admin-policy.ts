@@ -682,6 +682,8 @@ export const TRPC_ADMIN_POLICY: Record<string, AccessClass> = {
   'pty.agentsList': 'user',
   'pty.agentsResetToDefaultState': 'user',
   'pty.agentsRestoreDefaults': 'user',
+  // Sync can disable existing hub-wide agents. Only admins may trigger it manually.
+  'pty.agentsSyncCcs': 'admin',
   'pty.agentsTest': 'user',
   'pty.agentsUpdate': 'user',
   'pty.attach': 'user',

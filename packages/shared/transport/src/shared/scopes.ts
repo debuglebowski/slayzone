@@ -793,6 +793,7 @@ export const SCOPE_POLICY: Record<string, ProcedureScope> = {
   'pty.agentsList': 'never',
   'pty.agentsResetToDefaultState': 'never',
   'pty.agentsRestoreDefaults': 'never',
+  'pty.agentsSyncCcs': 'never',
   'pty.agentsTest': 'never',
   'pty.agentsUpdate': 'never',
   'pty.attach': 'agent',

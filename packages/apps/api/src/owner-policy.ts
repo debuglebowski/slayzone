@@ -1458,6 +1458,7 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
 
   // ── pty ──
   'pty.agentsList': none(`${HUB_CONFIG}: agents`),
+  'pty.agentsSyncCcs': none(`${HUB_CONFIG}: agent profiles from the caller’s computer`),
   'pty.agentsTest': none(`${HUB_CONFIG}: agents`),
   'pty.agentsGet': none(`${HUB_CONFIG}: agents`),
   'pty.agentsCreate': none(`${HUB_CONFIG}: agents`),
