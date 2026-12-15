@@ -1,5 +1,5 @@
-import { agentModeLabel } from '@slayzone/ui'
-import { getModeLabel, getVisibleModes, useAgents } from '@slayzone/terminal'
+import { agentModeLabel, cn } from '@slayzone/ui'
+import { useAgents } from '@slayzone/terminal'
 import {
   AGENT_STARTUP_SETTING,
   chatModesForMode,
@@ -7,6 +7,7 @@ import {
   defaultChatModeSettingKey
 } from '@slayzone/terminal-contracts'
 import { ProjectOverrideRow, type OverrideOption } from './ProjectOverrideRow'
+import { DefaultAgentPicker } from '../tabs/DefaultAgentPicker'
 import { ProjectComposerSuggestions } from './ProjectComposerSuggestions'
 
 const STARTUP_OPTIONS: OverrideOption[] = [
@@ -22,10 +23,6 @@ const STARTUP_OPTIONS: OverrideOption[] = [
  */
 export function ProjectAgentSettings({ projectId }: { projectId: string }) {
   const { modes } = useAgents()
-  const agentOptions: OverrideOption[] = getVisibleModes(modes, '').map((m) => ({
-    value: m.id,
-    label: getModeLabel(m)
-  }))
   return (
     <div className="space-y-6" data-testid="project-agent-settings">
       <p className="text-sm text-muted-foreground">
@@ -38,8 +35,21 @@ export function ProjectAgentSettings({ projectId }: { projectId: string }) {
           settingKey="default_agent_id"
           label="Default agent"
           help="Which agent new tasks in this project start with."
-          options={agentOptions}
           fallback="claude-code"
+          control={({ value, own, label, onChange }) => (
+            <DefaultAgentPicker
+              value={value}
+              onChange={onChange}
+              modes={modes}
+              disabled={!own}
+              triggerClassName={cn(
+                'w-full max-w-none',
+                !own && 'border-dashed text-muted-foreground'
+              )}
+              testId="override-select"
+              ariaLabel={label}
+            />
+          )}
         />
         <ProjectOverrideRow
           projectId={projectId}

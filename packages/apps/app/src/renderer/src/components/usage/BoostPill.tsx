@@ -1,3 +1,4 @@
+import { defaultAgentCandidates } from '@slayzone/settings-core/default-agent'
 import { useEffect, useRef, useState } from 'react'
 import { cn, Popover, PopoverContent, PopoverTrigger } from '@slayzone/ui'
 import { useTRPCClient } from '../../trpc'
@@ -99,7 +100,9 @@ function useBoostStatus() {
     if (Date.now() >= PROMO_END.getTime()) return
 
     trpcClient.settings.get.query({ key: 'default_agent_id' }).then((mode) => {
-      if (!mode || !mode.toLowerCase().includes('claude')) return
+      // Any Claude agent a new task may get (a random pool's included).
+      if (!mode || !defaultAgentCandidates(mode).some((id) => id.toLowerCase().includes('claude')))
+        return
       setVisible(true)
 
       const tick = () => {

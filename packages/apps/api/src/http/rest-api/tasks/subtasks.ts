@@ -1,9 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import { readEffectiveSettingValue } from '@slayzone/settings-core/server'
 import type { Express } from 'express'
 import { getDefaultStatus, parseColumnsConfig, resolveStatusId } from '@slayzone/projects-contracts'
 import { DEFAULT_AGENTS } from '@slayzone/terminal-contracts'
-import { insertTaskRow, InvalidTaskUpdateError } from '@slayzone/task/server'
+import { insertTaskRow, InvalidTaskUpdateError, resolveDefaultAgentId } from '@slayzone/task/server'
 import type { RestApiDeps } from '../types'
 import { isResolveFailure, resolveByIdPrefix } from '../resolve'
 import { applyAssigneeRef } from './assignee-ref'
@@ -154,10 +153,7 @@ export function registerTaskSubtasksRoutes(app: Express, deps: RestApiDeps): voi
         return
       }
 
-      const agentId =
-        parent.agent_id ??
-        (await readEffectiveSettingValue(db, 'default_agent_id', parent.project_id)) ??
-        'claude-code'
+      const agentId = parent.agent_id ?? (await resolveDefaultAgentId(db, parent.project_id))
 
       const providerConfig = await buildProviderConfig(db)
       const id = randomUUID()

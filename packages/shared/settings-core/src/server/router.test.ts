@@ -171,6 +171,31 @@ test('settings router: a project override wins over the hub value, clearing rest
   })
 })
 
+test('settings router: the default agent may be a random pool, never an empty one', async () => {
+  await caller.set({ key: 'default_agent_id', value: 'random:codex,claude-chat' })
+  expect(await caller.get({ key: 'default_agent_id' })).toBe('random:codex,claude-chat')
+  await expect(caller.set({ key: 'default_agent_id', value: 'random:' })).rejects.toThrow(
+    /at least one agent/
+  )
+  await expect(
+    caller.setProjectOverride({ projectId: 'p-ovr', key: 'default_agent_id', value: 'random: ,' })
+  ).rejects.toThrow(/at least one agent/)
+  // Refused writes change nothing.
+  expect(await caller.get({ key: 'default_agent_id' })).toBe('random:codex,claude-chat')
+  expect(await caller.projectOverrides({ projectId: 'p-ovr' })).toEqual({})
+  await caller.setProjectOverride({
+    projectId: 'p-ovr',
+    key: 'default_agent_id',
+    value: 'random:gemini'
+  })
+  expect(await caller.effective({ key: 'default_agent_id', projectId: 'p-ovr' })).toEqual({
+    value: 'random:gemini',
+    source: 'project'
+  })
+  await caller.clearProjectOverride({ projectId: 'p-ovr', key: 'default_agent_id' })
+  await caller.set({ key: 'default_agent_id', value: 'claude-code' })
+})
+
 test('settings router: chat defaults per provider are overridable; other keys are not', async () => {
   await caller.setProjectOverride({
     projectId: 'p-ovr',

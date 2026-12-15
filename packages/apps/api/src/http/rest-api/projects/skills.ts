@@ -1,6 +1,9 @@
 import type { Express } from 'express'
 import { readEffectiveSettingValue } from '@slayzone/settings-core/server'
-import { defaultProviderFromMode, filterConfigurableCliProviders } from '@slayzone/ai-config/shared'
+import {
+  defaultProvidersFromSetting,
+  filterConfigurableCliProviders
+} from '@slayzone/ai-config/shared'
 import type { CliProvider } from '@slayzone/ai-config/shared'
 import type { RestApiDeps } from '../types'
 import { isResolveFailure, resolveProjectRef } from '../resolve'
@@ -14,8 +17,8 @@ import { respondFrameTooLarge } from '../computer-frame-limit'
 /**
  * The provider set `slay init` writes instruction/skill files for. Mirrors the
  * CLI's former `loadProviders` exactly: the per-project `ai_providers:<id>`
- * setting when it holds a non-empty array, else the single provider implied by
- * `default_agent_id`.
+ * setting when it holds a non-empty array, else the providers implied by
+ * `default_agent_id` (one, or each of a random pool's).
  */
 async function loadProjectProviders(
   db: RestApiDeps['db'],
@@ -39,8 +42,9 @@ async function loadProjectProviders(
     }
   }
 
-  const mode = await readEffectiveSettingValue(db, 'default_agent_id', projectId)
-  return [defaultProviderFromMode(mode ?? undefined)]
+  return defaultProvidersFromSetting(
+    await readEffectiveSettingValue(db, 'default_agent_id', projectId)
+  )
 }
 
 /**

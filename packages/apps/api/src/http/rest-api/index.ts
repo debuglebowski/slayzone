@@ -50,6 +50,7 @@ import { registerProjectsListRoute } from './projects/list'
 import { registerProjectsResolveByPathRoute } from './projects/resolve-by-path'
 import { registerProjectsCrudRoutes } from './projects/crud'
 import { registerProjectSkillsRoute } from './projects/skills'
+import { registerDefaultAgentRoutes } from './settings/default-agent'
 import { registerTemplatesCrudRoutes } from './templates/crud'
 import { registerPanelsCrudRoutes } from './panels/crud'
 import { registerAutomationsCrudRoutes } from './automations/crud'
@@ -178,6 +179,7 @@ export function registerRestApi(rawApp: Express, deps: RestApiDeps): void {
   // installedVersion content-hash comparison). The CLI keeps only its local
   // file writing.
   registerProjectSkillsRoute(app, deps)
+  registerDefaultAgentRoutes(app, deps)
 
   // Templates
   registerTemplatesCrudRoutes(app, deps)

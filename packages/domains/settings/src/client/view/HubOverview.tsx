@@ -3,10 +3,11 @@ import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronRight } from 'lucide-react'
 import { computerStatus } from '@slayzone/computers/labels'
-import { getModeLabel, useAgents } from '@slayzone/terminal'
+import { useAgents } from '@slayzone/terminal'
 import { useTRPC } from '../trpc'
 import { useDefaultAgent } from '../tabs/use-default-agent'
 import { StatusDot } from './StatusDot'
+import { defaultAgentLabel } from '../tabs/DefaultAgentPicker'
 
 /**
  * A hub's Overview, below its own card: one line per area of the hub, each the
@@ -29,7 +30,6 @@ export function HubOverview({
   const worktreeBase = useQuery(trpc.settings.get.queryOptions({ key: 'worktree_base_path' }))
   const { modes } = useAgents()
   const { defaultAgentId } = useDefaultAgent()
-  const defaultMode = modes.find((m) => m.id === defaultAgentId)
 
   const live = (computers.data ?? []).filter((c) => c.revokedAt == null)
   const connected = live.filter((c) => computerStatus(c).tone === 'ok').length
@@ -58,7 +58,7 @@ export function HubOverview({
         onOpen={() => openTab('agents')}
         testId="hub-overview-agent"
       >
-        {defaultMode ? getModeLabel(defaultMode) : defaultAgentId}
+        {defaultAgentLabel(defaultAgentId, modes)}
       </SummaryRow>
       <SummaryRow
         label="Worktrees"

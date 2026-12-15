@@ -8,7 +8,8 @@
   "exports": {
     "./server": "./src/server/index.ts",
     "./device-keys": "./src/shared/device-keys.ts",
-    "./registry": "./src/shared/registry.ts"
+    "./registry": "./src/shared/registry.ts",
+    "./default-agent": "./src/shared/default-agent.ts"
   },
   "scripts": {
     "typecheck": "tsgo --noEmit"

@@ -1,3 +1,4 @@
+import { primaryDefaultAgentId } from '@slayzone/settings-core/default-agent'
 import { boardTaskUndo } from '@slayzone/task/client/taskUndo'
 import React, {
   Suspense,
@@ -586,7 +587,8 @@ function App(): React.JSX.Element {
   useEffect(() => {
     if (globalAgentPanelState.mode) return
     trpcClient.settings.get.query({ key: 'default_agent_id' }).then((m) => {
-      if (m) setGlobalAgentPanelState({ mode: m })
+      // A random default: the panel is one session, so it starts on the pool's first.
+      if (m) setGlobalAgentPanelState({ mode: primaryDefaultAgentId(m) })
     })
   }, [globalAgentPanelState.mode, setGlobalAgentPanelState, trpcClient])
   const columnsByProjectId = useMemo(() => {

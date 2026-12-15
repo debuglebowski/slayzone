@@ -5,7 +5,6 @@ import {
   Select,
   SelectContent,
   SelectItem,
-  SelectSeparator,
   SelectTrigger,
   SelectValue,
   Switch,
@@ -15,13 +14,13 @@ import {
   AGENT_STARTUP_SETTING,
   DEFAULT_AGENT_STARTUP_MODE,
   parseAgentStartupMode,
-  type AgentStartupMode,
-  type AgentId
+  type AgentStartupMode
 } from '@slayzone/terminal-contracts'
-import { getVisibleModes, getModeLabel, groupAgents, useAgents } from '@slayzone/terminal'
+import { useAgents } from '@slayzone/terminal'
 import { useTRPC } from '../../trpc'
 import { useDefaultAgent } from '../use-default-agent'
 import { OverrideCount } from '../../view/OverrideCount'
+import { DefaultAgentPicker } from '../DefaultAgentPicker'
 
 const AGENT_STARTUP_OPTIONS: Array<{
   value: AgentStartupMode
@@ -112,36 +111,12 @@ export function AgentHubSettings() {
           <span className="text-sm text-muted-foreground">Default agent provider</span>
           <OverrideCount settingKey={'default_agent_id'} />
         </span>
-        <Select value={defaultAgentId} onValueChange={(v) => setDefaultAgentId(v as AgentId)}>
-          <SelectTrigger className="max-w-sm" data-testid="default-agent-select">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent
-            position="popper"
-            align="start"
-            className="min-w-[var(--radix-select-trigger-width)] max-h-none"
-          >
-            {(() => {
-              const visibleModes = getVisibleModes(modes, defaultAgentId)
-              const { builtin, custom } = groupAgents(visibleModes)
-              return (
-                <>
-                  {builtin.map((m) => (
-                    <SelectItem key={m.id} value={m.id}>
-                      {getModeLabel(m)}
-                    </SelectItem>
-                  ))}
-                  {custom.length > 0 && builtin.length > 0 && <SelectSeparator />}
-                  {custom.map((m) => (
-                    <SelectItem key={m.id} value={m.id}>
-                      {getModeLabel(m)}
-                    </SelectItem>
-                  ))}
-                </>
-              )
-            })()}
-          </SelectContent>
-        </Select>
+        <DefaultAgentPicker
+          value={defaultAgentId}
+          onChange={setDefaultAgentId}
+          modes={modes}
+          testId="default-agent-select"
+        />
       </div>
       <div className="grid grid-cols-[180px_minmax(0,1fr)] items-center gap-3">
         <span className="flex flex-col items-start gap-1">

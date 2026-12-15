@@ -28,6 +28,7 @@ import {
   createWorktreeOnBranch,
   notifyTaskPaths,
   parseTask,
+  resolveDefaultAgentId,
   type OpDeps
 } from './shared.js'
 import { insertTaskRow, type TaskAutomationOrigin } from './insert.js'
@@ -102,9 +103,9 @@ export async function createTaskOp(
   const agentId =
     data.agentId ??
     template?.agent_id ??
-    // The project's own default agent, else the hub's (plans/settings-by-scope.md).
-    (await readEffectiveSettingValue(db, 'default_agent_id', data.projectId)) ??
-    'claude-code'
+    // The project's own default agent, else the hub's (plans/settings-by-scope.md);
+    // a random pool picks here, once.
+    (await resolveDefaultAgentId(db, data.projectId))
 
   // Build provider_config from agents defaults + template + overrides
   const providerConfig: ProviderConfig = {}

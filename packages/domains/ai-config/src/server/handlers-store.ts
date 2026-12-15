@@ -36,7 +36,7 @@ import {
   PROVIDER_PATHS,
   PROVIDER_LABELS,
   COMPUTER_PROVIDER_PATHS,
-  defaultProviderFromMode,
+  defaultProvidersFromSetting,
   isConfigurableCliProvider,
   filterConfigurableCliProviders,
   isConfigurableMcpTarget,
@@ -351,10 +351,13 @@ export function createAiConfigOps(db: SlayzoneDb, fs: AiConfigFs = localAiConfig
     }
   }
 
-  /** The default agent's provider: `projectId`'s own default agent, else the hub's. */
-  async function getDefaultProviderKind(projectId?: string): Promise<CliProvider> {
-    const mode = await readEffectiveSettingValue(db, 'default_agent_id', projectId)
-    return defaultProviderFromMode(mode ?? undefined)
+  /**
+   * The default agent's providers: `projectId`'s own default agent, else the hub's.
+   * One, or one per distinct provider of a random pool (each may run a new task).
+   */
+  async function getDefaultProviderKinds(projectId?: string): Promise<CliProvider[]> {
+    const value = await readEffectiveSettingValue(db, 'default_agent_id', projectId)
+    return defaultProvidersFromSetting(value)
   }
 
   async function getEnabledProviders(projectId: string): Promise<CliProvider[]> {
@@ -371,10 +374,9 @@ export function createAiConfigOps(db: SlayzoneDb, fs: AiConfigFs = localAiConfig
         .all('active')) as Array<{ kind: string }>
       providers = filterConfigurableCliProviders(active.map((p) => p.kind))
     }
-    // Always include the default agent's provider
-    const defaultKind = await getDefaultProviderKind(projectId)
-    if (!providers.includes(defaultKind)) {
-      providers.push(defaultKind)
+    // Always include the default agent's providers
+    for (const kind of await getDefaultProviderKinds(projectId)) {
+      if (!providers.includes(kind)) providers.push(kind)
     }
     return providers
   }
@@ -2035,7 +2037,7 @@ export function createAiConfigOps(db: SlayzoneDb, fs: AiConfigFs = localAiConfig
       const providers = (await db
         .prepare('SELECT * FROM ai_config_sources ORDER BY name')
         .all()) as Array<Omit<CliProviderInfo, 'enabled'> & { enabled: number }>
-      const defaultKind = await getDefaultProviderKind()
+      const defaultKinds = await getDefaultProviderKinds()
       return providers
         .filter((provider) => isConfigurableCliProvider(provider.kind))
         .map(
@@ -2043,7 +2045,7 @@ export function createAiConfigOps(db: SlayzoneDb, fs: AiConfigFs = localAiConfig
             ...provider,
             enabled: provider.enabled === 1,
             name: PROVIDER_LABELS[provider.kind as CliProvider] ?? provider.name,
-            isDefault: provider.kind === defaultKind
+            isDefault: defaultKinds.includes(provider.kind as CliProvider)
           })
         )
     },
@@ -2052,8 +2054,8 @@ export function createAiConfigOps(db: SlayzoneDb, fs: AiConfigFs = localAiConfig
         | { kind: string }
         | undefined
       if (!row || !isConfigurableCliProvider(row.kind)) return
-      // Prevent disabling the default agent's provider
-      if (!enabled && row.kind === (await getDefaultProviderKind())) return
+      // Prevent disabling a default agent's provider
+      if (!enabled && (await getDefaultProviderKinds()).includes(row.kind as CliProvider)) return
       await db
         .prepare(
           "UPDATE ai_config_sources SET enabled = ?, updated_at = datetime('now') WHERE id = ?"

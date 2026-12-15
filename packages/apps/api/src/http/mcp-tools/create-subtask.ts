@@ -1,8 +1,12 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
-import { readEffectiveSettingValue } from '@slayzone/settings-core/server'
 import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
-import { insertTaskRow, InvalidTaskUpdateError, updateTask } from '@slayzone/task/server'
+import {
+  insertTaskRow,
+  InvalidTaskUpdateError,
+  resolveDefaultAgentId,
+  updateTask
+} from '@slayzone/task/server'
 import { getDefaultStatus, isKnownStatus } from '@slayzone/projects-contracts'
 import { getProjectColumns, getAllowedStatusesText, buildDefaultProviderConfig } from './shared'
 import type { McpToolsDeps } from './types'
@@ -88,10 +92,7 @@ export function registerCreateSubtaskTool(server: McpServer, deps: McpToolsDeps)
       }
 
       const id = randomUUID()
-      const agentId =
-        parent.agent_id ??
-        (await readEffectiveSettingValue(deps.db, 'default_agent_id', parent.project_id)) ??
-        'claude-code'
+      const agentId = parent.agent_id ?? (await resolveDefaultAgentId(deps.db, parent.project_id))
       const providerConfig = await buildDefaultProviderConfig(deps.db)
       const projectColumns = await getProjectColumns(deps.db, parent.project_id)
       if (status && !isKnownStatus(status, projectColumns)) {

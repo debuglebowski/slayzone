@@ -18,6 +18,7 @@ import { useTRPC, useTRPCClient } from '../trpc'
 import { useSettingsViewStore } from '../settings-view-store'
 import { ScopeOf } from './SettingsPages'
 import { useNavHubs, type NavHub } from './SettingsNav'
+import { defaultAgentLabel } from '../tabs/DefaultAgentPicker'
 
 /** The hub settings the table compares (each a project may override). */
 const COLUMNS = [
@@ -106,10 +107,7 @@ function HubProjects({
         ? value === '1'
           ? 'On'
           : 'Off'
-        : (() => {
-            const m = modes.find((x) => x.id === value)
-            return m ? getModeLabel(m) : value
-          })()
+        : defaultAgentLabel(value, modes)
   const ownOf = (i: number, projectId: string) =>
     overrides[i].data?.find((o) => o.projectId === projectId)?.value
   const rows = (projects.data ?? [])

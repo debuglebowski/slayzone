@@ -1495,6 +1495,7 @@ run_harness packages/apps/api/src/http/rest-api/projects/resolve-by-path.test.ts
 run_harness packages/apps/api/src/http/rest-api/projects/crud.test.ts
 # `slay init` hub-state half: skill rows + the installedVersion content-hash compare.
 run_harness packages/apps/api/src/http/rest-api/projects/skills.test.ts
+run_harness packages/apps/api/src/http/rest-api/settings/default-agent.test.ts
 run_harness packages/apps/api/src/http/rest-api/templates/crud.test.ts
 run_harness packages/apps/api/src/http/rest-api/panels/crud.test.ts
 run_harness packages/apps/api/src/http/rest-api/automations/crud.test.ts
@@ -1557,6 +1558,7 @@ run_harness packages/apps/cli/test/panels-layout.test.ts
 run_harness packages/apps/cli/test/chat-rest.test.ts
 # Shell completions are generated from the command tree (nothing to keep in sync by hand).
 run_harness packages/apps/cli/src/commands/completions.test.ts
+run_harness packages/apps/cli/src/commands/settings.test.ts
 run_harness packages/apps/cli/src/commands/transfers.test.ts
 # `slay pty`: unattached sessions in `list`, `unattached`, `attach`, `kill` (its --json unchanged).
 run_harness packages/apps/cli/src/commands/pty.test.ts
@@ -1598,6 +1600,7 @@ run_harness packages/apps/cli/test/init-skills.test.ts
 run_harness packages/apps/cli/test/panels.test.ts
 run_harness packages/domains/agent-panels/src/agent-status/useIdleTasks.test.ts
 run_harness packages/domains/ai-config/src/client/skill-validation.test.ts
+run_harness packages/domains/ai-config/src/shared/provider-registry.test.ts
 run_harness packages/domains/ai-config/src/client/sync-view-model.test.ts
 # The repo's checked-in .claude/.agents skills equal the built-in library (dogfooding).
 run_harness packages/domains/ai-config/src/client/repo-skills-in-sync.test.ts
@@ -1652,6 +1655,7 @@ run_harness packages/domains/task/src/server/complete-tasks.test.ts
 run_harness packages/domains/task/src/server/complete-linked.test.ts
 run_harness packages/domains/task/src/server/task-actions.test.ts
 run_harness packages/domains/task/src/server/ops/chat-flag-seeding.test.ts
+run_harness packages/domains/task/src/server/ops/random-default-agent.test.ts
 run_harness packages/domains/task/src/server/ops/chat-starting-values.test.ts
 run_harness packages/domains/task/src/server/ops/task-paths-delegate.test.ts
 run_harness packages/domains/task/src/server/ops/artifacts-sidebar.test.ts
@@ -1921,6 +1925,7 @@ run_vitest_files "vitest (jsdom client suites)" \
   packages/domains/settings/src/client/settings-view-store.test.ts \
   packages/domains/settings/src/client/view/SettingsView.test.tsx \
   packages/domains/settings/src/client/tabs/use-default-agent.test.tsx \
+  packages/domains/settings/src/client/tabs/DefaultAgentPicker.test.tsx \
   packages/domains/settings/src/client/AppearanceContext.test.tsx \
   packages/domains/agent-turns/src/client/useAgentTurns.test.tsx \
   packages/domains/task/src/client/useSharedCardHeights.test.tsx \
@@ -2098,6 +2103,7 @@ run_vitest_files "vitest (jsdom client suites)" \
   packages/shared/settings-core/src/server/service.test.ts \
   packages/shared/settings-core/src/server/scope.test.ts \
   packages/shared/settings-core/src/shared/registry.test.ts \
+  packages/shared/settings-core/src/shared/default-agent.test.ts \
   packages/domains/projects/src/server/project-access.test.ts \
   packages/apps/hub/src/auth-db.test.ts \
   packages/apps/api/src/http/rest-api/agent-hook.test.ts \

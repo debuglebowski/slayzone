@@ -1063,6 +1063,9 @@ export const TRPC_ADMIN_POLICY: Record<string, AccessClass> = {
  * `/api/hub/content-erasure`      erase a disabled account's content (`slay hub users
  *                                 erase-content …`). Behind the bearer gate, off the
  *                                 break-glass allowlist (O-6).
+ * `PUT /api/settings/default-agent`  the hub's default agent (a hub-wide setting, like
+ *                                 its tRPC twin `settings.set`). A project's own
+ *                                 (`/api/projects/:id/default-agent`) is `user`.
  *
  * ── open ────────────────────────────────────────────────────────────────────
  * `POST /api/auth/web-login`      how a browser obtains a session.
@@ -1095,6 +1098,10 @@ export const REST_ADMIN_POLICY: Record<string, AccessClass> = {
   'GET /api/artifacts/search': 'user',
   'POST /api/auth/deep-link': 'user',
   'POST /api/auth/web-login': 'open',
+  'GET /api/settings/default-agent': 'user',
+  'PUT /api/settings/default-agent': 'admin',
+  'PUT /api/projects/:id/default-agent': 'user',
+  'DELETE /api/projects/:id/default-agent': 'user',
   'GET /api/automations': 'admin',
   'POST /api/automations': 'admin',
   'DELETE /api/automations/:id': 'admin',

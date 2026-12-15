@@ -219,7 +219,8 @@ export {
   type TaskPathRelease,
   InvalidTaskUpdateError,
   TaskFoldersUnavailableError,
-  ProjectNotFoundError
+  ProjectNotFoundError,
+  resolveDefaultAgentId
 } from './ops/shared'
 // The in-process implementations (`defaultWorktreeExecAdapters`,
 // `defaultWorktreePolicyAdapters`) live in `worktrees/server`.

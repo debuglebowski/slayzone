@@ -1,0 +1,108 @@
+// @vitest-environment jsdom
+import React, { useState } from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import type { AgentDefinition } from '@slayzone/terminal-contracts'
+
+/**
+ * The default agent control: one agent or Random with a pool. Pins what the pool
+ * checkboxes write, that the pool can never be emptied, and the labels shown for a
+ * random default elsewhere (hub overview, all-projects table).
+ */
+
+vi.mock('@slayzone/terminal', () => ({
+  getModeLabel: (m: { label: string }) => m.label,
+  groupAgents: (modes: AgentDefinition[]) => ({
+    builtin: modes.filter((m) => m.isBuiltin),
+    custom: modes.filter((m) => !m.isBuiltin)
+  })
+}))
+
+const { DefaultAgentPicker, defaultAgentLabel, pickerAgents, togglePool } = await import(
+  './DefaultAgentPicker'
+)
+const { parseDefaultAgent } = await import('@slayzone/settings-core/default-agent')
+
+const mode = (id: string, label: string, order: number, enabled = true): AgentDefinition =>
+  ({ id, label, order, enabled, isBuiltin: true, type: 'terminal' }) as AgentDefinition
+
+const MODES = [
+  mode('claude-code', 'Claude Code', 0),
+  mode('claude-chat', 'Claude Chat', 1),
+  mode('codex', 'Codex', 2),
+  mode('codex-chat', 'Codex Chat', 3),
+  mode('gemini', 'Gemini', 4, false)
+]
+
+function Harness({ initial, onWrite }: { initial: string; onWrite: (v: string) => void }) {
+  const [value, setValue] = useState(initial)
+  return (
+    <DefaultAgentPicker
+      value={value}
+      modes={MODES}
+      onChange={(v) => {
+        onWrite(v)
+        setValue(v)
+      }}
+    />
+  )
+}
+
+afterEach(cleanup)
+
+describe('DefaultAgentPicker', () => {
+  it('a plain agent shows no pool', () => {
+    render(<Harness initial="codex" onWrite={() => undefined} />)
+    expect(screen.queryByTestId('default-agent-pool')).toBeNull()
+  })
+
+  it('random: one checkbox per enabled agent, the pool checked; toggling writes the pool', () => {
+    const writes: string[] = []
+    render(<Harness initial="random:codex" onWrite={(v) => writes.push(v)} />)
+    expect(screen.getByTestId('default-agent-pool')).toBeTruthy()
+    // Gemini is disabled and not in the pool: not offered.
+    expect(screen.queryByTestId('default-agent-pool-gemini')).toBeNull()
+    const codex = screen.getByTestId('default-agent-pool-codex')
+    expect(codex.getAttribute('data-state')).toBe('checked')
+    // The last one is locked: Random cannot have an empty pool.
+    expect(codex.hasAttribute('disabled')).toBe(true)
+
+    fireEvent.click(screen.getByTestId('default-agent-pool-claude-chat'))
+    expect(writes.at(-1)).toBe('random:claude-chat,codex')
+    fireEvent.click(screen.getByTestId('default-agent-pool-codex-chat'))
+    expect(writes.at(-1)).toBe('random:claude-chat,codex,codex-chat')
+    fireEvent.click(screen.getByTestId('default-agent-pool-codex'))
+    expect(writes.at(-1)).toBe('random:claude-chat,codex-chat')
+  })
+
+  it('random: a disabled agent in the pool stays listed', () => {
+    render(<Harness initial="random:gemini,codex" onWrite={() => undefined} />)
+    expect(screen.getByTestId('default-agent-pool-gemini').getAttribute('data-state')).toBe(
+      'checked'
+    )
+  })
+})
+
+describe('default agent picker helpers', () => {
+  it('togglePool keeps display order and refuses to empty the pool', () => {
+    const order = ['a', 'b', 'c']
+    expect(togglePool(['c'], 'a', true, order)).toEqual(['a', 'c'])
+    expect(togglePool(['a', 'c'], 'a', false, order)).toEqual(['c'])
+    expect(togglePool(['c'], 'c', false, order)).toBeNull()
+    expect(togglePool(['gone'], 'a', true, order)).toEqual(['a', 'gone'])
+  })
+
+  it('pickerAgents: enabled agents plus the ones the setting names', () => {
+    const ids = (v: string) => pickerAgents(MODES, parseDefaultAgent(v)).map((m) => m.id)
+    expect(ids('codex')).toEqual(['claude-code', 'claude-chat', 'codex', 'codex-chat'])
+    expect(ids('gemini')).toContain('gemini')
+    expect(ids('random:gemini')).toContain('gemini')
+  })
+
+  it('labels: the agent, or Random with the pool', () => {
+    expect(defaultAgentLabel('codex', MODES)).toBe('Codex')
+    expect(defaultAgentLabel('random:claude-chat,codex', MODES)).toBe('Random: Claude Chat, Codex')
+    expect(defaultAgentLabel('random:mystery', MODES)).toBe('Random: mystery')
+    expect(defaultAgentLabel(null, MODES)).toBe('Claude Code')
+  })
+})

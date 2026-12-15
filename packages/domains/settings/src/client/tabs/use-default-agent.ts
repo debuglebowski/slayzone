@@ -8,11 +8,12 @@ const KEY = 'default_agent_id'
 
 /**
  * The hub's default agent provider (`default_agent_id`, a `hub` key read by task
- * create). Bound to the ambient hub, so on a hub page it reads and
- * writes that hub's.
+ * create): an agent id, or `random:<ids>` (`@slayzone/settings-core/default-agent`).
+ * Bound to the ambient hub, so on a hub page it reads and writes that hub's.
  *
  * A new stored value re-seeds the pick (which a local pick overrides in between). A
- * pick broadcasts `sz:settings-changed` so every other reader in this window refetches.
+ * saved pick broadcasts `sz:settings-changed` so every other reader in this window
+ * refetches.
  */
 export function useDefaultAgent(): {
   defaultAgentId: AgentId
@@ -47,8 +48,13 @@ export function useDefaultAgent(): {
   const setDefaultAgentId = useCallback(
     (id: AgentId) => {
       setLocal(id)
-      mutate({ key: KEY, value: id })
-      window.dispatchEvent(new CustomEvent('sz:settings-changed'))
+      // Tell the other readers once the write has landed: told earlier, their refetch
+      // (and this hook's own) could read the previous value and put it back over the
+      // pick — two quick picks (a random pool's checkboxes) lost the second.
+      mutate(
+        { key: KEY, value: id },
+        { onSuccess: () => window.dispatchEvent(new CustomEvent('sz:settings-changed')) }
+      )
     },
     [mutate]
   )

@@ -7,7 +7,7 @@ import { hubIntegrationsEnabled } from '@slayzone/platform/hub-switch-refusal'
 import { runWithSecurityContext } from '@slayzone/platform/security-log'
 import { readEffectiveSettingValue } from '@slayzone/settings-core/server'
 import { createSlackService, slackRunChatMode, type SlackService } from '@slayzone/slack/server'
-import { createTaskOp } from '@slayzone/task/server'
+import { createTaskOp, resolveDefaultAgentId } from '@slayzone/task/server'
 import type { ProviderConfig, TasksChange } from '@slayzone/task-contracts'
 import {
   chatAgentIdForTerminal,
@@ -123,8 +123,8 @@ export function createHubSlackApp(deps: {
       return { id: task.id, title: task.title }
     },
     async runAgentId(projectId) {
-      const configured =
-        (await readEffectiveSettingValue(db, 'default_agent_id', projectId)) ?? 'claude-code'
+      // A random default picks here, once: the run's task is created with this agent.
+      const configured = await resolveDefaultAgentId(db, projectId)
       if (isChatSupported(configured)) return configured
       return chatAgentIdForTerminal(configured) ?? 'claude-chat'
     },

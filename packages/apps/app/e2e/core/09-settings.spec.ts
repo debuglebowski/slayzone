@@ -91,6 +91,36 @@ test.describe('Settings', () => {
     await s.setSetting('default_agent_id', 'claude-code')
   })
 
+  test('default agent Random: pick it, choose the pool, new tasks get one of it', async ({
+    mainWindow
+  }) => {
+    const s = seed(mainWindow)
+    await s.setSetting('default_agent_id', 'codex')
+    await openTerminalSettings(mainWindow)
+    // The hub's picker (the Providers list on the same page has its own).
+    const dialog = settingsDialog(mainWindow).getByTestId('default-agent-select-picker')
+
+    const modeTrigger = dialog.getByTestId('default-agent-select')
+    await modeTrigger.click()
+    await mainWindow.getByTestId('default-agent-random').click()
+    await expect(modeTrigger).toHaveText(/Random/)
+    // Starts from the agent it was; that one is locked (a pool is never empty).
+    await expect.poll(async () => s.getSetting('default_agent_id')).toBe('random:codex')
+    await expect(dialog.getByTestId('default-agent-pool-codex')).toBeDisabled()
+
+    await dialog.getByTestId('default-agent-pool-claude-chat').click()
+    await expect.poll(async () => s.getSetting('default_agent_id')).toBe('random:claude-chat,codex')
+    await expect(dialog.getByTestId('default-agent-pool-codex')).toBeEnabled()
+
+    const project = await s.createProject({ name: 'Random agent', color: '#3b82f6' })
+    for (let i = 0; i < 6; i++) {
+      const task = await s.createTask({ projectId: project.id, title: `Random agent ${i}` })
+      expect(['claude-chat', 'codex']).toContain(task?.agent_id)
+    }
+
+    await s.setSetting('default_agent_id', 'claude-code')
+  })
+
   test('close settings dialog', async ({ mainWindow }) => {
     await mainWindow.keyboard.press('Escape')
     await expect(settingsDialog(mainWindow)).not.toBeVisible({ timeout: 3_000 })

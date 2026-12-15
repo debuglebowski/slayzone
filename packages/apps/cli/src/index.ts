@@ -29,6 +29,7 @@ import { hubCommand } from './commands/hub'
 import { computerCommand } from './commands/computer'
 import { updateCommand } from './commands/update'
 import { usageCommand } from './commands/usage'
+import { settingsCommand } from './commands/settings'
 
 const program = new Command()
   .enablePositionalOptions()
@@ -140,6 +141,7 @@ program.addCommand(hubCommand())
 program.addCommand(computerCommand())
 program.addCommand(updateCommand())
 program.addCommand(usageCommand())
+program.addCommand(settingsCommand())
 
 program.enablePositionalOptions(hasTransferDestination(process.argv.slice(2)))
 program.parseAsync(process.argv).catch((err) => {

@@ -23,6 +23,7 @@ export {
   listOverridesOfKey,
   listProjectOverrides,
   NotOverridableError,
+  InvalidSettingValueError,
   readEffectiveSetting,
   readEffectiveSettingValue,
   setProjectOverride,

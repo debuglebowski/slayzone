@@ -33,16 +33,29 @@ export function ProjectOverrideRow({
   settingKey,
   label,
   help,
-  options,
-  fallback
+  options = [],
+  fallback,
+  control
 }: {
   projectId: string
   settingKey: string
   label: string
   help: ReactNode
-  options: OverrideOption[]
+  /** The values to pick from (unused with `control`). */
+  options?: OverrideOption[]
   /** The reader's built-in default, shown when neither project nor hub sets one. */
   fallback: string
+  /**
+   * Replaces the option Select for a value a list cannot hold (the default agent's
+   * random pool). Gets the value that applies, whether it is the project's own (only
+   * then editable), the row's label (for the control's aria-label) and the setter.
+   */
+  control?: (args: {
+    value: string
+    own: boolean
+    label: string
+    onChange: (value: string) => void
+  }) => ReactNode
 }) {
   const trpc = useTRPC()
   const queryClient = useQueryClient()
@@ -112,26 +125,35 @@ export function ProjectOverrideRow({
           </div>
         )}
       </div>
-      <Select
-        value={value}
-        disabled={!own}
-        onValueChange={(v) => set.mutate({ projectId, key: settingKey, value: v })}
-      >
-        <SelectTrigger
-          className={cn('w-full', !own && 'border-dashed text-muted-foreground')}
-          aria-label={label}
-          data-testid="override-select"
+      {control ? (
+        control({
+          value,
+          own,
+          label,
+          onChange: (v) => set.mutate({ projectId, key: settingKey, value: v })
+        })
+      ) : (
+        <Select
+          value={value}
+          disabled={!own}
+          onValueChange={(v) => set.mutate({ projectId, key: settingKey, value: v })}
         >
-          <SelectValue>{labelOf(value)}</SelectValue>
-        </SelectTrigger>
-        <SelectContent>
-          {options.map((o) => (
-            <SelectItem key={o.value} value={o.value}>
-              {o.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+          <SelectTrigger
+            className={cn('w-full', !own && 'border-dashed text-muted-foreground')}
+            aria-label={label}
+            data-testid="override-select"
+          >
+            <SelectValue>{labelOf(value)}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {options.map((o) => (
+              <SelectItem key={o.value} value={o.value}>
+                {o.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
     </div>
   )
 }

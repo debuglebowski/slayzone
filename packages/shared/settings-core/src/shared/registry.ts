@@ -1,4 +1,5 @@
 import { LEGACY_CHAT_TABLES_DROPPED_SETTING } from '@slayzone/platform/legacy-chat-tables'
+import { DEFAULT_AGENT_KEY, defaultAgentValueError } from './default-agent'
 
 /**
  * Every setting key that is not one user's plain UI state, and what it is
@@ -48,7 +49,8 @@ const device: SettingRule = { kind: 'device' }
 /** Exact keys. The reader is named for each hub key: that is why it is hub-wide. */
 const KEYS: Readonly<Record<string, SettingRule>> = {
   // task create (task ops, MCP create-subtask, REST subtasks + skills, ai-config)
-  default_agent_id: overridable,
+  // (value: an agent id or a random pool, ./default-agent.ts)
+  [DEFAULT_AGENT_KEY]: overridable,
   // task create (task ops shared.ts)
   auto_create_worktree_on_task_create: hub,
   worktree_base_path: hub,
@@ -159,4 +161,14 @@ export function settingRule(key: string): SettingRule | undefined {
 export function projectOfKeyedSetting(key: string): string | null {
   const hit = PREFIXES.find(([prefix, rule]) => rule.projectKeyed && key.startsWith(prefix))
   return hit ? key.slice(hit[0].length) || null : null
+}
+
+/**
+ * Why `value` cannot be stored under `key` (hub value or a project's own), or null
+ * when it can. Checked where the settings API writes; keys without a rule take any
+ * string.
+ */
+export function settingValueError(key: string, value: string): string | null {
+  if (key === DEFAULT_AGENT_KEY) return defaultAgentValueError(value)
+  return null
 }

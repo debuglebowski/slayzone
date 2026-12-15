@@ -410,6 +410,11 @@ export const REST_OWNER_POLICY: Record<string, HttpOwnerRule> = {
     checked(projectRef('params.id'), path('body.path'), computer('body.computerId'))
   ),
   'POST /api/projects/:id/skills': checked(projectOwnerRef('params.id')),
+  // A project's own default agent: as tRPC `settings.setProjectOverride`.
+  'PUT /api/projects/:id/default-agent': needing('manage', checked(projectRef('params.id'))),
+  'DELETE /api/projects/:id/default-agent': needing('manage', checked(projectRef('params.id'))),
+  'GET /api/settings/default-agent': checked(projectRef('query.project')),
+  'PUT /api/settings/default-agent': none('the hub-wide default agent setting'),
   'GET /api/projects/resolve-by-path': then(checked(path('query.path')), dataOne('id', 'project')),
 
   // ── pty (a runtime session key) ──

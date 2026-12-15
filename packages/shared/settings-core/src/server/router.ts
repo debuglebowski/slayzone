@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { TRPCError } from '@trpc/server'
 import { settingScope } from './scope'
+import { settingValueError } from '../shared/registry'
 import { observable } from '@trpc/server/observable'
 import { router, publicProcedure, type TrpcContext } from '@slayzone/trpc-server'
 import { settingsWriteProcedure } from './settings-admin'
@@ -28,6 +29,12 @@ const themeInput = z.enum(['light', 'dark', 'system'])
 const settingsFor = (ctx: TrpcContext) =>
   SettingsService.forDatabase(ctx.db).forUser(ctx.principal?.userId ?? null)
 
+/** BAD_REQUEST when `value` is no value of `key` (registry `settingValueError`). */
+function refuseBadValue(key: string, value: string): void {
+  const error = settingValueError(key, value)
+  if (error) throw new TRPCError({ code: 'BAD_REQUEST', message: error })
+}
+
 /**
  * get/set/getAll route through the warmed
  * SettingsService singleton — `forDatabase` is keyed by `ctx.db`, the same handle
@@ -47,6 +54,7 @@ export const settingsRouter = router({
   set: settingsWriteProcedure
     .input(z.object({ key: z.string(), value: z.string() }))
     .mutation(async ({ ctx, input }) => {
+      refuseBadValue(input.key, input.value)
       const result = await settingsFor(ctx).set(input.key, input.value)
       notifySettingsWritten({ keys: [input.key] })
       return result
@@ -101,6 +109,7 @@ export const settingsRouter = router({
   setProjectOverride: publicProcedure
     .input(z.object({ projectId: z.string(), key: z.string(), value: z.string() }))
     .mutation(async ({ ctx, input }) => {
+      refuseBadValue(input.key, input.value)
       await setProjectOverride(ctx.db, input.projectId, input.key, input.value)
       notifySettingsWritten({ keys: [input.key] })
     }),

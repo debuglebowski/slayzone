@@ -1,3 +1,4 @@
+import { defaultAgentCandidates } from '@slayzone/settings-core/default-agent'
 import type { CliProvider, McpTarget, McpServerConfig, ProviderPathMapping } from './types'
 
 /** Maps agent IDs to their corresponding Context Manager provider kind */
@@ -5,6 +6,7 @@ export const AGENT_ID_TO_PROVIDER: Partial<Record<string, CliProvider>> = {
   'claude-code': 'claude',
   'claude-chat': 'claude',
   codex: 'codex',
+  'codex-chat': 'codex',
   gemini: 'gemini',
   antigravity: 'antigravity',
   'cursor-agent': 'cursor',
@@ -20,6 +22,14 @@ export function defaultProviderFromMode(mode: string | null | undefined): CliPro
     if (provider) return provider
   }
   return 'claude'
+}
+
+/**
+ * Every provider the default agent setting (`default_agent_id`) may give a new task:
+ * one for a plain agent, one per distinct provider of a random pool.
+ */
+export function defaultProvidersFromSetting(value: string | null | undefined): CliProvider[] {
+  return [...new Set(defaultAgentCandidates(value).map(defaultProviderFromMode))]
 }
 
 export const PROVIDER_PATHS: Record<CliProvider, ProviderPathMapping> = {

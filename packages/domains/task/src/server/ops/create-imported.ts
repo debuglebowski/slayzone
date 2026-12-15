@@ -1,9 +1,13 @@
 import type { SlayzoneDb } from '@slayzone/platform'
-import { readEffectiveSettingValue } from '@slayzone/settings-core/server'
 import type { ProviderConfig, Task } from '@slayzone/task-contracts'
 import { chatOwnsSpawnFlags } from '@slayzone/terminal-contracts'
 import { taskEvents } from '../events.js'
-import { getEnabledModeDefaults, maybeAutoCreateWorktree, parseTask } from './shared.js'
+import {
+  getEnabledModeDefaults,
+  maybeAutoCreateWorktree,
+  parseTask,
+  resolveDefaultAgentId
+} from './shared.js'
 import { insertTaskRow } from './insert.js'
 
 /**
@@ -40,9 +44,9 @@ export async function createImportedTaskOp(
 ): Promise<Task | null> {
   const id = crypto.randomUUID()
 
-  // Default agent: the project's own, else the hub's (no template path for imports)
-  const agentId =
-    (await readEffectiveSettingValue(db, 'default_agent_id', data.projectId)) ?? 'claude-code'
+  // Default agent: the project's own, else the hub's (no template path for imports);
+  // a random pool picks here, once.
+  const agentId = await resolveDefaultAgentId(db, data.projectId)
 
   // Provider config from agents defaults
   const providerConfig: ProviderConfig = {}

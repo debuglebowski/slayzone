@@ -11,12 +11,11 @@ import {
   Select,
   SelectContent,
   SelectItem,
-  SelectSeparator,
   SelectTrigger,
   SelectValue,
   Switch
 } from '@slayzone/ui'
-import { getVisibleModes, getModeLabel, groupAgents } from '@slayzone/terminal'
+import { groupAgents } from '@slayzone/terminal'
 import { DETECTION_ENGINES } from '@slayzone/terminal-contracts'
 import type {
   AgentId,
@@ -24,6 +23,7 @@ import type {
   UpdateAgentDefinitionInput
 } from '@slayzone/terminal-contracts'
 import type { AiProviderForm } from './useAiProviderForm'
+import { DefaultAgentPicker } from '../DefaultAgentPicker'
 
 interface ProviderListViewProps {
   modes: AgentDefinition[]
@@ -75,36 +75,11 @@ export function ProviderListView({
     <div className="space-y-6">
       <div className="space-y-3">
         <Label className="text-sm font-medium">Default provider</Label>
-        <Select value={defaultAgentId} onValueChange={(v) => onDefaultAgentIdChange(v as AgentId)}>
-          <SelectTrigger className="max-w-sm">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent
-            position="popper"
-            align="start"
-            className="min-w-[var(--radix-select-trigger-width)] max-h-none"
-          >
-            {(() => {
-              const visibleModes = getVisibleModes(modes, defaultAgentId)
-              const { builtin, custom } = groupAgents(visibleModes)
-              return (
-                <>
-                  {builtin.map((m) => (
-                    <SelectItem key={m.id} value={m.id}>
-                      {getModeLabel(m)}
-                    </SelectItem>
-                  ))}
-                  {custom.length > 0 && builtin.length > 0 && <SelectSeparator />}
-                  {custom.map((m) => (
-                    <SelectItem key={m.id} value={m.id}>
-                      {getModeLabel(m)}
-                    </SelectItem>
-                  ))}
-                </>
-              )
-            })()}
-          </SelectContent>
-        </Select>
+        <DefaultAgentPicker
+          value={defaultAgentId}
+          onChange={onDefaultAgentIdChange}
+          modes={modes}
+        />
       </div>
 
       <div className="flex items-center justify-between">

@@ -1,5 +1,5 @@
 import type { SlayzoneDb } from '@slayzone/platform'
-import { settingRule } from '../shared/registry'
+import { settingRule, settingValueError } from '../shared/registry'
 import { POLICY_LOCK_PREFIX, settingScope } from './scope'
 
 /**
@@ -98,6 +98,14 @@ export class NotOverridableError extends Error {
   }
 }
 
+/** A value the key cannot hold (registry `settingValueError`). */
+export class InvalidSettingValueError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'InvalidSettingValueError'
+  }
+}
+
 export async function setProjectOverride(
   db: SlayzoneDb,
   projectId: string,
@@ -105,6 +113,8 @@ export async function setProjectOverride(
   value: string
 ): Promise<void> {
   if (!isProjectOverridable(key)) throw new NotOverridableError(key)
+  const invalid = settingValueError(key, value)
+  if (invalid) throw new InvalidSettingValueError(invalid)
   if (await isLockedForProjects(db, key))
     throw new NotOverridableError(key, 'cannot override (locked by the hub)')
   await db.run(

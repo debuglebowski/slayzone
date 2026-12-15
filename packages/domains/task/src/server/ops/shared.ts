@@ -1,4 +1,10 @@
 import type { SlayzoneDb } from '@slayzone/platform'
+import { readEffectiveSettingValue } from '@slayzone/settings-core/server'
+import {
+  DEFAULT_AGENT_KEY,
+  parseDefaultAgent,
+  pickDefaultAgent
+} from '@slayzone/settings-core/default-agent'
 import { currentSecurityContext, runWithSecurityContext } from '@slayzone/platform/security-log'
 import { personalWorkspaceUser } from '@slayzone/computers/server'
 import type {
@@ -462,6 +468,25 @@ export async function getEnabledModeDefaults(db: SlayzoneDb): Promise<AgentFlags
     id: mode.id,
     default_flags: mode.defaultFlags ?? ''
   }))
+}
+
+/**
+ * The agent a new task gets when nothing names one: the project's default agent,
+ * else the hub's, else claude-code. A random pool (`random:<ids>`) picks one of its
+ * enabled agents with equal odds — once, here, at create; the caller stores it on
+ * the task like a chosen agent. Every create path that falls back to the default
+ * goes through this (task create, imports, REST/MCP subtasks, Slack runs).
+ */
+export async function resolveDefaultAgentId(
+  db: SlayzoneDb,
+  projectId: string | null | undefined
+): Promise<string> {
+  const setting = parseDefaultAgent(
+    await readEffectiveSettingValue(db, DEFAULT_AGENT_KEY, projectId)
+  )
+  if (setting.kind === 'agent') return setting.agentId
+  const enabled = (await getEnabledModeDefaults(db)).map((row) => row.id)
+  return pickDefaultAgent(setting, enabled)
 }
 
 export async function getModeDefaultFlags(

@@ -12,6 +12,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 let storedMode: string | null = 'codex'
 let mutations: Array<{ path: string; input: unknown }> = []
+let writeDelayMs = 0
 
 vi.mock('../trpc', async () => await import('@slayzone/transport/client'))
 vi.mock('@slayzone/transport/client', () => ({
@@ -26,8 +27,11 @@ vi.mock('@slayzone/transport/client', () => ({
       },
       set: {
         mutationOptions: (opts?: Record<string, unknown>) => ({
-          mutationFn: async (input: unknown) => {
+          mutationFn: async (input: { value: string }) => {
             mutations.push({ path: 'settings.set', input })
+            // The write lands a moment later, as over the wire.
+            await new Promise((r) => setTimeout(r, writeDelayMs))
+            storedMode = input.value
             return null
           },
           ...opts
@@ -54,6 +58,7 @@ async function flush(): Promise<void> {
 beforeEach(() => {
   storedMode = 'codex'
   mutations = []
+  writeDelayMs = 0
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 })
 afterEach(() => {
@@ -86,6 +91,22 @@ describe('useDefaultAgent', () => {
     const { result } = renderHook(() => useDefaultAgent(), { wrapper })
     await flush()
     expect(result.current.defaultAgentId).toBe('codex')
+  })
+
+  it('a refetch never brings back an older value over the latest pick (slow writes)', async () => {
+    writeDelayMs = 20
+    const { result } = renderHook(() => useDefaultAgent(), { wrapper })
+    await flush()
+    act(() => result.current.setDefaultAgentId('gemini'))
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 40))
+    })
+    act(() => result.current.setDefaultAgentId('random:gemini,cursor'))
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 60))
+    })
+    await flush()
+    expect(result.current.defaultAgentId).toBe('random:gemini,cursor')
   })
 
   it('refetches on an out-of-band settings change', async () => {

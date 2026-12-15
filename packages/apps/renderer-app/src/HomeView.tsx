@@ -1,3 +1,4 @@
+import { primaryDefaultAgentId } from '@slayzone/settings-core/default-agent'
 import { mainAgentSessionId } from '@slayzone/task-contracts'
 // Chromium-fork Home — the real AppSidebar (left) + the shared @slayzone/home
 // shell (right), both fed by ONE lifted useTasksData() instance.
@@ -606,7 +607,8 @@ export function HomeView({
   useEffect(() => {
     if (globalAgentPanelState.mode) return
     void trpcClient.settings.get.query({ key: 'default_agent_id' }).then((m) => {
-      if (m) setGlobalAgentPanelState({ mode: m })
+      // A random default: the panel is one session, so it starts on the pool's first.
+      if (m) setGlobalAgentPanelState({ mode: primaryDefaultAgentId(m) })
     })
   }, [globalAgentPanelState.mode, setGlobalAgentPanelState, trpcClient])
 
