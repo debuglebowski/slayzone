@@ -24,7 +24,7 @@ const ECE_PATH = require.resolve('electron-chrome-extensions')
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'slz-gcm-electron-'))
 const PREFIX = 'SLZ_GCM '
 
-/** A key fixes the extension id, so the driver can address it. */
+/** A worker can report before loadExtension resolves, so include its fixture name. */
 function writeExtension(dir: string, permissions: string[]): void {
   fs.mkdirSync(dir, { recursive: true })
   fs.writeFileSync(
@@ -40,7 +40,7 @@ function writeExtension(dir: string, permissions: string[]): void {
   fs.writeFileSync(
     path.join(dir, 'worker.js'),
     `
-    const say = (kind, data) => console.log(${JSON.stringify(PREFIX)} + JSON.stringify({ kind, data }));
+    const say = (kind, data) => console.log(${JSON.stringify(PREFIX)} + JSON.stringify({ name: ${JSON.stringify(path.basename(dir))}, kind, data }));
     const report = { hasGcm: typeof chrome.gcm === 'object', hasInstanceID: typeof chrome.instanceID === 'object' };
     if (report.hasGcm) {
       chrome.gcm.onMessage.addListener((message) => say('message', message));
@@ -98,8 +98,7 @@ app.whenReady().then(async () => {
   sess.serviceWorkers.on('console-message', (_e, d) => {
     const msg = d.message || ''
     if (!msg.startsWith(${JSON.stringify(PREFIX)})) return
-    const { kind, data } = JSON.parse(msg.slice(${PREFIX.length}))
-    const name = Object.keys(ids).find((n) => (d.sourceUrl || "").includes(ids[n]))
+    const { name, kind, data } = JSON.parse(msg.slice(${PREFIX.length}))
     if (kind === 'report') out.reports[name] = data
     if (kind === 'message') out.messages.push(data)
   })
@@ -116,8 +115,9 @@ app.whenReady().then(async () => {
     const ext = await sess.extensions.loadExtension(dir)
     ids[name] = ext.id
   }
-  const deadline = Date.now() + 20000
-  while (Object.keys(out.reports).length < Object.keys(dirs).length && Date.now() < deadline) {
+  // The parent enforces the process timeout. Never return a partial result
+  // while Electron is still starting the workers on a busy machine.
+  while (Object.keys(dirs).some((name) => !out.reports[name])) {
     await new Promise((r) => setTimeout(r, 100))
   }
   if (backend && ids.push) {
@@ -134,7 +134,11 @@ app.whenReady().then(async () => {
     const env: NodeJS.ProcessEnv = { ...process.env }
     delete env.ELECTRON_RUN_AS_NODE
     const args = [driver, `--user-data-dir=${path.join(root, 'profile')}`, '--use-mock-keychain']
-    if (process.platform === 'linux') args.push('--no-sandbox', '--ozone-platform=headless')
+    // CI lacks Chromium's OS sandbox. Keep Electron's sandboxed renderer client
+    // selected separately: only that client runs service-worker preloads.
+    if (process.platform === 'linux') {
+      args.push('--no-sandbox', '--enable-sandbox', '--ozone-platform=headless')
+    }
     const p = spawn(ELECTRON_BIN, args, { env, stdio: ['ignore', 'pipe', 'pipe'] })
     let stdout = ''
     let stderr = ''
@@ -145,7 +149,7 @@ app.whenReady().then(async () => {
       stderr += d
     })
     const timer = setTimeout(() => p.kill('SIGKILL'), 60_000)
-    p.on('exit', () => {
+    p.on('close', () => {
       clearTimeout(timer)
       const line = stdout.split('\n').find((l) => l.startsWith(PREFIX))
       if (!line) return reject(new Error(`no result\n${stdout}\n${stderr.slice(-4000)}`))
