@@ -94,3 +94,30 @@ describe('the system region', () => {
     expect(r.error).toMatch(/\(2026-12-09, \d\d:00:00\)/)
   })
 })
+
+describe('a date with no year is the next one ahead', () => {
+  // Typed on Tue 15 Dec 2026: "jan 11" is 11 Jan 2027, in every region (day-first ones
+  // once read it as January 2011 and refused it as passed).
+  const DEC15 = new Date(2026, 11, 15, 20, 18)
+  const read = (input: string, locale: string) => parseSnoozeUntil(input, DEC15, locale)
+
+  it.each(['en-US', 'en-GB', 'en-SE', 'sv-SE'])('%s', (locale) => {
+    for (const input of ['jan 11', '11 jan', 'january 11th', '11 januari'])
+      expect(read(input, locale)).toEqual({ ok: true, until: local(2027, 1, 11, 8) })
+    expect(read('dec 10', locale)).toEqual({ ok: true, until: local(2027, 12, 10, 8) })
+  })
+
+  it('reads 11/1 and 11.1 day first where the region does', () => {
+    expect(read('11/1', 'sv-SE')).toEqual({ ok: true, until: local(2027, 1, 11, 8) })
+    expect(read('11.1', 'sv-SE')).toEqual({ ok: true, until: local(2027, 1, 11, 8) })
+    expect(read('1/11', 'en-US')).toEqual({ ok: true, until: local(2027, 1, 11, 8) })
+  })
+
+  it('refuses a year typed out that has passed', () => {
+    for (const input of ['jan 11 2026', '2026-01-11']) {
+      const r = read(input, 'sv-SE')
+      expect(r.ok).toBe(false)
+      if (!r.ok) expect(r.error).toMatch(/has passed/)
+    }
+  })
+})

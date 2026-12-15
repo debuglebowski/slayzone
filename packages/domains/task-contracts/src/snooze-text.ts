@@ -196,7 +196,10 @@ function spellDayOfMonth(s: string, now: Date): string | null | undefined {
   return s.replace(ordinal[0], ` ${spelled} `)
 }
 
-/** Dates and times with dots: "24.12.2026", "24.12", and the clock "15.30". */
+/**
+ * Dates and times with dots: "24.12.2026", "24.12", "11.1" (day, then month), and the
+ * clock "15.30" (two digits after the dot that make a time are one).
+ */
 function readDots(s: string): string {
   return s
     .replace(
@@ -204,14 +207,28 @@ function readDots(s: string): string {
       (_, d, m, y) => `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`
     )
     .replace(
-      /\b(\d{1,2})\.(\d{2})\b(?!\s*(?:minutes?|mins?|m|hours?|hrs?|h|days?|d|weeks?|w)\b)/g,
+      /\b(\d{1,2})\.(\d{1,2})\b(?!\s*(?:minutes?|mins?|m|hours?|hrs?|h|days?|d|weeks?|w)\b)/g,
       (all, a, b) => {
         const [x, y] = [Number(a), Number(b)]
-        if (x <= 23 && y <= 59) return `${a}:${b}`
-        if (x >= 1 && x <= 31 && y >= 1 && y <= 12) return `${MONTH_NAMES[y - 1]} ${x}`
+        if (b.length === 2 && x <= 23 && y <= 59) return `${a}:${b}`
+        if (x >= 1 && x <= 31 && y >= 1 && y <= 12) return `${x} ${MONTH_NAMES[y - 1]}`
         return all
       }
     )
+}
+
+/**
+ * "jan 11" → "11 jan": the number after a month is its day. Where dates are written day
+ * first, chrono (en.GB) reads "jan 11" as January 2011 and "dec 15" as December 2015.
+ * A year typed after it stays ("jan 11 2027" → "11 jan 2027"); a month that already has
+ * its day before it keeps what follows ("11 jan 9": 09:00).
+ */
+function dayBeforeMonth(s: string): string {
+  return s.replace(
+    new RegExp(`(?<!\\d )\\b(${MONTH_PATTERN}) (\\d{1,2})(?:st|nd|rd|th)?\\b(?![:.]\\d)`, 'g'),
+    (all, month: string, day: string) =>
+      Number(day) >= 1 && Number(day) <= 31 ? `${day} ${month}` : all
+  )
 }
 
 /** The part of a day in `s`, and `s` without it ("tonight at 9" → "today at 9", evening). */
@@ -262,21 +279,29 @@ function parseMoment(input: string, ctx: Context): Date | null {
   const { now, workday } = ctx
   const spelled = spellDayOfMonth(input, now)
   if (spelled === null) return null
-  let s = readDots(spelled ?? input)
+  let s = dayBeforeMonth(readDots(spelled ?? input))
   // A month alone ("jan") is its first day; chrono wants "in jan".
   s = s.replace(new RegExp(`^(${MONTH_PATTERN})$`), 'in $1')
   // "den 20 december": chrono reads the date without "the".
   s = s.replace(/\bthe (?=\d)/g, '')
 
   const [rest, part] = takeDayPart(s, workday)
-  // "fri 9", "today 15": a bare number after a day is a time.
+  // "fri 9", "today 15", "11 jan 9": a bare number after a day or a date is a time;
+  // "mon 11 jan" is a date ("mon" only names its weekday).
   s = rest
     .replace(
       new RegExp(
-        `\\b(${DAY_WORD_PATTERN})\\s+(\\d{1,2})(?![\\d:./])(?!\\s*(?:am|pm|st|nd|rd|th|h|m|d|w)\\b)`,
+        `\\b(${DAY_WORD_PATTERN})\\s+(\\d{1,2})(?![\\d:./])(?!\\s*(?:am|pm|st|nd|rd|th|h|m|d|w|${MONTH_PATTERN})\\b)`,
         'g'
       ),
       '$1 at $2'
+    )
+    .replace(
+      new RegExp(
+        `\\b(\\d{1,2} (?:${MONTH_PATTERN}))\\s+(\\d{1,2})(?![\\d:./])(?!\\s*(?:am|pm|h|m|d|w)\\b)`,
+        'g'
+      ),
+      (all, date: string, hour: string) => (Number(hour) <= 23 ? `${date} at ${hour}` : all)
     )
     .replace(/^(?:at|on|in)\s*$/, '')
     .trim()

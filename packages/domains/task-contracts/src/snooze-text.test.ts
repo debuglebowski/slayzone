@@ -294,6 +294,71 @@ table('dates in a day-first locale (en-GB)', [['3/1', '2027-01-03 08:00']], WED,
   locale: 'en-GB'
 })
 
+/**
+ * A date with no year is its next one still ahead: typed on Tue 15 Dec 2026, "jan 11"
+ * is 11 Jan 2027, never 2026, and never read as January 2011 (a number after a month
+ * is its day, not a two-digit year, also where dates are written day first). A year
+ * typed out stays as typed, even if gone: the caller says it has passed.
+ */
+const DEC15 = new Date(2026, 11, 15, 20, 18) // Tue 2026-12-15 20:18 local
+const YEARLESS: Row[] = [
+  ['jan 11', '2027-01-11 08:00'],
+  ['11 jan', '2027-01-11 08:00'],
+  ['january 11', '2027-01-11 08:00'],
+  ['january 11th', '2027-01-11 08:00'],
+  ['jan 11th', '2027-01-11 08:00'],
+  ['11th of january', '2027-01-11 08:00'],
+  ['11 januari', '2027-01-11 08:00'],
+  ['den 11 januari', '2027-01-11 08:00'],
+  ['on jan 11', '2027-01-11 08:00'],
+  ['jan 11 at 9', '2027-01-11 09:00'],
+  ['jan 11 2pm', '2027-01-11 14:00'],
+  ['11 jan kl 9', '2027-01-11 09:00'],
+  ['jan 11 9', '2027-01-11 09:00'],
+  ['11 jan 9', '2027-01-11 09:00'],
+  ['jan 11 3', '2027-01-11 15:00'],
+  ['mon jan 11', '2027-01-11 08:00'],
+  ['monday 11 jan', '2027-01-11 08:00'],
+  ['måndag 11 januari', '2027-01-11 08:00'],
+  ['mon 11 jan 9', '2027-01-11 09:00'],
+  ['jan 1', '2027-01-01 08:00'],
+  ['jan 31', '2027-01-31 08:00'],
+  ['dec 1', '2027-12-01 08:00'],
+  ['dec 10', '2027-12-10 08:00'],
+  ['dec 15', '2027-12-15 08:00'],
+  ['dec 16', '2026-12-16 08:00'],
+  ['dec 31', '2026-12-31 08:00'],
+  ['monday', '2026-12-21 08:00'],
+  ['mon', '2026-12-21 08:00'],
+  ['måndag', '2026-12-21 08:00'],
+  ['tue', '2026-12-22 08:00'],
+  ['jan 11 2027', '2027-01-11 08:00'],
+  ['jan 11 2026', '2026-01-11 08:00'],
+  ['11 january 2026', '2026-01-11 08:00']
+]
+table(
+  'yearless dates: the next one ahead (en-US)',
+  [...YEARLESS, ['1/11', '2027-01-11 08:00'], ['12/1', '2027-12-01 08:00']],
+  DEC15
+)
+table(
+  'yearless dates: the next one ahead (sv-SE)',
+  [
+    ...YEARLESS,
+    ['11/1', '2027-01-11 08:00'],
+    ['11.1', '2027-01-11 08:00'],
+    ['1/12', '2027-12-01 08:00']
+  ],
+  DEC15,
+  { locale: 'sv-SE' }
+)
+table(
+  'yearless dates: the next one ahead (en-GB)',
+  [...YEARLESS, ['11/1', '2027-01-11 08:00']],
+  DEC15,
+  { locale: 'en-GB' }
+)
+
 table('periods', [
   ['next week', '2026-12-14 08:00'],
   ['next next week', '2026-12-21 08:00'],

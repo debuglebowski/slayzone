@@ -5,6 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { AppearanceContext, appearanceDefaults } from '@slayzone/ui'
 import { SnoozeDialog } from './SnoozeDialog'
 
 const NOW = new Date(2026, 11, 9, 11, 30)
@@ -74,6 +75,25 @@ describe('SnoozeDialog', () => {
     fireEvent.change(h.input, { target: { value: 'yesterday' } })
     expect(screen.getByTestId('snooze-hint').textContent).toBe('that time has passed')
     expect(options()).not.toContain('typed')
+  })
+
+  it('a date with no year is its next one, also where dates are day first', () => {
+    // Sara, Tue 15 Dec 2026 in a Swedish region: "jan 11" was read as January 2011.
+    vi.setSystemTime(new Date(2026, 11, 15, 20, 18))
+    const onSnooze = vi.fn()
+    render(
+      <AppearanceContext.Provider value={{ ...appearanceDefaults, dateLocale: 'sv-SE' }}>
+        <SnoozeDialog open onSnooze={onSnooze} onOpenChange={vi.fn()} />
+      </AppearanceContext.Provider>
+    )
+    const input = screen.getByTestId('snooze-input')
+    fireEvent.change(input, { target: { value: 'jan 11 2026' } })
+    expect(screen.getByTestId('snooze-hint').textContent).toBe('that time has passed')
+    expect(options()).not.toContain('typed')
+    fireEvent.change(input, { target: { value: 'jan 11' } })
+    expect(options()[0]).toBe('typed')
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(snoozedTo({ onSnooze })).toEqual(new Date(2027, 0, 11, 8, 0))
   })
 
   it('a typed time shows the moment it means as it is typed, in English or Swedish', () => {
