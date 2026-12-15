@@ -48,11 +48,21 @@ export const MAIN_PROCESS_SHORTCUT_IDS: ReadonlySet<string> = new Set([
   'agent-status-panel'
 ])
 
+/** The binding holds Cmd or Ctrl (`mod`, `ctrl`): no typing nor a bare Escape. */
+function hasCommandKey(keys: string): boolean {
+  return keys
+    .toLowerCase()
+    .split('+')
+    .some((token) => token === 'mod' || token === 'ctrl')
+}
+
 /**
  * The app shortcuts to relay out of a focused document preview: every task and
  * global shortcut the renderer handles. Not the native menu's (relaying would
  * cancel the accelerator) nor main's, and not component-scoped ones (terminal,
- * editor, browser find): those belong to a component the preview is not.
+ * editor, browser find): those belong to a component the preview is not. Only
+ * Cmd/Ctrl bindings, so the page keeps its typing and Escape, save a shortcut that
+ * takes its key from pages (`takesFromPages`: Unfocus, ⇧Esc).
  */
 export function documentPreviewShortcutKeys(overrides: Record<string, string | null>): string[] {
   const keys: string[] = []
@@ -62,7 +72,8 @@ export function documentPreviewShortcutKeys(overrides: Record<string, string | n
     const resolved = resolveShortcutKeys(overrides, def.id)
     // The preview may have a text field focused, and nothing here can tell: a
     // caret-moving binding stays with the page (⌘← back is only a browser's outside text).
-    if (resolved && !yieldsToText(def.id, resolved)) keys.push(resolved)
+    if (!resolved || yieldsToText(def.id, resolved)) continue
+    if (hasCommandKey(resolved) || def.takesFromPages === true) keys.push(resolved)
   }
   return keys
 }
@@ -80,8 +91,7 @@ export function attachDocumentPreviewShortcuts(wc: WebContents, renderer = wc): 
     const frame = wc.focusedFrame
     if (!frame || (renderer === wc && frame === wc.mainFrame)) return
     if (frame.origin !== PDF_VIEWER_EXTENSION_ORIGIN && !isHtmlPreviewFrameUrl(frame.url)) return
-    // Bare keys (typing, Escape) and Alt/Shift-only combos always stay with the page.
-    if (!input.meta && !input.control) return
+    // Which keys come out (Cmd/Ctrl ones, ⇧Esc): `documentPreviewShortcutKeys`.
     if (!getDocumentShortcutKeys().some((keys) => matchesElectronInput(input, keys))) return
     event.preventDefault()
     const init = {

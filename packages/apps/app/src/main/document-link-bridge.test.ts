@@ -134,16 +134,29 @@ describe('documentPreviewShortcutKeys', () => {
 })
 
 describe('document preview shortcut modifiers', () => {
-  it('never relays a shortcut without Cmd/Ctrl, so the page keeps typing and Escape', () => {
-    setDocumentShortcutKeysResolver(() => ['escape', 'shift+j', 'mod+shift+y'])
+  it('relays Cmd/Ctrl shortcuts and ⇧Esc; the page keeps typing and bare Escape', () => {
+    setDocumentShortcutKeysResolver(() => documentPreviewShortcutKeys({}))
     const f = fixture()
     const bare = { meta: false, control: false }
     expect(
       f.press({ key: 'Escape', code: 'Escape', shift: false, ...bare }).preventDefault
     ).not.toHaveBeenCalled()
     expect(f.press({ key: 'J', code: 'KeyJ', ...bare }).preventDefault).not.toHaveBeenCalled()
-    expect(f.press().preventDefault).toHaveBeenCalledOnce()
-    expect(f.executeJavaScript).toHaveBeenCalledOnce()
+    expect(
+      f.press({ key: 'Escape', code: 'Escape', shift: true, ...bare }).preventDefault
+    ).toHaveBeenCalledOnce()
+    expect(f.press({ key: 'x', code: 'KeyX' }).preventDefault).toHaveBeenCalledOnce()
+    expect(f.executeJavaScript).toHaveBeenCalledTimes(2)
+  })
+
+  it('relays a key without Cmd/Ctrl only for a shortcut that takes it from pages', () => {
+    const keys = documentPreviewShortcutKeys({})
+    expect(keys).toContain('shift+escape') // unfocus
+    expect(keys).not.toContain('escape') // exit-zen-explode: the page's Escape
+    // Rebound to bare keys: Unfocus still comes out, Search stays with the page.
+    const rebound = documentPreviewShortcutKeys({ unfocus: 'shift+u', search: 'shift+j' })
+    expect(rebound).toContain('shift+u')
+    expect(rebound).not.toContain('shift+j')
   })
 })
 

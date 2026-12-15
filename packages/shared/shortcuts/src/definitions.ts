@@ -17,6 +17,11 @@ export type ShortcutDefinition = {
    * See `yieldsToText`.
    */
   yieldsToText?: boolean
+  /**
+   * The app takes this key from a focused page (an artifact's frame) even when its binding
+   * has no Cmd/Ctrl. Other bare keys (typing, Escape) stay with the page.
+   */
+  takesFromPages?: boolean
 }
 
 export type { ShortcutScope }
@@ -74,7 +79,9 @@ export const shortcutDefinitions: ShortcutDefinition[] = [
     label: 'Unfocus Panels',
     group: 'General',
     defaultKeys: 'shift+escape',
-    scope: 'global'
+    scope: 'global',
+    // Out of an HTML artifact's frame too: the key that always gets you out.
+    takesFromPages: true
   },
   {
     id: 'global-agent-panel',
