@@ -68,6 +68,7 @@ run_harness packages/domains/projects/src/server/task-automation.test.ts
 run_harness packages/domains/projects/src/server/project-groups-txns.test.ts
 run_harness packages/domains/task/src/server/conversation-healer.test.ts
 run_harness packages/domains/task/src/server/ops/permanent-delete.test.ts
+run_harness packages/domains/task/src/server/ops/agents-stop-on-remove.test.ts
 run_harness packages/domains/content-erasure/src/server/erasure.test.ts
 run_harness packages/domains/task-artifacts/src/server/permanent-delete.test.ts
 run_harness packages/domains/task-artifacts/src/server/view-owners.test.ts
@@ -940,6 +941,7 @@ run_harness packages/domains/worktrees/src/server/git-op-routing.test.ts
 run_harness packages/domains/worktrees/src/server/git-op-timeouts.test.ts
 run_harness packages/domains/worktrees/src/server/carry-commit.test.ts
 run_harness packages/domains/worktrees/src/server/git-op-path-target.test.ts
+run_harness packages/domains/worktrees/src/server/repo-discovery-root.test.ts
 run_harness packages/domains/worktrees/src/server/panel-reads.test.ts
 run_harness packages/domains/worktrees/src/server/panel-reads-routing.test.ts
 run_harness packages/domains/worktrees/src/server/git-watch-routing.test.ts
@@ -1299,6 +1301,7 @@ run_harness packages/apps/hub/src/shared-session-ownership.test.ts
 run_harness packages/apps/hub/src/shared-session-repair.test.ts
 # One-time recovery of secondary-tab sessions after v201 (incident fixture: deploy → bf71421e).
 run_harness packages/apps/hub/src/session-tab-recovery.test.ts
+run_harness packages/apps/hub/src/scratch-agent-stop.test.ts
 # Consistency rules for per-tab terminal sessions (v201).
 run_harness packages/domains/chat-runtime/src/server/hub-consistency-sessions.test.ts
 # Consistency rules for §5 (metadata cursor, file/queue drift, lifecycle divergence).
@@ -1435,6 +1438,7 @@ run_harness packages/apps/app/e2e/fixtures/chat-seed.test.ts
 
 # Wave 5 — taskEvents bus + REST routes + MCP tools + CLI integration
 run_harness packages/domains/task/src/server/events.test.ts
+run_harness packages/apps/api/src/http/rest-api/resolve-warm.test.ts
 run_harness packages/apps/api/src/http/rest-api/tasks/archive.test.ts
 run_harness packages/apps/api/src/http/rest-api/tasks/archive-many.test.ts
 run_harness packages/apps/api/src/http/rest-api/tasks/create.test.ts
@@ -2040,6 +2044,7 @@ run_vitest_files "vitest (jsdom client suites)" \
   packages/domains/task/src/client/usePanelOwnership.test.tsx \
   packages/domains/app-shell/src/client/useExplodeMode.test.tsx \
   packages/domains/home/src/client/useHomePanelVisibility.test.tsx \
+  packages/domains/home/src/client/ProjectsEmptyState.test.tsx \
   packages/domains/usage-analytics/src/client/useUsageAnalytics.test.tsx \
   packages/domains/task/src/client/TaskProgressPopover.test.tsx \
   packages/domains/task/src/client/WebPanelView.test.tsx \
@@ -2328,6 +2333,9 @@ run_harness packages/domains/task/src/server/ops/pr-state.test.ts
 run_harness packages/domains/settings/src/client/view/pr-status-mapping.test.ts
 run_harness packages/domains/worktrees/src/server/pr-status-sync.test.ts
 run_harness packages/domains/worktrees/src/server/gh-pr-detail.test.ts
+run_harness packages/domains/worktrees/src/server/gh-health.test.ts
+run_harness packages/domains/worktrees/src/server/review-gh-computer.test.ts
+run_harness packages/domains/worktrees/src/server/reviews-router.test.ts
 run_harness packages/domains/worktrees/src/server/pr-merge-done.test.ts
 run_harness packages/domains/worktrees/src/server/pr-merge-done-gh.test.ts
 run_harness packages/domains/worktrees/src/server/pr-merge-done-router.test.ts
@@ -2337,6 +2345,8 @@ run_harness packages/domains/worktrees/src/server/pr-watch.test.ts
 run_harness packages/domains/worktrees/src/server/pr-watch-gh.test.ts
 run_harness packages/domains/worktrees/src/server/pr-watch-store.test.ts
 run_harness packages/domains/worktrees/src/client/pr-view/pr-view-model.test.ts
+run_harness packages/domains/worktrees/src/client/branch-pr-poll.test.ts
+run_harness packages/domains/worktrees/src/client/reviews/gh-computer-choice.test.ts
 run_vitest_files 'pull requests: PR panel, chip, Watch PR, since review, Reviews reads' \
   packages/domains/worktrees/src/client/pr-view/PrHeader.test.tsx \
   packages/domains/worktrees/src/client/pr-view/PrViewHubFeatures.test.tsx \
@@ -2345,6 +2355,7 @@ run_vitest_files 'pull requests: PR panel, chip, Watch PR, since review, Reviews
   packages/domains/worktrees/src/client/pr-view/usePrView.speed.test.tsx \
   packages/domains/worktrees/src/client/TaskPrChip.speed.test.tsx \
   packages/domains/worktrees/src/client/usePullRequestTab.speed.test.tsx \
+  packages/domains/worktrees/src/client/useBranchPr.poll.test.tsx \
   packages/domains/worktrees/src/client/reviews/useReviewPrs.test.tsx \
   packages/domains/worktrees/src/client/LinkWorktreeDialog.test.tsx \
   packages/domains/tasks/src/client/TaskPrStateChip.test.tsx \
@@ -2453,6 +2464,7 @@ run_harness packages/shared/workflow/src/columns.cache.test.ts
 run_vitest_files 'Slay Mode + snooze: Blocked dialog, watch state, tips, messages hook, stable app refs' \
   packages/apps/app/src/renderer/src/app-shell/AppRefs.stable.test.tsx \
   packages/domains/task/src/client/BlockedDialog.test.tsx \
+  packages/domains/task/src/client/slay-mode/TaskFieldDialog.test.tsx \
   packages/domains/task/src/client/slay-mode/slayModeMessages.hook.test.tsx \
   packages/domains/task/src/client/slay-mode/SlayModeTip.test.tsx \
   packages/domains/task/src/client/WatchStateSelect.test.tsx \
