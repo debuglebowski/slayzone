@@ -49,7 +49,7 @@ export function useBrowserExtensionCatalog() {
       if (!host || pending.current) return
       pending.current = true
       setBusy(key)
-      try {
+      const execute = async () => {
         const result = await host.call('extensions.run', key, action, viewId, anchor)
         if (action === 'open') return result
         await client.invalidateQueries({ queryKey })
@@ -60,13 +60,15 @@ export function useBrowserExtensionCatalog() {
           if (version) toast.success(`Up to date · ${version}`)
         }
         return undefined
-      } catch (reason) {
-        toast.error(reason instanceof Error ? reason.message : String(reason))
-        return undefined
-      } finally {
-        pending.current = false
-        setBusy(null)
       }
+      return execute()
+        .catch((reason: unknown) => {
+          toast.error(reason instanceof Error ? reason.message : String(reason))
+        })
+        .finally(() => {
+          pending.current = false
+          setBusy(null)
+        })
     }
   )
   return { entries, busy, run, loading: query.isLoading, error: query.error, retry: query.refetch }

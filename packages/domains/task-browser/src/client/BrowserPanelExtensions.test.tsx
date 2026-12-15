@@ -420,3 +420,23 @@ it('ignores a delayed Mail launch when the user has left this task', async () =>
   expect(savedTabs.mock.calls.some(([state]) => state.tabs.length > 1)).toBe(false)
   expect(invoke.mock.calls.some(([name]) => name === 'view.navigate')).toBe(false)
 })
+
+it('allows retrying a failed extension action without opening a second tab while busy', async () => {
+  mail = true
+  const { panel, savedTabs } = setup()
+  const button = await panel.findByRole<HTMLButtonElement>('button', {
+    name: 'Open Superhuman Mail'
+  })
+  await waitFor(() => expect(button.disabled).toBe(false))
+  const pending = Promise.withResolvers<void>()
+  invoke.mockReturnValueOnce(pending.promise)
+  fireEvent.click(button)
+  expect(button.disabled).toBe(true)
+  fireEvent.click(button)
+  expect(invoke.mock.calls.filter(([method]) => method === 'extensions.run')).toHaveLength(1)
+  await act(async () => pending.reject(new Error('Extension unavailable')))
+  await waitFor(() => expect(button.disabled).toBe(false))
+  fireEvent.click(button)
+  await waitFor(() => expect(savedTabs.mock.lastCall?.[0].tabs).toHaveLength(2))
+  expect(savedTabs.mock.lastCall?.[0].tabs[1].url).toBe('https://mail.superhuman.com/')
+})
