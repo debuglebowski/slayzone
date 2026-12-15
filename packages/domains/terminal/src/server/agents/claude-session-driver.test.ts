@@ -492,6 +492,78 @@ describe('ClaudeSessionDriver — other control requests', () => {
   })
 })
 
+// The CLI prints nothing while the model writes a tool input (measured on 2.1.347:
+// a 400-line heredoc = one delta, 28 s of silence, then the rest at once), so a
+// long file write looks dead to the watchdog. Its input loop still answers
+// `mcp_status` at once: that is the liveness probe.
+describe('ClaudeSessionDriver — liveness probe', () => {
+  function probeRequests(written: unknown[]): Array<{ request_id: string; request: unknown }> {
+    return written.filter(
+      (w): w is { request_id: string; request: unknown } =>
+        (w as { type?: string }).type === 'control_request'
+    )
+  }
+
+  test('asks the CLI for mcp_status and is true once it answers', async () => {
+    const { driver, written } = setup()
+    const probe = driver.probeLiveness!(1000)
+    const [req] = probeRequests(written)
+    expect(req.request).toEqual({ subtype: 'mcp_status' })
+    driver.handleLine(JSON.stringify(controlResponse(req.request_id, { mcpServers: [] })))
+    expect(await probe).toBe(true)
+  })
+
+  test('an error reply still proves the CLI is responsive', async () => {
+    const { driver, written } = setup()
+    const probe = driver.probeLiveness!(1000)
+    const [req] = probeRequests(written)
+    driver.handleLine(
+      JSON.stringify({
+        type: 'control_response',
+        response: { subtype: 'error', request_id: req.request_id, error: 'Unknown subtype' }
+      })
+    )
+    expect(await probe).toBe(true)
+  })
+
+  test('no answer within the timeout, or no session, is false', async () => {
+    vi.useFakeTimers()
+    try {
+      const { driver } = setup()
+      const probe = driver.probeLiveness!(1000)
+      vi.advanceTimersByTime(1000)
+      expect(await probe).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+    const unstarted = claudeChatBackend.createDriver()
+    expect(await unstarted.probeLiveness!(1000)).toBe(false)
+  })
+
+  test('a probe whose write fails is false at once', async () => {
+    const driver = claudeChatBackend.createDriver()
+    void driver.start({
+      write: (line) => {
+        if (
+          (JSON.parse(line) as { request?: { subtype?: string } }).request?.subtype === 'mcp_status'
+        )
+          throw new Error('stdin closed')
+      },
+      emit: () => {},
+      cwd: '/repo',
+      sessionId: 's1',
+      resume: false,
+      providerFlags: [],
+      chatModel: null,
+      chatEffort: null,
+      chatMode: null,
+      chatCollaboration: null,
+      chatFastMode: false
+    })
+    expect(await driver.probeLiveness!(60_000)).toBe(false)
+  })
+})
+
 describe('ClaudeSessionDriver — permission mode', () => {
   function status(mode: string): string {
     return JSON.stringify({ type: 'system', subtype: 'status', status: null, permissionMode: mode })

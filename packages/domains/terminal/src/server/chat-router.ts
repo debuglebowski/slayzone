@@ -67,7 +67,8 @@ const watchdogTimings = z.object({
   startingBoundMs: z.number().int().positive(),
   runningStallMs: z.number().int().positive(),
   killGraceMs: z.number().int().positive(),
-  spawnReplyBoundMs: z.number().int().positive().optional()
+  spawnReplyBoundMs: z.number().int().positive().optional(),
+  probeTimeoutMs: z.number().int().positive().optional()
 })
 
 /** An attached file (`chatAttachmentSchema`): the server checks and reads it itself. */

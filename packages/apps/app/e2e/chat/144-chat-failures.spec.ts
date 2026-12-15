@@ -53,7 +53,11 @@ test.describe('Chat failures', () => {
       title: 'Chat stall',
       scenario: {
         processes: [
-          { turns: [[step.emit(ev.init(), ev.text('then silence')), step.hang()]] },
+          {
+            // Truly hung: no output, and no answer to the watchdog's liveness probe.
+            controlResponses: { mcp_status: 'ignore' },
+            turns: [[step.emit(ev.init(), ev.text('then silence')), step.hang()]]
+          },
           // The restart: resumes the conversation and waits for the user.
           { turns: [] }
         ]
@@ -107,6 +111,38 @@ test.describe('Chat failures', () => {
     // tool's own timeout (here 10 minutes), not the 1.5 s stall window.
     await expect(t.panel.getByText('The suite passed.')).toBeVisible({ timeout: 10_000 })
     expect(t.epoch.run(0)?.signals()).toEqual([])
+  })
+
+  // Task aee8264f: Claude Code prints nothing while the model writes a tool input,
+  // so a long file write (minutes) looked dead and was killed, and every "Resume"
+  // redid the write and was killed again. Its CLI still answers a control request.
+  test('a silent turn whose CLI still answers the liveness probe is not killed', async ({
+    chat
+  }) => {
+    await chat.setWatchdogTimings(FAST_WATCHDOG)
+    const t = await chat.openTask({
+      title: 'Chat silent write',
+      scenario: {
+        processes: [
+          {
+            turns: [
+              [
+                step.emit(ev.init(), ev.text('Writing the big file now.')),
+                // The model writes a long tool input: nothing on stdout.
+                step.sleep(5_000),
+                step.emit(ev.text('Written.'), ev.result({ text: 'Written.' }))
+              ]
+            ]
+          }
+        ]
+      }
+    })
+    await t.send('write it')
+    await expect(t.panel.getByText('Written.')).toBeVisible({ timeout: 10_000 })
+    const run = t.epoch.run(0)!
+    expect(run.signals()).toEqual([])
+    expect(run.controlRequests('mcp_status').length).toBeGreaterThanOrEqual(1)
+    await expect(t.panel.getByText(/stopped responding/)).toHaveCount(0)
   })
 
   // A task whose worktree folder was deleted: Node answers the start with

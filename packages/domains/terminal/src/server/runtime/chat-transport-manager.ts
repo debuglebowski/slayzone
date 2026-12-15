@@ -343,13 +343,15 @@ export interface TransportDeps {
   /**
    * Optional watchdog timeout override — tests set tiny values to avoid real waits.
    * `spawnReplyBoundMs` (how long a start may wait for its process, admission
-   * queue included) defaults to `startingBoundMs` in an override.
+   * queue included) defaults to `startingBoundMs` in an override; `probeTimeoutMs`
+   * (how long a silent agent may take to answer the liveness probe) to `killGraceMs`.
    */
   watchdogTimings?: {
     startingBoundMs: number
     runningStallMs: number
     killGraceMs: number
     spawnReplyBoundMs?: number
+    probeTimeoutMs?: number
   }
   /**
    * When this process last came back from a host sleep / suspend — the watchdog
@@ -916,6 +918,8 @@ export function createChatTransport(
   const WATCHDOG_KILL_GRACE_MS = 2_000
   /** A start waits for its process this long: the computer's admission queue + the link. */
   const WATCHDOG_SPAWN_REPLY_BOUND_MS = 120_000
+  /** A silent agent's answer to the liveness probe (`probeLiveness`) may take this long. */
+  const WATCHDOG_PROBE_TIMEOUT_MS = 5_000
   /** Watchdog kills restarted in a row (no completed turn between) before one stays stopped. */
   const WATCHDOG_MAX_RESTARTS = 2
 
@@ -928,14 +932,21 @@ export function createChatTransport(
     runningStallMs: number
     killGraceMs: number
     spawnReplyBoundMs: number
+    probeTimeoutMs: number
   } {
     const t = deps.watchdogTimings
-    if (t) return { ...t, spawnReplyBoundMs: t.spawnReplyBoundMs ?? t.startingBoundMs }
+    if (t)
+      return {
+        ...t,
+        spawnReplyBoundMs: t.spawnReplyBoundMs ?? t.startingBoundMs,
+        probeTimeoutMs: t.probeTimeoutMs ?? t.killGraceMs
+      }
     return {
       startingBoundMs: WATCHDOG_STARTING_BOUND_MS,
       runningStallMs: WATCHDOG_RUNNING_STALL_MS,
       killGraceMs: WATCHDOG_KILL_GRACE_MS,
-      spawnReplyBoundMs: WATCHDOG_SPAWN_REPLY_BOUND_MS
+      spawnReplyBoundMs: WATCHDOG_SPAWN_REPLY_BOUND_MS,
+      probeTimeoutMs: WATCHDOG_PROBE_TIMEOUT_MS
     }
   }
 
@@ -1157,7 +1168,7 @@ export function createChatTransport(
       proc.driver.probeLiveness
     ) {
       const progressAt = tab.watchdogLastProgress
-      const responsive = await proc.driver.probeLiveness(5_000).catch(() => false)
+      const responsive = await proc.driver.probeLiveness(timings.probeTimeoutMs).catch(() => false)
       // An answer belongs to this process and this silence window only. Stop,
       // completion, new input, replacement, or progress while probing wins.
       if (

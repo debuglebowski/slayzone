@@ -23,7 +23,8 @@ interface Fake {
   exit(code: number | null, signal?: string | null): void
 }
 
-function fake(opts: { exitOnKill?: boolean } = {}): Fake {
+/** `answerProbe`: the CLI's input loop is alive and answers the watchdog's `mcp_status`. */
+function fake(opts: { exitOnKill?: boolean; answerProbe?: boolean } = {}): Fake {
   const emitter = new EventEmitter()
   const stdout = new PassThrough()
   const stderr = new PassThrough()
@@ -50,8 +51,23 @@ function fake(opts: { exitOnKill?: boolean } = {}): Fake {
         buf += s
         let i = buf.indexOf('\n')
         while (i !== -1) {
-          stdin.push(JSON.parse(buf.slice(0, i)) as Record<string, unknown>)
+          const msg = JSON.parse(buf.slice(0, i)) as Record<string, unknown>
+          stdin.push(msg)
           buf = buf.slice(i + 1)
+          const request = msg.request as { subtype?: string } | undefined
+          if (
+            opts.answerProbe &&
+            msg.type === 'control_request' &&
+            request?.subtype === 'mcp_status'
+          )
+            setImmediate(() =>
+              stdout.write(
+                JSON.stringify({
+                  type: 'control_response',
+                  response: { subtype: 'success', request_id: msg.request_id, response: {} }
+                }) + '\n'
+              )
+            )
           i = buf.indexOf('\n')
         }
         cb?.()
@@ -131,6 +147,7 @@ interface Harness {
 function harness(
   opts: {
     exitOnKill?: boolean
+    answerProbe?: boolean
     timings?: { startingBoundMs: number; runningStallMs: number; killGraceMs: number }
     alive?: () => boolean
     suspendClock?: { lastResumeAt(): number }
@@ -142,7 +159,7 @@ function harness(
   mgr.setTransportDepsForTests({
     whichBinary: async () => '/fake/claude',
     spawn: (_binary, args) => {
-      const f = fake({ exitOnKill: opts.exitOnKill })
+      const f = fake({ exitOnKill: opts.exitOnKill, answerProbe: opts.answerProbe })
       h.fakes.push(f)
       h.spawnArgs.push([...args])
       setImmediate(() => f.emitter.emit('spawn'))
@@ -454,6 +471,41 @@ test('a silent tool call within its own timeout is not killed; a silent turn wit
   await wait(400)
   expect(f.kills[0]).toBe('SIGTERM')
   expect(saved(h).some((e) => e.kind === 'notice' && e.code === 'watchdog-killed')).toBe(true)
+})
+
+// Task aee8264f: Claude prints nothing while the model writes a tool input (a big
+// HTML file took longer than the silence window), so healthy turns were killed and
+// every "Resume" was killed again. The CLI still answers a control request.
+test('a silent Claude turn whose CLI answers the liveness probe is not killed', async () => {
+  const h = harness({
+    answerProbe: true,
+    timings: { startingBoundMs: 5000, runningStallMs: 150, killGraceMs: 50 },
+    alive: () => true
+  })
+  await start()
+  const f = h.fakes[0]
+  await mgr.dispatchUserMessage(OPTS.tabId, {
+    id: 'm1',
+    content: [{ type: 'text', text: 'write the big file' }]
+  })
+  await wait(700)
+  expect(f.kills).toEqual([])
+  expect(mgr.getSessionTerminalState(OPTS.tabId)).toBe('running')
+  const probes = f.stdin.filter(
+    (m) =>
+      m.type === 'control_request' && (m.request as { subtype?: string }).subtype === 'mcp_status'
+  )
+  expect(probes.length).toBeGreaterThanOrEqual(2)
+  expect(saved(h).some((e) => e.kind === 'notice' && e.code === 'watchdog-killed')).toBe(false)
+  // The write lands: the turn ends normally.
+  line(f, toolUse('toolu_1', { command: 'cat > big.html <<EOF ... EOF' }))
+  line(f, {
+    type: 'user',
+    message: { content: [{ type: 'tool_result', tool_use_id: 'toolu_1', content: 'ok' }] }
+  })
+  line(f, success())
+  await vi.waitFor(() => expect(mgr.getSessionTerminalState(OPTS.tabId)).toBe('idle'))
+  expect(f.kills).toEqual([])
 })
 
 test('a turn frozen by host sleep is not judged on wake: it gets a fresh silence window', async () => {

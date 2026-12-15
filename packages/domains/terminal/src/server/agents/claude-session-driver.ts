@@ -49,6 +49,9 @@ import type { AgentBackend, ChatDriverContext, ChatSessionDriver, PreparedUserTu
  */
 const INITIALIZE_TIMEOUT_MS = 10_000
 
+/** The CLI answered a control_request with an error: it refused, but it is responsive. */
+class ControlErrorReply extends Error {}
+
 /** `commands[]` of an `initialize` reply, well-formed entries only. */
 function initializeCommands(data: unknown): CliCommandDetailsEvent['commands'] | null {
   const body = asRecord(data)
@@ -241,7 +244,7 @@ export class ClaudeSessionDriver implements ChatSessionDriver {
       if (pending) {
         clearTimeout(pending.timer)
         this.pendingControl.delete(ev.requestId)
-        if (ev.isError) pending.reject(new Error(ev.error ?? 'control_request failed'))
+        if (ev.isError) pending.reject(new ControlErrorReply(ev.error ?? 'control_request failed'))
         else pending.resolve(ev.data)
       }
       return
@@ -437,6 +440,24 @@ export class ClaudeSessionDriver implements ChatSessionDriver {
     ).response
     const reply = (data as { response?: { response?: unknown } } | undefined)?.response
     return { text: typeof reply?.response === 'string' ? reply.response : null }
+  }
+
+  /**
+   * The watchdog's question before it kills a silent turn. The CLI prints nothing
+   * while the model writes a tool input (2.1.347: a long file write is minutes of
+   * silence, then the whole input at once), yet its input loop answers a control
+   * request at once. `mcp_status` is read-only and changes nothing in the turn.
+   * Any reply proves the process is responsive — an error reply too (a CLI that
+   * does not know the subtype); only no reply (hung, or the write failed) is false.
+   */
+  async probeLiveness(timeoutMs: number): Promise<boolean> {
+    if (!this.ctx) return false
+    const { written, response } = this.issueControl({ subtype: 'mcp_status' }, timeoutMs)
+    written.catch(() => undefined)
+    return response.then(
+      () => true,
+      (err: unknown) => err instanceof ControlErrorReply
+    )
   }
 
   /** `control_cancel_request`: the CLI aborts it and answers with an error (`askSideQuestion` rejects). */
