@@ -18,8 +18,10 @@ import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
+import { loadEnv } from 'vite'
 
 const appDir = dirname(fileURLToPath(import.meta.url))
+const repoDir = join(appDir, '../../..')
 const hubDir = join(appDir, '..', 'hub')
 const computerDir = join(appDir, '..', 'computer')
 const electronViteBin = join(
@@ -110,7 +112,11 @@ function exitCode(child) {
 //    exits with Electron's exit code (any quit: Cmd+Q, last window closed, crash,
 //    quit watchdog), which ends this launcher — except a dev relaunch request.
 function startApp() {
-  const app = run(process.execPath, [electronViteBin, 'dev'], { cwd: appDir })
+  const { SLAYZONE_DEV_1PASSWORD } = loadEnv('development', repoDir, 'SLAYZONE_DEV_1PASSWORD')
+  const app = run(process.execPath, [electronViteBin, 'dev'], {
+    cwd: appDir,
+    env: { ...process.env, SLAYZONE_DEV_1PASSWORD }
+  })
   app.on('exit', (code) => {
     if (shuttingDown) return
     // POSIX: reap a still-alive Electron left in the group (electron-vite

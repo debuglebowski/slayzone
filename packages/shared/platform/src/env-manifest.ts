@@ -166,6 +166,7 @@ export const ENV_MANIFEST: Record<string, EnvScope> = {
   SLAYZONE_SIDECAR_HOT_RESTART: 'infra',
   SLAYZONE_BOOT_LOG_PATH: 'infra',
   SLAYZONE_DEBUG_BOOT: 'infra',
+  SLAYZONE_DEV_1PASSWORD: 'infra',
   SLAYZONE_REGISTER_DEV_PROTOCOL: 'infra',
   SLAYZONE_NONINTERACTIVE: 'infra',
   // Historical opt-IN, now a NO-OP: e2e runs computer-ON by default, so the boot

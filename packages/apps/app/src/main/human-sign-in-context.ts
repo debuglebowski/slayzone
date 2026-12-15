@@ -92,6 +92,17 @@ function humanWebPreferences(sess: Electron.Session): Electron.WebPreferences {
   }
 }
 
+export function onePasswordStartupPolicy(isViteDev: boolean) {
+  const macOS = process.platform === 'darwin'
+  const isPlaywright = process.env.PLAYWRIGHT === '1'
+  const devOnePassword = macOS && isViteDev && process.env.SLAYZONE_DEV_1PASSWORD === '1'
+
+  return {
+    addDevDebuggingPort: !app.isPackaged && !isPlaywright && !devOnePassword,
+    enableOnePassword: macOS && !isPlaywright && (app.isPackaged || devOnePassword)
+  }
+}
+
 export function humanSignInUnavailableReason(): string | null {
   if (process.env.PLAYWRIGHT === '1') return 'Human sign-in is unavailable under Playwright.'
   if (

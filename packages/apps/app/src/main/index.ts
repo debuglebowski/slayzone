@@ -242,6 +242,7 @@ const isPlaywright = process.env.PLAYWRIGHT === '1'
  * that would outlive it.
  */
 const isViteDev = !app.isPackaged && !isPlaywright && !!process.env['ELECTRON_RENDERER_URL']
+const onePasswordStartup = onePasswordStartupPolicy(isViteDev)
 /** Must match DEV_RELAUNCH_EXIT_CODE in packages/apps/app/dev.mjs. */
 const DEV_RELAUNCH_EXIT_CODE = 75
 function relaunchApp(exitCode?: number): void {
@@ -278,8 +279,8 @@ app.commandLine.appendSwitch('tls-use-system-ca')
 // the #1 signal BotGuard uses to block Google sign-in.
 app.commandLine.appendSwitch('disable-blink-features', 'AutomationControlled')
 
-// Enable remote debugging in dev (port 0 = OS-assigned, avoids conflicts with other dev instances)
-if (!app.isPackaged && !isPlaywright) {
+// Port 0 is OS-assigned. Private sign-in requires a process without Chromium debugging.
+if (onePasswordStartup.addDevDebuggingPort) {
   app.commandLine.appendSwitch('remote-debugging-port', '0')
 }
 
@@ -671,6 +672,7 @@ import {
   humanSignInStorageRoots,
   isBrowserAccessibleContents,
   isHumanSignInPartition,
+  onePasswordStartupPolicy,
   PILOT_SIGN_IN_PARTITION,
   privateBrowserExtensionsPath,
   registerHumanSignInSession,
@@ -3604,16 +3606,14 @@ app
       buildAppMenu(currentOverrides)
     }
     const launchOnePassword =
-      !pilotRoot &&
-      app.isPackaged &&
-      process.platform === 'darwin' &&
-      !humanSignInUnavailableReason()
+      !pilotRoot && onePasswordStartup.enableOnePassword && !humanSignInUnavailableReason()
         ? await initializeLaunchOnePassword(
             createHumanSignInContext({ enabled: true, session: getLaunchBrowserSession() })!,
             testRoot ? join(testRoot, 'Extensions') : privateBrowserExtensionsPath(),
             launchBrowserViews
           )
         : undefined
+    if (launchOnePassword) logBoot('1Password available in the Browser panel')
 
     // Extension persistence — save/restore imported extension paths
     // (installChromeWebStore handles its own extensions, but we also support

@@ -4,6 +4,7 @@ import { expect, test, vi } from 'vitest'
 const electron = vi.hoisted(() => {
   const pilot = { storagePath: '/fixture/private-profile/Partitions/human-sign-in' }
   return {
+    isPackaged: vi.fn(() => false),
     hasSwitch: vi.fn((_name: string) => false),
     on: vi.fn(),
     fromPartition: vi.fn((_partition: string) => pilot),
@@ -13,6 +14,9 @@ const electron = vi.hoisted(() => {
 
 vi.mock('electron', () => ({
   app: {
+    get isPackaged() {
+      return electron.isPackaged()
+    },
     commandLine: { hasSwitch: electron.hasSwitch },
     on: electron.on,
     getPath: () => '/fixture/private-profile'
@@ -31,10 +35,45 @@ import {
   isHumanSignInContents,
   isHumanSignInPartition,
   isHumanSignInSession,
+  onePasswordStartupPolicy,
   registerHumanSignInSession,
   resolveBrowserExtensionPartition
 } from './human-sign-in-context'
 import { isBrowserPanelPartition } from '@slayzone/task-browser/shared'
+
+test('a macOS dev opt-in uses the private browser with the automatic debugging port closed', () => {
+  const macOS = process.platform === 'darwin'
+  vi.stubEnv('PLAYWRIGHT', '0')
+  try {
+    vi.stubEnv('SLAYZONE_DEV_1PASSWORD', '0')
+    expect(onePasswordStartupPolicy(true)).toEqual({
+      addDevDebuggingPort: true,
+      enableOnePassword: false
+    })
+
+    vi.stubEnv('SLAYZONE_DEV_1PASSWORD', '1')
+    expect(onePasswordStartupPolicy(true)).toEqual({
+      addDevDebuggingPort: !macOS,
+      enableOnePassword: macOS
+    })
+    expect(onePasswordStartupPolicy(false).enableOnePassword).toBe(false)
+
+    electron.isPackaged.mockReturnValue(true)
+    expect(onePasswordStartupPolicy(false)).toEqual({
+      addDevDebuggingPort: false,
+      enableOnePassword: macOS
+    })
+
+    vi.stubEnv('PLAYWRIGHT', '1')
+    expect(onePasswordStartupPolicy(false)).toEqual({
+      addDevDebuggingPort: false,
+      enableOnePassword: false
+    })
+  } finally {
+    electron.isPackaged.mockReturnValue(false)
+    vi.unstubAllEnvs()
+  }
+})
 
 test('default-off and automation modes create no private session', () => {
   expect(createHumanSignInContext({ enabled: false })).toBeNull()
