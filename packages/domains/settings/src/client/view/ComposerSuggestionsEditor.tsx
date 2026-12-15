@@ -1,23 +1,18 @@
 import { useState } from 'react'
+import { ArrowDown, ArrowUp, Plus, X } from 'lucide-react'
 import {
-  closestCenter,
-  DndContext,
-  type DragEndEvent,
-  KeyboardSensor,
-  PointerSensor,
-  useSensor,
-  useSensors
-} from '@dnd-kit/core'
-import {
-  arrayMove,
-  SortableContext,
-  sortableKeyboardCoordinates,
-  useSortable,
-  verticalListSortingStrategy
-} from '@dnd-kit/sortable'
-import { CSS } from '@dnd-kit/utilities'
-import { GripVertical, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react'
-import { cn, IconButton, Input, SegmentedControl, Textarea, safeRandomUUID } from '@slayzone/ui'
+  Button,
+  Checkbox,
+  IconButton,
+  Input,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Textarea,
+  safeRandomUUID
+} from '@slayzone/ui'
 import {
   COMPOSER_SUGGESTION_LABEL_MAX,
   COMPOSER_SUGGESTION_SHOW_IN,
@@ -28,34 +23,22 @@ import {
   type ComposerSuggestionShowIn
 } from '@slayzone/terminal-contracts'
 
-/** What each "Shows in" choice reads as, and what it means. */
-const SHOW_IN: Record<ComposerSuggestionShowIn, { label: string; hint: string }> = {
-  always: { label: 'Always', hint: 'Whenever the chat can take a message' },
-  'new-chat': { label: 'New chat', hint: 'Until the chat’s first message' },
-  'has-messages': { label: 'With messages', hint: 'Once the chat has messages' }
+/** What each "Show in" choice reads as. */
+const SHOW_IN_LABEL: Record<ComposerSuggestionShowIn, string> = {
+  always: 'Always',
+  'new-chat': 'New chat only',
+  'has-messages': 'Chats with messages'
 }
-
-/** `list` with the card `activeId` moved to where `overId` is (unchanged: the same list). */
-export function reorderSuggestions(
-  list: ComposerSuggestion[],
-  activeId: string,
-  overId: string | null
-): ComposerSuggestion[] {
-  if (!overId || activeId === overId) return list
-  const from = list.findIndex((s) => s.id === activeId)
-  const to = list.findIndex((s) => s.id === overId)
-  if (from < 0 || to < 0) return list
-  return arrayMove(list, from, to)
-}
+export const SHOW_IN_LABELS: readonly string[] = COMPOSER_SUGGESTION_SHOW_IN.map(
+  (v) => SHOW_IN_LABEL[v]
+)
 
 /**
- * Edits a list of composer suggestions (the badges above a chat's composer). Each
- * suggestion is a card: its prompt, its badge (the prompt's first line until given
- * its own text) and when it shows; cards are added, removed and dragged into order.
- * `value` is the stored setting (`undefined` while loading); `onSave` gets the new
- * setting value. Text saves on blur, everything else at once. A card without a
- * prompt stays on screen but is not saved, so a just-added card survives the save
- * of another one.
+ * Edits a list of composer suggestions (the badges above a chat's composer): label
+ * (its own, or "Same as prompt"), prompt and when it shows, plus add / remove / move. `value` is the stored setting
+ * (`undefined` while loading); `onSave` gets the new setting value. Text saves on
+ * blur, everything else at once. A row without a prompt stays on screen but is not
+ * saved, so a just-added row survives the save of another one.
  */
 export function ComposerSuggestionsEditor({
   value,
@@ -68,7 +51,7 @@ export function ComposerSuggestionsEditor({
 }) {
   const [draft, setDraft] = useState<ComposerSuggestion[]>(() => parseComposerSuggestions(value))
   // The value this editor saved last: its echo must not re-seed (and so drop the
-  // cards still being typed); any other new value does.
+  // rows still being typed); any other new value does.
   const [saved, setSaved] = useState<string | null>(null)
   const [seen, setSeen] = useState(value)
   if (value !== seen) {
@@ -78,12 +61,6 @@ export function ComposerSuggestionsEditor({
       setSaved(null)
     }
   }
-  // The card just added: its prompt takes the focus.
-  const [focusId, setFocusId] = useState<string | null>(null)
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
-  )
 
   const commit = (next: ComposerSuggestion[]): void => {
     setDraft(next)
@@ -93,233 +70,147 @@ export function ComposerSuggestionsEditor({
     setSaved(serialized)
     onSave(serialized)
   }
-  // A badge that follows its prompt is re-derived on every prompt edit.
+  // A label taken from the prompt is re-derived on every prompt edit.
   const edit = (id: string, patch: Partial<ComposerSuggestion>): ComposerSuggestion[] =>
     draft.map((s) => {
       if (s.id !== id) return s
       const next = { ...s, ...patch }
       return next.labelFromPrompt ? { ...next, label: composerLabelFromPrompt(next.prompt) } : next
     })
-  const onDragEnd = ({ active, over }: DragEndEvent): void =>
-    commit(reorderSuggestions(draft, String(active.id), over ? String(over.id) : null))
-  const add = (): void => {
-    const id = safeRandomUUID()
-    setFocusId(id)
-    setDraft([...draft, { id, label: '', prompt: '', showIn: 'always', labelFromPrompt: true }])
-  }
-
-  return (
-    <div className="space-y-2" data-testid="composer-suggestions-editor">
-      {draft.length === 0 && (
-        <p
-          className="rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground"
-          data-testid="composer-suggestions-empty"
-        >
-          No suggestions yet
-        </p>
-      )}
-      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
-        <SortableContext items={draft.map((s) => s.id)} strategy={verticalListSortingStrategy}>
-          {draft.map((s) => (
-            <SuggestionCard
-              key={s.id}
-              suggestion={s}
-              disabled={disabled}
-              autoFocus={s.id === focusId}
-              onPromptChange={(prompt) => setDraft(edit(s.id, { prompt }))}
-              onPromptBlur={() => commit(draft)}
-              onLabel={(label) =>
-                commit(
-                  edit(
-                    s.id,
-                    label === null ? { labelFromPrompt: true } : { label, labelFromPrompt: false }
-                  )
-                )
-              }
-              onShowIn={(showIn) => commit(edit(s.id, { showIn }))}
-              onRemove={() => commit(draft.filter((d) => d.id !== s.id))}
-            />
-          ))}
-        </SortableContext>
-      </DndContext>
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={add}
-        className="flex h-10 w-full items-center gap-2 rounded-lg border border-dashed px-3 text-sm text-muted-foreground transition-colors outline-none hover:border-ring hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
-        data-testid="composer-suggestion-add"
-      >
-        <Plus className="size-4" />
-        Add suggestion
-      </button>
-    </div>
-  )
-}
-
-/**
- * One suggestion: a drag handle, the prompt, the badge (click to give it its own
- * text; emptied, it goes back to the prompt), when it shows, and remove.
- * `onLabel(null)` = the badge follows the prompt again.
- */
-function SuggestionCard({
-  suggestion: s,
-  disabled,
-  autoFocus,
-  onPromptChange,
-  onPromptBlur,
-  onLabel,
-  onShowIn,
-  onRemove
-}: {
-  suggestion: ComposerSuggestion
-  disabled?: boolean
-  autoFocus: boolean
-  onPromptChange: (prompt: string) => void
-  onPromptBlur: () => void
-  onLabel: (label: string | null) => void
-  onShowIn: (showIn: ComposerSuggestionShowIn) => void
-  onRemove: () => void
-}) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id: s.id,
-    disabled
-  })
-  const [labelDraft, setLabelDraft] = useState<string | null>(null)
-  const editing = labelDraft !== null
-
-  const startEdit = (): void => setLabelDraft(s.label)
-  const endEdit = (): void => {
-    if (labelDraft === null) return
-    setLabelDraft(null)
-    const text = labelDraft.trim()
-    // Unchanged (a badge that follows its prompt shows the prompt's line): nothing.
-    if (text === s.label) return
-    if (text === '') {
-      if (!s.labelFromPrompt) onLabel(null)
-      return
-    }
-    onLabel(text)
+  const move = (index: number, by: -1 | 1): void => {
+    const next = [...draft]
+    const [row] = next.splice(index, 1)
+    if (!row) return
+    next.splice(index + by, 0, row)
+    commit(next)
   }
 
   return (
     <div
-      ref={setNodeRef}
-      style={{ transform: CSS.Translate.toString(transform), transition }}
-      className={cn(
-        'flex gap-1.5 rounded-lg border bg-card py-3 pr-2 pl-1.5',
-        isDragging && 'relative z-10 shadow-lg ring-1 ring-ring'
-      )}
-      data-testid="composer-suggestion-row"
+      className="divide-y divide-border overflow-hidden rounded-lg border"
+      data-testid="composer-suggestions-editor"
     >
-      <button
-        type="button"
-        {...attributes}
-        {...listeners}
-        disabled={disabled}
-        aria-label="Drag to reorder"
-        className="mt-1.5 flex h-6 w-5 shrink-0 cursor-grab touch-none items-center justify-center rounded text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing disabled:cursor-default disabled:opacity-50"
-        data-testid="composer-suggestion-drag"
-      >
-        <GripVertical className="size-4" />
-      </button>
-      <div className="min-w-0 flex-1 space-y-2.5">
-        <Textarea
-          value={s.prompt}
-          placeholder="What a click sends, e.g. Review the diff"
-          aria-label="Prompt"
-          disabled={disabled}
-          autoFocus={autoFocus}
-          rows={1}
-          className="min-h-9 resize-none"
-          data-testid="composer-suggestion-prompt"
-          onChange={(e) => onPromptChange(e.target.value)}
-          onBlur={onPromptBlur}
-        />
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <div className="flex min-w-0 items-center gap-2">
-            <span className="text-xs text-muted-foreground">Badge</span>
-            {editing ? (
-              <Input
-                autoFocus
-                value={labelDraft}
-                maxLength={COMPOSER_SUGGESTION_LABEL_MAX}
-                placeholder="The prompt’s first line"
-                aria-label="Badge text"
-                className="h-6 w-56 rounded-full px-2.5 text-xs md:text-xs"
-                data-testid="composer-suggestion-label"
-                onFocus={(e) => e.currentTarget.select()}
-                onChange={(e) => setLabelDraft(e.target.value)}
-                onBlur={endEdit}
-                onKeyDown={(e) => {
-                  if (e.key !== 'Enter') return
-                  e.preventDefault()
-                  endEdit()
-                }}
-              />
-            ) : (
-              <button
-                type="button"
-                disabled={disabled}
-                onClick={startEdit}
-                title="Edit the badge text"
-                className="group/badge flex max-w-56 min-w-0 items-center gap-1.5 rounded-full border border-border px-2.5 py-0.5 text-xs text-muted-foreground transition-colors outline-none hover:border-ring hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
-                data-testid="composer-suggestion-badge"
-              >
-                <span className={cn('truncate', !s.label && 'italic')}>
-                  {s.label || 'The prompt’s first line'}
-                </span>
-                <Pencil
-                  aria-hidden
-                  className="size-3 shrink-0 opacity-0 transition-opacity group-hover/badge:opacity-100 group-focus-visible/badge:opacity-100"
-                />
-              </button>
-            )}
-            {!editing && !s.labelFromPrompt && (
-              <button
-                type="button"
-                disabled={disabled}
-                onClick={() => onLabel(null)}
-                title="Use the prompt’s first line as the badge text"
-                className="flex shrink-0 items-center gap-1 rounded text-xs text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
-                data-testid="composer-suggestion-use-prompt"
-              >
-                <RotateCcw className="size-3" />
-                Use prompt
-              </button>
-            )}
-          </div>
+      {draft.length === 0 && (
+        <p
+          className="px-4 py-3 text-sm text-muted-foreground"
+          data-testid="composer-suggestions-empty"
+        >
+          No suggestions
+        </p>
+      )}
+      {draft.map((s, index) => (
+        <div key={s.id} className="space-y-2 p-3" data-testid="composer-suggestion-row">
           <div className="flex items-center gap-2">
-            <span className="text-xs text-muted-foreground">Shows in</span>
-            <SegmentedControl
-              label="Shows in"
-              value={s.showIn}
-              options={COMPOSER_SUGGESTION_SHOW_IN.map(
-                (v) =>
-                  [
-                    v,
-                    <span key={v} title={SHOW_IN[v].hint}>
-                      {SHOW_IN[v].label}
-                    </span>
-                  ] as const
-              )}
-              onChange={onShowIn}
-              disabled={disabled ? COMPOSER_SUGGESTION_SHOW_IN : undefined}
-              testIdPrefix="composer-suggestion-show-in"
+            <Input
+              value={s.label}
+              maxLength={COMPOSER_SUGGESTION_LABEL_MAX}
+              placeholder={s.labelFromPrompt ? 'The prompt’s first line' : 'Badge text'}
+              aria-label="Badge text"
+              disabled={disabled || s.labelFromPrompt}
+              className="h-8 min-w-0 flex-1"
+              data-testid="composer-suggestion-label"
+              onChange={(e) => setDraft(edit(s.id, { label: e.target.value }))}
+              onBlur={() => commit(draft)}
             />
+            <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-xs text-muted-foreground select-none">
+              <Checkbox
+                checked={s.labelFromPrompt === true}
+                disabled={disabled}
+                onCheckedChange={(on) =>
+                  commit(
+                    edit(s.id, on === true ? { labelFromPrompt: true } : { labelFromPrompt: false })
+                  )
+                }
+                data-testid="composer-suggestion-same-as-prompt"
+              />
+              Same as prompt
+            </label>
+            <Select
+              value={s.showIn}
+              disabled={disabled}
+              onValueChange={(v) =>
+                commit(
+                  edit(s.id, {
+                    showIn: COMPOSER_SUGGESTION_SHOW_IN.find((x) => x === v) ?? 'always'
+                  })
+                )
+              }
+            >
+              <SelectTrigger
+                className="h-8 w-48 shrink-0"
+                aria-label="Show in"
+                data-testid="composer-suggestion-show-in"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent position="popper" align="start">
+                {COMPOSER_SUGGESTION_SHOW_IN.map((v) => (
+                  <SelectItem key={v} value={v}>
+                    {SHOW_IN_LABEL[v]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <IconButton
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Move up"
+              disabled={disabled || index === 0}
+              onClick={() => move(index, -1)}
+              data-testid="composer-suggestion-up"
+            >
+              <ArrowUp className="size-3.5" />
+            </IconButton>
+            <IconButton
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Move down"
+              disabled={disabled || index === draft.length - 1}
+              onClick={() => move(index, 1)}
+              data-testid="composer-suggestion-down"
+            >
+              <ArrowDown className="size-3.5" />
+            </IconButton>
+            <IconButton
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Remove"
+              disabled={disabled}
+              onClick={() => commit(draft.filter((d) => d.id !== s.id))}
+              data-testid="composer-suggestion-remove"
+            >
+              <X className="size-3.5" />
+            </IconButton>
           </div>
+          <Textarea
+            value={s.prompt}
+            placeholder="Prompt to send"
+            aria-label="Prompt"
+            disabled={disabled}
+            className="min-h-9"
+            rows={2}
+            data-testid="composer-suggestion-prompt"
+            onChange={(e) => setDraft(edit(s.id, { prompt: e.target.value }))}
+            onBlur={() => commit(draft)}
+          />
         </div>
-      </div>
-      <IconButton
+      ))}
+      <Button
         variant="ghost"
-        size="icon-sm"
-        aria-label="Remove"
+        size="sm"
+        className="h-10 w-full justify-start rounded-none px-4 text-muted-foreground"
         disabled={disabled}
-        onClick={onRemove}
-        className="text-muted-foreground hover:text-destructive"
-        data-testid="composer-suggestion-remove"
+        onClick={() =>
+          setDraft([
+            ...draft,
+            { id: safeRandomUUID(), label: '', prompt: '', showIn: 'always', labelFromPrompt: true }
+          ])
+        }
+        data-testid="composer-suggestion-add"
       >
-        <Trash2 className="size-3.5" />
-      </IconButton>
+        <Plus className="size-3.5" />
+        Add suggestion
+      </Button>
     </div>
   )
 }
