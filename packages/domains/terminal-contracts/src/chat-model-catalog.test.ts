@@ -8,7 +8,8 @@ import {
   type ChatModelInfo,
   chatModelsView,
   isValidModelForMode,
-  modelsForMode
+  modelsForMode,
+  nearestOfferedEffort
 } from './chat-model-catalog'
 
 const CODEX: ChatModelInfo[] = [
@@ -114,5 +115,24 @@ describe('chat models', () => {
     expect(modelsForMode('codex-chat')).toEqual([])
     expect(isValidModelForMode('codex-chat', 'gpt-5.5')).toBe(false)
     expect(modelsForMode('claude-chat').map((m) => m.id)).toEqual(['opus', 'sonnet', 'haiku'])
+  })
+})
+
+describe('nearestOfferedEffort: the level a model runs for a chosen effort', () => {
+  const luna = ['low', 'medium', 'high', 'xhigh', 'max']
+  test('an offered level stays as is', () => {
+    expect(nearestOfferedEffort('high', luna)).toBe('high')
+  })
+  test('a level the model lacks steps down to the nearest it offers', () => {
+    expect(nearestOfferedEffort('ultra', luna)).toBe('max')
+    expect(nearestOfferedEffort('ultra', ['low', 'xhigh'])).toBe('xhigh')
+    expect(nearestOfferedEffort('high', ['low', 'xhigh'])).toBe('low')
+  })
+  test('nothing lower offered: the lowest level the model offers', () => {
+    expect(nearestOfferedEffort('minimal', luna)).toBe('low')
+  })
+  test('an effort outside the known order steps nowhere', () => {
+    expect(nearestOfferedEffort('banana', luna)).toBeUndefined()
+    expect(nearestOfferedEffort('high', [])).toBeUndefined()
   })
 })

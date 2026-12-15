@@ -96,6 +96,36 @@ test('setModel (Codex): a model of the CLI’s list is accepted, one outside it 
   expect(JSON.parse(row.provider_config)['codex-chat'].chatModel).toBe('gpt-6-luna')
 })
 
+test('setModel (Codex): a saved effort the new model lacks steps down to the nearest it offers', async () => {
+  const { ops, data, db } = await setup({ chatEffort: 'ultra' })
+  await data.saveCliModels('task-cx', 'codex-chat', [
+    {
+      ...MODELS[0],
+      efforts: ['low', 'max', 'ultra'].map((id) => ({ id, label: id }))
+    },
+    { ...MODELS[1], efforts: ['low', 'xhigh'].map((id) => ({ id, label: id })) }
+  ])
+  const o = { tabId: 'tab-step', taskId: 'task-cx', mode: 'codex-chat', cwd: '/tmp' }
+  await mgr.hydrateSession({ ...o, conversationId: null, providerFlags: [], chatEffort: 'ultra' })
+  const info = await ops.setModel({ ...o, chatModel: 'gpt-6-luna' })
+  expect(info.chatEffort, 'the pill shows the level that runs').toBe('xhigh')
+  const row = db.prepare("SELECT provider_config FROM tasks WHERE id = 'task-cx'").get() as {
+    provider_config: string
+  }
+  expect(JSON.parse(row.provider_config)['codex-chat'].chatEffort).toBe('xhigh')
+  expect(await ops.getEffort('task-cx', 'codex-chat')).toBe('xhigh')
+})
+
+test('setModel (Codex): a saved effort the new model offers stays', async () => {
+  const { ops, data } = await setup({ chatEffort: 'low' })
+  await data.saveCliModels('task-cx', 'codex-chat', [
+    { ...MODELS[1], efforts: ['low', 'xhigh'].map((id) => ({ id, label: id })) }
+  ])
+  const o = { tabId: 'tab-keep', taskId: 'task-cx', mode: 'codex-chat', cwd: '/tmp' }
+  await mgr.hydrateSession({ ...o, conversationId: null, providerFlags: [], chatEffort: 'low' })
+  expect((await ops.setModel({ ...o, chatModel: 'gpt-6-luna' })).chatEffort).toBe('low')
+})
+
 test('a cli-models event from a Codex process is stored for its project', async () => {
   const { ops } = await setup()
   await mgr.hydrateSession({

@@ -389,6 +389,12 @@ export interface TurnInitEvent {
   kind: 'turn-init'
   sessionId: string
   model: string
+  /**
+   * The reasoning effort the CLI runs when none is chosen (Codex
+   * `thread/start.reasoningEffort`: config.toml, else the model's default).
+   * Undefined when the provider doesn't report it.
+   */
+  effort?: string
   cwd: string
   tools: string[]
   permissionMode?: string

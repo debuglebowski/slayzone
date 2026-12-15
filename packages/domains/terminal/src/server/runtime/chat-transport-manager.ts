@@ -434,6 +434,11 @@ export interface ChatSessionInfo {
   /** Resolved reasoning effort this session was spawned with. `null` = inherit. */
   /** Claude: a `ChatEffort`; Codex: any effort its model lists (`ultra`, …). */
   chatEffort?: string | null
+  /**
+   * The effort the CLI itself runs when none is chosen — Codex reports it at
+   * thread start (config.toml, else the model's default). `null`: not reported.
+   */
+  cliEffort?: string | null
   /** Resolved collaboration mode this session was spawned with. `null` = provider default. */
   chatCollaboration?: ChatCollaborationMode | null
   /** Whether Codex Fast Mode was enabled for this session's spawn. */
@@ -586,6 +591,8 @@ interface ChatTab {
    * would refuse (`AgentSpawnOpts.cliVersion`).
    */
   cliVersion: string | null
+  /** The effort the CLI reported it runs when none is chosen (last `turn-init.effort`). */
+  cliEffort: string | null
   /** A CLI of this tab refused a version-gated option: spawn without them. */
   optionalFlagsRefused: boolean
   /**
@@ -1919,6 +1926,7 @@ export function createChatTransport(
 
     if (event.kind === 'turn-init') {
       if (event.cliVersion) tab.cliVersion = event.cliVersion
+      tab.cliEffort = event.effort ?? null
       checkCliVersion(tab, event.cliVersion)
     }
 
@@ -2854,6 +2862,7 @@ export function createChatTransport(
       respawning: null,
       versionNoticed: false,
       cliVersion: opts.cliVersion ?? null,
+      cliEffort: null,
       optionalFlagsRefused: false,
       sessionConfirmed: Boolean(opts.conversationId),
       sessionUsed: Boolean(opts.conversationId || opts.initialFork),
@@ -5325,6 +5334,7 @@ export function createChatTransport(
       chatMode: tab.chatMode,
       chatModel: tab.chatModel,
       chatEffort: tab.chatEffort,
+      cliEffort: tab.cliEffort,
       chatCollaboration: tab.chatCollaboration,
       chatFastMode: tab.chatFastMode
     }

@@ -73,6 +73,7 @@ import {
   chatCapabilitiesForMode,
   chatComputerCanStart,
   chatProviderForMode,
+  nearestOfferedEffort,
   visibleComposerSuggestions
 } from '@slayzone/terminal-contracts'
 import type { AgentState } from '@slayzone/terminal-contracts'
@@ -310,13 +311,27 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
     })
     const models = useChatModels({ taskId, mode, sessionKey: state.sessionId })
     const effortLevels = chatModel ? models.effortLevels(chatModel) : undefined
-    const { chatEffort, effortChanging, handleEffortChange } = useChatEffort({
+    const {
+      chatEffort: savedEffort,
+      effortChanging,
+      handleEffortChange
+    } = useChatEffort({
       taskId,
       mode,
       tabId,
       cwd,
-      settingsGeneration
+      settingsGeneration,
+      chatModel,
+      sessionKey: state.sessionId
     })
+    // The level that runs: on a model without the effort, the nearest lower one
+    // it offers — what Codex is sent (`turnEffort`).
+    const chatEffort = effortLevels
+      ? (nearestOfferedEffort(
+          savedEffort,
+          effortLevels.map((l) => l.id)
+        ) ?? savedEffort)
+      : savedEffort
     const {
       chatCollaboration,
       collaborationChanging,

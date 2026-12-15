@@ -42,7 +42,11 @@ import { withExecution } from '../event-execution'
 import { buildCodexContent } from './codex-content'
 import { CodexAppServerClient, CodexRpcError, type JsonRpcId } from './codex-app-server-client'
 import { CodexSubAgents, type CodexToolMapper } from './codex-sub-agents'
-import { CODEX_FAST_SERVICE_TIER } from '@slayzone/terminal-contracts'
+import {
+  CODEX_EFFORT_ORDER,
+  CODEX_FAST_SERVICE_TIER,
+  nearestOfferedEffort
+} from '@slayzone/terminal-contracts'
 import {
   CODEX_DEFAULT_INSTRUCTIONS,
   CODEX_PLAN_INSTRUCTIONS
@@ -179,22 +183,6 @@ function mapRuntimePolicy(mode: string | null, cwd: string): CodexRuntimePolicy 
 function mapCollaboration(value: string | null): CodexModeKind | undefined {
   return value === 'plan' || value === 'default' ? value : undefined
 }
-
-/**
- * Reasoning efforts Codex knows when the model's own list is not known yet.
- * Since 0.15x an effort is any string a model advertises (0.159.2: `max`,
- * `ultra`); the model's list (`model/list`) decides once it is known.
- */
-const KNOWN_EFFORTS: ReadonlySet<string> = new Set([
-  'none',
-  'minimal',
-  'low',
-  'medium',
-  'high',
-  'xhigh',
-  'max',
-  'ultra'
-])
 
 /** Title-cased effort id for the picker (`xhigh` → `Xhigh`). */
 function effortLabel(id: string): string {
@@ -512,6 +500,8 @@ class CodexChatSession implements ChatSessionDriver {
   private models: ChatModelInfo[] | null = null
   /** The model the thread runs when a turn names none (`thread/start|resume` reply). */
   private threadModel: string | null = null
+  /** The effort Codex resolved for the thread (`thread/start.reasoningEffort`: config.toml, else the model's default). */
+  private threadEffort: string | null = null
   /** Output of the turn's commands, by item id (live output, polled). */
   private readonly commands = new Map<string, CommandOutput>()
   private backgroundPoll: ReturnType<typeof setTimeout> | null = null
@@ -645,6 +635,7 @@ class CodexChatSession implements ChatSessionDriver {
 
     this.threadId = resp.thread.id
     this.threadModel = resp.model ?? null
+    this.threadEffort = resp.reasoningEffort ?? null
     if (ctx.importHistory && ctx.addHistory) await this.importHistory(ctx.addHistory)
     this.handshakeDone = true
     // Synthetic turn-init so the timeline reducer materializes a session-start
@@ -653,6 +644,7 @@ class CodexChatSession implements ChatSessionDriver {
       kind: 'turn-init',
       sessionId: resp.thread.id,
       model: this.model ?? resp.model,
+      ...(resp.reasoningEffort ? { effort: resp.reasoningEffort } : {}),
       cwd: resp.cwd,
       tools: [],
       permissionMode: this.mode ?? undefined,
@@ -881,13 +873,33 @@ class CodexChatSession implements ChatSessionDriver {
     return codexModelOrUndefined(this.model)
   }
 
-  /** The effort a turn sends: the chosen one, when the model accepts it. */
+  /**
+   * The effort a turn sends: the chosen one, or — on a model without it — the
+   * nearest lower level the model offers. Undefined: none chosen (Codex's own applies).
+   */
   private turnEffort(): string | undefined {
     const effort = this.effort
     if (!effort) return undefined
     const info = this.modelInfo()
-    if (info?.efforts) return info.efforts.some((e) => e.id === effort) ? effort : undefined
-    return KNOWN_EFFORTS.has(effort) ? effort : undefined
+    if (info?.efforts)
+      return nearestOfferedEffort(
+        effort,
+        info.efforts.map((e) => e.id)
+      )
+    return CODEX_EFFORT_ORDER.includes(effort) ? effort : undefined
+  }
+
+  /** Codex's own effort for the thread, as the next turn's model takes it. */
+  private codexEffort(): string | undefined {
+    const effort = this.threadEffort
+    if (!effort) return undefined
+    const offered = this.modelInfo()?.efforts
+    return offered
+      ? nearestOfferedEffort(
+          effort,
+          offered.map((e) => e.id)
+        )
+      : effort
   }
 
   /** What `model/list` says about the model the next turn runs on. */
@@ -1054,7 +1066,9 @@ class CodexChatSession implements ChatSessionDriver {
       settings: {
         // The thread's model when none was chosen (`resp.model`, the account's default).
         model: this.turnModel() ?? this.threadModel ?? info?.id ?? '',
-        reasoning_effort: this.turnEffort() ?? info?.defaultEffort ?? 'medium',
+        // None chosen: the effort Codex itself runs (config.toml), so plan mode keeps it.
+        reasoning_effort:
+          this.turnEffort() ?? this.codexEffort() ?? info?.defaultEffort ?? 'medium',
         developer_instructions:
           kind === 'plan' ? CODEX_PLAN_INSTRUCTIONS : CODEX_DEFAULT_INSTRUCTIONS
       }

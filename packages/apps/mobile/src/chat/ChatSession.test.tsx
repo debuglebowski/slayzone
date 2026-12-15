@@ -683,6 +683,33 @@ describe('ChatSession: controls', () => {
     expect(screen.queryByLabelText(/^Effort:/)).toBeNull()
   })
 
+  it('Codex, no effort chosen: the chip shows the effort Codex runs (its config), not Medium', async () => {
+    const hub = fakeHub({ tabId: TAB, taskId: TASK, session: { taskId: TASK, cwd: '/w' } })
+    hub.on('chat.getInfo', () => ({ taskId: TASK, cwd: '/w', cliEffort: 'ultra' }))
+    hub.on('chat.getModels', () => CODEX_LISTED)
+    hub.on('chat.getModel', () => 'gpt-6-luna')
+    await open(hub, 'codex-chat')
+    expect(await screen.findByLabelText('Effort: Ultra')).toBeOnTheScreen()
+  })
+
+  it('Codex model switch: the chip takes the effort the hub stepped down to', async () => {
+    const hub = fakeHub({ tabId: TAB, taskId: TASK, session: { taskId: TASK, cwd: '/w' } })
+    const listed = [
+      CODEX_LISTED[0],
+      { ...CODEX_LISTED[0], id: 'gpt-6-astra', label: 'GPT-6 Astra', isDefault: false }
+    ]
+    hub.on('chat.getModels', () => listed)
+    hub.on('chat.getModel', () => 'gpt-6-luna')
+    hub.on('chat.getEffort', () => 'ultra')
+    hub.on('chat.setModel', (input) => ({ chatModel: input.chatModel, chatEffort: 'medium' }))
+    await open(hub, 'codex-chat')
+    const user = userEvent.setup()
+    await screen.findByLabelText('Effort: Ultra')
+    await user.press(screen.getByLabelText('Model: GPT-6 Luna'))
+    await user.press(screen.getByText('GPT-6 Astra'))
+    expect(await screen.findByLabelText('Effort: Medium')).toBeOnTheScreen()
+  })
+
   it('Codex before its first run: no list to offer, the CLI default applies, no effort chip', async () => {
     const hub = fakeHub({ tabId: TAB, taskId: TASK, session: { taskId: TASK, cwd: '/w' } })
     hub.on('chat.getModel', () => '')

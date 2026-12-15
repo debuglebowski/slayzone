@@ -12,6 +12,8 @@ type ChatEffortValue = string
 
 interface SessionInfoLite {
   chatEffort?: ChatEffortValue | null
+  /** The effort the CLI runs when none is chosen (Codex reports it at thread start). */
+  cliEffort?: ChatEffortValue | null
 }
 
 interface UseChatEffortOpts {
@@ -21,6 +23,10 @@ interface UseChatEffortOpts {
   cwd: string
   /** `useChatSettingsGeneration` of the panel: re-read when it moves. */
   settingsGeneration: number
+  /** The chat's model: re-read when it changes (a Codex switch may step the effort down). */
+  chatModel?: string | null
+  /** The running conversation's id: re-read when it starts (the CLI reports its own effort). */
+  sessionKey?: string | null
 }
 
 type TRPCClient = ReturnType<typeof useTRPCClient>
@@ -46,7 +52,8 @@ async function hydrateChatEffort(
       taskId,
       mode
     })) as ChatEffortValue | null
-    if (!isCancelled()) setChatEffortState(cached ?? DEFAULT_CHAT_EFFORT)
+    // Nothing chosen: the effort the CLI itself runs, when it said (Codex config.toml).
+    if (!isCancelled()) setChatEffortState(cached ?? info?.cliEffort ?? DEFAULT_CHAT_EFFORT)
   } catch {
     /* keep DEFAULT_CHAT_EFFORT */
   }
@@ -79,7 +86,15 @@ async function applyChatEffort(
  * back to `DEFAULT_CHAT_EFFORT` for display; nothing is written until the
  * user picks a level.
  */
-export function useChatEffort({ taskId, mode, tabId, cwd, settingsGeneration }: UseChatEffortOpts) {
+export function useChatEffort({
+  taskId,
+  mode,
+  tabId,
+  cwd,
+  settingsGeneration,
+  chatModel,
+  sessionKey
+}: UseChatEffortOpts) {
   const trpcClient = useTRPCClient()
   const [chatEffort, setChatEffortState] = useState<ChatEffortValue>(DEFAULT_CHAT_EFFORT)
   const [effortChanging, setEffortChanging] = useState(false)
@@ -96,14 +111,16 @@ export function useChatEffort({ taskId, mode, tabId, cwd, settingsGeneration }: 
   )
 
   // On mount, and again when the task's saved settings change (a restored chat's
-  // settings landed on its computer after it opened).
+  // settings landed on its computer after it opened), the model changes (a Codex
+  // switch may step the effort down) or a conversation starts (the CLI reports
+  // the effort it runs).
   useEffect(() => {
     let cancelled = false
     hydrate({ taskId, mode, tabId }, settingsGeneration, () => cancelled)
     return () => {
       cancelled = true
     }
-  }, [taskId, mode, tabId, settingsGeneration, hydrate])
+  }, [taskId, mode, tabId, settingsGeneration, chatModel, sessionKey, hydrate])
 
   const handleEffortChange = useCallback(
     async (next: ChatEffortValue) => {

@@ -47,7 +47,15 @@ interface SessionInfoLite {
   chatMode?: string | null
   chatModel?: string | null
   chatEffort?: string | null
+  /** The effort the CLI runs when none is chosen (Codex reports it at thread start). */
+  cliEffort?: string | null
   chatCollaboration?: string | null
+}
+
+/** A change's outcome: the value now set, and (a Codex model switch) the effort it stepped to. */
+interface Applied {
+  value: string | null
+  effort?: string | null
 }
 
 function apply(
@@ -55,7 +63,7 @@ function apply(
   target: ChatTarget,
   kind: Kind,
   value: string
-): Promise<string | null> {
+): Promise<Applied> {
   const opts = { ...target }
   const pick = (info: SessionInfoLite | null | undefined) =>
     kind === 'mode'
@@ -67,19 +75,22 @@ function apply(
           : info?.chatCollaboration
   switch (kind) {
     case 'mode':
-      return client.chat.setMode.mutate({ ...opts, chatMode: value }).then((i) => pick(i) ?? value)
+      return client.chat.setMode
+        .mutate({ ...opts, chatMode: value })
+        .then((i) => ({ value: pick(i) ?? value }))
     case 'model':
+      // A Codex switch steps a saved effort the new model lacks down: show that.
       return client.chat.setModel
         .mutate({ ...opts, chatModel: value })
-        .then((i) => pick(i) ?? value)
+        .then((i) => ({ value: pick(i) ?? value, effort: i?.chatEffort ?? null }))
     case 'effort':
       return client.chat.setEffort
         .mutate({ ...opts, chatEffort: value })
-        .then((i) => pick(i) ?? value)
+        .then((i) => ({ value: pick(i) ?? value }))
     case 'collaboration':
       return client.chat.setCollaboration
         .mutate({ ...opts, chatCollaboration: value })
-        .then((i) => pick(i) ?? value)
+        .then((i) => ({ value: pick(i) ?? value }))
   }
 }
 
@@ -125,7 +136,8 @@ export function useChatSettings(
     effort:
       live?.chatEffort ??
       (storedEffort.data as string | null | undefined) ??
-      (storedEffort.isSuccess ? DEFAULT_CHAT_EFFORT : null),
+      // Nothing chosen: the effort the CLI itself runs, when it said (Codex config.toml).
+      (storedEffort.isSuccess ? (live?.cliEffort ?? DEFAULT_CHAT_EFFORT) : null),
     collaboration:
       live?.chatCollaboration ??
       (storedCollaboration.data as string | undefined) ??
@@ -176,7 +188,7 @@ export function useChatSettings(
         let failure: unknown = null
         while (pendingRef.current[kind] !== null) {
           const goal = pendingRef.current[kind] as string
-          let resolved: string | null
+          let resolved: Applied
           try {
             resolved = await apply(client, target, kind, goal)
           } catch (err) {
@@ -186,7 +198,12 @@ export function useChatSettings(
           // Superseded while on its way: apply the newer pick next.
           if (pendingRef.current[kind] !== goal) continue
           pendingRef.current[kind] = null
-          setOwn((prev) => ({ ...prev, [kind]: resolved }))
+          const stepped = kind === 'model' && resolved.effort && !pendingRef.current.effort
+          setOwn((prev) => ({
+            ...prev,
+            [kind]: resolved.value,
+            ...(stepped ? { effort: resolved.effort } : {})
+          }))
         }
         pendingRef.current[kind] = null
         runningRef.current[kind] = null

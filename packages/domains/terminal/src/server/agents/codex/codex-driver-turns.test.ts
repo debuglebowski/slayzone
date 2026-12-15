@@ -70,7 +70,14 @@ interface H {
 
 async function harness(
   ctx: Partial<ChatDriverContext> = {},
-  opts: { userAgent?: string; models?: unknown[] | null; history?: unknown[]; driver?: Driver } = {}
+  opts: {
+    userAgent?: string
+    models?: unknown[] | null
+    history?: unknown[]
+    driver?: Driver
+    /** `thread/start.reasoningEffort`: the effort Codex resolved (config.toml / model default). */
+    threadEffort?: string
+  } = {}
 ): Promise<H> {
   const sent: Json[] = []
   const emitted: AgentEvent[] = []
@@ -110,7 +117,15 @@ async function harness(
       userAgent: opts.userAgent ?? 'slayzone/0.159.2 (Mac OS 26.5.2; arm64) x (slayzone; 1.0)'
     }
   })
-  await h.feed({ id: 2, result: { thread: { id: 'th' }, model: 'gpt-6.1-sol', cwd: '/work' } })
+  await h.feed({
+    id: 2,
+    result: {
+      thread: { id: 'th' },
+      model: 'gpt-6.1-sol',
+      cwd: '/work',
+      ...(opts.threadEffort ? { reasoningEffort: opts.threadEffort } : {})
+    }
+  })
   const history = h.request('thread/turns/list')
   if (history)
     await h.feed({ id: history.id, result: { data: opts.history ?? [], nextCursor: null } })
@@ -213,9 +228,32 @@ describe('which model and effort a turn sends', () => {
     expect((await turn(h)).effort).toBe('max')
   })
 
-  it('an effort the model does not list is left out (the model’s default applies)', async () => {
+  it('an effort the model does not list steps down to the nearest it offers', async () => {
     const h = await harness({ chatModel: 'gpt-6-luna', chatEffort: 'max' })
-    expect(await turn(h)).not.toHaveProperty('effort')
+    expect((await turn(h)).effort).toBe('xhigh')
+  })
+
+  it('nothing lower offered: the model’s lowest level', async () => {
+    const h = await harness({ chatModel: 'gpt-6.1-sol', chatEffort: 'minimal' })
+    expect((await turn(h)).effort).toBe('low')
+  })
+
+  it('switching to a model without the chosen effort: the next turn steps down', async () => {
+    const h = await harness({ chatModel: 'gpt-6.1-sol', chatEffort: 'ultra' })
+    expect((await turn(h)).effort).toBe('ultra')
+    await h.driver.applyControl({ subtype: 'set_model', model: 'gpt-6-luna' }, 1_000)
+    expect((await turn(h)).effort).toBe('xhigh')
+  })
+
+  it('turn-init carries the effort Codex resolved for the thread (config.toml)', async () => {
+    const h = await harness({}, { threadEffort: 'xhigh' })
+    expect(ofKind(h.emitted, 'turn-init')[0]).toMatchObject({ effort: 'xhigh' })
+  })
+
+  it('plan mode with no effort chosen keeps Codex’s own effort, not the model default', async () => {
+    const h = await harness({ chatCollaboration: 'plan' }, { threadEffort: 'max' })
+    const params = await turn(h)
+    expect((params.collaborationMode as { settings: Json }).settings.reasoning_effort).toBe('max')
   })
 })
 

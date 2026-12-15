@@ -76,7 +76,13 @@ import {
   defaultChatModelSettingKey,
   isValidChatModeForMode
 } from '@slayzone/terminal-contracts'
-import { chatEffortToFlags, isChatEffort, type ChatEffort } from '@slayzone/terminal-contracts'
+import {
+  CODEX_EFFORT_ORDER,
+  chatEffortToFlags,
+  isChatEffort,
+  nearestOfferedEffort,
+  type ChatEffort
+} from '@slayzone/terminal-contracts'
 import {
   isChatCollaborationMode,
   modeSupportsCollaboration,
@@ -511,9 +517,6 @@ async function codexModelOffered(
   return !models?.length || models.some((m) => m.id === model)
 }
 
-/** Efforts Codex knows before its CLI listed any model's (0.159.2). */
-const CODEX_KNOWN_EFFORTS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']
-
 /**
  * The user's default model for a mode (pickers' "Set default"), when the mode
  * still offers it: Codex checks the models its CLI listed for the task's
@@ -540,8 +543,33 @@ async function codexEffortOffered(
 ): Promise<boolean> {
   if (typeof effort !== 'string' || !effort) return false
   const models = await data.getCliModels(taskId, 'codex-chat').catch(() => null)
-  if (!models?.length) return CODEX_KNOWN_EFFORTS.includes(effort)
+  if (!models?.length) return CODEX_EFFORT_ORDER.includes(effort)
   return models.some((m) => m.efforts?.some((e) => e.id === effort))
+}
+
+/**
+ * The effort a Codex chat runs after a switch to `model`, when the saved one is
+ * not among that model's levels: the nearest lower level it offers (`ultra` →
+ * `max`). Null: nothing to change (no effort saved, the model offers it, or its
+ * levels are not known yet).
+ */
+async function codexEffortForModel(
+  data: ChatDataOps,
+  taskId: string,
+  model: string,
+  sessionEffort: string | null | undefined
+): Promise<string | null> {
+  const effort =
+    sessionEffort ?? (await data.readProviderConfig(taskId, 'codex-chat')).chatEffort ?? null
+  if (!effort) return null
+  const models = await data.getCliModels(taskId, 'codex-chat').catch(() => null)
+  const offered = models?.find((m) => m.id === model)?.efforts
+  if (!offered?.length) return null
+  const next = nearestOfferedEffort(
+    effort,
+    offered.map((e) => e.id)
+  )
+  return next && next !== effort ? next : null
 }
 
 export function setClaudeSessionReader(fn: ClaudeSessionReader | null): void {
@@ -1691,12 +1719,29 @@ export function createChatOps(opts: ChatHandlerOpts) {
       if (!valid) {
         throw new Error(`Invalid chat model for mode ${o.mode}: ${String(o.chatModel)}`)
       }
+      // Codex: a saved effort the new model lacks steps down with the switch,
+      // so the effort pill shows the level that runs.
+      const stepEffort =
+        o.mode === 'codex-chat'
+          ? await codexEffortForModel(
+              data,
+              o.taskId,
+              o.chatModel,
+              getSessionInfo(o.tabId)?.chatEffort
+            )
+          : null
+      const saveStepEffort = async (): Promise<void> => {
+        if (!stepEffort) return
+        await data.writeChatEffort(o.taskId, o.mode, stepEffort)
+        updateSessionChatEffort(o.tabId, stepEffort)
+      }
 
       // Pre-spawn fast path: DB write + skeleton mutation only.
       const liveState = getSessionTerminalState(o.tabId)
       if (liveState === 'not-spawned') {
         await data.writeChatModel(o.taskId, o.mode, o.chatModel)
         updateSessionChatModel(o.tabId, o.chatModel)
+        await saveStepEffort()
         const refreshed = getSessionInfo(o.tabId)
         if (refreshed) return refreshed
       }
@@ -1712,8 +1757,11 @@ export function createChatOps(opts: ChatHandlerOpts) {
             subtype: 'set_model',
             model: o.chatModel
           })
+          if (stepEffort)
+            await sendControlRequest(o.tabId, { subtype: 'set_effort', effort: stepEffort })
           await data.writeChatModel(o.taskId, o.mode, o.chatModel)
           updateSessionChatModel(o.tabId, o.chatModel)
+          await saveStepEffort()
           const refreshed = getSessionInfo(o.tabId)
           if (refreshed) return refreshed
         } catch (err) {
@@ -1730,9 +1778,14 @@ export function createChatOps(opts: ChatHandlerOpts) {
       // child uses the requested model before we persist.
       const created = await respawn(
         o.tabId,
-        await buildHydrateOpts(data, o, { fresh: false, chatModelOverride: o.chatModel })
+        await buildHydrateOpts(data, o, {
+          fresh: false,
+          chatModelOverride: o.chatModel,
+          ...(stepEffort ? { chatEffortOverride: stepEffort } : {})
+        })
       )
       await data.writeChatModel(o.taskId, o.mode, o.chatModel)
+      if (stepEffort) await data.writeChatEffort(o.taskId, o.mode, stepEffort)
       return created
     },
 

@@ -48,6 +48,40 @@ export interface ChatModelEffort {
   description?: string
 }
 
+/**
+ * Codex's reasoning efforts, lowest to highest. A model accepts the ones its
+ * `model/list` row names; before that list is known, any of these.
+ */
+export const CODEX_EFFORT_ORDER: readonly string[] = [
+  'none',
+  'minimal',
+  'low',
+  'medium',
+  'high',
+  'xhigh',
+  'max',
+  'ultra'
+]
+
+/**
+ * The level a model runs for a chosen effort: the effort itself when the model
+ * offers it, else the nearest lower level it offers (`ultra` on a model topping
+ * out at `max` → `max`), else its lowest. Undefined when the effort is not one
+ * of {@link CODEX_EFFORT_ORDER} or the model offers none.
+ */
+export function nearestOfferedEffort(
+  effort: string,
+  offered: readonly string[]
+): string | undefined {
+  if (offered.includes(effort)) return effort
+  const rank = CODEX_EFFORT_ORDER.indexOf(effort)
+  if (rank < 0) return undefined
+  const ranked = offered
+    .filter((e) => CODEX_EFFORT_ORDER.includes(e))
+    .sort((a, b) => CODEX_EFFORT_ORDER.indexOf(a) - CODEX_EFFORT_ORDER.indexOf(b))
+  return ranked.filter((e) => CODEX_EFFORT_ORDER.indexOf(e) < rank).at(-1) ?? ranked[0]
+}
+
 const CLAUDE_MODELS: ChatModelOption[] = [
   { id: 'opus', label: 'Opus', supportsEffort: true },
   { id: 'sonnet', label: 'Sonnet', supportsEffort: true },
