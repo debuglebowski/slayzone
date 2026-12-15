@@ -198,6 +198,7 @@
     "task.completionLinks added": "confirmTaskCompletion treats a failed linked-resource lookup as unavailable. v0.47.0 still completes the task through task.update, and the dialog offers no linked actions.",
     "task.applyLinkedPrs added": "The completion flow calls this only for PR choices derived from a successful completionLinks response. v0.47.0 supplies no linked choices.",
     "task.removeCompletedWorktree added": "The completion flow calls this only for worktree choices derived from a successful completionLinks response. v0.47.0 supplies no linked choices.",
+    "pty.agentsSyncCcs added": "AiProvidersSettingsTab catches a failed background CCS sync. An older hub still supplies the existing agent list and supports the other provider actions.",
     "pty.warmSetProjectTabCounts input.focusedProjectId dropped": "The v0.47.0 input schema strips the optional focus hint. The hub still receives the counts it uses for warm agents.",
     "pty.requestMove added": "Gated: useMainAgentFolderMove asks only when the hub has 'agent-folder-move'; on an older hub a terminal agent restarts in its task's new folder at once, as before.",
     "pty.onMoveReady added": "Gated: subscribed only when the hub has 'agent-folder-move' (useMainAgentFolderMove).",

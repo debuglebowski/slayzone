@@ -1147,6 +1147,8 @@ run_harness packages/domains/terminal/src/server/runtime/claude-transcript-locat
 run_harness packages/domains/terminal/src/server/adapters/claude-adapter.test.ts
 run_harness packages/domains/terminal/src/server/adapters/antigravity-adapter.test.ts
 run_harness packages/domains/terminal/src/server/adapters/hook-driven-modes.test.ts
+run_harness packages/domains/terminal/src/server/ccs-agents.test.ts
+run_harness packages/domains/terminal/src/server/runtime/pty-store-ccs-sync.test.ts
 
 # Terminal — Codex Chat (codex-chat mode) driver + transport + adapter
 run_harness packages/domains/terminal/src/server/agents/codex/codex-app-server-client.test.ts
@@ -1929,6 +1931,7 @@ run_vitest_files "vitest (jsdom client suites)" \
   packages/domains/settings/src/client/AppearanceContext.test.tsx \
   packages/domains/agent-turns/src/client/useAgentTurns.test.tsx \
   packages/domains/task/src/client/useSharedCardHeights.test.tsx \
+  packages/domains/task/src/client/panels/kinds/useTemporaryAgentLive.test.tsx \
   packages/apps/app/src/renderer/src/components/SecondaryTaskWindow.test.tsx \
   packages/apps/app/src/renderer/src/app-shell/project-path-diagnostics.test.tsx \
   packages/apps/app/src/renderer/src/app-shell/useProjectPathGuard.hub.test.tsx \
@@ -1949,6 +1952,7 @@ run_vitest_files "vitest (jsdom client suites)" \
   packages/apps/app/src/renderer/src/hooks/useTabLifecycle.test.tsx \
   packages/domains/task-terminals/src/client/chat/useChatPanelKeyboard.test.tsx \
   packages/domains/task-terminals/src/client/chat/useChatEffort.test.tsx \
+  packages/domains/task-terminals/src/client/chat/useAutoRetryOpen.test.tsx \
   packages/domains/task-terminals/src/client/chat/AgentProblemCard.test.tsx \
   packages/domains/task-terminals/src/client/chat/ChatMovingNotice.test.tsx \
   packages/domains/task-terminals/src/client/chat/files-changed/files-changed.test.tsx \
