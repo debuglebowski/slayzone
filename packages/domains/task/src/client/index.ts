@@ -175,7 +175,10 @@ export { RestSettingsPage } from './slay-mode/RestSettingsPage'
 export { SlayModeBoardContext, type SlayModeBoard } from './slay-mode/useSlayModeData'
 export {
   closeSlayMode,
+  getSlayModeState,
   openSlayMode,
+  showInSlayMode,
+  slayModeShownTaskId,
   toggleSlayMode,
   useSlayMode,
   useSlayModeButton

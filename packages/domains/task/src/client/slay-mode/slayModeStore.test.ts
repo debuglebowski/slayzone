@@ -5,7 +5,10 @@ import {
   closeSlayMode,
   getSlayModeState,
   openSlayMode,
-  setNotNow
+  setNotNow,
+  setSlayModeState,
+  showInSlayMode,
+  slayModeShownTaskId
 } from './slayModeStore'
 
 const loadSaved = (slayModeOpen: boolean): void =>
@@ -64,5 +67,44 @@ describe('Not now (N, R): tasks set aside this session', () => {
     closeSlayMode()
     openSlayMode()
     expect(getSlayModeState().notNow).toEqual([])
+  })
+})
+
+describe('The task Slay Mode shows (⌘⇧N makes a temporary task in its project)', () => {
+  beforeEach(() => closeSlayMode())
+
+  it('closed: none', () => {
+    setSlayModeState({ currentId: 'a' })
+    expect(slayModeShownTaskId()).toBeNull()
+  })
+
+  it("open: the queue's task; triaging: triage's", () => {
+    openSlayMode()
+    setSlayModeState({ currentId: 'a', triageId: 't' })
+    expect(slayModeShownTaskId()).toBe('a')
+    setSlayModeState({ triaging: true })
+    expect(slayModeShownTaskId()).toBe('t')
+  })
+})
+
+describe('showInSlayMode: a task to show once it is on the board', () => {
+  beforeEach(() => closeSlayMode())
+
+  it('open: asks to show it', () => {
+    openSlayMode()
+    showInSlayMode('new')
+    expect(getSlayModeState().showRequest).toBe('new')
+  })
+
+  it('closed: asks nothing', () => {
+    showInSlayMode('new')
+    expect(getSlayModeState().showRequest).toBeNull()
+  })
+
+  it('leaving Slay Mode drops a request not yet shown', () => {
+    openSlayMode()
+    showInSlayMode('new')
+    closeSlayMode()
+    expect(getSlayModeState().showRequest).toBeNull()
   })
 })

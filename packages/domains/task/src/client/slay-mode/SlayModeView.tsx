@@ -553,6 +553,17 @@ export function SlayModeView({
   })
   useEffect(() => start(), [start])
 
+  // A task asked to show (`showInSlayMode`: just made, ⌘⇧N), once it is on the board —
+  // shown before that, Slay Mode would take it for gone and move on. Out of Triage mode.
+  const showRequest = useSlayMode((s) => s.showRequest)
+  const requestOnBoard = !!showRequest && board.tasks.some((t) => t.id === showRequest)
+  useEffect(() => {
+    if (!showRequest || !requestOnBoard) return
+    setSlayModeState({ showRequest: null })
+    if (getSlayModeState().triaging) setTriaging(false)
+    goTo(showRequest, false, 'pick')
+  }, [showRequest, requestOnBoard, goTo])
+
   // Moving on, after every change (`slayModeStep`): the task shown is dealt with
   // (`shownFate`: you answered it, here or elsewhere, it is done, or it no longer fits
   // the settings), or nothing is shown (or the task shown is gone) and a task waits.

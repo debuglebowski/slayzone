@@ -132,8 +132,11 @@ import { WorkspaceDirPicker } from '@slayzone/file-editor/client/WorkspaceDirPic
 // Extracted hooks (self-contained, clean interfaces)
 import { useHomePanel } from '@slayzone/home/client'
 import {
+  getSlayModeState,
+  showInSlayMode,
   SlayModeBoardContext,
   SlayModeHost,
+  slayModeShownTaskId,
   UnfocusHost,
   useSlayMode,
   ViewBoardContext,
@@ -1061,7 +1064,9 @@ function App(): React.JSX.Element {
     async (
       projectIdArg?: string,
       pressedAt?: number,
-      earlyInput?: { bind: (sessionId: string) => void; cancel: () => void }
+      earlyInput?: { bind: (sessionId: string) => void; cancel: () => void },
+      /** Made in Slay Mode: shown there, its tab opened behind it (the tab keeps its agent). */
+      inSlayMode?: boolean
     ): Promise<void> => {
       const projectId = projectIdArg ?? selectedProjectId
       if (!projectId) {
@@ -1106,7 +1111,9 @@ function App(): React.JSX.Element {
       })
       trackTask(task.id, 'temporary_task_created')
       setTasks((prev) => insertCreatedRow(prev, task, 'start'))
-      setTerminalFocusRequests((prev) => ({ ...prev, [task.id]: (prev[task.id] ?? 0) + 1 }))
+      // In Slay Mode the keys follow its Task focus setting, not the tab behind it.
+      if (!inSlayMode)
+        setTerminalFocusRequests((prev) => ({ ...prev, [task.id]: (prev[task.id] ?? 0) + 1 }))
       const lookup = useTabStore.getState()._taskLookup
       useTabStore.setState({
         _taskLookup: { ...lookup, tasks: insertCreatedRow(lookup.tasks, task, 'start') }
@@ -1119,9 +1126,26 @@ function App(): React.JSX.Element {
       // Show its terminal while the task page loads — the page is not on the path
       // to typing into the agent.
       if (project) markTerminalFirst(task, project)
+      if (inSlayMode) {
+        // A temporary task's tab IS its agent (`useTemporaryAgentLive`): open it, not
+        // switched to, under Slay Mode, which shows the task the way a pick does.
+        guardTaskOpen(task.id, (id) => useTabStore.getState().openTaskInBackground(id), project)
+        showInSlayMode(task.id)
+        return
+      }
       openTask(task.id, project)
     },
-    [selectedProjectId, projects, tasks, setTasks, openTask, durationLocked, trpcClient, trackTask]
+    [
+      selectedProjectId,
+      projects,
+      tasks,
+      setTasks,
+      openTask,
+      guardTaskOpen,
+      durationLocked,
+      trpcClient,
+      trackTask
+    ]
   )
 
   // Expose a programmatic task-opener so domain UI (e.g. Manager sidebar) can open a task as a tab.
@@ -1141,6 +1165,14 @@ function App(): React.JSX.Element {
   const triggerNewTempTask = (path: TriggerPath): void => {
     const pressedAt = performance.now()
     if (!newTempTaskGate.accept(path, pressedAt)) return
+    // In Slay Mode: in the project of the task it shows (none shown: the selected
+    // one), and shown there. Its keys stay Slay Mode's until it shows the task.
+    if (getSlayModeState().open) {
+      const shownId = slayModeShownTaskId()
+      const shownProjectId = shownId ? tasks.find((t) => t.id === shownId)?.project_id : undefined
+      void handleCreateScratchTerminal(shownProjectId, pressedAt, undefined, true)
+      return
+    }
     // Keys typed right after the press belong to the NEW terminal: never let them
     // reach whatever had focus (another agent — an Enter would submit its prompt).
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur()

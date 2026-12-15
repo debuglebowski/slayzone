@@ -24,6 +24,7 @@ import { SnoozeDialog } from '../SnoozeDialog'
 import { DeclineDialog, DuplicateDialog } from '../TriageDialogs'
 import { useTaskFullRow } from '../useTaskFullRow'
 import { Key } from './SlayModeKeysDialog'
+import { setSlayModeState } from './slayModeStore'
 import { TaskHubScope } from './TaskHubScope'
 
 /** What Triage mode does to a task, on its hub (the app's `useTriageAction` / `useTriageUndo`). */
@@ -105,6 +106,12 @@ export function SlayModeTriage({
   const index = inbox.findIndex((t) => t.id === pickedId)
   const current = index >= 0 ? inbox[index] : (inbox[0] ?? null)
   const at = Math.max(0, index)
+  // The task shown, for what acts on "the task Slay Mode shows" (⌘⇧N's project).
+  const currentId = current?.id ?? null
+  useEffect(() => {
+    setSlayModeState({ triageId: currentId })
+    return () => setSlayModeState({ triageId: null })
+  }, [currentId])
 
   const pickAt = (i: number): void => {
     const t = inbox[Math.max(0, Math.min(inbox.length - 1, i))]

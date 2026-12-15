@@ -67,6 +67,13 @@ export interface SlayModeState {
    * instead of the queue. Off each time Slay Mode opens.
    */
   triaging: boolean
+  /** The task Triage mode shows (`SlayModeTriage`); null: none, or not triaging. */
+  triageId: string | null
+  /**
+   * A task to show as soon as it is on the board (`showInSlayMode`): one made while
+   * Slay Mode is open (⌘⇧N). Null: none asked, or shown.
+   */
+  showRequest: string | null
   /** The corner's look, a different one each time Slay Mode opens. */
   corner: SlayModeCorner
   /**
@@ -100,6 +107,8 @@ let state: SlayModeState = {
   slide: null,
   mode: 'control',
   triaging: false,
+  triageId: null,
+  showRequest: null,
   corner: nextSlayModeCorner(null),
   emptySince: 0,
   victory: null,
@@ -154,7 +163,7 @@ export function closeSlayMode(): void {
 /** Follow the saved flag: opened (by you, or a launch restoring it) starts a session. */
 function mirrorOpen(open: boolean): void {
   if (open === state.open) return
-  if (!open) return setSlayModeState({ open: false, session: null, notNow: [] })
+  if (!open) return setSlayModeState({ open: false, session: null, notNow: [], showRequest: null })
   setSlayModeState({
     open: true,
     following: true,
@@ -172,6 +181,23 @@ function mirrorOpen(open: boolean): void {
 }
 mirrorOpen(useTabStore.getState().slayModeOpen)
 useTabStore.subscribe((s) => s.slayModeOpen, mirrorOpen)
+
+/**
+ * The task Slay Mode shows now: Triage mode's while triaging, else the queue's. Null:
+ * Slay Mode closed, or nothing shown (all slain).
+ */
+export function slayModeShownTaskId(s: SlayModeState = state): string | null {
+  if (!s.open) return null
+  return s.triaging ? s.triageId : s.currentId
+}
+
+/**
+ * Show `taskId` in Slay Mode (out of Triage mode) once it is on the board, the way a
+ * pick from the queue does: a task just made there (⌘⇧N). Closed: nothing.
+ */
+export function showInSlayMode(taskId: string): void {
+  if (state.open) setSlayModeState({ showRequest: taskId })
+}
 
 /** Every task set aside (N) back in line (R). */
 export function clearNotNow(): void {
