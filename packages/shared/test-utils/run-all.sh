@@ -1149,6 +1149,7 @@ run_harness packages/domains/terminal/src/server/pty-exit-strategy.test.ts
 # Terminal — fresh-vs-resume decision (restart-clobber invariant: known id ⇒ resume)
 run_harness packages/domains/terminal/src/server/spawn-conversation.test.ts
 run_harness packages/domains/terminal/src/server/claude-transcripts.test.ts
+run_harness packages/domains/terminal/src/server/ccs-instances.test.ts
 run_harness packages/domains/terminal/src/server/runtime/claude-transcript-locator.test.ts
 run_harness packages/domains/terminal/src/server/adapters/claude-adapter.test.ts
 run_harness packages/domains/terminal/src/server/adapters/antigravity-adapter.test.ts
@@ -1169,6 +1170,7 @@ run_harness packages/domains/terminal/src/server/agents/codex/codex-sub-agents.t
 run_harness packages/domains/terminal/src/server/agents/codex/codex-chat-session.fake.test.ts
 # Codex protocol drift check: driver vs the pinned CLI's protocol surface + recorded runs.
 run_harness packages/domains/terminal/src/server/agents/codex/codex-protocol-drift.test.ts
+run_harness packages/domains/terminal/src/server/agents/registry-ccs.test.ts
 run_harness packages/domains/terminal/src/server/adapters/codex-adapter.test.ts
 
 # Terminal — chat transport manager (session lifecycle + liveness watchdog)
@@ -1200,6 +1202,7 @@ run_harness packages/domains/chat-runtime/src/server/task-data.test.ts
 # The agent-session ledger on the computer (§9): per-tab scope, resets/deletions
 # as delivered intents, one task per provider session, the spawn lifecycle.
 run_harness packages/domains/chat-runtime/src/server/session-ledger.test.ts
+run_harness packages/domains/chat-runtime/src/server/storage-mode.test.ts
 # T-100: a personal workspace's computer is only tracked, never handed the creator's rows.
 run_harness packages/domains/chat-runtime/src/server/hub-session-ledger-personal.test.ts
 run_harness packages/domains/chat-runtime/src/server/agent-turns.test.ts
@@ -1252,6 +1255,7 @@ run_harness packages/domains/voice/src/shared/voice-loop.test.ts
 run_harness packages/apps/hub/src/store-rollback-recovery.test.ts
 run_harness packages/domains/terminal-contracts/src/agent-hook.test.ts
 run_harness packages/domains/terminal-contracts/src/session-blocker.test.ts
+run_harness packages/domains/terminal-contracts/src/ccs-chat-modes.test.ts
 # Background work beside the main agent: the row marker's count (dev servers not counted) + tooltip.
 run_harness packages/domains/terminal-contracts/src/background-work.test.ts
 run_harness packages/domains/chat-runtime/src/server/backups.test.ts

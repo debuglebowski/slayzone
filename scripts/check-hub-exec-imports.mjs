@@ -42,7 +42,9 @@ const ALLOWLIST = {
     'v122 git backfill over existing agent_turns rows; skipped with processes off (T-06)',
   // Not reachable as exec on a hub.
   'packages/shared/platform/src/cli-install.ts':
-    'desktop CLI installer; the hub calls only checkCliInstalled (fs probe) and stubs appInstallCli'
+    'desktop CLI installer; the hub calls only checkCliInstalled (fs probe) and stubs appInstallCli',
+  'packages/domains/terminal/src/server/ccs-instances.ts':
+    '`ccs auth list` probe; off until enableCcsInstanceLookup, which only the computer calls at boot'
 }
 
 const result = await build({

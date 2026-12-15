@@ -160,7 +160,10 @@ describe('ChatSession against a recorded hub session', () => {
           taskId: fixture.taskId,
           mode: 'claude-chat',
           cwd: CWD,
-          providerFlagsOverride: null
+          providerFlagsOverride: null,
+          // Asks for history bundled with hydrate; the recorded (older) hub ignores it,
+          // so the client falls back to the getReplay read above.
+          timelineVersion: expect.stringContaining('+packed-open')
         }
       ])
       await screen.findByText('Send a message to start.')

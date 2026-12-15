@@ -14,7 +14,14 @@ import {
 } from './terminal-first'
 
 const task = (extra: Partial<Task> = {}): Task =>
-  ({ id: 't1', worktree_path: null, base_dir: null, repo_name: null, ...extra }) as unknown as Task
+  ({
+    id: 't1',
+    agent_id: 'claude-code',
+    worktree_path: null,
+    base_dir: null,
+    repo_name: null,
+    ...extra
+  }) as unknown as Task
 const project = {
   id: 'p',
   placements: [{ computer_id: 'c1', path: '/p', status: 'ready' }],
