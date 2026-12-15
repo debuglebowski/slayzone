@@ -1,8 +1,101 @@
 diff --git a/dist/chrome-extension-api.preload.js b/dist/chrome-extension-api.preload.js
-index 67d3be4b5026069ec4ae73c1fc6e661f8a19098e..e5562f7a4c59b6378ebfbc8233355a43e3b10671 100644
+index 67d3be4b5026069ec4ae73c1fc6e661f8a19098e..abdab1a7d8b922ce7573a44dad27431d395b897a 100644
 --- a/dist/chrome-extension-api.preload.js
 +++ b/dist/chrome-extension-api.preload.js
-@@ -568,6 +568,20 @@
+@@ -55,6 +55,16 @@
+       if (options.serialize) {
+         args = options.serialize(...args);
+       }
++      // SlayZone patch: an API that reports failures as chrome.runtime.lastError
++      // (gcm, instanceID) gets the error back instead of a swallowed `undefined`.
++      if (options.envelope) {
++        try {
++          return { result: await import_electron2.ipcRenderer.invoke("crx-msg", extensionId, fnName, ...args) };
++        } catch (e) {
++          const message = String(e && e.message || e);
++          return { error: message.replace(/^Error invoking remote method '[^']*': (Error: )?/, "") };
++        }
++      }
+       let result;
+       try {
+         result = await import_electron2.ipcRenderer.invoke("crx-msg", extensionId, fnName, ...args);
+@@ -253,6 +263,34 @@
+         };
+         return api;
+       };
++      // SlayZone patch: run a callback-or-promise API whose failure surfaces as
++      // chrome.runtime.lastError during the callback (rejection without one), as Chrome does.
++      const invokeWithLastError = (fnName) => (...args) => {
++        const callback = typeof args[args.length - 1] === "function" ? args.pop() : void 0;
++        const pending = electron.invokeExtension(extensionId, fnName, { envelope: true }, ...args);
++        if (!callback) {
++          return pending.then(({ result, error }) => {
++            if (error !== void 0) throw new Error(error);
++            return result;
++          });
++        }
++        pending.then(({ result, error }) => {
++          if (error === void 0) return callback(result);
++          const runtime = chrome.runtime;
++          Object.defineProperty(runtime, "lastError", {
++            value: { message: error },
++            enumerable: true,
++            configurable: true,
++            writable: true
++          });
++          try {
++            callback(void 0);
++          } finally {
++            runtime.lastError = void 0;
++          }
++        });
++      };
++      const hasPermission = (name) => Array.isArray(manifest.permissions) && manifest.permissions.includes(name);
+       const apiDefinitions = {
+         action: {
+           shouldInject: () => manifest.manifest_version === 3 && !!manifest.action,
+@@ -381,6 +419,40 @@
+             };
+           }
+         },
++        // SlayZone patch: Electron has no Chromium GCM driver, so chrome.gcm and
++        // chrome.instanceID were missing and an extension that wires them at startup
++        // (Superhuman Mail) died in its service worker. The browser serves them (the
++        // `gcm` option of ElectronChromeExtensions); without one they answer as
++        // Chrome with GCM disabled.
++        gcm: {
++          shouldInject: () => hasPermission("gcm"),
++          factory: (base) => {
++            return {
++              ...base,
++              MAX_MESSAGE_SIZE: 4096,
++              register: invokeWithLastError("gcm.register"),
++              unregister: invokeWithLastError("gcm.unregister"),
++              send: invokeWithLastError("gcm.send"),
++              onMessage: new ExtensionEvent("gcm.onMessage"),
++              onMessagesDeleted: new ExtensionEvent("gcm.onMessagesDeleted"),
++              onSendError: new ExtensionEvent("gcm.onSendError")
++            };
++          }
++        },
++        instanceID: {
++          shouldInject: () => hasPermission("gcm"),
++          factory: (base) => {
++            return {
++              ...base,
++              getID: invokeWithLastError("instanceID.getID"),
++              getCreationTime: invokeWithLastError("instanceID.getCreationTime"),
++              getToken: invokeWithLastError("instanceID.getToken"),
++              deleteToken: invokeWithLastError("instanceID.deleteToken"),
++              deleteID: invokeWithLastError("instanceID.deleteID"),
++              onTokenRefresh: new ExtensionEvent("instanceID.onTokenRefresh")
++            };
++          }
++        },
+         notifications: {
+           factory: (base) => {
+             return {
+@@ -568,6 +640,20 @@
        });
        delete globalThis.electron;
        Object.freeze(chrome);
@@ -23,3 +116,198 @@ index 67d3be4b5026069ec4ae73c1fc6e661f8a19098e..e5562f7a4c59b6378ebfbc8233355a43
      }
      if (!process.contextIsolated) {
        console.warn(`injectExtensionAPIs: context isolation disabled in ${location.href}`);
+diff --git a/dist/cjs/index.js b/dist/cjs/index.js
+index a91ca8fd07194abb081e9bb35fad0060fefddf91..5b5ba4cf3b6f42e791ed970fcf684a8ef99d93a2 100644
+--- a/dist/cjs/index.js
++++ b/dist/cjs/index.js
+@@ -2199,6 +2199,43 @@ var NotificationsAPI = class {
+   }
+ };
+ 
++// src/browser/api/gcm.ts (SlayZone patch)
++// chrome.gcm / chrome.instanceID. Electron has no Chromium GCM driver: the browser
++// passes a push backend as the `gcm` option, and delivers its messages with
++// ElectronChromeExtensions#dispatchGcmMessage. Without one, every call fails as in
++// Chrome with GCM disabled.
++var GCM_DISABLED = "GCM is currently disabled.";
++var INSTANCE_ID_DISABLED = "Instance ID is currently disabled.";
++var GcmAPI = class {
++  constructor(ctx) {
++    this.ctx = ctx;
++    const handle = this.ctx.router.apiHandler();
++    const serve = (name, method, disabledMessage) => {
++      handle(
++        name,
++        async ({ extension }, ...args) => {
++          const backend = this.ctx.store.impl.gcm;
++          if (!backend || typeof backend[method] !== "function") throw new Error(disabledMessage);
++          return backend[method](extension, ...args);
++        },
++        { permission: "gcm" }
++      );
++    };
++    serve("gcm.register", "register", GCM_DISABLED);
++    serve("gcm.unregister", "unregister", GCM_DISABLED);
++    serve("gcm.send", "send", GCM_DISABLED);
++    serve("instanceID.getID", "getID", INSTANCE_ID_DISABLED);
++    serve("instanceID.getCreationTime", "getCreationTime", INSTANCE_ID_DISABLED);
++    serve("instanceID.getToken", "getToken", INSTANCE_ID_DISABLED);
++    serve("instanceID.deleteToken", "deleteToken", INSTANCE_ID_DISABLED);
++    serve("instanceID.deleteID", "deleteID", INSTANCE_ID_DISABLED);
++  }
++  /** Deliver a push message to chrome.gcm.onMessage, starting the service worker if needed. */
++  dispatchMessage(extensionId, message) {
++    this.ctx.router.sendEvent(extensionId, "gcm.onMessage", message);
++  }
++};
++
+ // src/browser/api/commands.ts
+ var CommandsAPI = class {
+   constructor(ctx) {
+@@ -2720,7 +2757,8 @@ var ElectronChromeExtensions = class _ElectronChromeExtensions extends import_no
+       runtime: new RuntimeAPI(this.ctx),
+       tabs: new TabsAPI(this.ctx),
+       webNavigation: new WebNavigationAPI(this.ctx),
+-      windows: new WindowsAPI(this.ctx)
++      windows: new WindowsAPI(this.ctx),
++      gcm: new GcmAPI(this.ctx)
+     };
+     this.listenForExtensions();
+     this.prependPreload(opts.modulePath);
+@@ -2756,6 +2794,13 @@ var ElectronChromeExtensions = class _ElectronChromeExtensions extends import_no
+       );
+     }
+   }
++  /**
++   * SlayZone patch: deliver a push message from the `gcm` backend to the extension's
++   * chrome.gcm.onMessage listeners. Wakes its service worker.
++   */
++  dispatchGcmMessage(extensionId, message) {
++    this.api.gcm.dispatchMessage(extensionId, message);
++  }
+   checkWebContentsArgument(wc) {
+     if (this.ctx.session !== wc.session) {
+       throw new TypeError(
+diff --git a/dist/esm/index.mjs b/dist/esm/index.mjs
+index 43929222572e4d6875cc192aca0750da79d8ff14..0975ba1ddec894453235e80921d94d1b51f29506 100644
+--- a/dist/esm/index.mjs
++++ b/dist/esm/index.mjs
+@@ -2162,6 +2162,43 @@ var NotificationsAPI = class {
+   }
+ };
+ 
++// src/browser/api/gcm.ts (SlayZone patch)
++// chrome.gcm / chrome.instanceID. Electron has no Chromium GCM driver: the browser
++// passes a push backend as the `gcm` option, and delivers its messages with
++// ElectronChromeExtensions#dispatchGcmMessage. Without one, every call fails as in
++// Chrome with GCM disabled.
++var GCM_DISABLED = "GCM is currently disabled.";
++var INSTANCE_ID_DISABLED = "Instance ID is currently disabled.";
++var GcmAPI = class {
++  constructor(ctx) {
++    this.ctx = ctx;
++    const handle = this.ctx.router.apiHandler();
++    const serve = (name, method, disabledMessage) => {
++      handle(
++        name,
++        async ({ extension }, ...args) => {
++          const backend = this.ctx.store.impl.gcm;
++          if (!backend || typeof backend[method] !== "function") throw new Error(disabledMessage);
++          return backend[method](extension, ...args);
++        },
++        { permission: "gcm" }
++      );
++    };
++    serve("gcm.register", "register", GCM_DISABLED);
++    serve("gcm.unregister", "unregister", GCM_DISABLED);
++    serve("gcm.send", "send", GCM_DISABLED);
++    serve("instanceID.getID", "getID", INSTANCE_ID_DISABLED);
++    serve("instanceID.getCreationTime", "getCreationTime", INSTANCE_ID_DISABLED);
++    serve("instanceID.getToken", "getToken", INSTANCE_ID_DISABLED);
++    serve("instanceID.deleteToken", "deleteToken", INSTANCE_ID_DISABLED);
++    serve("instanceID.deleteID", "deleteID", INSTANCE_ID_DISABLED);
++  }
++  /** Deliver a push message to chrome.gcm.onMessage, starting the service worker if needed. */
++  dispatchMessage(extensionId, message) {
++    this.ctx.router.sendEvent(extensionId, "gcm.onMessage", message);
++  }
++};
++
+ // src/browser/api/commands.ts
+ var CommandsAPI = class {
+   constructor(ctx) {
+@@ -2683,7 +2720,8 @@ var ElectronChromeExtensions = class _ElectronChromeExtensions extends EventEmit
+       runtime: new RuntimeAPI(this.ctx),
+       tabs: new TabsAPI(this.ctx),
+       webNavigation: new WebNavigationAPI(this.ctx),
+-      windows: new WindowsAPI(this.ctx)
++      windows: new WindowsAPI(this.ctx),
++      gcm: new GcmAPI(this.ctx)
+     };
+     this.listenForExtensions();
+     this.prependPreload(opts.modulePath);
+@@ -2719,6 +2757,13 @@ var ElectronChromeExtensions = class _ElectronChromeExtensions extends EventEmit
+       );
+     }
+   }
++  /**
++   * SlayZone patch: deliver a push message from the `gcm` backend to the extension's
++   * chrome.gcm.onMessage listeners. Wakes its service worker.
++   */
++  dispatchGcmMessage(extensionId, message) {
++    this.api.gcm.dispatchMessage(extensionId, message);
++  }
+   checkWebContentsArgument(wc) {
+     if (this.ctx.session !== wc.session) {
+       throw new TypeError(
+diff --git a/dist/types/browser/impl.d.ts b/dist/types/browser/impl.d.ts
+index 28dcab4817e9a14057da54b4e37bd48878aa678c..58006b0fe4198d39da5d60601457d5502e2a5a9f 100644
+--- a/dist/types/browser/impl.d.ts
++++ b/dist/types/browser/impl.d.ts
+@@ -1,6 +1,30 @@
+ /// <reference types="chrome" />
+ /** App-specific implementation details for extensions. */
++/**
++ * SlayZone patch: the push backend behind chrome.gcm / chrome.instanceID. A method
++ * that resolves serves the call; one that throws reports its message as
++ * chrome.runtime.lastError. A missing method answers as Chrome with GCM disabled.
++ */
++export interface ChromeExtensionGcm {
++    register?(extension: Electron.Extension, senderIds: string[]): Promise<string>;
++    unregister?(extension: Electron.Extension): Promise<void>;
++    send?(extension: Electron.Extension, message: chrome.gcm.OutgoingMessage): Promise<string>;
++    getID?(extension: Electron.Extension): Promise<string>;
++    getCreationTime?(extension: Electron.Extension): Promise<number>;
++    getToken?(extension: Electron.Extension, details: {
++        authorizedEntity: string;
++        scope: string;
++        options?: Record<string, string>;
++    }): Promise<string>;
++    deleteToken?(extension: Electron.Extension, details: {
++        authorizedEntity: string;
++        scope: string;
++    }): Promise<void>;
++    deleteID?(extension: Electron.Extension): Promise<void>;
++}
+ export interface ChromeExtensionImpl {
++    /** SlayZone patch: push backend for chrome.gcm / chrome.instanceID. */
++    gcm?: ChromeExtensionGcm;
+     createTab?(details: chrome.tabs.CreateProperties): Promise<[Electron.WebContents, Electron.BaseWindow]>;
+     selectTab?(tab: Electron.WebContents, window: Electron.BaseWindow): void;
+     removeTab?(tab: Electron.WebContents, window: Electron.BaseWindow): void;
+diff --git a/dist/types/browser/index.d.ts b/dist/types/browser/index.d.ts
+index b5295a5e9f69736026f89d621cd70ca0329b9e4a..41ecdafcf55346e3340322f4b52ce4b3033805e6 100644
+--- a/dist/types/browser/index.d.ts
++++ b/dist/types/browser/index.d.ts
+@@ -35,6 +35,11 @@ export declare class ElectronChromeExtensions extends EventEmitter {
+     private checkWebContentsArgument;
+     /** Add webContents to be tracked as a tab. */
+     addTab(tab: Electron.WebContents, window: Electron.BaseWindow): void;
++    /**
++     * SlayZone patch: deliver a push message from the `gcm` backend to the
++     * extension's chrome.gcm.onMessage listeners. Wakes its service worker.
++     */
++    dispatchGcmMessage(extensionId: string, message: chrome.gcm.IncomingMessage): void;
+     /** Remove webContents from being tracked as a tab. */
+     removeTab(tab: Electron.WebContents): void;
+     /** Notify extension system that the active tab has changed. */

@@ -200,7 +200,7 @@ patchedDependencies:
   '@radix-ui/react-menu@2.2.1': 0d843dd4e468b20e6ce826e5090298cc344be58699a21084871c34d9fadf728a
   '@trpc/client@11.29.0': 902adec0187f96ccb67f588a0a1db7ea973a6f57420ab94cfb713993b45d0f12
   app-builder-lib@26.18.0: fb86da384173fd3c2d15f34e7e3adca11814c3a886b214eb5f1a0c29017970d5
-  electron-chrome-extensions@4.10.0: 15c38651399e4d63a73a1292fcbfff833ecb404aeb7c2381cad84e4e83089591
+  electron-chrome-extensions@4.10.0: d95fdbfe902780315a1ff555ecc8f4c5fbee9a47169408fdead6932b53534b55
   node-pty@1.1.0: ebcebb34d72b871cafe3c1cd596b64453dc68fcd368e7e0e2adabac7221dcee3
   posix@4.2.0: 804705bb712bef4c375046af1f0be81ebf77c27a9a4c5f9816a3da1289b29ebd
 
@@ -442,7 +442,7 @@ importers:
         version: 4.2.0
       electron-chrome-extensions:
         specifier: ^4.10.0
-        version: 4.10.0(patch_hash=15c38651399e4d63a73a1292fcbfff833ecb404aeb7c2381cad84e4e83089591)(supports-color@7.2.0)
+        version: 4.10.0(patch_hash=d95fdbfe902780315a1ff555ecc8f4c5fbee9a47169408fdead6932b53534b55)(supports-color@7.2.0)
       electron-chrome-web-store:
         specifier: ^0.13.0
         version: 0.13.0(supports-color@7.2.0)
@@ -22723,7 +22723,7 @@ snapshots:
       - electron-builder-squirrel-windows
       - supports-color
 
-  electron-chrome-extensions@4.10.0(patch_hash=15c38651399e4d63a73a1292fcbfff833ecb404aeb7c2381cad84e4e83089591)(supports-color@7.2.0):
+  electron-chrome-extensions@4.10.0(patch_hash=d95fdbfe902780315a1ff555ecc8f4c5fbee9a47169408fdead6932b53534b55)(supports-color@7.2.0):
     dependencies:
       debug: 4.4.3(supports-color@7.2.0)
     transitivePeerDependencies:
