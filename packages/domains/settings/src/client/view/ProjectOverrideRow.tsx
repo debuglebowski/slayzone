@@ -93,15 +93,13 @@ export function ProjectOverrideRow({
               )}
               data-testid="override-source"
             >
-              {data.locked
-                ? 'Locked by hub'
-                : own
-                  ? 'Set for this project'
-                  : data.source === 'hub'
-                    ? 'From hub'
-                    : 'Built-in default'}
+              {own
+                ? 'Set for this project'
+                : data.source === 'hub'
+                  ? 'From hub'
+                  : 'Built-in default'}
             </span>
-            {data.locked ? null : own ? (
+            {own ? (
               <Button
                 variant="link"
                 size="sm"

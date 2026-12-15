@@ -1,8 +1,4 @@
-import {
-  isLockedForProjects,
-  listOverridesOfKey,
-  POLICY_LOCK_PREFIX
-} from '@slayzone/settings-core/server'
+import { listOverridesOfKey } from '@slayzone/settings-core/server'
 import { createChatRelayWatch } from './chat-relay-watch'
 import { createChatDirectWriteHandler } from './chat-direct-write'
 import { createTabChangeCoalescer } from './tab-change-coalescer'
@@ -1320,10 +1316,7 @@ export function composeServer(opts: {
         AGENT_STARTUP_SETTING
       ])
       hubPrewarm = warmPoolEnabled(parseAgentStartupMode(row?.value))
-      // A hub lock (phase 6) puts every project on the hub's mode.
-      const own = (await isLockedForProjects(db, AGENT_STARTUP_SETTING))
-        ? []
-        : await listOverridesOfKey(db, AGENT_STARTUP_SETTING)
+      const own = await listOverridesOfKey(db, AGENT_STARTUP_SETTING)
       projectPrewarm = new Map(
         own.map((o) => [o.projectId, warmPoolEnabled(parseAgentStartupMode(o.value))])
       )
@@ -1348,12 +1341,7 @@ export function composeServer(opts: {
   // Every `settings.set` signals its key now: re-read only for this setting (or an
   // unscoped ping, which may have written anything).
   notifyEvents.on('settings-changed', (change) => {
-    if (
-      !change ||
-      change.keys.includes(AGENT_STARTUP_SETTING) ||
-      change.keys.includes(POLICY_LOCK_PREFIX + AGENT_STARTUP_SETTING)
-    )
-      void refreshPrewarm()
+    if (!change || change.keys.includes(AGENT_STARTUP_SETTING)) void refreshPrewarm()
   })
   // Each computer's warm pool (size, use) from its heartbeats: the pool warms no
   // more there than it allows. Seeded from the saved reports so a hub restart does

@@ -36,12 +36,6 @@ export interface SettingRule {
  */
 export const LOCAL_COMPUTER_WORK_ROOTS_KEY = 'local_computer_work_roots'
 
-/**
- * Hub policy (phase 6): `policy_lock:<key>` = '1' locks a hub setting for projects.
- * Read by the server's override resolution, written by hub admins only.
- */
-export const POLICY_LOCK_PREFIX = 'policy_lock:'
-
 const hub: SettingRule = { kind: 'hub' }
 const overridable: SettingRule = { kind: 'hub', projectOverride: true }
 const device: SettingRule = { kind: 'device' }
@@ -146,8 +140,7 @@ const PREFIXES: ReadonlyArray<readonly [string, SettingRule]> = [
   // (terminal chat-data-ops.ts, the computer bootstrap). Not project-keyed.
   ['chat_default_mode:', overridable],
   ['chat_default_model:', overridable],
-  ['chat_default_effort:', overridable],
-  [POLICY_LOCK_PREFIX, hub]
+  ['chat_default_effort:', overridable]
 ]
 
 /** What `key` is, or undefined for a plain per-user UI key. */

@@ -764,6 +764,7 @@ run_harness packages/shared/db-migrations/src/v241-task-estimates-migration.test
 run_harness packages/shared/db-migrations/src/v261-task-estimate-names-migration.test.ts
 run_harness packages/shared/db-migrations/src/v264-slay-mode-rename-migration.test.ts
 run_harness packages/shared/db-migrations/src/v265-slack-migration.test.ts
+run_harness packages/shared/db-migrations/src/v267-policy-lock-removal-migration.test.ts
 run_harness packages/domains/task/src/server/task-estimate-names.test.ts
 # v242: tasks.duplicate_of_id (triage Mark duplicate), cleared when the original is purged.
 run_harness packages/shared/db-migrations/src/v242-task-duplicate-of-migration.test.ts

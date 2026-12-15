@@ -31,12 +31,11 @@
  */
 import {
   LOCAL_COMPUTER_WORK_ROOTS_KEY,
-  POLICY_LOCK_PREFIX,
   projectOfKeyedSetting,
   settingRule
 } from '../shared/registry'
 
-export { LOCAL_COMPUTER_WORK_ROOTS_KEY, POLICY_LOCK_PREFIX }
+export { LOCAL_COMPUTER_WORK_ROOTS_KEY }
 
 export type SettingScope = 'hub' | 'user' | 'internal'
 

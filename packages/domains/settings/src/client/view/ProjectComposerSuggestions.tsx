@@ -28,7 +28,6 @@ export function ProjectComposerSuggestions({ projectId }: { projectId: string })
   )
   const data = effective.data
   const own = data?.source === 'project'
-  const locked = !!data?.locked
   return (
     <div className="space-y-3 px-4 py-3" data-testid={`project-override-${key}`}>
       <div className="min-w-0 space-y-1">
@@ -46,15 +45,13 @@ export function ProjectComposerSuggestions({ projectId }: { projectId: string })
               )}
               data-testid="composer-suggestions-source"
             >
-              {locked
-                ? 'Locked by hub'
-                : own
-                  ? 'Set for this project'
-                  : data.source === 'hub'
-                    ? 'From hub'
-                    : 'None set on hub'}
+              {own
+                ? 'Set for this project'
+                : data.source === 'hub'
+                  ? 'From hub'
+                  : 'None set on hub'}
             </span>
-            {own && !locked && (
+            {own && (
               <Button
                 variant="link"
                 size="sm"
@@ -72,7 +69,7 @@ export function ProjectComposerSuggestions({ projectId }: { projectId: string })
         <ComposerSuggestionsPreview value={data?.value} />
         <ComposerSuggestionsEditor
           value={data === undefined ? undefined : data.value}
-          disabled={locked || !data}
+          disabled={!data}
           onSave={(value) => set.mutate({ projectId, key, value })}
         />
       </div>

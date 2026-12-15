@@ -291,26 +291,25 @@ test('settings router: effective serves hub keys only', async () => {
   await expect(caller.effective({ key: 'viewState' })).rejects.toThrow(/not a hub setting/)
 })
 
-test('settings router: a hub lock ignores project values and refuses new ones', async () => {
+test('settings router: a leftover hub lock row no longer overrides project values', async () => {
   await h.slayDb.run(
     `INSERT OR IGNORE INTO projects (id, name, color) VALUES ('p-lock', 'L', '#000')`
   )
   await caller.set({ key: 'default_agent_id', value: 'claude-code' })
   await caller.setProjectOverride({ projectId: 'p-lock', key: 'default_agent_id', value: 'codex' })
-  await caller.set({ key: 'policy_lock:default_agent_id', value: '1' })
-  expect(await caller.effective({ key: 'default_agent_id', projectId: 'p-lock' })).toEqual({
-    value: 'claude-code',
-    source: 'hub',
-    locked: true
-  })
-  await expect(
-    caller.setProjectOverride({ projectId: 'p-lock', key: 'default_agent_id', value: 'gemini' })
-  ).rejects.toThrow(/locked by the hub/)
-  await caller.set({ key: 'policy_lock:default_agent_id', value: '0' })
+  await h.slayDb.run(
+    `INSERT OR REPLACE INTO settings (key, value) VALUES ('policy_lock:default_agent_id', '1')`
+  )
   expect(await caller.effective({ key: 'default_agent_id', projectId: 'p-lock' })).toEqual({
     value: 'codex',
     source: 'project'
   })
+  await caller.setProjectOverride({ projectId: 'p-lock', key: 'default_agent_id', value: 'gemini' })
+  expect(await caller.overridesOfKey({ key: 'default_agent_id' })).toContainEqual({
+    projectId: 'p-lock',
+    value: 'gemini'
+  })
+  await h.slayDb.run(`DELETE FROM settings WHERE key = 'policy_lock:default_agent_id'`)
 })
 
 // Theme mode is client-local (task 557ebb72, D2/D5): each device keeps its own in

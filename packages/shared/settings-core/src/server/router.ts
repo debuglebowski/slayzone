@@ -9,7 +9,6 @@ import { SettingsService } from './service'
 import { notifySettingsWritten } from './settings-host-deps'
 import {
   clearProjectOverride,
-  isLockedForProjects,
   listOverridesOfKey,
   listProjectOverrides,
   readEffectiveSetting,
@@ -101,10 +100,7 @@ export const settingsRouter = router({
   /** Which projects on this hub override `key` (the hub page's "N projects override"). */
   overridesOfKey: publicProcedure
     .input(z.object({ key: z.string() }))
-    // Locked by the hub (phase 6): no project's own value applies, so none is listed.
-    .query(async ({ ctx, input }) =>
-      (await isLockedForProjects(ctx.db, input.key)) ? [] : listOverridesOfKey(ctx.db, input.key)
-    ),
+    .query(({ ctx, input }) => listOverridesOfKey(ctx.db, input.key)),
 
   setProjectOverride: publicProcedure
     .input(z.object({ projectId: z.string(), key: z.string(), value: z.string() }))

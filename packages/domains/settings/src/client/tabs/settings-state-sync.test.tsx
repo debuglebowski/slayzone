@@ -608,8 +608,8 @@ describe('ProjectTaskSettings: PR → status mapping', () => {
   ]
   const effective = (mapping: unknown, source: 'project' | 'hub' | 'default') => (i: unknown) =>
     (i as { key: string }).key === 'pr_status_mapping'
-      ? { value: mapping === null ? null : JSON.stringify(mapping), source, locked: false }
-      : { value: null, source: 'default', locked: false }
+      ? { value: mapping === null ? null : JSON.stringify(mapping), source }
+      : { value: null, source: 'default' }
 
   it("shows the hub's mapping resolved on this board, and editing makes it the project's own", async () => {
     results['settings.effective'] = effective({ ready: 'qa' }, 'hub')

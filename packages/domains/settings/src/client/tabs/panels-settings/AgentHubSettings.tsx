@@ -130,14 +130,14 @@ export function AgentHubSettings() {
         value={defaultAgentId}
         onChange={setDefaultAgentId}
         modes={modes}
-        lock={<OverrideCount settingKey="default_agent_id" />}
+        badge={<OverrideCount settingKey="default_agent_id" />}
       />
 
       <SettingsCard
         icon={<Rocket />}
         title="Agent startup"
         description="When a task's agent starts without you clicking Start"
-        footer={<OverrideCount settingKey={AGENT_STARTUP_SETTING} />}
+        badge={<OverrideCount settingKey={AGENT_STARTUP_SETTING} />}
         testId="agent-startup-card"
       >
         <div

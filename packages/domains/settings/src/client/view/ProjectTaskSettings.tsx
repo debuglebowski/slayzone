@@ -70,7 +70,6 @@ function ProjectPrStatusMapping({
   )
   const data = effective.data
   const own = data?.source === 'project'
-  const locked = !!data?.locked
   const mapping = parsePrStatusMapping(data?.value ?? null)
   return (
     <div className="space-y-3 px-4 py-3" data-testid={`project-override-${key}`}>
@@ -89,15 +88,13 @@ function ProjectPrStatusMapping({
               )}
               data-testid="pr-status-mapping-source"
             >
-              {locked
-                ? 'Locked by hub'
-                : own
-                  ? 'Set for this project'
-                  : data.source === 'hub'
-                    ? 'From hub'
-                    : 'Built-in default'}
+              {own
+                ? 'Set for this project'
+                : data.source === 'hub'
+                  ? 'From hub'
+                  : 'Built-in default'}
             </span>
-            {own && !locked && (
+            {own && (
               <Button
                 variant="link"
                 size="sm"
@@ -115,7 +112,7 @@ function ProjectPrStatusMapping({
         <PrStatusMappingEditor
           mapping={mapping}
           columns={columns}
-          disabled={locked || !data}
+          disabled={!data}
           onChange={(next) =>
             set.mutate({ projectId, key, value: serializePrStatusMapping(next) ?? '{}' })
           }

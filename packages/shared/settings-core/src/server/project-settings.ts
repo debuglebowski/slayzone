@@ -1,6 +1,6 @@
 import type { SlayzoneDb } from '@slayzone/platform'
 import { settingRule, settingValueError } from '../shared/registry'
-import { POLICY_LOCK_PREFIX, settingScope } from './scope'
+import { settingScope } from './scope'
 
 /**
  * A project's own value for a hub setting (plans/settings-by-scope.md, phase 3).
@@ -23,16 +23,6 @@ export interface EffectiveSetting {
   /** Null when neither the project nor the hub has one: the reader's default applies. */
   value: string | null
   source: SettingSource
-  /** The hub locks this setting (phase 6): projects cannot use their own value. */
-  locked?: boolean
-}
-
-/** Whether the hub locks `key` for projects (`policy_lock:<key>`). */
-export async function isLockedForProjects(db: SlayzoneDb, key: string): Promise<boolean> {
-  const row = await db.get<{ value: string }>('SELECT value FROM settings WHERE key = ?', [
-    POLICY_LOCK_PREFIX + key
-  ])
-  return row?.value === '1'
 }
 
 /**
@@ -44,8 +34,7 @@ export async function readEffectiveSetting(
   key: string,
   projectId?: string | null
 ): Promise<EffectiveSetting> {
-  const locked = isProjectOverridable(key) && (await isLockedForProjects(db, key))
-  if (projectId && isProjectOverridable(key) && !locked) {
+  if (projectId && isProjectOverridable(key)) {
     const own = await db.get<{ value: string }>(
       'SELECT value FROM project_settings WHERE project_id = ? AND key = ?',
       [projectId, key]
@@ -53,10 +42,7 @@ export async function readEffectiveSetting(
     if (own) return { value: own.value, source: 'project' }
   }
   const hub = await db.get<{ value: string }>('SELECT value FROM settings WHERE key = ?', [key])
-  const lock = locked ? { locked: true } : {}
-  return hub
-    ? { value: hub.value, source: 'hub', ...lock }
-    : { value: null, source: 'default', ...lock }
+  return hub ? { value: hub.value, source: 'hub' } : { value: null, source: 'default' }
 }
 
 /** `readEffectiveSetting(...).value`, for readers that only need the value. */
@@ -92,8 +78,8 @@ export async function listOverridesOfKey(
 }
 
 export class NotOverridableError extends Error {
-  constructor(key: string, reason = 'cannot override') {
-    super(`A project ${reason} "${key}"`)
+  constructor(key: string) {
+    super(`A project cannot override "${key}"`)
     this.name = 'NotOverridableError'
   }
 }
@@ -115,8 +101,6 @@ export async function setProjectOverride(
   if (!isProjectOverridable(key)) throw new NotOverridableError(key)
   const invalid = settingValueError(key, value)
   if (invalid) throw new InvalidSettingValueError(invalid)
-  if (await isLockedForProjects(db, key))
-    throw new NotOverridableError(key, 'cannot override (locked by the hub)')
   await db.run(
     `INSERT INTO project_settings (project_id, key, value) VALUES (?, ?, ?)
      ON CONFLICT (project_id, key) DO UPDATE SET value = excluded.value`,

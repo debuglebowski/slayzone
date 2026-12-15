@@ -10,7 +10,6 @@ export { SettingsService, type SettingsView, type ThemePreference } from './serv
 export {
   isMachineLocalSetting,
   LOCAL_COMPUTER_WORK_ROOTS_KEY,
-  POLICY_LOCK_PREFIX,
   settingProjectId,
   settingScope,
   type SettingScope
@@ -18,7 +17,6 @@ export {
 export { adoptLegacyUserSettings } from './adopt-legacy'
 export {
   clearProjectOverride,
-  isLockedForProjects,
   isProjectOverridable,
   listOverridesOfKey,
   listProjectOverrides,

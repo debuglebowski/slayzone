@@ -37,7 +37,7 @@ export function ComposerSuggestionsHubSettings() {
           Badges above the chat composer; a click sends the prompt
         </p>
       }
-      footer={<OverrideCount settingKey={key} />}
+      badge={<OverrideCount settingKey={key} />}
       testId="composer-suggestions-hub-settings"
     >
       <div className="space-y-4">

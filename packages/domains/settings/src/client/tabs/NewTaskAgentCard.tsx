@@ -16,18 +16,18 @@ function agentKind(mode: AgentDefinition): 'chat' | 'terminal' | 'shell' {
 /**
  * The hub's default agent (`default_agent_id`) as a card of agent tiles: One agent
  * picks a tile, Random checks the tiles of the pool and shows each one's odds.
- * `lock` is the "Lock for projects" control, in the card's footer.
+ * `badge` sits beside the title (the project override count).
  */
 export function NewTaskAgentCard({
   value,
   onChange,
   modes,
-  lock
+  badge
 }: {
   value: string
   onChange: (value: string) => void
   modes: readonly AgentDefinition[]
-  lock?: ReactNode
+  badge?: ReactNode
 }) {
   const { setting, agents, setMode, togglePoolAgent } = useDefaultAgentEditor(
     value,
@@ -67,7 +67,7 @@ export function NewTaskAgentCard({
           )}
         </p>
       }
-      footer={lock}
+      badge={badge}
       action={
         <SegmentedControl
           label="Default agent"

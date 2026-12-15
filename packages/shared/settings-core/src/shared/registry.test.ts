@@ -20,10 +20,6 @@ describe('settings registry', () => {
     expect(isProjectOverridable('terminal_font_size')).toBe(false)
   })
 
-  it('policy locks are hub keys (admin-only writes)', () => {
-    expect(settingScope('policy_lock:default_agent_id')).toBe('hub')
-  })
-
   it('a key named like an Object member is a plain user key', () => {
     expect(settingRule('constructor')).toBeUndefined()
     expect(settingScope('toString')).toBe('user')

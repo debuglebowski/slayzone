@@ -6812,6 +6812,13 @@ export const migrations: Migration[] = [
         ALTER TABLE agents ADD COLUMN source_missing INTEGER NOT NULL DEFAULT 0;
       `)
     }
+  },
+  {
+    // Hub settings "Lock for projects" is gone: drop its `policy_lock:<key>` rows.
+    version: 267,
+    up: (db) => {
+      db.exec(`DELETE FROM settings WHERE key LIKE 'policy\\_lock:%' ESCAPE '\\'`)
+    }
   }
 ]
 

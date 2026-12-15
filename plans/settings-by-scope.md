@@ -89,7 +89,6 @@ Done (first slice):
 - **5, all projects + search:** All projects page (per hub, own vs hub values, filter,
   bulk set default agent / reset); search box over every page, hub tab, computer and
   project.
-- **6, policy:** hub admins lock an overridable setting for projects
-  (`policy_lock:<key>`, a `hub` key so admin-only); locked = project values ignored and
-  refused, shown as "Locked by hub". Implemented at hub level (hub admins), not as a
-  separate org layer.
+- **6, policy:** hub admins locked an overridable setting for projects
+  (`policy_lock:<key>`). Removed 2026-12-15 as unneeded: every project override
+  applies; migration v267 deletes the old `policy_lock:` rows.
