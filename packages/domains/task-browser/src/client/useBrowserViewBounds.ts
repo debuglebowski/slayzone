@@ -14,6 +14,14 @@ interface UseBrowserViewBoundsOpts {
   offScreen?: boolean
 }
 
+const OVERLAY_SELECTOR = [
+  '[data-native-view-overlay]',
+  '[data-slot="dialog-overlay"]',
+  '[data-slot="alert-dialog-overlay"]',
+  '[data-radix-popper-content-wrapper]',
+  '[data-slot="sidebar-reveal-overlay"]'
+].join(', ')
+
 const OFF_SCREEN_X = -20000
 const OFF_SCREEN_Y = -20000
 const FALLBACK_PARK_WIDTH = 800
@@ -104,7 +112,7 @@ export function useBrowserViewBounds(
     return () => observer.disconnect()
   }, [viewId, shouldPaint, offScreen, appZoomFactor])
 
-  // Whether a dialog overlay or popover covers the placeholder — measured by the
+  // Whether an overlay covers the placeholder — measured by the
   // rAF loop, so only while the view is on screen. A parked view is never covered
   // (nothing overlays a spot off the window): leaving the screen clears it.
   const [overlayCovers, setOverlayCovers] = useState(false)
@@ -136,10 +144,7 @@ export function useBrowserViewBounds(
         return
       }
 
-      // Check if a dialog overlay or popover overlaps this view
-      const overlayEls = document.querySelectorAll(
-        '[data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"], [data-radix-popper-content-wrapper], [data-slot="sidebar-reveal-overlay"]'
-      )
+      const overlayEls = document.querySelectorAll(OVERLAY_SELECTOR)
       const viewRect = el.getBoundingClientRect()
       let overlaps = false
       for (const oel of overlayEls) {

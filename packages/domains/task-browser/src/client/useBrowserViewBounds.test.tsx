@@ -147,6 +147,28 @@ describe('useBrowserViewBounds overlay hiding across a task-tab switch', () => {
     expect(lastVisible()).toBe(true)
   })
 
+  it('keeps the browser behind full-window Settings until Settings itself closes', async () => {
+    render(ui({ offScreen: false }))
+    await act(async () => {})
+    act(runFrame)
+    expect(lastVisible()).toBe(true)
+
+    const settings = render(<div data-native-view-overlay="" />)
+    act(runFrame)
+    expect(lastVisible()).toBe(false)
+
+    // Closing a dialog inside Settings must not reveal the underlying page.
+    openDialog()
+    act(runFrame)
+    closeDialog()
+    act(runFrame)
+    expect(lastVisible()).toBe(false)
+
+    settings.unmount()
+    act(runFrame)
+    expect(lastVisible()).toBe(true)
+  })
+
   it('still hides the view while a dialog covers it on screen, and shows it after', async () => {
     await showThenCoverWithDialog()
     act(() => runFrame())

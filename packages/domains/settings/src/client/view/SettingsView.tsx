@@ -48,6 +48,8 @@ export function SettingsView(pageProps: SettingsPagesProps) {
       role="region"
       aria-label="Settings"
       data-testid="settings-view"
+      // Native browser views sit above the renderer regardless of CSS z-index.
+      data-native-view-overlay=""
       // Same scheme as the task view: gray sidebar, darker main area (surface-0), cards
       // (bg-card) back in the sidebar's gray.
       className="absolute inset-0 z-30 flex bg-surface-0 text-foreground"

@@ -33,7 +33,7 @@ describe('SettingsView', () => {
     render(<SettingsView />)
     expect(screen.queryByTestId('settings-view')).toBeNull()
     act(() => openSettings('mcp'))
-    expect(screen.getByTestId('settings-view')).toBeTruthy()
+    expect(screen.getByTestId('settings-view').hasAttribute('data-native-view-overlay')).toBe(true)
     expect(page()).toBe(JSON.stringify({ kind: 'hub', hubId: null, tab: 'mcp' }))
   })
 
