@@ -101,7 +101,7 @@ export type BrowserExtensionAnchor = Pick<BrowserViewBounds, 'x' | 'y'>
 
 /** A web action returns a host-approved destination to the originating panel.
  * Popup actions and install/update/remove complete entirely in main. */
-export type BrowserExtensionResult = { launchUrl: string } | void
+export type BrowserExtensionResult = { launchUrl: string; reload?: boolean } | void
 
 export interface BrowserExtensionEntry {
   key: BrowserExtensionKey

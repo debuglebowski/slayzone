@@ -374,3 +374,120 @@ it('does not expose icons through symlinks outside the package', async () => {
   )
   expect((await extension.status()).icon).toBeUndefined()
 })
+
+async function managedMail() {
+  const definition = EXTENSION_CATALOG.find(({ key }) => key === 'superhuman')!
+  const extensions = extensionHost(definition.id)
+  const startWorkerForScope = vi.fn().mockResolvedValue({})
+  const session = {
+    extensions,
+    serviceWorkers: { startWorkerForScope }
+  } as unknown as Electron.Session
+  const host = await initializeBrowserExtension(
+    definition,
+    session,
+    {} as ElectronChromeExtensions,
+    root,
+    vi.fn(),
+    { createTabForExtension: vi.fn() }
+  )
+  const win = { isDestroyed: () => false } as Electron.BrowserWindow
+  const tab = { session, isDestroyed: () => false } as Electron.WebContents
+  const anchor = { x: 0, y: 0 }
+  download('3.1')
+  await host.run('install', win, null, anchor)
+  return {
+    host,
+    extensions,
+    startWorkerForScope,
+    definition,
+    open: () => host.run('open', win, tab, anchor)
+  }
+}
+
+it('repairs a missing Superhuman worker from signed bytes and reloads Mail only after recovery', async () => {
+  const { open, extensions, startWorkerForScope, definition } = await managedMail()
+  const original = extensions.getExtension()!.path
+  startWorkerForScope.mockImplementation(async () => {
+    if (extensions.getExtension()?.path === original)
+      throw new Error('Failed to start service worker.')
+    return {}
+  })
+  expect(await open()).toEqual({ launchUrl: definition.launchUrl, reload: true })
+  expect(startWorkerForScope).toHaveBeenCalledWith(`chrome-extension://${definition.id}/`)
+  expect(await open()).toEqual({ launchUrl: definition.launchUrl })
+  expect(extensions.removeExtension).toHaveBeenCalledTimes(1)
+  expect(verifyWebStoreCrx).toHaveBeenCalledTimes(2)
+  expect(request).toHaveBeenCalledTimes(1)
+})
+
+it('allows initial worker registration to settle without replacing a healthy install', async () => {
+  const { open, extensions, startWorkerForScope, definition } = await managedMail()
+  startWorkerForScope.mockRejectedValueOnce(new Error('Worker registration pending'))
+  expect(await open()).toEqual({ launchUrl: definition.launchUrl })
+  expect(startWorkerForScope).toHaveBeenCalledTimes(2)
+  expect(extensions.removeExtension).not.toHaveBeenCalled()
+})
+
+it('keeps the installed package when the cached Mail signature is invalid', async () => {
+  const { open, extensions, startWorkerForScope, definition } = await managedMail()
+  await writeFile(join(root, definition.id, 'verified.crx'), 'invalid')
+  startWorkerForScope.mockRejectedValue(new Error('Missing'))
+  await expect(open()).rejects.toThrow(/signature/)
+  expect(extensions.removeExtension).not.toHaveBeenCalled()
+})
+
+it('checks direct Mail navigations once and ignores lookalike domains', async () => {
+  const { host, startWorkerForScope } = await managedMail()
+  await host.prepareNavigation('https://mail.superhuman.com.example.org/')
+  await host.prepareNavigation('http://mail.superhuman.com/')
+  expect(startWorkerForScope).not.toHaveBeenCalled()
+  await Promise.all([
+    host.prepareNavigation('https://mail.superhuman.com/account'),
+    host.prepareNavigation('https://mail.superhuman.com/')
+  ])
+  expect(startWorkerForScope).toHaveBeenCalledOnce()
+})
+
+it('stops after one repair if the worker still cannot register', async () => {
+  const { open, extensions, startWorkerForScope } = await managedMail()
+  startWorkerForScope.mockRejectedValue(new Error('Missing'))
+  await expect(open()).rejects.toThrow(/Superhuman Mail.*start/)
+  expect(extensions.removeExtension).toHaveBeenCalledTimes(1)
+}, 15000)
+
+it('does not replace a slow worker when Electron has yet to answer', async () => {
+  const { open, extensions, startWorkerForScope } = await managedMail()
+  vi.useFakeTimers()
+  try {
+    startWorkerForScope.mockReturnValue(new Promise(() => {}))
+    const result = expect(open()).rejects.toThrow(/timed out/)
+    await vi.advanceTimersByTimeAsync(8000)
+    await result
+    expect(extensions.removeExtension).not.toHaveBeenCalled()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('bounds the full worker check even when each attempt takes several seconds', async () => {
+  const { open, extensions, startWorkerForScope } = await managedMail()
+  vi.useFakeTimers()
+  try {
+    startWorkerForScope.mockImplementation(
+      () =>
+        new Promise((_, reject) => {
+          setTimeout(() => reject(new Error('Missing')), 3000)
+        })
+    )
+    const result = vi.fn()
+    void open().catch(result)
+    await vi.advanceTimersByTimeAsync(8100)
+    expect(result).toHaveBeenCalledWith(
+      expect.objectContaining({ message: expect.stringMatching(/timed out/) })
+    )
+    expect(extensions.removeExtension).not.toHaveBeenCalled()
+  } finally {
+    vi.useRealTimers()
+  }
+})

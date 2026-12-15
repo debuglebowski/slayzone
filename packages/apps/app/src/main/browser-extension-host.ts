@@ -142,6 +142,36 @@ export function activateExtensionAction(
   )
 }
 
+// Electron resolves loadExtension before Chromium finishes registering its worker.
+// Repeated rejection means the worker is unavailable. A slow start, by itself,
+// isn't a reason to unload a working extension.
+async function startWorker(session: Electron.Session, id: string, attempts: number) {
+  const scope = `chrome-extension://${id}/`
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error('Extension startup timed out. Try opening Mail again.')),
+      8000
+    )
+  })
+  try {
+    for (let attempt = 0; attempt < attempts; attempt++) {
+      if (attempt) {
+        const delay = Math.min(100 * 2 ** (attempt - 1), 800)
+        await Promise.race([new Promise((resolve) => setTimeout(resolve, delay)), deadline])
+      }
+      const started = session.serviceWorkers.startWorkerForScope(scope).then(
+        () => true,
+        () => false
+      )
+      if (await Promise.race([started, deadline])) return true
+    }
+    return false
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 /** Reuse the local browser's existing extension host, including its tab and window hooks. */
 export async function initializeBrowserExtension(
   definition: ExtensionDefinition,
@@ -217,7 +247,36 @@ export async function initializeBrowserExtension(
   }
 
   let busy = false
+  let preparing: Promise<boolean> | undefined
+
+  async function recoverWorker() {
+    if (await startWorker(session, extensionId, 5)) return false
+    await store.reload()
+    if (!(await startWorker(session, extensionId, 9))) {
+      throw new Error(`${name} could not start. Check for updates in Browser settings.`)
+    }
+    return true
+  }
+
+  function ensureWorker() {
+    // The Web Store owns externally managed installs. Never unload one here.
+    if (preparing) return preparing
+    if (!launchUrl || !store.isLoaded()) return Promise.resolve(false)
+    preparing = recoverWorker().finally(() => {
+      preparing = undefined
+    })
+    return preparing
+  }
+
+  function prepareNavigation(url: string) {
+    // The catalog URL includes the trailing slash. Only match the exact HTTPS origin.
+    if (!launchUrl || !url.startsWith(launchUrl)) return
+    if (busy) return preparing
+    return ensureWorker()
+  }
+
   async function remove() {
+    if (preparing) await preparing.catch(() => false)
     const external = installed() && !store.isLoaded()
     await store.remove()
     if (external) await removeExternal()
@@ -226,13 +285,15 @@ export async function initializeBrowserExtension(
   return {
     status,
     remove,
+    prepareNavigation,
     async run(
       action: BrowserExtensionAction,
       window: BrowserWindow | null,
       tab: Electron.WebContents | null,
       anchor: BrowserExtensionAnchor
     ): Promise<BrowserExtensionResult> {
-      if (busy) throw new Error(`${name} is already handling a request.`)
+      if (busy || (preparing && action !== 'open'))
+        throw new Error(`${name} is already handling a request.`)
       if (!window || window.isDestroyed()) throw new Error('The browser window closed.')
       busy = true
       try {
@@ -240,7 +301,10 @@ export async function initializeBrowserExtension(
           if (!installed() || !tab || tab.isDestroyed() || tab.session !== session)
             throw new Error(`Open a local browser tab to use ${name}.`)
           // Only the source panel knows its own tabs, including parked inboxes.
-          if (launchUrl) return { launchUrl }
+          if (launchUrl) {
+            const repaired = await ensureWorker()
+            return repaired ? { launchUrl, reload: true } : { launchUrl }
+          }
           openPopup(window, tab, anchor)
         } else if (action === 'install') {
           if (!installed()) await store.installOrUpdate()

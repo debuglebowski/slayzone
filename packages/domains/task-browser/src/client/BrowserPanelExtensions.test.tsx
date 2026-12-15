@@ -350,6 +350,7 @@ it('opens Mail in this panel, preserves the original tab and reuses the inbox on
   await waitFor(() => expect(button.disabled).toBe(false))
   fireEvent.click(button)
   await waitFor(() => expect(invoke).toHaveBeenCalledWith('view.focus', ['view-' + inbox.id]))
+  expect(invoke.mock.calls.some(([name]) => name === 'view.reload')).toBe(false)
   expect(savedTabs.mock.lastCall?.[0].tabs).toHaveLength(2)
 })
 
@@ -439,4 +440,30 @@ it('allows retrying a failed extension action without opening a second tab while
   fireEvent.click(button)
   await waitFor(() => expect(savedTabs.mock.lastCall?.[0].tabs).toHaveLength(2))
   expect(savedTabs.mock.lastCall?.[0].tabs[1].url).toBe('https://mail.superhuman.com/')
+})
+
+it('reloads a failed Mail tab after worker recovery and keeps its account URL', async () => {
+  mail = true
+  const url = 'https://mail.superhuman.com/account/active#inbox'
+  const { panel, savedTabs } = setup({
+    activeTabId: 'tab',
+    tabs: [{ id: 'tab', url, title: 'Mail' }]
+  })
+  const button = await panel.findByRole<HTMLButtonElement>('button', {
+    name: 'Open Superhuman Mail'
+  })
+  await waitFor(() => expect(button.disabled).toBe(false))
+  const original = invoke.getMockImplementation()!
+  invoke.mockImplementation((method, args) =>
+    method === 'extensions.run'
+      ? Promise.resolve({ launchUrl: 'https://mail.superhuman.com/', reload: true })
+      : original(method, args)
+  )
+  fireEvent.click(button)
+  await waitFor(() =>
+    expect(invoke).toHaveBeenCalledWith('view.reload', ['task-view', undefined, 'panel'])
+  )
+  expect(invoke.mock.calls.some(([name]) => name === 'view.navigate')).toBe(false)
+  expect(invoke.mock.calls.filter(([name]) => name === 'view.create')).toHaveLength(1)
+  for (const [state] of savedTabs.mock.calls) expect(state.tabs[0].url).toBe(url)
 })

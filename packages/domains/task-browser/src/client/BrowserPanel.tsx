@@ -575,7 +575,7 @@ export const BrowserPanel = forwardRef<BrowserPanelHandle, BrowserPanelProps>(fu
 
   // Read the latest panel after IPC. Never navigate a different tab if the
   // user switched tasks or changed tabs while the extension was opening.
-  const openExtensionPage = useStableCallback((source: string, url: string) => {
+  const openExtensionPage = useStableCallback((source: string, url: string, reload = false) => {
     if (
       !containerRef.current ||
       source !== activeViewId ||
@@ -591,12 +591,15 @@ export const BrowserPanel = forwardRef<BrowserPanelHandle, BrowserPanelProps>(fu
     const matches = (tab: BrowserTab) =>
       !tab.isolated && !tab.locked && URL.canParse(tab.url) && new URL(tab.url).origin === origin
     if (activeTab && matches(activeTab)) {
+      if (reload) activeActions?.reload()
       activeActions?.focus()
       return
     }
     const existing = tabs.tabs.find(matches)
-    if (existing) switchToTab(existing.id)
-    else if (activeTab?.url === 'about:blank' && activeActions) activeActions.navigate(url)
+    if (existing) {
+      switchToTab(existing.id)
+      if (reload) tabViews[existing.id]?.actions.reload()
+    } else if (activeTab?.url === 'about:blank' && activeActions) activeActions.navigate(url)
     else createNewTab(url)
   })
 
@@ -620,7 +623,7 @@ export const BrowserPanel = forwardRef<BrowserPanelHandle, BrowserPanelProps>(fu
         onActivate: (anchor) => {
           if (!activeViewId) return
           void catalog.run(entry.key, 'open', activeViewId, anchor).then((result) => {
-            if (result) openExtensionPage(activeViewId, result.launchUrl)
+            if (result) openExtensionPage(activeViewId, result.launchUrl, result.reload)
           })
         }
       })

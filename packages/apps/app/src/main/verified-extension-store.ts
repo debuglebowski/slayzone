@@ -94,7 +94,8 @@ export function createVerifiedExtensionStore(
     }
   }
 
-  async function activate(crx: Buffer, save: boolean): Promise<void> {
+  async function activate(crx: Buffer, mode: 'install' | 'restore' | 'reload'): Promise<void> {
+    const save = mode === 'install'
     const { archive, manifestKey } = verifyWebStoreCrx(crx, extensionId)
     const zip = new AdmZip(archive)
     const manifest: Record<string, unknown> | null = JSON.parse(zip.readAsText('manifest.json'))
@@ -107,7 +108,9 @@ export function createVerifiedExtensionStore(
     if (previous) {
       const order = compareVersions(version, previous.version)
       if (order < 0) throw new Error('The Chrome Web Store returned an older extension version.')
-      if (order === 0) return
+      // A recovery re-activates the same signed version. Normal updates stay a no-op.
+      if (order === 0 && mode !== 'reload') return
+      if (mode === 'reload' && order !== 0) throw new Error('The saved extension version changed.')
     }
 
     await mkdir(runtime, { mode: 0o700, recursive: true })
@@ -160,27 +163,37 @@ export function createVerifiedExtensionStore(
     }
   }
 
+  async function readCache() {
+    const file = await open(cachePath, 'r').catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return null
+      throw error
+    })
+    if (!file) return null
+    try {
+      if ((await file.stat()).size > MAX_PACKAGE_BYTES) {
+        throw new Error('The saved Chrome Web Store package is too large.')
+      }
+      return await file.readFile()
+    } finally {
+      await file.close()
+    }
+  }
+
   return {
     isLoaded,
     async restore(): Promise<void> {
       if (loaded) return
       // Start from signed bytes. Old unpacked pilot files are never opened.
       await rm(runtime, { recursive: true, force: true })
-      const file = await open(cachePath, 'r').catch((error: NodeJS.ErrnoException) => {
-        if (error.code === 'ENOENT') return null
-        throw error
-      })
-      if (!file) return
-      let crx: Buffer
-      try {
-        if ((await file.stat()).size > MAX_PACKAGE_BYTES) {
-          throw new Error('The saved Chrome Web Store package is too large.')
-        }
-        crx = await file.readFile()
-      } finally {
-        await file.close()
-      }
-      await activate(crx, false)
+      const crx = await readCache()
+      if (crx) await activate(crx, 'restore')
+    },
+
+    async reload(): Promise<void> {
+      // Verify and stage before unloading. Never reuse unpacked files or clear session data.
+      const crx = await readCache()
+      if (!crx || !isLoaded()) throw new Error('The installed extension is unavailable.')
+      await activate(crx, 'reload')
     },
 
     async installOrUpdate(): Promise<void> {
@@ -188,7 +201,7 @@ export function createVerifiedExtensionStore(
       // An absent extension needs a full download even if the version is current.
       if (!isLoaded()) loaded = undefined
       const crx = await downloadPackage(extensionId, chromiumVersion, loaded?.version)
-      if (crx) await activate(crx, true)
+      if (crx) await activate(crx, 'install')
     },
 
     async remove(): Promise<void> {

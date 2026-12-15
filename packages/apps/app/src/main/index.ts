@@ -3290,6 +3290,7 @@ app
       return true
     }
 
+    let prepareMailNavigation: ((url: string) => Promise<boolean> | undefined) | undefined
     // EVERY request of a panel session goes through the session-level policy first; only
     // what it allows reaches the trusted handling below.
     const panelBeforeRequest =
@@ -3324,6 +3325,21 @@ app
                 return callback({ redirectURL: fileUrlToSlzFileUrl(details.url) })
               }
               if (shouldCancelLoopbackHandoffRequest(details)) return callback({ cancel: true })
+              // Also cover a restored tab, a direct URL and a manual reload. Keep
+              // extension startup out of other sessions and subresource requests.
+              if (sess === browserSession && details.resourceType === 'mainFrame') {
+                const ready = prepareMailNavigation?.(details.url)
+                if (ready) {
+                  void ready.then(
+                    () => callback({ cancel: false }),
+                    (error) => {
+                      console.warn('[browser extensions] Unable to start Mail', error)
+                      callback({ cancel: false })
+                    }
+                  )
+                  return
+                }
+              }
               callback({ cancel: false })
             },
             () => callback({ cancel: true })
@@ -3599,6 +3615,7 @@ app
           browserViewManager
         )
         catalog.set(definition.key, extension)
+        if (definition.key === 'superhuman') prepareMailNavigation = extension.prepareNavigation
       }
       // Includes installs and removals from the Chrome Web Store itself.
       browserSession.extensions.on('extension-loaded', extensionsChanged)
