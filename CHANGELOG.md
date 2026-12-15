@@ -1,6 +1,110 @@
 # Changelog
 
 
+## v0.48.0
+
+[compare changes](https://github.com/debuglebowski/slayzone/compare/v0.47.0...v0.48.0)
+
+### 🚀 Enhancements
+
+- **superslay:** Tasks start setting — Unfocused or Focused ([441d738d0](https://github.com/debuglebowski/slayzone/commit/441d738d0))
+- **rest:** Google app per hub, saved in Settings ([f2434489f](https://github.com/debuglebowski/slayzone/commit/f2434489f))
+- **superslay:** Dragging the window leaves the task ([467924ad0](https://github.com/debuglebowski/slayzone/commit/467924ad0))
+- **automations:** Add recurring tasks ([53f3fcb06](https://github.com/debuglebowski/slayzone/commit/53f3fcb06))
+- **mac:** Bundle id zone.slay.app + passkeys profile; old feed bridges to v0.47.0 ([f6334670a](https://github.com/debuglebowski/slayzone/commit/f6334670a))
+- **slay-mode:** Rename SuperSlay to Slay Mode ([3224441b3](https://github.com/debuglebowski/slayzone/commit/3224441b3))
+- **slay-mode:** Drop prompt corner look ([0a1799831](https://github.com/debuglebowski/slayzone/commit/0a1799831))
+- **slack:** Hub Slack app — /slay tasks, runs, channel links ([559c5bdc4](https://github.com/debuglebowski/slayzone/commit/559c5bdc4))
+- **slay-mode:** Click on the header's empty space leaves the task ([111607f83](https://github.com/debuglebowski/slayzone/commit/111607f83))
+- **diagnostics:** Record every toast shown, full text ([d36a530ed](https://github.com/debuglebowski/slayzone/commit/d36a530ed))
+- **diagnostics:** Toast record keeps call site + text length ([c7c9707b4](https://github.com/debuglebowski/slayzone/commit/c7c9707b4))
+- **slay-mode:** Add task edits and queue actions ([4940ae4ba](https://github.com/debuglebowski/slayzone/commit/4940ae4ba))
+- **slack:** Slack runs never bypass — Claude in auto mode ([f123ea936](https://github.com/debuglebowski/slayzone/commit/f123ea936))
+- **chat:** Folder-move card says worktree linked, adds Unlink + help ([649823749](https://github.com/debuglebowski/slayzone/commit/649823749))
+- **task:** Done offers to remove the worktree and close/merge the PR ([fbd2ed023](https://github.com/debuglebowski/slayzone/commit/fbd2ed023))
+- **chat:** Links as tinted chips with favicons ([198a61ed2](https://github.com/debuglebowski/slayzone/commit/198a61ed2))
+- **task:** Done dialog's worktree/PR box as status rows with Keep/Remove and Keep/Close/Merge ([54b336976](https://github.com/debuglebowski/slayzone/commit/54b336976))
+- **chat:** URL tooltips, project-tinted task chips, chip hover ([1e2cffedc](https://github.com/debuglebowski/slayzone/commit/1e2cffedc))
+- **hub:** Sign-in on hub sockets + close-reason diagnostics ([2a450a4c5](https://github.com/debuglebowski/slayzone/commit/2a450a4c5))
+- **home:** First-project empty state with Create project + GitHub/Linear start options ([89be810ae](https://github.com/debuglebowski/slayzone/commit/89be810ae))
+- **browser:** Add inline 1Password sign-in ([e7bdf0109](https://github.com/debuglebowski/slayzone/commit/e7bdf0109))
+- **task:** A message to a snoozed task's agent ends the snooze ([12199dba1](https://github.com/debuglebowski/slayzone/commit/12199dba1))
+- **agents:** Sync CCS account profiles as Claude Code agents ([a5ee8fb19](https://github.com/debuglebowski/slayzone/commit/a5ee8fb19))
+- **agents:** "Random" default agent picked from a chosen pool ([84528291b](https://github.com/debuglebowski/slayzone/commit/84528291b))
+- **dev:** Enable 1Password sign-in ([d0621e2fb](https://github.com/debuglebowski/slayzone/commit/d0621e2fb))
+- **settings:** Split Agents & providers into Agents and Providers pages ([d082fb86b](https://github.com/debuglebowski/slayzone/commit/d082fb86b))
+- **slay-mode:** ⌘⇧N makes temp task in shown task's project, shows it ([2af645692](https://github.com/debuglebowski/slayzone/commit/2af645692))
+- **cli:** Slay tasks artifacts screenshot for HTML artifacts ([1c105fdac](https://github.com/debuglebowski/slayzone/commit/1c105fdac))
+- **browser:** Use 1Password in regular tabs ([a8145c826](https://github.com/debuglebowski/slayzone/commit/a8145c826))
+- **settings:** Redesign Agents page; rename Providers to Agent providers ([018756fbd](https://github.com/debuglebowski/slayzone/commit/018756fbd))
+- **browser:** Chrome.gcm + chrome.instanceID for panel extensions ([21ac53638](https://github.com/debuglebowski/slayzone/commit/21ac53638))
+- **browser:** Share extension settings and actions ([bacc46988](https://github.com/debuglebowski/slayzone/commit/bacc46988))
+- **browser:** Reuse Superhuman Mail in its panel ([c50590b0a](https://github.com/debuglebowski/slayzone/commit/c50590b0a))
+- **settings:** Simplify extension controls ([7b482eabc](https://github.com/debuglebowski/slayzone/commit/7b482eabc))
+- **chat:** Composer suggestions: chats-with-messages, same-as-prompt, live preview ([8085d322d](https://github.com/debuglebowski/slayzone/commit/8085d322d))
+- **agents:** CCS profiles as chat providers ([89eeabdd0](https://github.com/debuglebowski/slayzone/commit/89eeabdd0))
+- **settings:** Remove "Lock for projects" ([be1c0875f](https://github.com/debuglebowski/slayzone/commit/be1c0875f))
+- **settings:** Composer suggestions as a list ([14d21f30c](https://github.com/debuglebowski/slayzone/commit/14d21f30c))
+
+### 🩹 Fixes
+
+- **browser:** Closing the browser panel ends its web views ([68a6f06f2](https://github.com/debuglebowski/slayzone/commit/68a6f06f2))
+- **migrations:** Offline harness install skips pnpm 12.23 release-age recheck ([db15a86c3](https://github.com/debuglebowski/slayzone/commit/db15a86c3))
+- **browser:** Task page opened again shows its saved browser tabs ([9d79b0506](https://github.com/debuglebowski/slayzone/commit/9d79b0506))
+- **superslay:** A press outside the task leaves it, as ⇧Esc does ([bb074dab9](https://github.com/debuglebowski/slayzone/commit/bb074dab9))
+- **ui:** Closing menu leaves focus where an item moved it ([de56774a6](https://github.com/debuglebowski/slayzone/commit/de56774a6))
+- **ci:** Recurring tasks — compiler-safe save, api-compat acks, register tests ([397ed5c74](https://github.com/debuglebowski/slayzone/commit/397ed5c74))
+- **ui:** Collapse long toast text behind Details ([fd0d322c3](https://github.com/debuglebowski/slayzone/commit/fd0d322c3))
+- **ui:** Open long toast text in a Details dialog ([2783f4953](https://github.com/debuglebowski/slayzone/commit/2783f4953))
+- **quit:** Re-quit from a later macrotask, not AppKit's before-quit emit ([e9011cd52](https://github.com/debuglebowski/slayzone/commit/e9011cd52))
+- **slay-mode:** Panel shown again keeps its dragged width ([627239cbb](https://github.com/debuglebowski/slayzone/commit/627239cbb))
+- **slay-mode:** Glow no longer runs out GPU tile memory ([ee7de9fe2](https://github.com/debuglebowski/slayzone/commit/ee7de9fe2))
+- **ui:** Checked checkboxes show their fill in dark mode; Done dialog shows a branch named like its folder once ([f253e9298](https://github.com/debuglebowski/slayzone/commit/f253e9298))
+- **rest:** Tasks list/search --project takes an id prefix, 404s an unknown one ([21c7affce](https://github.com/debuglebowski/slayzone/commit/21c7affce))
+- **worktrees:** Repo discovery scoped by task, folder resolved on the hub ([240853b56](https://github.com/debuglebowski/slayzone/commit/240853b56))
+- **reviews:** Skip computers that can't answer gh.account; choose the gh computer ([cc59ae6a9](https://github.com/debuglebowski/slayzone/commit/cc59ae6a9))
+- **worktrees:** Task PR poll only while focused, backs off, stops when gh signed out ([03207716c](https://github.com/debuglebowski/slayzone/commit/03207716c))
+- **transport,hub:** One hub subscription per event per socket; /trpc heartbeat ([82de8a537](https://github.com/debuglebowski/slayzone/commit/82de8a537))
+- **warm-pool:** Warm agents respect computer pool capacity ([432200477](https://github.com/debuglebowski/slayzone/commit/432200477))
+- **agents:** Hub stops temporary task agents on tab close; name warm ids ([88824c206](https://github.com/debuglebowski/slayzone/commit/88824c206))
+- **skills:** Use CLI worktree cleanup ([fa83fac2f](https://github.com/debuglebowski/slayzone/commit/fa83fac2f))
+- **chat:** Claude liveness probe so silent file writes aren't watchdog-killed ([aa1915d0d](https://github.com/debuglebowski/slayzone/commit/aa1915d0d))
+- **codex-chat:** Effort pill shows the effort Codex runs ([d698075f9](https://github.com/debuglebowski/slayzone/commit/d698075f9))
+- **chat:** Effort pill shows the effort the agent runs when none chosen ([d35011b59](https://github.com/debuglebowski/slayzone/commit/d35011b59))
+- **ci:** Document older hub compatibility ([ea8f302a6](https://github.com/debuglebowski/slayzone/commit/ea8f302a6))
+- **agents:** Temporary task agent auto-starts only while its tab is open ([e9850510b](https://github.com/debuglebowski/slayzone/commit/e9850510b))
+- **chat:** Erasure no longer livelocks the computer or blocks chat opens ([68d778432](https://github.com/debuglebowski/slayzone/commit/68d778432))
+- **ci:** Register tests and CCS fallback ([32914f119](https://github.com/debuglebowski/slayzone/commit/32914f119))
+- **browser:** Hide native views behind Settings ([9a87c129f](https://github.com/debuglebowski/slayzone/commit/9a87c129f))
+- **settings:** Inline browser extensions ([eecc0141e](https://github.com/debuglebowski/slayzone/commit/eecc0141e))
+- **settings:** Use sidebar shortcut export ([5ce94467a](https://github.com/debuglebowski/slayzone/commit/5ce94467a))
+- **browser:** Compile extension action cleanup ([b89005f92](https://github.com/debuglebowski/slayzone/commit/b89005f92))
+- **api:** Classify CCS sync access ([831eaac0f](https://github.com/debuglebowski/slayzone/commit/831eaac0f))
+- **zoom:** Cmd/Ctrl+wheel no longer zooms whole app ([8f3b5eddc](https://github.com/debuglebowski/slayzone/commit/8f3b5eddc))
+- **shortcuts:** Relay ⇧Esc out of artifact frames ([d83955db4](https://github.com/debuglebowski/slayzone/commit/d83955db4))
+- **browser:** Recover Superhuman’s missing worker ([e552f14db](https://github.com/debuglebowski/slayzone/commit/e552f14db))
+- Reduce remote task open latency ([421ff050f](https://github.com/debuglebowski/slayzone/commit/421ff050f))
+- **snooze:** Yearless dates are the next one ahead in day-first regions ([51f143707](https://github.com/debuglebowski/slayzone/commit/51f143707))
+- **ci:** Green main before release ([ccf32d229](https://github.com/debuglebowski/slayzone/commit/ccf32d229))
+
+### 🏡 Chore
+
+- **nix:** Update sources to 0.47.0 ([d09c1b946](https://github.com/debuglebowski/slayzone/commit/d09c1b946))
+
+### ✅ Tests
+
+- **migrations:** V0.47.0 persona ([46c016da6](https://github.com/debuglebowski/slayzone/commit/46c016da6))
+- **browser:** Panel helpers wait for the task page to load before ⌘B ([09fcac299](https://github.com/debuglebowski/slayzone/commit/09fcac299))
+- **slay-mode:** ⌘⇧D test confirms the Done dialog first ([a30f7d9a5](https://github.com/debuglebowski/slayzone/commit/a30f7d9a5))
+- **migrations:** Persona p21 expected at v264 (slay-mode rename) ([c256c272b](https://github.com/debuglebowski/slayzone/commit/c256c272b))
+- Register 12 existing unit suites ([f11a7787f](https://github.com/debuglebowski/slayzone/commit/f11a7787f))
+- Align fixtures with current app contracts ([defa4d117](https://github.com/debuglebowski/slayzone/commit/defa4d117))
+- **browser:** Run worker preloads in Linux CI ([51a6f74a9](https://github.com/debuglebowski/slayzone/commit/51a6f74a9))
+
+### ❤️ Contributors
+
+- Debuglebowski
+
 ## v0.47.0
 
 [compare changes](https://github.com/debuglebowski/slayzone/compare/v0.46.0...v0.47.0)

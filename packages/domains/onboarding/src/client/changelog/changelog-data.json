@@ -1,5 +1,142 @@
 [
   {
+    "version": "0.48.0",
+    "date": "2026-12-15",
+    "tagline": "Tasks on repeat",
+    "items": [
+      {
+        "category": "breaking",
+        "title": "Project overrides apply again",
+        "description": "If you used “Lock for projects”, review your project settings because existing overrides now take effect again."
+      },
+      {
+        "category": "feature",
+        "title": "Recurring tasks",
+        "description": "Repeat a task on a schedule or after completion, with the option to skip a run while the previous task is still open."
+      },
+      {
+        "category": "feature",
+        "title": "SlayZone in Slack",
+        "description": "Turn a message into a task, link a channel to a project, or use /slay run to get an agent’s reply in the thread."
+      },
+      {
+        "category": "feature",
+        "title": "Finish a task and clean up",
+        "description": "When you mark a task done, you can merge or close its PR and check for uncommitted changes before removing its worktree."
+      },
+      {
+        "category": "feature",
+        "title": "Browser extensions",
+        "description": "Install 1Password or Superhuman Mail in Browser settings, pin them to the toolbar, and assign keyboard shortcuts."
+      },
+      {
+        "category": "feature",
+        "title": "Touch ID passkeys",
+        "description": "On Mac, create and use passkeys with Touch ID in the Browser panel."
+      },
+      {
+        "category": "feature",
+        "title": "Random default agent",
+        "description": "Choose a pool of agents and SlayZone picks one at random for each new task."
+      },
+      {
+        "category": "feature",
+        "title": "CCS profiles",
+        "description": "Your CCS accounts appear as Claude Code agents for both chat and terminal sessions."
+      },
+      {
+        "category": "feature",
+        "title": "HTML artifact screenshots",
+        "description": "Use slay tasks artifacts screenshot to save a PNG at a chosen device size, orientation and theme."
+      },
+      {
+        "category": "improvement",
+        "title": "SuperSlay is now Slay Mode",
+        "description": "Edit priority, size, status, tags and due dates from the queue, or press N to move a task to the back of its group."
+      },
+      {
+        "category": "improvement",
+        "title": "Composer suggestions",
+        "description": "Drag suggestions to reorder them and preview which ones appear in a new chat or an ongoing conversation."
+      },
+      {
+        "category": "improvement",
+        "title": "Agent settings",
+        "description": "Set defaults and behavior under Agents, and manage individual providers under Agent providers."
+      },
+      {
+        "category": "improvement",
+        "title": "Wake a snoozed task",
+        "description": "Sending a message to the task’s agent ends the snooze."
+      },
+      {
+        "category": "improvement",
+        "title": "Links in chat",
+        "description": "Web links show site icons and reveal the full URL on hover, while task links use their project color."
+      },
+      {
+        "category": "improvement",
+        "title": "Choose a computer for reviews",
+        "description": "Pick which computer runs GitHub CLI for Reviews, even when your default computer isn’t signed in."
+      },
+      {
+        "category": "improvement",
+        "title": "Faster remote tasks",
+        "description": "Remote tasks show the header right away and load your chat history in fewer network requests."
+      },
+      {
+        "category": "improvement",
+        "title": "Google Calendar per hub",
+        "description": "Admins can connect their own Google Workspace app in Settings › Rest › Calendar."
+      },
+      {
+        "category": "improvement",
+        "title": "Long notifications",
+        "description": "Open Details to read the full message without covering your workspace."
+      },
+      {
+        "category": "fix",
+        "title": "Saved browser tabs",
+        "description": "Reopening a task restores its saved browser tabs instead of showing a blank page."
+      },
+      {
+        "category": "fix",
+        "title": "Reliable Claude file writes",
+        "description": "Long file writes no longer cause SlayZone to stop a responsive Claude session."
+      },
+      {
+        "category": "fix",
+        "title": "Temporary agents stop on close",
+        "description": "Closing the last tab of a temporary task stops its agents and keeps them stopped until you reopen the tab."
+      },
+      {
+        "category": "fix",
+        "title": "Chat stays available",
+        "description": "Deleting a task with a large history no longer blocks other chats from opening."
+      },
+      {
+        "category": "fix",
+        "title": "Accurate effort indicator",
+        "description": "Chat shows the effort level the agent actually uses, even when you leave it at the default."
+      },
+      {
+        "category": "fix",
+        "title": "Snooze dates",
+        "description": "In regions that put the day first, “Jan 11” now means the next January 11 instead of January 2011."
+      },
+      {
+        "category": "fix",
+        "title": "Zoom stays local",
+        "description": "Cmd or Ctrl plus the scroll wheel zooms the browser page or artifact without resizing the whole app."
+      },
+      {
+        "category": "fix",
+        "title": "Quit on Mac",
+        "description": "Quitting from the Dock or with ⌘Q no longer leaves SlayZone hanging for 15 seconds."
+      }
+    ]
+  },
+  {
     "version": "0.47.0",
     "date": "2026-12-13",
     "tagline": "Needs you, sorted",
