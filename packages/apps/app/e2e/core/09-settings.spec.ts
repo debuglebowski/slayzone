@@ -81,10 +81,13 @@ test.describe('Settings', () => {
 
     await openTerminalSettings(mainWindow)
 
-    const modeTrigger = settingsDialog(mainWindow).getByTestId('default-agent-select')
-    await modeTrigger.click()
-    await mainWindow.getByRole('option', { name: 'Codex', exact: true }).click()
-    await expect(modeTrigger).toHaveText(/Codex/)
+    const card = settingsDialog(mainWindow).getByTestId('default-agent-select-picker')
+    await card.getByTestId('default-agent-option-codex').click()
+    await expect(card.getByTestId('default-agent-option-codex')).toHaveAttribute(
+      'aria-checked',
+      'true'
+    )
+    await expect(card.getByTestId('default-agent-summary')).toHaveText(/Codex/)
     await expect.poll(async () => s.getSetting('default_agent_id')).toBe('codex')
 
     // Restore default to claude-code so subsequent tests get the real default
@@ -109,6 +112,7 @@ test.describe('Settings', () => {
     await dialog.getByTestId('default-agent-pool-claude-chat').click()
     await expect.poll(async () => s.getSetting('default_agent_id')).toBe('random:claude-chat,codex')
     await expect(dialog.getByTestId('default-agent-pool-codex')).toBeEnabled()
+    await expect(dialog.getByTestId('default-agent-odds-codex')).toHaveText('50%')
 
     const project = await s.createProject({ name: 'Random agent', color: '#3b82f6' })
     for (let i = 0; i < 6; i++) {
@@ -116,7 +120,7 @@ test.describe('Settings', () => {
       expect(['claude-chat', 'codex']).toContain(task?.agent_id)
     }
 
-    // The Providers page (split from Agents) marks the pool.
+    // The Agent providers page (split from Agents) marks the pool.
     await settingsDialog(mainWindow).getByTestId('settings-nav-workspace-providers').click()
     const list = settingsDialog(mainWindow).getByTestId('provider-list')
     await expect(list.getByTestId('provider-pool-claude-chat')).toBeVisible({ timeout: 5_000 })
@@ -127,6 +131,28 @@ test.describe('Settings', () => {
     )
 
     await s.setSetting('default_agent_id', 'claude-code')
+  })
+
+  test('agent startup and idle close save from the Agents page', async ({ mainWindow }) => {
+    const s = seed(mainWindow)
+    await openTerminalSettings(mainWindow)
+    const view = settingsDialog(mainWindow)
+
+    await view.getByTestId('agent-startup-mode-instant').click()
+    await expect(view.getByTestId('agent-startup-mode-instant')).toHaveAttribute(
+      'aria-checked',
+      'true'
+    )
+    await expect.poll(async () => s.getSetting('terminal_agent_startup')).toBe('instant')
+
+    const idle = view.getByTestId('agent-auto-close-idle')
+    const wasOn = (await idle.getAttribute('aria-checked')) === 'true'
+    await idle.click()
+    await expect.poll(async () => s.getSetting('terminal_auto_close_idle')).toBe(wasOn ? '0' : '1')
+    await expect(view.getByLabel('Idle timeout', { exact: true })).toHaveCount(wasOn ? 0 : 1)
+
+    await s.setSetting('terminal_agent_startup', 'manual')
+    await s.setSetting('terminal_auto_close_idle', wasOn ? '1' : '0')
   })
 
   test('close settings dialog', async ({ mainWindow }) => {

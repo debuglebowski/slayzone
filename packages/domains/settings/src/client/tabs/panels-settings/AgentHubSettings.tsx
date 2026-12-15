@@ -1,6 +1,8 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
+import { Check, Hand, MoonStar, Rocket, RotateCcw, Zap, type LucideIcon } from 'lucide-react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import {
+  cn,
   Input,
   Select,
   SelectContent,
@@ -20,7 +22,8 @@ import { useAgents } from '@slayzone/terminal'
 import { useTRPC } from '../../trpc'
 import { useDefaultAgent } from '../use-default-agent'
 import { OverrideCount } from '../../view/OverrideCount'
-import { DefaultAgentPicker } from '../DefaultAgentPicker'
+import { NewTaskAgentCard } from '../NewTaskAgentCard'
+import { SettingsCard } from '../SettingsCard'
 
 const WARM_POOL =
   'Keeps one Claude Code booted in the background per project with open tabs, so new tasks start instantly.'
@@ -29,25 +32,29 @@ const WARM_POOL =
 const AGENT_STARTUP_OPTIONS: Array<{
   value: AgentStartupMode
   label: string
+  icon: LucideIcon
   description: string
   detail: string
 }> = [
   {
     value: 'manual',
     label: 'Manual',
-    description: 'Every agent waits for Start',
+    icon: Hand,
+    description: 'Every agent waits for you to click Start',
     detail: 'Every agent waits for you to click Start.'
   },
   {
     value: 'auto',
     label: 'Auto',
-    description: 'Running agents restart, new tasks start at once',
+    icon: RotateCcw,
+    description: 'Agents running at quit start again; new tasks start at once',
     detail: `Agents that were running when the app closed start again, and new tasks start at once. Agents that were stopped or closed while idle wait for Start. ${WARM_POOL}`
   },
   {
     value: 'instant',
     label: 'Instant',
-    description: 'Every agent starts when its task opens',
+    icon: Zap,
+    description: 'Every agent starts as soon as you open its task',
     detail: `Every agent starts when you open its task. ${WARM_POOL}`
   }
 ]
@@ -118,123 +125,116 @@ export function AgentHubSettings() {
   }
 
   return (
-    <>
-      <section className="space-y-1" data-testid="agents-new-tasks">
-        <h3 className="text-base font-semibold">New tasks</h3>
-        <div className="divide-y divide-border">
-          <SettingRow label="Agent" settingKey="default_agent_id">
-            <DefaultAgentPicker
-              value={defaultAgentId}
-              onChange={setDefaultAgentId}
-              modes={modes}
-              testId="default-agent-select"
-              ariaLabel="Default agent"
-            />
-          </SettingRow>
-        </div>
-      </section>
-      <section className="space-y-1" data-testid="agents-behaviour">
-        <h3 className="text-base font-semibold">Behaviour</h3>
-        <div className="divide-y divide-border">
-          <SettingRow label="Agent startup" settingKey={AGENT_STARTUP_SETTING}>
-            <div className="flex items-center gap-3">
-              <Select
-                value={agentStartupMode}
-                onValueChange={(v) => {
-                  const next = parseAgentStartupMode(v)
-                  setAgentStartupMode(next)
-                  setSetting(AGENT_STARTUP_SETTING, next)
-                }}
-              >
-                <SelectTrigger className="w-32 shrink-0" data-testid="agent-startup-mode">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent position="popper" align="start">
-                  {AGENT_STARTUP_OPTIONS.map((o) => (
-                    <SelectItem key={o.value} value={o.value}>
-                      {o.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <span
-                className="text-xs text-muted-foreground"
-                title={AGENT_STARTUP_OPTIONS.find((o) => o.value === agentStartupMode)?.detail}
-              >
-                {AGENT_STARTUP_OPTIONS.find((o) => o.value === agentStartupMode)?.description}
-              </span>
-            </div>
-          </SettingRow>
-          <SettingRow label="Close idle agents">
-            <div
-              className="flex h-9 items-center gap-3"
-              title="Frees memory. Reopen from the Start screen; the conversation resumes. Other terminals are never closed."
-            >
-              <Switch
-                checked={terminalAutoCloseIdle}
-                aria-label="Close idle agents"
-                data-testid="agent-auto-close-idle"
-                onCheckedChange={(c) => {
-                  setTerminalAutoCloseIdle(c)
-                  setSetting('terminal_auto_close_idle', c ? '1' : '0')
-                }}
-              />
-              {terminalAutoCloseIdle && (
-                <>
-                  <span className="text-sm text-muted-foreground">after</span>
-                  <Input
-                    type="number"
-                    min={1}
-                    aria-label="Idle timeout"
-                    value={terminalIdleCloseValue}
-                    onChange={(e) => setTerminalIdleCloseValue(e.target.value)}
-                    onBlur={commitIdleValue}
-                    className="h-8 w-20"
-                  />
-                  <Select
-                    value={terminalIdleCloseUnit}
-                    onValueChange={(u) => {
-                      setTerminalIdleCloseUnit(u)
-                      setSetting('terminal_idle_close_unit', u)
-                    }}
-                  >
-                    <SelectTrigger size="sm" className="w-28" aria-label="Idle timeout unit">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="seconds">Seconds</SelectItem>
-                      <SelectItem value="minutes">Minutes</SelectItem>
-                      <SelectItem value="hours">Hours</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </>
-              )}
-            </div>
-          </SettingRow>
-        </div>
-      </section>
-    </>
-  )
-}
+    <div className="space-y-4">
+      <NewTaskAgentCard
+        value={defaultAgentId}
+        onChange={setDefaultAgentId}
+        modes={modes}
+        lock={<OverrideCount settingKey="default_agent_id" />}
+      />
 
-/** One setting: its label (with the project override count and lock) and its control. */
-function SettingRow({
-  label,
-  settingKey,
-  children
-}: {
-  label: string
-  /** A setting projects may override: shows its count and "Lock for projects". */
-  settingKey?: string
-  children: ReactNode
-}) {
-  return (
-    <div className="grid grid-cols-[180px_minmax(0,1fr)] items-start gap-3 py-3">
-      <span className="flex min-h-9 flex-col items-start justify-center gap-1">
-        <span className="text-sm text-muted-foreground">{label}</span>
-        {settingKey && <OverrideCount settingKey={settingKey} />}
-      </span>
-      <div className="min-w-0">{children}</div>
+      <SettingsCard
+        icon={<Rocket />}
+        title="Agent startup"
+        description="When a task's agent starts without you clicking Start"
+        footer={<OverrideCount settingKey={AGENT_STARTUP_SETTING} />}
+        testId="agent-startup-card"
+      >
+        <div
+          role="radiogroup"
+          aria-label="Agent startup"
+          className="grid grid-cols-1 gap-2 md:grid-cols-3"
+          data-testid="agent-startup-mode"
+        >
+          {AGENT_STARTUP_OPTIONS.map((o) => {
+            const selected = agentStartupMode === o.value
+            const Icon = o.icon
+            return (
+              <button
+                key={o.value}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                title={o.detail}
+                data-testid={`agent-startup-mode-${o.value}`}
+                onClick={() => {
+                  setAgentStartupMode(o.value)
+                  setSetting(AGENT_STARTUP_SETTING, o.value)
+                }}
+                className={cn(
+                  'flex flex-col items-start gap-2 rounded-lg border p-3 text-left transition-all outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  selected
+                    ? 'border-primary bg-surface-2 ring-1 ring-primary'
+                    : 'border-border hover:border-ring hover:bg-accent/30'
+                )}
+              >
+                <span className="flex w-full items-center gap-2">
+                  <Icon
+                    className={cn('size-4', selected ? 'text-foreground' : 'text-muted-foreground')}
+                  />
+                  <span className="flex-1 text-sm font-medium text-foreground">{o.label}</span>
+                  {selected && <Check className="size-3.5 text-foreground" />}
+                </span>
+                <span className="text-xs text-muted-foreground">{o.description}</span>
+              </button>
+            )
+          })}
+        </div>
+      </SettingsCard>
+
+      <SettingsCard
+        icon={<MoonStar />}
+        title="Close idle agents"
+        description="Frees memory. Reopen from the Start screen and the conversation resumes. Other terminals stay open."
+        testId="agent-idle-close-card"
+        action={
+          <Switch
+            checked={terminalAutoCloseIdle}
+            aria-label="Close idle agents"
+            data-testid="agent-auto-close-idle"
+            onCheckedChange={(c) => {
+              setTerminalAutoCloseIdle(c)
+              setSetting('terminal_auto_close_idle', c ? '1' : '0')
+            }}
+          />
+        }
+      >
+        {terminalAutoCloseIdle && (
+          <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+            <span>Close an agent after</span>
+            <Input
+              type="number"
+              min={1}
+              aria-label="Idle timeout"
+              value={terminalIdleCloseValue}
+              onChange={(e) => setTerminalIdleCloseValue(e.target.value)}
+              onBlur={commitIdleValue}
+              className="h-8 w-20 text-foreground"
+            />
+            <Select
+              value={terminalIdleCloseUnit}
+              onValueChange={(u) => {
+                setTerminalIdleCloseUnit(u)
+                setSetting('terminal_idle_close_unit', u)
+              }}
+            >
+              <SelectTrigger
+                size="sm"
+                className="w-28 text-foreground"
+                aria-label="Idle timeout unit"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="seconds">seconds</SelectItem>
+                <SelectItem value="minutes">minutes</SelectItem>
+                <SelectItem value="hours">hours</SelectItem>
+              </SelectContent>
+            </Select>
+            <span>idle</span>
+          </div>
+        )}
+      </SettingsCard>
     </div>
   )
 }

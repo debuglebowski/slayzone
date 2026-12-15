@@ -287,7 +287,7 @@ function HubPage({ route }: { route: HubRoute }) {
           />
         )}
         {tab === 'agents' && (
-          <div className="space-y-8">
+          <div className="space-y-4">
             <AgentHubSettings />
             <ComposerSuggestionsHubSettings />
           </div>

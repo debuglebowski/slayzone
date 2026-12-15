@@ -61,7 +61,7 @@ export function ProviderDetailView({
       <PanelBreadcrumb
         label={mode.label}
         onBack={() => navigateTo('ai-providers')}
-        parentLabel="Providers"
+        parentLabel="Agent providers"
       />
       <div className="rounded-lg border p-5 space-y-6">
         <div className="flex items-center justify-between">

@@ -4,6 +4,7 @@ export {
   TerminalTabBar,
   TerminalSessionMenu,
   MODE_ICONS,
+  ComposerSuggestionBadges,
   useTaskTerminals,
   isChatSupported,
   CHAT_SUPPORTED_MODES,

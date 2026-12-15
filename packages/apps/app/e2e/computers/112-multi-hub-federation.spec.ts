@@ -1660,8 +1660,7 @@ base.describe('Multi-hub federation (2 hubs)', () => {
 
         // Agents: startup mode (hub-wide) → Hub B.
         await dialog.getByTestId('hub-tab-agents').click()
-        await dialog.getByTestId('agent-startup-mode').click()
-        await page.getByRole('option', { name: 'Manual', exact: true }).click()
+        await dialog.getByTestId('agent-startup-mode-manual').click()
         await expect
           .poll(() => remoteSetting('terminal_agent_startup'), { timeout: 15_000 })
           .toBe('manual')

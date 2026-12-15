@@ -2699,6 +2699,9 @@ importers:
       '@slayzone/task-contracts':
         specifier: workspace:*
         version: link:../task-contracts
+      '@slayzone/task-terminals':
+        specifier: workspace:*
+        version: link:../task-terminals
       '@slayzone/telemetry':
         specifier: workspace:*
         version: link:../telemetry

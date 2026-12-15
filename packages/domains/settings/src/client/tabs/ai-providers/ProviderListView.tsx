@@ -40,6 +40,7 @@ import type {
   UpdateAgentDefinitionInput
 } from '@slayzone/terminal-contracts'
 import type { AiProviderForm } from './useAiProviderForm'
+import { AgentLogo } from '../AgentLogo'
 
 interface ProviderListViewProps {
   modes: AgentDefinition[]
@@ -354,9 +355,7 @@ function ProviderRow({
         aria-label={`Open ${mode.label}`}
         onClick={onOpen}
       />
-      <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-surface-3 text-xs font-semibold text-foreground">
-        {mode.label.charAt(0).toUpperCase()}
-      </span>
+      <AgentLogo mode={mode} className="size-7 rounded-md text-xs" />
       <span className={cn('truncate text-sm font-medium', mode.enabled && 'text-foreground')}>
         {mode.label}
       </span>

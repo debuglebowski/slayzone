@@ -22,7 +22,7 @@ export const HUB_PAGE_TABS: ReadonlyArray<{
   { key: 'users', label: 'Users', multiHub: true, remoteOnly: true },
   { key: 'slack', label: 'Slack', multiHub: true, remoteOnly: true },
   { key: 'agents', label: 'Agents' },
-  { key: 'providers', label: 'Providers' },
+  { key: 'providers', label: 'Agent providers' },
   { key: 'tasks', label: 'Tasks' },
   { key: 'worktrees', label: 'Worktrees' },
   { key: 'mcp', label: 'MCP', defaultOnly: true },

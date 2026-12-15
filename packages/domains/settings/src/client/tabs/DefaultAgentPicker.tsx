@@ -67,6 +67,51 @@ export function togglePool(
 }
 
 /**
+ * The editing state behind both default-agent controls: the parsed setting, the
+ * agents offered, and the edits (mode switch, pool toggle, agent pick) as raw
+ * setting values. Switching One agent ↔ Random brings back what each side had.
+ */
+export function useDefaultAgentEditor(
+  value: string,
+  onChange: (value: string) => void,
+  modes: readonly AgentDefinition[]
+) {
+  const setting = parseDefaultAgent(value)
+  // The last pool and agent seen, so switching One agent ↔ Random brings each back.
+  const [lastPool, setLastPool] = useState<string[]>(setting.kind === 'random' ? setting.pool : [])
+  if (setting.kind === 'random' && setting.pool.join(',') !== lastPool.join(',')) {
+    setLastPool(setting.pool)
+  }
+  const [lastAgent, setLastAgent] = useState<string | null>(
+    setting.kind === 'agent' ? setting.agentId : null
+  )
+  if (setting.kind === 'agent' && setting.agentId !== lastAgent) setLastAgent(setting.agentId)
+  const agents = pickerAgents(modes, setting)
+  const { builtin, custom } = groupAgents(agents)
+  const order = agents.map((m) => m.id)
+
+  const setMode = (mode: 'one' | 'random') => {
+    if (mode === (setting.kind === 'random' ? 'random' : 'one')) return
+    if (mode === 'random') {
+      const pool =
+        lastPool.length > 0 ? lastPool : [setting.kind === 'agent' ? setting.agentId : '']
+      onChange(formatDefaultAgent({ kind: 'random', pool: pool.filter(Boolean) }))
+      return
+    }
+    const pool = setting.kind === 'random' ? setting.pool : []
+    onChange(lastAgent ?? pool[0] ?? FALLBACK_AGENT_ID)
+  }
+
+  /** Adds `id` to the pool or takes it out; the last one cannot go. */
+  const togglePoolAgent = (id: string) => {
+    if (setting.kind !== 'random') return
+    const pool = togglePool(setting.pool, id, !setting.pool.includes(id), order)
+    if (pool) onChange(formatDefaultAgent({ kind: 'random', pool }))
+  }
+  return { setting, agents, builtin, custom, setMode, togglePoolAgent }
+}
+
+/**
  * The default agent control (`default_agent_id`): One agent (a Select) or Random (a
  * chip per agent for the pool new tasks pick from). Edits the raw setting value; the
  * pool can never be emptied (its last chip is locked). Used by the hub's Agents page
@@ -90,31 +135,11 @@ export function DefaultAgentPicker({
   testId?: string
   ariaLabel?: string
 }) {
-  const setting = parseDefaultAgent(value)
-  // The last pool and agent seen, so switching One agent ↔ Random brings each back.
-  const [lastPool, setLastPool] = useState<string[]>(setting.kind === 'random' ? setting.pool : [])
-  if (setting.kind === 'random' && setting.pool.join(',') !== lastPool.join(',')) {
-    setLastPool(setting.pool)
-  }
-  const [lastAgent, setLastAgent] = useState<string | null>(
-    setting.kind === 'agent' ? setting.agentId : null
+  const { setting, agents, builtin, custom, setMode, togglePoolAgent } = useDefaultAgentEditor(
+    value,
+    onChange,
+    modes
   )
-  if (setting.kind === 'agent' && setting.agentId !== lastAgent) setLastAgent(setting.agentId)
-  const agents = pickerAgents(modes, setting)
-  const { builtin, custom } = groupAgents(agents)
-  const order = agents.map((m) => m.id)
-
-  const onMode = (mode: 'one' | 'random') => {
-    if (mode === (setting.kind === 'random' ? 'random' : 'one')) return
-    if (mode === 'random') {
-      const pool =
-        lastPool.length > 0 ? lastPool : [setting.kind === 'agent' ? setting.agentId : '']
-      onChange(formatDefaultAgent({ kind: 'random', pool: pool.filter(Boolean) }))
-      return
-    }
-    const pool = setting.kind === 'random' ? setting.pool : []
-    onChange(lastAgent ?? pool[0] ?? FALLBACK_AGENT_ID)
-  }
 
   return (
     <div
@@ -134,7 +159,7 @@ export function DefaultAgentPicker({
             </span>
           ]
         ]}
-        onChange={onMode}
+        onChange={setMode}
         disabled={disabled ? ['one', 'random'] : undefined}
         testIdPrefix="default-agent"
       />
@@ -183,10 +208,7 @@ export function DefaultAgentPicker({
                 aria-checked={checked}
                 disabled={disabled || last}
                 title={last ? 'Random needs at least one agent' : undefined}
-                onClick={() => {
-                  const pool = togglePool(setting.pool, m.id, !checked, order)
-                  if (pool) onChange(formatDefaultAgent({ kind: 'random', pool }))
-                }}
+                onClick={() => togglePoolAgent(m.id)}
                 className={cn(
                   'inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default',
                   checked

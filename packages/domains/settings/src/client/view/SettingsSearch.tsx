@@ -41,7 +41,7 @@ const HUB_TABS: Array<[string, string, string, boolean]> = [
   ],
   [
     'providers',
-    'Providers',
+    'Agent providers',
     'provider agent enable disable command flags chat permission mode model effort custom duplicate ccs profiles restore reset',
     false
   ],
