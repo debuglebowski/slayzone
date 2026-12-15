@@ -29,6 +29,7 @@ export type {
   BrowserHostEvents,
   BrowserHostEvent,
   BrowserExtensionAction,
+  BrowserExtensionResult,
   BrowserExtensionAnchor,
   BrowserExtensionEntry,
   BrowserExtensionKey,

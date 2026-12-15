@@ -99,6 +99,10 @@ export type BrowserExtensionKey = '1password' | 'superhuman'
 export type BrowserExtensionAction = 'install' | 'open' | 'update' | 'remove'
 export type BrowserExtensionAnchor = Pick<BrowserViewBounds, 'x' | 'y'>
 
+/** A web action returns a host-approved destination to the originating panel.
+ * Popup actions and install/update/remove complete entirely in main. */
+export type BrowserExtensionResult = { launchUrl: string } | void
+
 export interface BrowserExtensionEntry {
   key: BrowserExtensionKey
   name: string
@@ -123,7 +127,7 @@ export interface BrowserHostMethods {
     action: BrowserExtensionAction,
     viewId: string | null,
     anchor: BrowserExtensionAnchor
-  ) => void
+  ) => BrowserExtensionResult
   'view.create': (opts: CreateBrowserViewOptions) => string | null
   'view.destroy': (viewId: string) => void
   'view.destroyAllForTask': (taskId: string) => void

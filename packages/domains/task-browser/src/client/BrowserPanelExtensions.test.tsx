@@ -104,7 +104,9 @@ beforeEach(() => {
       case 'extensions.catalog':
         return catalog()
       case 'extensions.run':
-        return undefined
+        return args[0] === 'superhuman' && args[1] === 'open'
+          ? { launchUrl: 'https://mail.superhuman.com/' }
+          : undefined
     }
   })
 })
@@ -115,15 +117,17 @@ afterEach(() => {
   vi.resetAllMocks()
 })
 
-function setup() {
+function setup(initialTabs?: BrowserTabsState) {
   const browser = createRef<BrowserPanelHandle>()
   const queryClient = new QueryClient()
   const savedTabs = vi.fn()
   function Workspace({ active }: { active: boolean }) {
-    const [tabs, setTabs] = useState<BrowserTabsState>({
-      tabs: [{ id: 'tab', url: taskUrl, title: 'Test site' }],
-      activeTabId: 'tab'
-    })
+    const [tabs, setTabs] = useState<BrowserTabsState>(
+      initialTabs ?? {
+        tabs: [{ id: 'tab', url: taskUrl, title: 'Test site' }],
+        activeTabId: 'tab'
+      }
+    )
     return (
       <>
         <input aria-label="Task terminal" defaultValue="existing" />
@@ -328,4 +332,91 @@ it('respects a rebound new tab shortcut and handles it just once in the browser 
       useTabStore.setState({ browserToolbarPins: originalPins })
     })
   }
+})
+
+it('opens Mail in this panel, preserves the original tab and reuses the inbox on repeat', async () => {
+  mail = true
+  const { panel, savedTabs, browser } = setup()
+  const button = await panel.findByRole<HTMLButtonElement>('button', {
+    name: 'Open Superhuman Mail'
+  })
+  await waitFor(() => expect(button.disabled).toBe(false))
+  fireEvent.click(button)
+  await waitFor(() => expect(savedTabs.mock.lastCall?.[0].tabs).toHaveLength(2))
+  const inbox = savedTabs.mock.lastCall?.[0].tabs[1]
+  expect(inbox.url).toBe('https://mail.superhuman.com/')
+  await waitFor(() => expect(browser.current?.getActiveViewId()).toBe('view-' + inbox.id))
+  expect(savedTabs.mock.lastCall?.[0].tabs[0].url).toBe(taskUrl)
+  await waitFor(() => expect(button.disabled).toBe(false))
+  fireEvent.click(button)
+  await waitFor(() => expect(invoke).toHaveBeenCalledWith('view.focus', ['view-' + inbox.id]))
+  expect(savedTabs.mock.lastCall?.[0].tabs).toHaveLength(2)
+})
+
+it('switches to an existing regular Mail tab, ignoring isolated inboxes and lookalike domains', async () => {
+  mail = true
+  const { panel, browser, savedTabs } = setup({
+    activeTabId: 'tab',
+    tabs: [
+      { id: 'tab', url: taskUrl, title: 'Original' },
+      { id: 'isolated', url: 'https://mail.superhuman.com/', title: 'Isolated', isolated: true },
+      { id: 'unrelated', url: 'https://mail.superhuman.com.example.org/', title: 'Other' },
+      { id: 'locked', url: 'https://mail.superhuman.com/', title: 'Agent', locked: true },
+      { id: 'inbox', url: 'https://mail.superhuman.com/account/active#inbox', title: 'Mail' }
+    ]
+  })
+  const button = await panel.findByRole<HTMLButtonElement>('button', {
+    name: 'Open Superhuman Mail'
+  })
+  await waitFor(() => expect(button.disabled).toBe(false))
+  fireEvent.click(button)
+  await waitFor(() => expect(browser.current?.getActiveViewId()).toBe('view-inbox'))
+  expect(savedTabs.mock.lastCall?.[0].tabs).toHaveLength(5)
+  expect(savedTabs.mock.lastCall?.[0].tabs[4].url).toBe(
+    'https://mail.superhuman.com/account/active#inbox'
+  )
+  expect(invoke.mock.calls.some(([name]) => name === 'view.navigate')).toBe(false)
+})
+
+it('uses the blank tab for Mail instead of leaving an extra empty tab', async () => {
+  mail = true
+  const { panel, browser } = setup({
+    activeTabId: 'tab',
+    tabs: [{ id: 'tab', url: 'about:blank', title: 'New Tab' }]
+  })
+  const button = await panel.findByRole<HTMLButtonElement>('button', {
+    name: 'Open Superhuman Mail'
+  })
+  await waitFor(() => expect(button.disabled).toBe(false))
+  fireEvent.click(button)
+  await waitFor(() =>
+    expect(invoke).toHaveBeenCalledWith('view.navigate', [
+      'task-view',
+      'https://mail.superhuman.com/'
+    ])
+  )
+  expect(browser.current?.getActiveViewId()).toBe('task-view')
+  expect(invoke.mock.calls.filter(([name]) => name === 'view.create')).toHaveLength(1)
+})
+
+it('ignores a delayed Mail launch when the user has left this task', async () => {
+  mail = true
+  const { panel, savedTabs, deactivate } = setup()
+  const button = await panel.findByRole<HTMLButtonElement>('button', {
+    name: 'Open Superhuman Mail'
+  })
+  await waitFor(() => expect(button.disabled).toBe(false))
+  const pending = Promise.withResolvers<{ launchUrl: string }>()
+  invoke.mockReturnValueOnce(pending.promise)
+  fireEvent.click(button)
+  expect(invoke).toHaveBeenCalledWith('extensions.run', [
+    'superhuman',
+    'open',
+    'task-view',
+    { x: 0, y: 0 }
+  ])
+  deactivate()
+  await act(async () => pending.resolve({ launchUrl: 'https://mail.superhuman.com/' }))
+  expect(savedTabs.mock.calls.some(([state]) => state.tabs.length > 1)).toBe(false)
+  expect(invoke.mock.calls.some(([name]) => name === 'view.navigate')).toBe(false)
 })

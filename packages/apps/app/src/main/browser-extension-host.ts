@@ -7,6 +7,7 @@ import type {
   BrowserExtensionKey,
   BrowserExtensionEntry,
   BrowserExtensionAction,
+  BrowserExtensionResult,
   BrowserExtensionAnchor
 } from '@slayzone/task-browser/shared'
 import type { BrowserHostImpl } from './browser-host-ipc'
@@ -38,7 +39,7 @@ interface BrowserExtension {
     window: BrowserWindow | null,
     tab: Electron.WebContents | null,
     anchor: BrowserExtensionAnchor
-  ): Promise<void>
+  ): Promise<BrowserExtensionResult>
 }
 
 export function createBrowserExtensionHost({
@@ -230,7 +231,7 @@ export async function initializeBrowserExtension(
       window: BrowserWindow | null,
       tab: Electron.WebContents | null,
       anchor: BrowserExtensionAnchor
-    ) {
+    ): Promise<BrowserExtensionResult> {
       if (busy) throw new Error(`${name} is already handling a request.`)
       if (!window || window.isDestroyed()) throw new Error('The browser window closed.')
       busy = true
@@ -238,11 +239,9 @@ export async function initializeBrowserExtension(
         if (action === 'open') {
           if (!installed() || !tab || tab.isDestroyed() || tab.session !== session)
             throw new Error(`Open a local browser tab to use ${name}.`)
-          if (launchUrl) {
-            await views.createTabForExtension({ url: launchUrl, openerTabId: tab.id })
-          } else {
-            openPopup(window, tab, anchor)
-          }
+          // Only the source panel knows its own tabs, including parked inboxes.
+          if (launchUrl) return { launchUrl }
+          openPopup(window, tab, anchor)
         } else if (action === 'install') {
           if (!installed()) await store.installOrUpdate()
         } else if (action === 'update') {

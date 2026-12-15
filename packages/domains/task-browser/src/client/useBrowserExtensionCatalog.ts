@@ -50,18 +50,19 @@ export function useBrowserExtensionCatalog() {
       pending.current = true
       setBusy(key)
       try {
-        await host.call('extensions.run', key, action, viewId, anchor)
-        if (action !== 'open') {
-          await client.invalidateQueries({ queryKey })
-          if (action === 'update') {
-            const version = client
-              .getQueryData<BrowserExtensionEntry[]>(queryKey)
-              ?.find((item) => item.key === key)?.version
-            if (version) toast.success(`Up to date · ${version}`)
-          }
+        const result = await host.call('extensions.run', key, action, viewId, anchor)
+        if (action === 'open') return result
+        await client.invalidateQueries({ queryKey })
+        if (action === 'update') {
+          const version = client
+            .getQueryData<BrowserExtensionEntry[]>(queryKey)
+            ?.find((item) => item.key === key)?.version
+          if (version) toast.success(`Up to date · ${version}`)
         }
+        return undefined
       } catch (reason) {
         toast.error(reason instanceof Error ? reason.message : String(reason))
+        return undefined
       } finally {
         pending.current = false
         setBusy(null)

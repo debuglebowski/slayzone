@@ -21,7 +21,8 @@ import {
   matchesShortcut,
   useShortcutStore,
   useShortcutAction,
-  useShortcutDisplay
+  useShortcutDisplay,
+  useStableCallback
 } from '@slayzone/ui'
 import { useAppearance } from '@slayzone/ui'
 import { type BrowserTabPlaceholderHandle, type BrowserTabView } from './BrowserTabPlaceholder'
@@ -572,6 +573,33 @@ export const BrowserPanel = forwardRef<BrowserPanelHandle, BrowserPanelProps>(fu
     setZoomPct
   })
 
+  // Read the latest panel after IPC. Never navigate a different tab if the
+  // user switched tasks or changed tabs while the extension was opening.
+  const openExtensionPage = useStableCallback((source: string, url: string) => {
+    if (
+      !containerRef.current ||
+      source !== activeViewId ||
+      isActive === false ||
+      !localHub ||
+      activeTab?.isolated ||
+      activeLocked ||
+      multiDeviceMode ||
+      extensionsManagerOpen
+    )
+      return
+    const origin = new URL(url).origin
+    const matches = (tab: BrowserTab) =>
+      !tab.isolated && !tab.locked && URL.canParse(tab.url) && new URL(tab.url).origin === origin
+    if (activeTab && matches(activeTab)) {
+      activeActions?.focus()
+      return
+    }
+    const existing = tabs.tabs.find(matches)
+    if (existing) switchToTab(existing.id)
+    else if (activeTab?.url === 'about:blank' && activeActions) activeActions.navigate(url)
+    else createNewTab(url)
+  })
+
   const menuItems = [...baseItems]
   const passwordKeys = useShortcutDisplay('browser-open-1password')
   const mailKeys = useShortcutDisplay('browser-open-superhuman')
@@ -589,7 +617,12 @@ export const BrowserPanel = forwardRef<BrowserPanelHandle, BrowserPanelProps>(fu
         shortcut,
         tooltip: shortcut ? entry.name + ' · ' + shortcut : entry.name,
         disabled: !!catalog.busy || !activeViewId || activeLocked,
-        onActivate: (anchor) => void catalog.run(entry.key, 'open', activeViewId, anchor)
+        onActivate: (anchor) => {
+          if (!activeViewId) return
+          void catalog.run(entry.key, 'open', activeViewId, anchor).then((result) => {
+            if (result) openExtensionPage(activeViewId, result.launchUrl)
+          })
+        }
       })
     }
   }

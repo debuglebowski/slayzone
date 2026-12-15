@@ -340,12 +340,10 @@ it('reuses an existing Superhuman install and opens Mail beside the requesting t
       anchor
     )
   ).rejects.toThrow(/local browser/)
-  await browser.run('open', win, tab, anchor)
-  expect(views.createTabForExtension).toHaveBeenCalledOnce()
-  expect(views.createTabForExtension).toHaveBeenCalledWith({
-    url: 'https://mail.superhuman.com/',
-    openerTabId: 42
+  expect(await browser.run('open', win, tab, anchor)).toEqual({
+    launchUrl: 'https://mail.superhuman.com/'
   })
+  expect(views.createTabForExtension).not.toHaveBeenCalled()
   expect(await browser.status()).toMatchObject({
     managed: false,
     version: '3.1',
