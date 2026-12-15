@@ -6,6 +6,7 @@ import { useTaskPageContext } from '../TaskPageContext'
 import { useAgentHeaderPins } from '../useAgentHeaderPins'
 import { AgentProviderMenu } from './AgentProviderMenu'
 import { useUnlinkWorktreeKeepAgent } from './useUnlinkWorktreeKeepAgent'
+import { useTemporaryAgentLive } from './useTemporaryAgentLive'
 import type { PanelKindProps } from './types'
 
 /**
@@ -33,6 +34,8 @@ export function TerminalInstanceKind({ panelId, instance }: PanelKindProps): Rea
     handleQuickOpenFile,
     handleChatOpenArtifact
   } = agent
+  // A temporary task's agent starts by itself only while its tab is open.
+  const temporaryAgentLive = useTemporaryAgentLive(task)
   const panelTabId = terminalTabIdOf(instance)
   const claimed = terminalGroupIdsOf(instance)
   const claimedKey = claimed.join('\n')
@@ -74,7 +77,7 @@ export function TerminalInstanceKind({ panelId, instance }: PanelKindProps): Rea
           }
           paused={isResizing}
           taskId={task.id}
-          isTemporary={task.is_temporary}
+          isTemporary={temporaryAgentLive}
           isActive={isActive}
           hasShortcutFocus={shortcutActive && terminalShortcutOwner === panelId}
           cwd={mainAgentCwd}

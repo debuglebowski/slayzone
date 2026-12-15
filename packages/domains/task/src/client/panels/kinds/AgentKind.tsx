@@ -61,6 +61,7 @@ import { useTRPCClient } from '../../trpc'
 import { useAgentPause } from '../../useAgentPause'
 import { PanelFrame } from '../PanelFrame'
 import { useUnlinkWorktreeKeepAgent } from './useUnlinkWorktreeKeepAgent'
+import { useTemporaryAgentLive } from './useTemporaryAgentLive'
 import { useAgentHeaderPins } from '../useAgentHeaderPins'
 import { useTaskPageContext } from '../TaskPageContext'
 import type { PanelKindProps } from './types'
@@ -167,6 +168,8 @@ export function AgentKind({ panelId, instance }: PanelKindProps): React.JSX.Elem
     projectFolderPickerOpen,
     setProjectFolderPickerOpen
   } = agent
+  // A temporary task's agent starts by itself only while its tab is open.
+  const temporaryAgentLive = useTemporaryAgentLive(task)
   // The agent's own controls act on its main session: only while that session shows.
   const agentControls = isMainTabActive || task.is_temporary
   // Pause only while the main agent runs (a 💤 or stopped one has nothing to pause).
@@ -619,7 +622,7 @@ export function AgentKind({ panelId, instance }: PanelKindProps): React.JSX.Elem
               coverPausedTerminals
               key={`${terminalKey}-${agent.panelSessionEpochs?.[panelTabId ?? ''] ?? 0}-${task.project_id}-${effectiveRepoPath || ''}-${worktreePath || ''}-${baseDir || ''}`}
               taskId={task.id}
-              isTemporary={task.is_temporary}
+              isTemporary={temporaryAgentLive}
               isActive={isActive}
               hasShortcutFocus={shortcutActive && terminalShortcutOwner === panelId}
               cwd={mainAgentCwd}
