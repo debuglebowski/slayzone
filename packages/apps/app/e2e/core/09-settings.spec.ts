@@ -155,6 +155,37 @@ test.describe('Settings', () => {
     await s.setSetting('terminal_auto_close_idle', wasOn ? '1' : '0')
   })
 
+  test('composer suggestions reorder by dragging a card', async ({ mainWindow }) => {
+    const s = seed(mainWindow)
+    await s.setSetting(
+      'chat_composer_suggestions',
+      JSON.stringify([
+        { id: 'one', label: '', prompt: 'First prompt', showIn: 'always' },
+        { id: 'two', label: '', prompt: 'Second prompt', showIn: 'always' }
+      ])
+    )
+    await openTerminalSettings(mainWindow)
+    const editor = settingsDialog(mainWindow).getByTestId('composer-suggestions-editor')
+    await editor.scrollIntoViewIfNeeded()
+    const handles = editor.getByTestId('composer-suggestion-drag')
+    await expect(handles).toHaveCount(2)
+    const from = await handles.nth(0).boundingBox()
+    const to = await editor.getByTestId('composer-suggestion-row').nth(1).boundingBox()
+    if (!from || !to) throw new Error('no box')
+    await mainWindow.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+    await mainWindow.mouse.down()
+    await mainWindow.mouse.move(from.x + from.width / 2, to.y + to.height - 4, { steps: 12 })
+    await mainWindow.mouse.up()
+    await expect
+      .poll(async () =>
+        JSON.parse((await s.getSetting('chat_composer_suggestions')) ?? '[]').map(
+          (x: { id: string }) => x.id
+        )
+      )
+      .toEqual(['two', 'one'])
+    await s.setSetting('chat_composer_suggestions', '[]')
+  })
+
   test('close settings dialog', async ({ mainWindow }) => {
     await mainWindow.keyboard.press('Escape')
     await expect(settingsDialog(mainWindow)).not.toBeVisible({ timeout: 3_000 })
