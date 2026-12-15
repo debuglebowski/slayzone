@@ -34,6 +34,11 @@ import {
   EXPORT_READY_EXPRESSION,
   PNG_MEASURE_EXPRESSION
 } from '@slayzone/task-artifacts/export-html'
+import {
+  buildEmulatedMediaParams,
+  type ForcedHtmlTheme
+} from '@slayzone/platform/forced-html-theme'
+import type { DeviceDisplayFeature as DisplayFeature } from '@slayzone/platform/preview-devices'
 import { type Browser, type DebugHook, type LaunchOptions, launchBrowser, openPage } from './cdp'
 
 export interface RenderOptions {
@@ -297,12 +302,25 @@ async function debugPageState(
   })
 }
 
+/** CDP `Emulation.setDeviceMetricsOverride` params (`mobile` defaults to false). */
+interface DeviceMetrics {
+  width: number
+  height: number
+  deviceScaleFactor: number
+  mobile?: boolean
+  displayFeature?: DisplayFeature
+}
+
+/** The page's emulation beyond its metrics, applied before the document goes in. */
+type PreparePage = (b: Browser, sessionId: string) => Promise<void>
+
 async function withPage<T>(
   executable: string,
   html: string,
   opts: RenderOptions,
-  viewport: { width: number; height: number; deviceScaleFactor: number } | null,
-  fn: (b: Browser, sessionId: string) => Promise<T>
+  viewport: DeviceMetrics | null,
+  fn: (b: Browser, sessionId: string) => Promise<T>,
+  prepare?: PreparePage
 ): Promise<T> {
   const b = await launchBrowser(executable, opts.browser)
   const debug = opts.browser?.debug
@@ -334,8 +352,9 @@ async function withPage<T>(
       }
     }
     if (viewport) {
-      await b.send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: false }, sessionId)
+      await b.send('Emulation.setDeviceMetricsOverride', { mobile: false, ...viewport }, sessionId)
     }
+    if (prepare) await prepare(b, sessionId)
     const { frameTree } = await b.send<{ frameTree: { frame: { id: string } } }>(
       'Page.getFrameTree',
       {},
@@ -456,4 +475,95 @@ export async function renderPng(
     )
     return Buffer.from(data, 'base64')
   })
+}
+
+/** What a screenshot is taken of: a page shown on a device (see screenshot-artifact.ts). */
+export interface ScreenshotRenderOptions extends RenderOptions {
+  viewport: DeviceMetrics & { mobile: boolean; userAgent?: string }
+  /** The whole page, not just the viewport. */
+  fullPage: boolean
+  /** Forced `prefers-color-scheme`; null = the browser's own. */
+  theme: ForcedHtmlTheme | null
+  /** Extra settle time before the capture (animations, async rendering). */
+  waitMs?: number
+}
+
+/**
+ * The page's layout viewport (`vw`×`vh`) and full size (`w`×`h`, at least the
+ * viewport), CSS pixels. On a mobile device a page without `<meta name=viewport>` lays
+ * out wider than the screen (980 px), and the phone shows that layout scaled down to
+ * fit: so does the capture.
+ */
+const PAGE_SIZE_EXPRESSION = `(() => {
+  const d = document.documentElement, b = document.body
+  const vw = Math.max(innerWidth, 1), vh = Math.max(innerHeight, 1)
+  const w = Math.max(d.scrollWidth, b ? b.scrollWidth : 0, vw)
+  const h = Math.max(d.scrollHeight, b ? b.scrollHeight : 0, vh)
+  return { vw, vh, w: Math.ceil(w), h: Math.ceil(h) }
+})()`
+
+/** Two painted frames (a timer in case frames are throttled). */
+const SETTLE_EXPRESSION =
+  'new Promise((r) => { requestAnimationFrame(() => requestAnimationFrame(() => r(true))); setTimeout(() => r(true), 200) })'
+
+/**
+ * A screenshot of `html` as `opts.viewport`'s device shows it: the viewport, or with
+ * `fullPage` the page's whole height (and width, should it overflow) at the viewport's
+ * width — the viewport keeps its size, so `vh` layouts are not stretched. Same page
+ * guards as an export (no navigation away, no downloads, dialogs dismissed).
+ */
+export async function renderScreenshot(
+  executable: string,
+  html: string,
+  opts: ScreenshotRenderOptions
+): Promise<Buffer> {
+  const { userAgent, ...metrics } = opts.viewport
+  const prepare: PreparePage = async (b, sessionId) => {
+    if (userAgent) await b.send('Emulation.setUserAgentOverride', { userAgent }, sessionId)
+    if (metrics.mobile) {
+      await b.send(
+        'Emulation.setTouchEmulationEnabled',
+        { enabled: true, maxTouchPoints: 5 },
+        sessionId
+      )
+    }
+    if (opts.theme) {
+      await b.send('Emulation.setEmulatedMedia', buildEmulatedMediaParams(opts.theme), sessionId)
+    }
+  }
+  return withPage(
+    executable,
+    html,
+    opts,
+    metrics,
+    async (b, sessionId) => {
+      await evaluate(b, sessionId, SETTLE_EXPRESSION, true)
+      if (opts.waitMs) await new Promise((r) => setTimeout(r, opts.waitMs))
+      const page = (await evaluate<{ vw: number; vh: number; w: number; h: number }>(
+        b,
+        sessionId,
+        PAGE_SIZE_EXPRESSION
+      )) ?? { vw: metrics.width, vh: metrics.height, w: metrics.width, h: metrics.height }
+      // Layout px → screen px. The viewport capture is the screen exactly: `innerHeight`
+      // of a scaled layout is truncated, so its height comes from the screen's.
+      const zoom = metrics.width / page.vw
+      const { data } = await b.sendLong<{ data: string }>(
+        'Page.captureScreenshot',
+        {
+          format: 'png',
+          clip: {
+            x: 0,
+            y: 0,
+            width: opts.fullPage ? page.w : page.vw,
+            height: opts.fullPage ? page.h : metrics.height / zoom,
+            scale: zoom
+          },
+          captureBeyondViewport: opts.fullPage
+        },
+        sessionId
+      )
+      return Buffer.from(data, 'base64')
+    },
+    prepare
+  )
 }

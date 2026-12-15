@@ -652,6 +652,8 @@ run_harness packages/apps/cli/src/export/export-artifact.test.ts
 run_harness packages/apps/cli/src/export/render.integration.test.ts
 run_harness packages/apps/cli/src/export/render.test.ts
 run_harness packages/apps/cli/src/export/signal-cleanup.test.ts
+run_harness packages/apps/cli/src/export/screenshot-artifact.test.ts
+run_harness packages/apps/cli/src/export/screenshot.integration.test.ts
 run_harness packages/apps/cli/src/save-file.test.ts
 # Artifacts data-root: SLAYZONE_ROOT-derived <ROOT>, flat (retired DB_DIR ignored).
 run_harness packages/apps/api/src/http/rest-api/artifacts/data-root.test.ts

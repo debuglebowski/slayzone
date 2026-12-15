@@ -561,6 +561,18 @@ Download artifacts in various formats. Default type is \`raw\` (original file).
 
 \`pdf\`, \`png\` and \`html\` are rendered on the machine running \`slay\` (from the hub's copy of the artifact). \`html\` needs nothing else. \`pdf\` and \`png\` use a local headless browser: \`--browser <path>\`, else an installed Chrome, Chromium, Edge or Brave, else Chromium from an earlier \`--install-browser\`. With none found the command exits 1; rerun with \`--install-browser\` (downloads headless Chromium, ~100 MB, once, into the user cache) or use \`--type html\`. \`--output\` defaults to the current directory with an auto-generated filename.
 
+## Screenshots (HTML artifacts)
+
+- \`slay tasks artifacts screenshot <artifactId> [--device <id>] [--screen <index|name>] [--landscape] [--width <px>] [--height <px>] [--scale <n>] [--full-page] [--theme light|dark] [--wait <ms>] [--output <path>] [--browser <path>] [--install-browser] [--json]\` — a PNG of an HTML artifact as the preview shows it on a device. Prints the file path.
+  - \`--device\`: a preview device id (default \`laptop\`, 1440×900): \`desktop-1080p\`, \`desktop-1440p\`, \`compact-laptop\`, \`laptop\`, \`ipad-mini\`, \`ipad-pro\`, \`iphone-se\`, \`iphone-15-pro\`, \`iphone-15-pro-max\`, \`pixel-7\`, \`iphone-duo\`, \`galaxy-z-fold-5\`, \`surface-duo\`. Brings the device's size, pixel ratio, user agent and touch. \`--screen\` picks a foldable's screen
+  - \`--width\` / \`--height\` (CSS px) and \`--scale\` (pixel ratio) override the device's
+  - \`--full-page\`: the whole page, not just the viewport (the viewport keeps its size, so \`100vh\` is not stretched)
+  - \`--theme\`: force \`prefers-color-scheme\`; without it the machine's appearance applies
+  - \`--wait <ms>\`: extra settle time for animations or late rendering
+  - \`<slay-artifact-controls>\` are hidden, as on the preview's screen
+  - Rendered on the machine running \`slay\` by the same local headless browser as \`download --type pdf|png\` (\`--browser\` / \`--install-browser\` as there). The page is not served from the artifact's folder: a relative URL in it does not load
+  - Read the PNG back (e.g. your image-reading tool) to check a design
+
 ## Piping examples
 
 \`\`\`bash
@@ -580,7 +592,7 @@ Views (the user's workspaces in the sidebar: Tasks board, Activity …) own arti
 - \`slay views artifacts mkdir <name> --view <view> [--parent <id>] [--json]\`
 - \`slay views artifacts search <query> --view <view> [...]\` — same options as for a task, scoped to the view.
 - \`slay views artifacts download --type zip --view <view>\` — the view's artifacts as a ZIP.
-- Every artifact-id command works on a view's artifacts exactly as on a task's: \`read\`, \`write\`, \`append\`, \`update\`, \`delete\`, \`path\`, \`mv\`, \`rmdir\`, \`mvdir\`, \`download\`, \`versions …\` (as \`slay views artifacts <cmd>\` or \`slay tasks artifacts <cmd>\`).
+- Every artifact-id command works on a view's artifacts exactly as on a task's: \`read\`, \`write\`, \`append\`, \`update\`, \`delete\`, \`path\`, \`mv\`, \`rmdir\`, \`mvdir\`, \`download\`, \`screenshot\`, \`versions …\` (as \`slay views artifacts <cmd>\` or \`slay tasks artifacts <cmd>\`).
 - \`--task\` / \`$SLAYZONE_TASK_ID\` never apply to a view: name it with \`--view\`. \`--all-tasks\` searches tasks only. \`move-to-task\`, \`link\` and \`unlink\` are for tasks.
 - Deleting a view in the app deletes its artifacts for good.
 

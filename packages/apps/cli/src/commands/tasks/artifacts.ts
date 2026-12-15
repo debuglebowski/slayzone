@@ -27,6 +27,7 @@ import {
 } from '../../api'
 import { cliAuthor, resolveId } from './_shared'
 import type { ArtifactExportFormat } from '@slayzone/task-artifacts/export-html'
+import { PREVIEW_DEVICES } from '@slayzone/platform/preview-devices'
 import { planTaskDownload, safeFileName } from '@slayzone/task-artifacts/download-plan'
 import { saveNew, saveReplacing, type WriteBody } from '../../save-file'
 
@@ -1252,6 +1253,102 @@ or Brave, else Chromium from an earlier --install-browser (kept in the user cach
 
       if (opts.json) {
         console.log(JSON.stringify({ path: outputPath, type: opts.type, artifactId: artifact.id }))
+      } else {
+        console.log(outputPath)
+      }
+    })
+
+  // slay tasks artifacts screenshot <artifactId>
+  cmd
+    .command('screenshot <artifactId>')
+    .description('Screenshot an HTML artifact as the preview shows it on a device (PNG)')
+    .option(
+      '--output <path>',
+      'Output file path, replaced if it exists (default: ./<name>.png, numbered "<name> (2).png" if taken)'
+    )
+    .option('--device <id>', 'Preview device (default: laptop, 1440×900); see the list below')
+    .option('--screen <index|name>', "A foldable's screen (default: its first)")
+    .option('--landscape', 'Rotate the device')
+    .option('--width <px>', 'Viewport width in CSS px (overrides the device)', Number)
+    .option('--height <px>', 'Viewport height in CSS px (overrides the device)', Number)
+    .option('--scale <n>', "Pixel ratio (default: the device's)", Number)
+    .option('--full-page', 'Capture the whole page, not just the viewport')
+    .option('--theme <theme>', 'Force the color scheme: light or dark')
+    .option('--wait <ms>', 'Extra time to let the page settle before the capture', Number)
+    .option('--browser <path>', 'Chrome/Chromium/Edge executable to render with')
+    .option(
+      '--install-browser',
+      'If no browser is found, download headless Chromium (~100 MB, once)'
+    )
+    .option('--json', 'Output as JSON')
+    .addHelpText(
+      'after',
+      () => `
+Devices: ${PREVIEW_DEVICES.map((d) => d.id).join(', ')}
+
+Rendered on this machine by a local headless browser (as download --type pdf|png):
+--browser <path>, else an installed Chrome, Chromium, Edge or Brave, else Chromium from
+an earlier --install-browser. The page is the artifact as written, with its
+<slay-artifact-controls> hidden. It is not served from the artifact's folder, so a
+relative URL in it (an image next to the artifact) does not load.
+`
+    )
+    .action(async (artifactId: string, opts) => {
+      if (opts.theme !== undefined && opts.theme !== 'light' && opts.theme !== 'dark') {
+        console.error(`Invalid theme "${opts.theme}". Valid themes: light, dark`)
+        process.exit(1)
+      }
+      if (
+        opts.wait !== undefined &&
+        !(Number.isInteger(opts.wait) && opts.wait >= 0 && opts.wait <= 60_000)
+      ) {
+        console.error('--wait must be a whole number of ms from 0 to 60000.')
+        process.exit(1)
+      }
+      const { data: artifact } = await apiGet<{ ok: true; data: ArtifactRow }>(
+        `/api/artifacts/${encodeURIComponent(artifactId)}`
+      )
+      const mode = getEffectiveRenderMode(artifact.title, artifact.render_mode as RenderMode | null)
+      const { body } = await apiGetStream(
+        `/api/artifacts/${encodeURIComponent(artifact.id)}/content`
+      )
+      const content = Buffer.from(await new Response(body).arrayBuffer()).toString('utf8')
+
+      // Loaded on demand, like the export path: other commands pay nothing for it.
+      const { screenshotArtifact } = await import('../../export/screenshot-artifact')
+      const { exportBaseName } = await import('../../export/export-artifact')
+      let bytes: Buffer
+      try {
+        bytes = await screenshotArtifact({
+          content,
+          mode,
+          title: artifact.title,
+          device: opts.device,
+          screen: opts.screen,
+          landscape: opts.landscape === true,
+          width: opts.width,
+          height: opts.height,
+          scale: opts.scale,
+          fullPage: opts.fullPage === true,
+          theme: opts.theme ?? null,
+          waitMs: opts.wait,
+          browser: opts.browser,
+          installBrowser: opts.installBrowser === true
+        })
+      } catch (err) {
+        console.error((err as Error).message)
+        process.exit(1)
+      }
+
+      const outputPath = await saveDownload(
+        opts.output,
+        safeFileName(`${exportBaseName(artifact.title)}.png`, `${artifact.id}.png`),
+        (out) => pipeline(Readable.from([bytes]), out)
+      )
+      if (opts.json) {
+        console.log(
+          JSON.stringify({ path: outputPath, type: 'screenshot', artifactId: artifact.id })
+        )
       } else {
         console.log(outputPath)
       }

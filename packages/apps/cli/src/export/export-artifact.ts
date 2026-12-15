@@ -84,7 +84,15 @@ export function noBrowserMessage(type: 'pdf' | 'png'): string {
   )
 }
 
-async function resolveBrowser(input: ExportInput, deps: ExportDeps): Promise<string> {
+/**
+ * The browser a render uses: `--browser`, else one found, else (with
+ * `--install-browser`) one downloaded; with none, `ExportError(noBrowser)`.
+ */
+export async function resolveBrowser(
+  input: { browser?: string; installBrowser?: boolean },
+  deps: Pick<ExportDeps, 'findBrowser' | 'isExecutable' | 'installBrowser'>,
+  noBrowser: string
+): Promise<string> {
   if (input.browser) {
     if (!deps.isExecutable(input.browser)) {
       throw new ExportError(`Browser not found or not executable: ${input.browser}`)
@@ -93,7 +101,7 @@ async function resolveBrowser(input: ExportInput, deps: ExportDeps): Promise<str
   }
   const found = deps.findBrowser()
   if (found) return found
-  if (!input.installBrowser) throw new ExportError(noBrowserMessage(input.type as 'pdf' | 'png'))
+  if (!input.installBrowser) throw new ExportError(noBrowser)
   return deps.installBrowser()
 }
 
@@ -118,7 +126,7 @@ export async function exportArtifact(
       : buildPngHtml(content, mode, title, mermaidJs)
   if (html === null) throw new ExportError(`Cannot export "${title}" (${mode}) as ${type}.`)
 
-  const browser = await resolveBrowser(input, deps)
+  const browser = await resolveBrowser(input, deps, noBrowserMessage(type as 'pdf' | 'png'))
   const opts: RenderOptions = { waitReady: needsReadyWait(mode), warn: deps.log }
   return type === 'pdf' ? deps.renderPdf(browser, html, opts) : deps.renderPng(browser, html, opts)
 }

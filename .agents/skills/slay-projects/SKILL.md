@@ -35,3 +35,11 @@ Project names are resolved via case-insensitive substring matching — `slay tas
 Destination `--hub` is an app-connected hub's ID or exact label. To choose a source hub, put the root option first: `slay --hub <source> tasks copy … --hub <destination>`.
 Same-hub operations execute through REST. Cross-hub operations queue durably on the source; a running app connected to both hubs resolves the destination and drives the existing transfer engine. Commands wait for completion by default; `--no-wait` returns the journal ID. A queued command waits for an app to connect.
 Copies assign new project/task/tab/artifact IDs, carry subtasks and files, remap internal blockers, and drop blockers outside the copied set. Chats start fresh; originals keep their sessions and remain writable. Integration-linked projects/tasks must be unlinked first. Existing Duplicate task behavior stays available in the UI.
+
+## Default agent
+
+The agent a new task starts with when none is chosen (task create, CLI, automations, imports, subtasks, Slack). One agent, or `random`: each new task gets one agent of a pool, picked with equal odds when it is created and stored on the task (it never changes later). A project may set its own; else the hub's applies.
+
+- `slay settings default-agent get [--project <name|id>] [--json]` — show it (with `--project`: the value that applies there, and whether it is the project's own).
+- `slay settings default-agent set <agent|random> [--pool <id,id,…>] [--project <name|id>] [--json]` — set it. Agent ids: `claude-code`, `claude-chat`, `codex`, `codex-chat`, `gemini`, … (unknown ids are refused). `random` needs `--pool` with at least one agent. Without `--project`: the hub's (needs a hub admin).
+- `slay settings default-agent reset --project <name|id>` — drop the project's own value; it takes the hub's again.

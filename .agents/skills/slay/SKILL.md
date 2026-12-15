@@ -34,7 +34,7 @@ To mention a task in a chat message, write `task:<id>` (e.g. `task:1a2b3c4d`, in
 | slay-browser | `slay tasks browser` | Control the task browser panel |
 | slay-artifacts | `slay tasks artifacts`, `slay views` | Manage files and folders of tasks and of views (e.g. a daily brief) |
 | slay-automations | `slay automations` | Event-driven and cron automations |
-| slay-projects | `slay projects` | Project CRUD |
+| slay-projects | `slay projects`, `slay settings` | Project CRUD; default agent setting |
 | slay-processes | `slay processes` | Inspect and control running processes |
 | slay-pty | `slay pty` | Interact with PTY terminal sessions |
 | slay-chat | `slay chat`, `slay agent` | Drive chat-mode agents; one surface for any task's main agent |
