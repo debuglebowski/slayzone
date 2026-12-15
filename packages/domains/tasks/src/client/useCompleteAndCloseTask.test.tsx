@@ -37,7 +37,7 @@ const confirmTaskCompletion = vi.fn(async () => ({
   proceed: true,
   afterComplete: completeSubtasks
 }))
-vi.mock('@slayzone/task/client', () => ({ confirmTaskCompletion }))
+vi.mock('@slayzone/task/client', () => ({ confirmTaskCompletion, isLinkable: () => false }))
 
 const { useCompleteAndCloseTask } = await import('./useCompleteAndCloseTask')
 const { useCloseTaskTab } = await import('./useCloseTaskTab')
@@ -135,7 +135,7 @@ describe('useCompleteAndCloseTask (⌘⇧D)', () => {
     await act(() => complete('t1'))
 
     expect(confirmTaskCompletion).toHaveBeenCalledWith(
-      [{ taskId: 't1', status: DONE, title: 'T', columns: null }],
+      [{ taskId: 't1', status: DONE, title: 'T', columns: null, linkable: false }],
       { closesTab: true }
     )
     expect(completeSubtasks).toHaveBeenCalledOnce()

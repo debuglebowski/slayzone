@@ -280,6 +280,7 @@ export const gitOpsContract = {
 /** Ops that are steps of a composite procedure, not procedures themselves. */
 export const GIT_INTERNAL_OPS: ReadonlySet<string> = new Set([
   'getCommitsSincePage',
+  'getWorktreeLossReport',
   'ensureBranchPushed',
   'addWorktree',
   'initSubmodules',

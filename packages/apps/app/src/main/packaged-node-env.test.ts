@@ -51,7 +51,12 @@ describe('packaged NODE_ENV', () => {
     expect(pkg.main).toBe('./out/main/bootstrap.js')
 
     const bootstrap = readFileSync(new URL('./bootstrap.ts', import.meta.url), 'utf8')
-    expect(bootstrap.match(/^import .+$/gm)).toEqual(["import './packaged-node-env'"])
-    expect(bootstrap).toMatch(/^await import\('\.\/index'\)$/m)
+    expect(bootstrap.match(/^import .+$/gm)).toEqual([
+      "import './packaged-node-env'",
+      "import { configureOnePasswordTestProfile } from './one-password-pilot-profile'"
+    ])
+    expect(bootstrap).toMatch(
+      /^configureOnePasswordTestProfile\(\)\s+await import\('\.\/index'\)$/m
+    )
   })
 })

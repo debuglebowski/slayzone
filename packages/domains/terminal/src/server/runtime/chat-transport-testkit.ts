@@ -31,9 +31,8 @@ export interface FakeChild {
   /** Answer the host's control requests of `subtype` (default: success `{}`). */
   answer(subtype: string, fn: (request: Record<string, unknown>) => ControlAnswer): void
   /**
-   * Subtypes of the host's control requests, in order — without the
-   * `initialize` the Claude driver writes at every spawn (session setup, not
-   * something the conversation did; `controlRequests('initialize')` has it).
+   * Conversation controls in order. The driver's startup probes (initialize and
+   * get_settings) are available separately through controlRequests(subtype).
    */
   controlSubtypes(): string[]
   controlRequests(subtype: string): Array<Record<string, unknown>>
@@ -131,7 +130,7 @@ export function fakeChild(opts: { exitOnKill?: boolean } = {}): FakeChild {
     controlSubtypes: () =>
       controls()
         .map((r) => String(r.subtype))
-        .filter((t) => t !== 'initialize'),
+        .filter((t) => t !== 'initialize' && t !== 'get_settings'),
     controlRequests: (subtype) => controls().filter((r) => r.subtype === subtype),
     written: (pred) => {
       const seen = stdin.find(pred)

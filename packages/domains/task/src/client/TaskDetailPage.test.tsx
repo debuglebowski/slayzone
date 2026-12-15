@@ -38,15 +38,17 @@ vi.mock('@slayzone/terminal', () => ({
 }))
 
 vi.mock('@slayzone/tabs-state', () => ({
-  // Only the header-layout slice the page selects from is provided.
+  // The page checks open tabs for temporary agents and reads the header layout.
   useTabStore: (
     selector: (s: {
+      tabs: Array<{ type: string; taskId?: string }>
       taskHeaderPanelMode: string
       taskHeaderPanelAlign: string
       taskHeaderTitleAlign: string
     }) => unknown
   ) =>
     selector({
+      tabs: [],
       taskHeaderPanelMode: 'tabs',
       taskHeaderPanelAlign: 'right',
       taskHeaderTitleAlign: 'left'
