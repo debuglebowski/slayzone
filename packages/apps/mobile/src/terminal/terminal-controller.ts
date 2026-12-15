@@ -17,6 +17,7 @@ import {
   attachDirectPty,
   createOrderedPtyWriter,
   directCallFailure,
+  raceDirectRead,
   readDirectPtyBuffer,
   newDirectWriteId,
   withDirectDeadline,
@@ -24,7 +25,7 @@ import {
 } from '@slayzone/transport/client'
 import type { HubClient } from '../hub-board'
 import { createDomSink, type DomTerminal } from './dom-sink'
-import { type FeedClient, type FeedStatus, TerminalFeed } from './terminal-feed'
+import { type AttachResult, type FeedClient, type FeedStatus, TerminalFeed } from './terminal-feed'
 
 /** A direct write the computer answered `false` to (see `write`). */
 const NOT_TAKEN = Symbol('not-taken')
@@ -50,15 +51,20 @@ export class TerminalController {
     schedule: (run: () => void) => void = (run) => requestAnimationFrame(run)
   ) {
     const feedClient: FeedClient = {
-      attach: (sid, afterSeq) =>
-        this.viaDirect(
-          async (d) => ({
-            ...(await attachDirectPty(d, sid, afterSeq)),
+      attach: (sid, afterSeq) => {
+        const d = this.direct
+        const input = { sessionId: sid, afterSeq }
+        if (!d) return client.pty.attach.query(input)
+        return raceDirectRead<AttachResult>({
+          direct: async (signal) => ({
+            ...(await attachDirectPty(d, sid, afterSeq, signal)),
             state: null
           }),
-          () => client.pty.attach.query({ sessionId: sid, afterSeq }),
-          false
-        ),
+          relay: (signal) => client.pty.attach.query(input, { signal }),
+          canUseRelay: (answer) => answer.exists && !answer.unavailable,
+          onDirectError: (error) => this.handleDirectFailure(d, error)
+        })
+      },
       bufferSince: (sid, afterSeq) =>
         this.viaDirect(
           (d) => readDirectPtyBuffer(d, sid, afterSeq),
@@ -77,6 +83,15 @@ export class TerminalController {
   setDirect(direct: DirectLease['client'] | null, lost: () => void = () => undefined): void {
     this.direct = direct
     this.directLost = lost
+  }
+
+  private handleDirectFailure(d: DirectLease['client'], error: unknown): void {
+    const why = directCallFailure(error)
+    if (why === 'answered') throw error
+    if (why === 'transport' && this.direct === d) {
+      this.direct = null
+      this.directLost()
+    }
   }
 
   /**
@@ -98,12 +113,7 @@ export class TerminalController {
       try {
         return await (deadline ? withDirectDeadline(direct(d)) : direct(d))
       } catch (err) {
-        const why = directCallFailure(err)
-        if (why === 'answered') throw err
-        if (why === 'transport' && this.direct === d) {
-          this.direct = null
-          this.directLost()
-        }
+        this.handleDirectFailure(d, err)
       }
     }
     return hub()

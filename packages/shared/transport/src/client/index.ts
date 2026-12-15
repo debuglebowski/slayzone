@@ -49,6 +49,7 @@ export {
   readDirectPtyBuffer,
   DIRECT_CALL_DEADLINE_MS,
   directCallFailure,
+  raceDirectRead,
   newDirectWriteId,
   withDirectDeadline,
   createOrderedPtyWriter,

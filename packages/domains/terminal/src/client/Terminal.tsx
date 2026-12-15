@@ -41,6 +41,7 @@ import type { WebLinkProvider } from './web-link-provider'
 import { unregisterTestTerminalLinks } from './xterm-init'
 import { initTerminalSession, type TerminalInitOptions } from './terminal-session-init'
 import { watchTerminalFocusLoss } from './terminal-focus-watch'
+import { reportTaskOpenAfterPaint } from '../shared/chat-open-timing'
 import { taskIdFromSessionId } from './session-id'
 import { installTerminalFileInput } from './terminal-file-input'
 import { correctAtlas } from './webgl-loader'
@@ -1340,6 +1341,18 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
 
   const isLoading =
     !initError && (isInitializing || isReplaying || isResuming || ptyState === 'starting')
+
+  const terminalReady =
+    isActive &&
+    !isLoading &&
+    !computerOffline &&
+    !initError &&
+    ptyState !== 'dead' &&
+    ptyState !== 'error'
+  useEffect(() => {
+    if (!terminalReady || !terminalRef.current) return
+    return reportTaskOpenAfterPaint(trpcClient, sessionId, 'terminal')
+  }, [terminalReady, trpcClient, sessionId])
 
   const handleSearchClose = useCallback(() => {
     setSearchOpen(false)

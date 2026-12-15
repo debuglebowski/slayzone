@@ -56,6 +56,7 @@ export {
   DIRECT_CALL_DEADLINE_MS,
   DirectDeadlineError,
   directCallFailure,
+  raceDirectRead,
   newDirectWriteId,
   withDirectDeadline
 } from './direct-call'

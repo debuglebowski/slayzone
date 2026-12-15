@@ -907,6 +907,7 @@ export const SCOPE_POLICY: Record<string, ProcedureScope> = {
   'task.deleteConversation': 'tasks',
   'task.deleteMany': 'tasks',
   'task.get': 'tasks',
+  'task.openDetails': 'tasks',
   'task.paths': 'tasks',
   'task.getAll': 'tasks',
   'task.getAllBlockedTaskIds': 'tasks',

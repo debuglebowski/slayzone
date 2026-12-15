@@ -85,6 +85,29 @@ describe('useChatSession', () => {
     expect(heard).toEqual(['the reply'])
   })
 
+  it('renders the replay included with hydrate without requesting it again', async () => {
+    const hub = fakeHub({ tabId: target.tabId, taskId: target.taskId })
+    hub.on('chat.hydrate', () => ({
+      initialHistory: {
+        opened: { kind: 'full', replayRequired: true },
+        replay: {
+          events: [{ seq: 0, event: { kind: 'user-message', id: 'u1', text: 'earlier' } }],
+          hasMore: false,
+          live: { afterSeq: 0, liveSeq: 0, events: [] }
+        }
+      }
+    }))
+    const { wrapper } = trpcTest(hub.backend)
+    const { result } = await renderHook(() => useChatSession(target), { wrapper })
+    await waitFor(() => expect(result.current.hydrating).toBe(false))
+    expect(hub.callsTo('chat.hydrate')[0]).toMatchObject({
+      timelineVersion: expect.stringContaining('+packed-open')
+    })
+    expect(hub.callsTo('chat.openTimeline')).toHaveLength(0)
+    expect(hub.callsTo('chat.getReplay')).toHaveLength(0)
+    expect(result.current.state.timeline.map((i) => i?.kind)).toEqual(['user-text'])
+  })
+
   it('loads the history after its subscription started, hydrating first', async () => {
     const hub = fakeHub({ tabId: target.tabId, taskId: target.taskId })
     const order: string[] = []
@@ -256,6 +279,7 @@ describe('useChatSession', () => {
     mockDirect.lease = {
       client: {
         chat: {
+          openTimeline: { query: async () => ({ kind: 'full', replayRequired: true }) },
           getReplay: {
             query: async (input: { afterSeq: number }) => {
               calls.push(`replay ${input.afterSeq}`)

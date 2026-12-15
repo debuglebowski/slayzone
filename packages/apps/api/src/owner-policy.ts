@@ -357,19 +357,40 @@ const BOARD_FIELDS: Record<string, OutputFilter> = {
   archivedExcluded: async (d) => d
 }
 
+const filterFields =
+  (fields: Record<string, OutputFilter>): OutputFilter =>
+  async (data, scope) => {
+    if (!isRecord(data)) return data
+    const out: Record<string, unknown> = {}
+    for (const [key, cut] of Object.entries(fields)) {
+      if (key in data) out[key] = await cut(data[key], scope)
+    }
+    return out
+  }
+
 /** `task.loadBoardData` / `task.loadBoardRows`: the board (or a few of its rows),
  *  cut to the caller's projects. Fails closed: a field not in {@link BOARD_FIELDS}
  *  is dropped, so a new one (as `taskColumns` once was) cannot pass every row
  *  through uncut. */
-const board: OutputFilter = async (data, scope) => {
-  if (!isRecord(data)) return data
-  const out: Record<string, unknown> = {}
-  for (const [k, v] of Object.entries(data)) {
-    const cut = BOARD_FIELDS[k]
-    if (cut) out[k] = await cut(v, scope)
+const board = filterFields(BOARD_FIELDS)
+
+const visibleRow =
+  (kind: ResourceKind): OutputFilter =>
+  async (data, scope) => {
+    const resource = isRecord(data) ? res(kind, data.id) : null
+    return resource && (await scope.allows(resource)) ? data : null
   }
-  return out
-}
+
+const taskOpenDetails = filterFields({
+  // The input gate already checks the requested task. Its assigned tags use the
+  // same access rule as tags.getForTask, including on an individually shared task.
+  task: SCOPED_IN_HANDLER,
+  taskTags: SCOPED_IN_HANDLER,
+  project: visibleRow('project'),
+  tags: BOARD_FIELDS.tags,
+  parentTask: visibleRow('task'),
+  subTasks: BOARD_FIELDS.tasks
+})
 
 /** `loadBoardRows`' `nextTaskIds`: a row's successor is the next row of the WHOLE
  *  board, which may be another owner's task. An entry stays only when both its
@@ -1591,6 +1612,7 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
   'task.getSiblingBrowserUrl': checked(project('projectId')),
   'task.getDeleted': then(checked(project('projectId')), taskRows),
   'task.get': checked(task('id')),
+  'task.openDetails': then(checked(task('id')), taskOpenDetails),
   'task.paths': checked(taskRunner('taskIds[]')),
   'task.testRecordPendingSpawn': checked(taskRunner('taskId')),
   'task.create': checked(project('projectId'), task('parentId'), template('templateId')),

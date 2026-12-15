@@ -796,6 +796,7 @@ export const TRPC_ADMIN_POLICY: Record<string, AccessClass> = {
   'task.deleteConversation': 'user',
   'task.deleteMany': 'user',
   'task.get': 'user',
+  'task.openDetails': 'user',
   'task.movePreview': 'user',
   'task.computerMovePreview': 'user',
   'task.computerMove': 'user',

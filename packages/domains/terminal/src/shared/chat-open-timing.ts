@@ -88,6 +88,62 @@ export function reportChatOpenTiming(
   }
 }
 
+export interface TaskOpenTiming {
+  taskId: string
+  source: string
+  start: number
+  visible: number
+  details: number
+}
+
+// Only the requested main session can finish its task's trace. Hidden tabs and
+// later remounts must not count as multi-second opens.
+const pendingOpens = new Map<string, TaskOpenTiming>()
+
+export function traceTaskDetails(sessionId: string, timing: TaskOpenTiming): () => void {
+  const trace = { ...timing }
+  pendingOpens.set(sessionId, trace)
+  return () => {
+    if (pendingOpens.get(sessionId) === trace) pendingOpens.delete(sessionId)
+  }
+}
+
+export function reportTaskOpenAfterPaint(
+  client: ChatOpenTimingClient,
+  sessionId: string,
+  panel: 'chat' | 'terminal'
+): (() => void) | undefined {
+  const trace = pendingOpens.get(sessionId)
+  if (!trace) return
+  return afterNextPaint(() => {
+    if (pendingOpens.get(sessionId) !== trace) return
+    pendingOpens.delete(sessionId)
+    const { taskId, source, start, visible, details } = trace
+    const end = performance.now()
+    if (end - start > 60_000) return
+    try {
+      performance.measure(`sz:taskOpen:${source}:${panel}`, { start, end })
+      recordClientEvent(client, {
+        event: 'renderer.task.open_timing',
+        level: 'info',
+        message: 'task open timing',
+        taskId,
+        sessionId,
+        payload: {
+          remote: source.startsWith('remote:'),
+          cold: source.endsWith(':cold'),
+          chat: panel === 'chat',
+          visibleMs: Math.round(visible - start),
+          detailsMs: Math.round(details - start),
+          usableMs: Math.round(end - start)
+        }
+      })
+    } catch {
+      /* diagnostics never escalate */
+    }
+  })
+}
+
 /** `cb` after the next painted frame (two animation frames; a timer where there are none). */
 export function afterNextPaint(cb: () => void): () => void {
   if (typeof requestAnimationFrame !== 'function') {

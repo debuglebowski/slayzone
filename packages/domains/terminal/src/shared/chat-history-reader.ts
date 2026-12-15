@@ -10,7 +10,12 @@
  * older rows load on demand, a page budget per answer. Otherwise (no usable
  * projection, another reducer version) from event pages, folded one at a time.
  */
-import type { AgentEvent, ChatEventPage, ChatHistoryPageEvent } from '@slayzone/terminal-contracts'
+import type {
+  AgentEvent,
+  ChatEventPage,
+  ChatHistoryPageEvent,
+  ChatTimelineFullOpen
+} from '@slayzone/terminal-contracts'
 import { initialState, reducer, type ChatTimelineState, type TimelineItem } from './chat-timeline'
 import { decodeTimelineState, TIMELINE_PROJECTION_VERSION } from './chat-timeline-checkpoint'
 import { transcriptRows, type ChatTranscriptRow } from './chat-transcript'
@@ -28,7 +33,7 @@ export type ChatHistoryOpen =
       }
       events: ChatHistoryPageEvent[]
     }
-  | { kind: 'full' }
+  | ChatTimelineFullOpen
 
 /** What `timelinePages` answers (`TimelinePagesResult`). */
 export type ChatHistoryPages =

@@ -337,7 +337,28 @@ describe('startDirectPtyLink', () => {
     expect(order).toEqual(['hub:a', 'hub:b'])
   })
 
-  it('a direct attach that never answers falls back to the hub at its deadline, and drops the lease', async () => {
+  it.each([{ exists: false }, { exists: true, unavailable: 'computer-offline' }])(
+    'an incomplete hub attach (%j) cannot displace the direct session',
+    async (answer) => {
+      const l = fakeLease()
+      const attached =
+        Promise.withResolvers<Awaited<ReturnType<typeof l.lease.client.pty.attach.query>>>()
+      const ready = await l.lease.client.pty.attach.query()
+      l.lease.client.pty.attach.query = () => attached.promise
+      setup([l])
+      await flush()
+      vi.useFakeTimers()
+      const relay = vi.fn(async () => ({ ...answer, state: null, buffer: null }))
+      const hub = { pty: { attach: { query: relay }, getState: { query: async () => 'idle' } } }
+      const result = attachPty(hub as never, 's1', -1)
+      await vi.advanceTimersByTimeAsync(160)
+      expect(relay).toHaveBeenCalledOnce()
+      attached.resolve(ready)
+      await expect(result).resolves.toMatchObject({ exists: true, buffer: { currentSeq: 6 } })
+    }
+  )
+
+  it('a stalled direct attach races the hub at 150ms and keeps the lease', async () => {
     const l = fakeLease()
     ;(l.lease.client.pty.attach as { query: unknown }).query = () => new Promise(() => undefined)
     setup([l])
@@ -357,10 +378,12 @@ describe('startDirectPtyLink', () => {
         getBufferSince: { query: async () => null }
       }
     }
+    const relay = vi.spyOn(hub.pty.attach, 'query')
     const attached = attachPty(hub as never, 's1', -1)
-    await vi.advanceTimersByTimeAsync(DIRECT_WRITE_DEADLINE_MS + 1)
+    await vi.advanceTimersByTimeAsync(150)
+    expect(relay).toHaveBeenCalledOnce()
     expect(await attached).toMatchObject({ exists: true, buffer: { currentSeq: 6 } })
-    expect(directPtyFor('s1')).toBeNull()
+    expect(directPtyFor('s1')).toBe(l.lease.client)
   })
 
   it('every write gets its own id', async () => {

@@ -65,6 +65,7 @@ const trpcClientMock = {
 // Second hub's client — a distinct mock so a hub-routed fetch is observable.
 const remoteHubClientMock = {
   task: {
+    openDetails: { query: vi.fn() },
     get: { query: vi.fn() },
     getSubTasks: { query: vi.fn() },
     getAll: { query: vi.fn() },
@@ -80,7 +81,7 @@ const remoteHubClientMock = {
 // The domain's typed view (`./trpc`) re-exports the runtime; point it at this mock.
 vi.mock('./trpc', async () => await import('@slayzone/transport/client'))
 vi.mock('@slayzone/transport/client', () => ({
-  hubAllows: vi.fn(async () => true),
+  hubHasFeature: vi.fn(async () => false),
   getTrpcClient: () => trpcClientMock,
   getHubClient: (id: string) =>
     id === 'remote-b' ? { id, url: '', client: remoteHubClientMock, wsClient: {} } : null
@@ -91,13 +92,13 @@ const {
   buildTaskDetailSnapshot,
   isTaskDetailTimeoutError,
   TASK_DETAIL_FETCH_TIMEOUT_MS,
-  PATH_PROBE_TIMEOUT_MS
+  loadSiblingBrowserTabs
 } = await import('./taskDetailCache')
-const { hubAllows } = await import('@slayzone/transport/client')
+const { hubHasFeature } = await import('@slayzone/transport/client')
 
 beforeEach(() => {
   vi.clearAllMocks()
-  vi.mocked(hubAllows).mockResolvedValue(true)
+  vi.mocked(hubHasFeature).mockResolvedValue(false)
   trpcClientMock.task.get.query.mockResolvedValue(makeTask())
   trpcClientMock.task.getSubTasks.query.mockResolvedValue([])
   trpcClientMock.task.getAll.query.mockResolvedValue([])
@@ -126,14 +127,6 @@ describe('fetchTaskDetail', () => {
   it('preserves unexpected task lookup failures', async () => {
     trpcClientMock.task.get.query.mockRejectedValue(new Error('hub unavailable'))
     await expect(fetchTaskDetail('task-1')).rejects.toThrow('hub unavailable')
-  })
-
-  it('skips workspace probes refused by the selected hub', async () => {
-    vi.mocked(hubAllows).mockResolvedValue(false)
-    const result = await fetchTaskDetail('task-1')
-    expect(result!.projectPathMissing).toBe(false)
-    expect(hubAllows).toHaveBeenCalledWith(trpcClientMock, 'workspace.pathExists')
-    expect(trpcClientMock.workspace.pathExists.query).not.toHaveBeenCalled()
   })
 
   it('keeps a task visible when its parent is inaccessible', async () => {
@@ -168,36 +161,13 @@ describe('fetchTaskDetail', () => {
     expect(result!.project).toBeNull()
   })
 
-  it('sets projectPathMissing when project path does not exist', async () => {
-    trpcClientMock.workspace.pathExists.query.mockResolvedValue({
-      exists: false,
-      reachable: true
-    })
-
-    const result = await fetchTaskDetail('task-1')
-    expect(result!.projectPathMissing).toBe(true)
-  })
-
-  // An offline computer means the question went unanswered. Reporting "missing"
-  // would send the user to fix a path that is very likely fine — the exact false
-  // alarm this routing exists to remove.
-  it('does not call the path missing when its computer could not be reached', async () => {
-    trpcClientMock.workspace.pathExists.query.mockResolvedValue({
-      exists: false,
-      reachable: false
-    })
-
-    const result = await fetchTaskDetail('task-1')
-    expect(result!.projectPathMissing).toBe(false)
-  })
-
-  // This runs inside the Suspense load — a throwing probe used to be able to
-  // reject the whole Task Detail page.
-  it('survives a probe that throws outright', async () => {
-    trpcClientMock.workspace.pathExists.query.mockRejectedValue(new Error('hub gone'))
-
-    const result = await fetchTaskDetail('task-1')
-    expect(result!.projectPathMissing).toBe(false)
+  it('uses the recorded placement status without probing the workspace', async () => {
+    trpcClientMock.projects.list.query.mockResolvedValue([
+      makeProject({ placements: [{ computer_id: 'c1', path: '/tmp/test', status: 'missing' }] })
+    ])
+    const detail = await fetchTaskDetail('task-1')
+    expect(detail?.projectPathMissing).toBe(true)
+    expect(trpcClientMock.workspace.pathExists.query).not.toHaveBeenCalled()
   })
 
   it('uses task browser_tabs when present', async () => {
@@ -218,8 +188,8 @@ describe('fetchTaskDetail', () => {
     trpcClientMock.task.get.query.mockResolvedValue(makeTask({ id: 'task-1', browser_tabs: null }))
     trpcClientMock.task.getSiblingBrowserUrl.query.mockResolvedValue({ url: 'http://example.com' })
 
-    const result = await fetchTaskDetail('task-1')
-    expect(result!.browserTabs.tabs[0].url).toBe('http://example.com')
+    const result = await loadSiblingBrowserTabs(trpcClientMock as never, 'proj-1', 'task-1')
+    expect(result.tabs[0].url).toBe('http://example.com')
     expect(trpcClientMock.task.getSiblingBrowserUrl.query).toHaveBeenCalledWith({
       projectId: 'proj-1',
       excludeTaskId: 'task-1'
@@ -246,8 +216,8 @@ describe('fetchTaskDetail', () => {
       })
     ])
 
-    const result = await fetchTaskDetail('task-1')
-    expect(result!.browserTabs.tabs[0].url).toBe('http://example.com')
+    const result = await loadSiblingBrowserTabs(trpcClientMock as never, 'proj-1', 'task-1')
+    expect(result.tabs[0].url).toBe('http://example.com')
     expect(trpcClientMock.task.getByProject.query).toHaveBeenCalledWith({ projectId: 'proj-1' })
     expect(trpcClientMock.task.getAll.query).not.toHaveBeenCalled()
   })
@@ -255,8 +225,8 @@ describe('fetchTaskDetail', () => {
   it('falls back to about:blank when no same-project tasks have URLs', async () => {
     trpcClientMock.task.get.query.mockResolvedValue(makeTask({ browser_tabs: null }))
 
-    const result = await fetchTaskDetail('task-1')
-    expect(result!.browserTabs.tabs[0].url).toBe('about:blank')
+    const result = await loadSiblingBrowserTabs(trpcClientMock as never, 'proj-1', 'task-1')
+    expect(result.tabs[0].url).toBe('about:blank')
     expect(trpcClientMock.task.getAll.query).not.toHaveBeenCalled()
   })
 
@@ -345,22 +315,61 @@ describe('fetchTaskDetail — hang timeout', () => {
     await assertion
   })
 
+  it('loads remote task details in one 60 ms hub round trip with workspace and browser unanswered', async () => {
+    vi.mocked(hubHasFeature).mockResolvedValue(true)
+    const hub = remoteHubClientMock
+    const task = makeTask({ parent_id: 'parent' })
+    const parentTask = makeTask({ id: 'parent' })
+    hub.task.openDetails.query.mockImplementation(
+      () =>
+        new Promise((resolve) =>
+          setTimeout(
+            () =>
+              resolve({
+                task,
+                parentTask,
+                project: makeProject(),
+                tags: [makeTag()],
+                taskTags: [makeTag()],
+                subTasks: []
+              }),
+            60
+          )
+        )
+    )
+    hub.task.get.query.mockResolvedValue(task)
+    hub.workspace.pathExists.query.mockReturnValue(new Promise(() => {}))
+    hub.task.getSiblingBrowserUrl.query.mockReturnValue(new Promise(() => {}))
+
+    const started = Date.now()
+    const result = vi.fn()
+    void fetchTaskDetail(task.id, 'remote-b').then(result)
+    await vi.advanceTimersByTimeAsync(60)
+
+    expect(result).toHaveBeenCalledWith(
+      expect.objectContaining({ task, parentTask, projectPathMissing: false })
+    )
+    expect(Date.now() - started).toBe(60)
+    expect(hub.task.openDetails.query).toHaveBeenCalledExactlyOnceWith({ id: task.id })
+    expect(hub.task.get.query).not.toHaveBeenCalled()
+    expect(hub.workspace.pathExists.query).not.toHaveBeenCalled()
+    expect(hub.task.getSiblingBrowserUrl.query).not.toHaveBeenCalled()
+  })
+
   it('other failures are not timeouts', () => {
     expect(isTaskDetailTimeoutError(new Error('hub unavailable'))).toBe(false)
     expect(isTaskDetailTimeoutError(null)).toBe(false)
   })
 
-  it('an unanswered path probe degrades to "not missing" instead of failing the load', async () => {
-    // The probe routes to the task's computer; the hub's own request deadline
-    // for it (30s) is longer than this whole load's, so a busy computer used to
-    // take every task tab down with it.
+  it('an older hub also opens the task without waiting for workspace or browser reads', async () => {
     trpcClientMock.workspace.pathExists.query.mockReturnValue(new Promise(() => {}))
+    trpcClientMock.task.getSiblingBrowserUrl.query.mockReturnValue(new Promise(() => {}))
 
     const result = fetchTaskDetail('task-1')
-    await vi.advanceTimersByTimeAsync(PATH_PROBE_TIMEOUT_MS)
-    const detail = await result
-    expect(detail!.projectPathMissing).toBe(false)
-    expect(PATH_PROBE_TIMEOUT_MS).toBeLessThan(TASK_DETAIL_FETCH_TIMEOUT_MS / 2)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(await result).toMatchObject({ task: { id: 'task-1' }, projectPathMissing: false })
+    expect(trpcClientMock.workspace.pathExists.query).not.toHaveBeenCalled()
+    expect(trpcClientMock.task.getSiblingBrowserUrl.query).not.toHaveBeenCalled()
   })
 
   it('does not wait the full timeout when the fetch settles quickly', async () => {
@@ -409,9 +418,10 @@ describe('buildTaskDetailSnapshot', () => {
       projectPathMissing: false
     })
 
-    const { taskTags: _fetchedOnly, ...comparable } = fetched!
-    expect(snapshot).toEqual(comparable)
-    expect(snapshot!.browserTabs.tabs[0].url).toBe('http://same.project')
+    const { taskTags: _fetchedOnly, browserTabs: pendingBrowser, ...comparable } = fetched!
+    expect(snapshot).toMatchObject(comparable)
+    expect(pendingBrowser).toBeUndefined()
+    expect(snapshot?.browserTabs?.tabs[0].url).toBe('http://same.project')
   })
 
   it('returns null for a task the caller does not hold', () => {

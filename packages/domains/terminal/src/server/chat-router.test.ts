@@ -91,9 +91,16 @@ describe('chat router', () => {
           mode: 'attacker',
           cwd: '/attacker',
           providerFlagsOverride: '--attacker',
-          ...(method === 'start' ? { reason: 'restore' as const } : {})
+          ...(method === 'start' ? { reason: 'restore' as const } : {}),
+          ...(method === 'hydrate' ? { timelineVersion: 'packed' } : {})
         })
-        expect(got).toEqual([{ ...resolved, ...(method === 'start' ? { reason: 'restore' } : {}) }])
+        expect(got).toEqual([
+          {
+            ...resolved,
+            ...(method === 'start' ? { reason: 'restore' } : {}),
+            ...(method === 'hydrate' ? { timelineVersion: 'packed' } : {})
+          }
+        ])
         setChatDeps({ ...getChatDeps(), resolveScopedLaunch: undefined })
         await expect(chatRouter.createCaller(scopedCtx)[method]({ ...resolved })).rejects.toThrow(
           'Scoped chat launch is unavailable'

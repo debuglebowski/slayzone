@@ -335,6 +335,25 @@ test('a burst of hydrates reads about one history page per event-loop turn in to
   expect(jsonByteLength(packed)).toBeLessThan(jsonByteLength(plain))
 })
 
+test('openTimeline distinguishes a required replay from an unsupported preview format', async () => {
+  transportHarness()
+  await mgr.hydrateSession(TAB_OPTS)
+  const { tabId } = TAB_OPTS
+  const version = toolPreviewVersion(TIMELINE_PROJECTION_VERSION, {
+    windowed: true,
+    packedOpen: true
+  })
+  await expect(mgr.openTimeline(tabId, version)).resolves.toEqual({
+    kind: 'full',
+    replayRequired: true
+  })
+  await expect(mgr.openTimeline(tabId, 'older-reducer+tool-previews-2')).resolves.toEqual({
+    kind: 'full',
+    replayRequired: true
+  })
+  await expect(mgr.openTimeline(tabId, `${version}+future-flag`)).resolves.toEqual({ kind: 'full' })
+})
+
 test('openTimeline answers the events saved while its snapshot waited within a page budget, consistent with the live part', async () => {
   // The snapshot waits for every queued projection step; what is saved meanwhile
   // followed it UNPAGED (the whole ring of up to 2,000 events, MB-sized rows).

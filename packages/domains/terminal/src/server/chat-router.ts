@@ -344,7 +344,7 @@ export const chatRouter = router({
     .input(z.object({ mode: z.string() }))
     .query(({ input }) => ops().supports(input.mode)),
   hydrate: publicProcedure
-    .input(chatCreateOpts)
+    .input(chatCreateOpts.extend({ timelineVersion: z.string().min(1).max(256).optional() }))
     .mutation(async ({ input, ctx }) => ops().hydrate(await launchOpts(ctx, input))),
   start: publicProcedure
     .input(chatCreateOpts.extend({ reason: z.enum(['user', 'restore']).optional() }))

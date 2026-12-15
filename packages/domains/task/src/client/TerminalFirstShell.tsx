@@ -5,7 +5,7 @@ import { Skeleton } from '@slayzone/ui'
 import { Terminal } from '@slayzone/terminal/client/LazyTerminal'
 import { useAgents } from '@slayzone/terminal/client'
 import { requestAgentStart } from '@slayzone/task-terminals'
-import { TaskShell } from './TaskShell'
+import { TaskShell, type TaskShellProps } from './TaskShell'
 import { mainTerminalProps } from '../shared/main-terminal'
 import { useHubId } from '@slayzone/transport/client'
 import {
@@ -32,9 +32,12 @@ export function useTerminalFirstHolding(taskId: string): boolean {
   return useSyncExternalStore(subscribeTerminalFirst, () => isTerminalFirstHolding(taskId))
 }
 
-export function TaskPaneFallback({ taskId }: { taskId: string }): React.JSX.Element {
+export function TaskPaneFallback({
+  taskId,
+  ...shell
+}: { taskId: string } & TaskShellProps): React.JSX.Element {
   const entry = useSyncExternalStore(subscribeTerminalFirst, () => getTerminalFirst(taskId))
-  return entry ? <TerminalFirstShell entry={entry} /> : <TaskShell />
+  return entry ? <TerminalFirstShell entry={entry} /> : <TaskShell {...shell} />
 }
 
 /**
@@ -56,7 +59,7 @@ function TerminalFirstShell({ entry }: { entry: TerminalFirstEntry }): React.JSX
     )
   )
   if (full) return <TerminalFirstTerminal entry={entry} task={entry.task} />
-  if (!data) return <TaskShell />
+  if (!data) return <TaskShell task={entry.task} project={entry.project} />
   return <TerminalFirstTerminal entry={entry} task={{ ...entry.task, ...(data as Task) }} />
 }
 

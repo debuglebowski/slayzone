@@ -34,7 +34,7 @@ import { archiveTasks, snoozeTasks, unarchiveTasks } from './taskActions'
 import { useArtifactUpload } from '@slayzone/editor/hooks'
 import type { Task, PanelVisibility, UpdateTaskInput, GitTabId } from '@slayzone/task-contracts'
 import type { TaskTemplate } from '@slayzone/task-contracts'
-import type { TaskDetailData } from './taskDetailCache'
+import { loadSiblingBrowserTabs, type TaskDetailData } from './taskDetailCache'
 import {
   hasOwnFolder,
   mainTerminalCwdFrom,
@@ -271,6 +271,12 @@ import {
   type ArtifactsPanelHandle,
   type UnifiedGitPanelHandle
 } from './task-detail'
+
+const EMPTY_BROWSER_TABS: BrowserTabsState = { tabs: [], activeTabId: null }
+const DEFAULT_BROWSER_TABS: BrowserTabsState = {
+  tabs: [{ id: 'default', url: 'about:blank', title: 'New Tab' }],
+  activeTabId: 'default'
+}
 
 export interface TaskDetailPageProps {
   taskId: string
@@ -770,17 +776,35 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   )
   const hasOpenSecondary = !!task && openTaskWindowIds.includes(task.id)
 
-  // Browser tabs state
-  const defaultBrowserTabs: BrowserTabsState = {
-    tabs: [{ id: 'default', url: 'about:blank', title: 'New Tab' }],
-    activeTabId: 'default'
-  }
-  // The live row's tabs first: the cached detail can date from the task's first open
-  // (a page mounted later, e.g. in Slay Mode, while its tab stayed open). The cached
-  // value still carries the sibling-browser fallback for a task with none saved.
-  const [browserTabs, setBrowserTabs] = useState<BrowserTabsState>(
-    task?.browser_tabs ?? initialData?.browserTabs ?? defaultBrowserTabs
-  )
+  // A cold open without saved tabs can receive its inherited URL after the
+  // task paints. Keep the browser empty until then so it creates the inherited
+  // view directly. A local navigation or a newly saved task row wins over it.
+  const [browserTabsOverride, setBrowserTabs] = useState<BrowserTabsState>()
+  const [inheritedBrowserTabs, setInheritedBrowserTabs] = useState<BrowserTabsState>()
+  const browserTabsSeed = task?.browser_tabs ?? initialData?.browserTabs
+  const browserProjectId = project?.id
+  const browserTabs =
+    browserTabsOverride ??
+    browserTabsSeed ??
+    inheritedBrowserTabs ??
+    (browserProjectId ? EMPTY_BROWSER_TABS : DEFAULT_BROWSER_TABS)
+  useEffect(() => {
+    if (!browserProjectId || browserTabsSeed || browserTabsOverride || inheritedBrowserTabs) return
+    let cancelled = false
+    void loadSiblingBrowserTabs(trpcClient, browserProjectId, taskId).then((tabs) => {
+      if (!cancelled) setInheritedBrowserTabs(tabs)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [
+    browserProjectId,
+    browserTabsOverride,
+    browserTabsSeed,
+    inheritedBrowserTabs,
+    taskId,
+    trpcClient
+  ])
 
   // Global panel configuration (which panels are enabled, custom web panels)
   const {

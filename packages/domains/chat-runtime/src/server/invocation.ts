@@ -232,12 +232,19 @@ export function createChatInvoker(runtime: Runtime) {
       const result = await (runtime.execute ? runtime.execute(req, work) : work())
       const saved = result ?? null,
         ephemeral = req.method === 'askSideQuestion'
-      await runtime.storage.completeCommand(
-        identity.id,
-        identity.epoch,
-        operationId,
-        ephemeral ? null : saved
-      )
+      // A receipt acknowledges the command only. Never persist a snapshot
+      // or live fragments here. A duplicate hydrate reads fresh history.
+      let receipt = ephemeral ? null : saved
+      if (
+        req.method === 'hydrate' &&
+        receipt &&
+        typeof receipt === 'object' &&
+        'initialHistory' in receipt
+      ) {
+        const { initialHistory: _history, ...session } = receipt
+        receipt = session
+      }
+      await runtime.storage.completeCommand(identity.id, identity.epoch, operationId, receipt)
       if (ephemeral) {
         const bytes = Buffer.byteLength(JSON.stringify(saved))
         ephemeralResults.set(flightKey, { result: saved, at: Date.now(), bytes })

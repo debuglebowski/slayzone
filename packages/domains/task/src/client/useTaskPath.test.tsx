@@ -8,8 +8,9 @@ import type React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { TaskPathState } from '@slayzone/task-contracts'
 
-type Answer = Record<string, unknown>
+type Answer = Record<string, TaskPathState>
 const calls: string[][] = []
 let respond: (ids: string[]) => Promise<Answer> = async () => ({})
 const client = {
@@ -45,6 +46,7 @@ const {
   useTaskPath,
   useTaskWorktreePaths,
   peekTaskPath,
+  prefetchTaskPath,
   taskPathQueryKey,
   resetTaskPath,
   useTaskPathChanges,
@@ -91,7 +93,7 @@ describe('useTaskPath', () => {
     expect(calls).toEqual([])
   })
 
-  it("loading, then the computer's answer; rows rendered together are ONE batched read", async () => {
+  it("loading, then the computer's answer; open tasks read independently", async () => {
     respond = async (ids) =>
       Object.fromEntries(
         ids.map((id) => [id, { state: 'ok', worktreePath: `/w/${id}`, baseDir: null }])
@@ -103,12 +105,62 @@ describe('useTaskPath', () => {
     await waitFor(() =>
       expect(result.current[1]).toEqual({ state: 'ok', worktreePath: '/w/b', baseDir: null })
     )
-    expect(calls).toEqual([['a', 'b']])
+    expect(calls).toEqual([['a'], ['b']])
     expect(peekTaskPath(qc, task('a'))).toEqual({
       state: 'ok',
       worktreePath: '/w/a',
       baseDir: null
     })
+  })
+
+  it('opens a task while its sidebar batch is already waiting', async () => {
+    const batch = Promise.withResolvers<Answer>()
+    respond = async (ids) =>
+      ids.length > 1 ? batch.promise : { a: { state: 'ok', worktreePath: '/w/a', baseDir: null } }
+    const a = task('a', { worktree_computer_id: 'pc' })
+    const b = task('b', { worktree_computer_id: 'pc' })
+    renderHook(() => useTaskWorktreePaths([a, b]), { wrapper })
+    await waitFor(() => expect(calls).toEqual([['a', 'b']]))
+    try {
+      const { result } = renderHook(() => useTaskPath(a), { wrapper })
+      await waitFor(() => expect(result.current).toMatchObject({ worktreePath: '/w/a' }))
+      expect(calls).toEqual([['a', 'b'], ['a']])
+    } finally {
+      await act(async () => batch.resolve({}))
+    }
+  })
+
+  it('joins the single-task read that started before the page mounted', async () => {
+    const reading = Promise.withResolvers<Answer>()
+    respond = () => reading.promise
+    const a = task('a', { worktree_computer_id: 'pc' })
+    const prefetch = prefetchTaskPath(qc, client, a)
+    expect(calls).toEqual([['a']])
+    const { result } = renderHook(() => useTaskPath(a), { wrapper })
+    await act(async () => {
+      reading.resolve({ a: { state: 'ok', worktreePath: '/w/a', baseDir: null } })
+      await prefetch
+    })
+    await waitFor(() => expect(result.current).toMatchObject({ worktreePath: '/w/a' }))
+    expect(calls).toEqual([['a']])
+  })
+
+  it('reuses a completed sidebar read and drops both cached answers on a path change', async () => {
+    const a = task('a', { worktree_computer_id: 'pc' })
+    let path = '/w/before'
+    respond = async () => ({ a: { state: 'ok', worktreePath: path, baseDir: null } })
+    const sidebar = renderHook(() => useTaskWorktreePaths([a]), { wrapper })
+    await waitFor(() => expect(sidebar.result.current.get('a')).toBe(path))
+    const opened = renderHook(() => useTaskPath(a), { wrapper })
+    expect(opened.result.current).toMatchObject({ worktreePath: path })
+    await act(async () => {})
+    expect(calls).toEqual([['a']])
+
+    path = '/w/after'
+    await act(() => resetTaskPath(qc, 'a'))
+    await waitFor(() => expect(opened.result.current).toMatchObject({ worktreePath: path }))
+    expect(sidebar.result.current.get('a')).toBe(path)
+    expect(peekTaskPath(qc, a)).toMatchObject({ worktreePath: path })
   })
 
   it('computer away: offline, naming the computer (else the one that made the worktree)', async () => {
@@ -281,6 +333,36 @@ describe('useHeldTaskPath (the task page: only the FIRST load gates the terminal
 })
 
 describe('useTaskWorktreePaths (board / sidebar level)', () => {
+  it('loads each recorded holder independently and isolates tasks without a recorded holder', async () => {
+    const slow = Promise.withResolvers<Answer>()
+    respond = async (ids) =>
+      ids.includes('a')
+        ? slow.promise
+        : Object.fromEntries(
+            ids.map((id) => [id, { state: 'ok', worktreePath: `/w/${id}`, baseDir: null }])
+          )
+    const tasks = [
+      task('a', { worktree_computer_id: 'slow' }),
+      task('b', { worktree_computer_id: 'slow' }),
+      task('c', { worktree_computer_id: 'fast' }),
+      task('d'),
+      task('e')
+    ]
+    const { result } = renderHook(() => useTaskWorktreePaths(tasks), { wrapper })
+    try {
+      await waitFor(() =>
+        expect([...result.current]).toEqual([
+          ['c', '/w/c'],
+          ['d', '/w/d'],
+          ['e', '/w/e']
+        ])
+      )
+      expect(calls.map((ids) => ids.join(',')).sort()).toEqual(['a,b', 'c', 'd,e'])
+    } finally {
+      await act(async () => slow.resolve({}))
+    }
+  })
+
   it('only tasks with a worktree are read; unknown ones are absent, never "none"', async () => {
     respond = async () => ({
       a: { state: 'ok', worktreePath: '/w/a', baseDir: null },

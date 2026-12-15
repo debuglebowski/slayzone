@@ -1672,6 +1672,17 @@ export function createHubChatRelay(opts: {
           }
         })
       )
+      if (
+        method === 'hydrate' &&
+        result &&
+        typeof result === 'object' &&
+        'metadataEmpty' in result
+      ) {
+        const { metadataEmpty, ...session } = result
+        if (metadataEmpty !== true)
+          await drainMetadata(owner.computerId!, false, undefined, undefined, owner.id)
+        return session
+      }
       if (!read) {
         await drainMetadata(owner.computerId!, false, undefined, undefined, owner.id)
         if (

@@ -36,7 +36,7 @@ export type ComputerBackedQuery = (typeof COMPUTER_BACKED_QUERIES)[number]
 
 /**
  * Computer-backed queries keyed outside tRPC: a task's worktree / custom folder
- * (useTaskPath batches its own reads) and the worktree colours (useWorktreeColors).
+ * (useTaskPath) and the worktree colours (useWorktreeColors).
  * An answer from before the local computer enrolled otherwise stays: "connect it to
  * start", neutral colours.
  */

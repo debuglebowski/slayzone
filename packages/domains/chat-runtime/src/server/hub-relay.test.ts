@@ -764,13 +764,26 @@ test('a send behind its tab hydrate reaches the computer only after the hydrate 
       epoch: 1
     })
     const forwarded: string[] = []
+    const initialHistory = { opened: { kind: 'full', replayRequired: true } }
+    let metadataReads = 0
+    let empty: boolean | undefined = true
     const request = vi.fn<ChatComputerRequest>(async (_pc, raw) => {
       const p = raw as { kind: string; value: { identity: unknown; method: string } }
       if (p.kind === 'bootstrap') return { ok: true, identity: p.value.identity }
-      if (p.kind === 'pendingMetadata') return []
+      if (p.kind === 'pendingMetadata') {
+        metadataReads++
+        return []
+      }
       if (p.kind === 'invoke') {
         forwarded.push(p.value.method)
-        if (p.value.method === 'hydrate') return { tabId: 'tab' }
+        if (p.value.method === 'hydrate') {
+          expect(p.value).toMatchObject({
+            args: [expect.objectContaining({ timelineVersion: 'packed' })]
+          })
+          return empty === undefined
+            ? { tabId: 'tab' }
+            : { tabId: 'tab', initialHistory, metadataEmpty: empty }
+        }
         if (p.value.method === 'send') return { id: 'm1', state: 'queued' }
       }
       throw new Error('Unexpected request')
@@ -809,13 +822,16 @@ test('a send behind its tab hydrate reaches the computer only after the hydrate 
         if (method === 'hydrate') await hydrateHeld
       }
     })
-    const hydrated = relay.ops.hydrate({
-      tabId: 'tab',
-      taskId: 'task',
-      mode: 'claude-chat',
-      cwd: '/tmp',
-      providerFlagsOverride: null
-    })
+    const open = () =>
+      relay.ops.hydrate({
+        tabId: 'tab',
+        taskId: 'task',
+        mode: 'claude-chat',
+        cwd: '/tmp',
+        providerFlagsOverride: null,
+        timelineVersion: 'packed'
+      })
+    const hydrated = open()
     const sent = relay.ops.send(
       'tab',
       { id: 'm1', content: [{ type: 'text', text: 'hi' }] },
@@ -824,9 +840,17 @@ test('a send behind its tab hydrate reaches the computer only after the hydrate 
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(forwarded).toEqual([])
     releaseHydrate()
-    await hydrated
+    await expect(hydrated).resolves.toEqual({ tabId: 'tab', initialHistory })
     await expect(sent).resolves.toEqual({ id: 'm1', state: 'queued' })
     expect(forwarded).toEqual(['hydrate', 'send'])
+    // Only the send checks pending metadata. Hydrate already checked on the computer.
+    expect(metadataReads).toBe(1)
+    empty = false
+    await expect(open()).resolves.toEqual({ tabId: 'tab', initialHistory })
+    expect(metadataReads).toBe(2)
+    empty = undefined
+    await expect(open()).resolves.toEqual({ tabId: 'tab' })
+    expect(metadataReads).toBe(3)
   } finally {
     h.cleanup()
   }

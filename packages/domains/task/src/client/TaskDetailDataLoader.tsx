@@ -1,55 +1,113 @@
-import React, { useEffect, useLayoutEffect, useMemo } from 'react'
-import { useSuspenseQuery } from '@tanstack/react-query'
+import React, { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { useHubId } from '@slayzone/transport/client'
-import { isFullTaskRow, type Task } from '@slayzone/task-contracts'
+import { traceTaskDetails, type TaskOpenTiming } from '@slayzone/terminal/chat-open-timing'
+import { isFullTaskRow, mainAgentSessionId } from '@slayzone/task-contracts'
 import { TaskDetailPage, type TaskDetailPageProps } from './TaskDetailPage'
 import { taskDetailCache, type TaskDetailData } from './taskDetailCache'
 import { taskFullRowQuery } from './taskPageLoad'
+import { TaskShell } from './TaskShell'
 import { clearTerminalFirst } from './terminal-first'
 import { useTRPC } from './trpc'
 
 export type TaskDetailDataLoaderProps = Omit<TaskDetailPageProps, 'initialData'>
 
 /**
- * Suspense wrapper for TaskDetailPage.
- * Suspends until task data is loaded, then renders TaskDetailPage with initialData.
- * The parent must wrap this in a <Suspense> boundary.
- *
- * Multi-hub: reads the enclosing HubScope's hub id and passes it as the cache's
- * second arg so a remote task's detail loads from — and is cached under — its
- * OWN hub. `undefined` outside a HubScope (fork / single-hub) → default hub.
- *
- * A detail primed from the board carries the board's row; a board of card rows
- * (`isFullTaskRow` false) lacks what the page reads at once — the agent's launch
- * config, the description. Then the page also waits for the task's full row
- * (`task.get`, the same query `useTaskFullRow` reads, which a batch prime may have
- * filled already).
+ * Opens the task on its own hub. The loading header commits while data is
+ * pending, so its replacement does not wait for a React Suspense retry.
+ * Mount the panels once the full row arrives so the agent and editors use the
+ * saved task configuration.
  */
 export const TaskDetailDataLoader = React.memo(function TaskDetailDataLoader(
   props: TaskDetailDataLoaderProps
 ): React.JSX.Element {
   const hubId = useHubId() ?? undefined
-  const data = taskDetailCache.useData('taskDetail', props.taskId, hubId)
-  // The page (and its own terminal) is up: the terminal-first pane is done.
-  useEffect(() => clearTerminalFirst(props.taskId), [props.taskId])
-  // Per-task "detail page committed" mark — read by the e2e perf scenarios.
-  useLayoutEffect(() => {
-    performance.mark(`sz:taskDetail:${props.taskId}:mount`)
-  }, [props.taskId])
+  const data = taskDetailCache.useDataWhenReady('taskDetail', props.taskId, hubId)
+  if (data === undefined) return <LoadingTaskPage {...props} />
   if (data?.task && !isFullTaskRow(data.task)) return <WithFullRow {...props} data={data} />
-  return <TaskDetailPage {...props} initialData={data} />
+  return <LoadedTaskPage {...props} initialData={data} />
 })
+
+function LoadedTaskPage(props: TaskDetailPageProps): React.JSX.Element {
+  const { taskId, isActive, initialData, task } = props
+  const row = initialData?.task ?? task
+  const sessionId = row && mainAgentSessionId(row)
+  const timing = useRef<TaskOpenTiming | null>(null)
+  useEffect(() => clearTerminalFirst(taskId), [taskId])
+  useLayoutEffect(() => {
+    performance.mark(`sz:taskDetail:${taskId}:mount`)
+  }, [taskId])
+  useLayoutEffect(() => {
+    const start = performance.getEntriesByName(`sz:taskOpen:${taskId}:start`, 'mark').at(-1) as
+      | PerformanceMark
+      | undefined
+    if (start) performance.clearMarks(start.name)
+    if (!sessionId || isActive === false) {
+      timing.current = null
+      return
+    }
+    // A strict-mode remount reuses the already consumed mark.
+    if (!start) {
+      if (timing.current?.taskId === taskId) return traceTaskDetails(sessionId, timing.current)
+      return
+    }
+
+    const now = performance.now()
+    const preview = performance
+      .getEntriesByName(`sz:taskShell:${taskId}:mount`, 'mark')
+      .find((entry) => entry.startTime >= start.startTime)
+    performance.measure(`sz:taskOpen:${start.detail}:visible`, {
+      start: start.startTime,
+      end: preview?.startTime ?? now
+    })
+    performance.measure(`sz:taskOpen:${start.detail}:details`, {
+      start: start.startTime,
+      end: now
+    })
+    timing.current = {
+      taskId,
+      source: start.detail,
+      start: start.startTime,
+      visible: preview?.startTime ?? now,
+      details: now
+    }
+    return traceTaskDetails(sessionId, timing.current)
+  }, [taskId, sessionId, isActive])
+  return <TaskDetailPage {...props} />
+}
 
 function WithFullRow({
   data,
   ...props
 }: TaskDetailDataLoaderProps & { data: TaskDetailData }): React.JSX.Element {
   const trpc = useTRPC()
-  const { data: full } = useSuspenseQuery(taskFullRowQuery(trpc, props.taskId))
-  // Gone meanwhile (null): the page shows what it has, as without a full row.
+  const { data: full, error } = useQuery(taskFullRowQuery(trpc, props.taskId))
   const initialData = useMemo(
-    () => (full ? { ...data, task: { ...data.task, ...(full as Task) } } : data),
+    () => (full ? { ...data, task: { ...data.task, ...full } } : null),
     [data, full]
   )
-  return <TaskDetailPage {...props} initialData={initialData} />
+  if (full === undefined) {
+    if (error) throw error
+    return (
+      <LoadingTaskPage
+        {...props}
+        task={props.task ?? data.task}
+        project={props.project ?? data.project}
+      />
+    )
+  }
+  return <LoadedTaskPage {...props} task={full ? props.task : null} initialData={initialData} />
+}
+
+function LoadingTaskPage(props: TaskDetailDataLoaderProps): React.JSX.Element {
+  return (
+    <TaskShell
+      task={props.task}
+      project={props.project}
+      showProjectName={props.showProjectName}
+      compact={props.compact}
+      zenMode={props.zenMode}
+      onClose={props.onCloseTab ? () => props.onCloseTab(props.taskId) : undefined}
+    />
+  )
 }

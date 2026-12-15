@@ -220,7 +220,7 @@ export const chatOperationSchemas = {
       })
       .nullable()
   ]),
-  hydrate: createTuple,
+  hydrate: z.tuple([create.extend({ timelineVersion: z.string().min(1).max(256).optional() })]),
   start: z.tuple([create.extend({ reason: z.enum(['user', 'restore']).optional() })]),
   restart: createTuple,
   interrupt: createTuple,

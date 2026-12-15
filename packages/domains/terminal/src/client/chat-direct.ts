@@ -13,12 +13,20 @@
  */
 import {
   isChatReplayPage,
+  toolPreviewVersion,
+  type ChatReplayPage,
   type ChatHistoryPageEvent,
   type ChatHistoryDisplay,
+  type ChatTimelineFullOpen,
   type CHAT_HISTORY_DISPLAY_VERSION,
   type ChatRowDetailRef
 } from '@slayzone/terminal-contracts'
-import { noteDirectUse, type DirectLease } from '@slayzone/transport/direct-client'
+import {
+  noteDirectUse,
+  raceDirectRead,
+  withDirectDeadline,
+  type DirectLease
+} from '@slayzone/transport/direct-client'
 import {
   decodeTimelineState,
   TIMELINE_PROJECTION_VERSION
@@ -29,7 +37,7 @@ import type { ChatOpenTimer } from '../shared/chat-open-timing'
 import type { TimelinePageSummary } from '../shared/timeline-summary'
 import { unpackTimelineSummary } from '../shared/chat-open-wire'
 
-type Query<I, O> = { query(input: I): Promise<O> }
+type Query<I, O> = { query(input: I, options?: { signal: AbortSignal }): Promise<O> }
 type Mutation<I, O> = { mutate(input: I): Promise<O> }
 
 /** The hub chat procedures this module routes (inputs as the hub takes them). */
@@ -114,13 +122,21 @@ if (typeof window !== 'undefined') {
     directChatStatus
 }
 
+// Shared across the pages of one open, even when React replaces the lease.
+// If the relay won, don't make the next page wait for the same slow link.
+interface OpenReadContext {
+  timer: ChatOpenTimer
+  relayWon?: boolean
+}
+
 export function chatViaDirect<H extends ChatHubSlice>(
   hub: H,
-  direct: DirectLease['client'] | null,
+  initialDirect: DirectLease['client'] | null,
   lost: () => void,
   canReadDetailViaHub?: (withDisplay?: boolean) => Promise<boolean>
 ) {
   type C = H['chat']
+  let direct = initialDirect
   async function read<
     K extends
       | 'openTimeline'
@@ -129,36 +145,65 @@ export function chatViaDirect<H extends ChatHubSlice>(
       | 'timelinePages'
       | 'searchTimeline'
       | 'toolDetail'
-  >(name: K, input: In<C[K]>): Promise<Out<C[K]>> {
-    const viaHub = () => (hub.chat[name] as unknown as Query<In<C[K]>, Out<C[K]>>).query(input)
-    if (!direct) return viaHub()
-    try {
-      const out = (await (direct.chat[name] as unknown as Query<In<C[K]>, Out<C[K]>>).query(
-        input
-      )) as Out<C[K]>
+  >(name: K, input: In<C[K]>, context?: OpenReadContext): Promise<Out<C[K]>> {
+    const hubRead = hub.chat[name] as unknown as Query<In<C[K]>, Out<C[K]>>
+    if (!direct || context?.relayWon) {
+      context?.timer.set('viaDirect', false)
+      return hubRead.query(input)
+    }
+    const directRead = direct.chat[name] as unknown as Query<In<C[K]>, Out<C[K]>>
+    const call = async (signal: AbortSignal) => {
+      const out = await withDirectDeadline(directRead.query(input, { signal }), undefined, signal)
       stats.reads++
       return out
+    }
+    const failed = () => {
+      if (direct) {
+        direct = null
+        lost()
+      }
+    }
+    if (name === 'openTimeline' || name === 'getReplay') {
+      const winner = await raceDirectRead({
+        direct: async (signal) => ({ value: await call(signal), direct: true }),
+        relay: async (signal) => {
+          context?.timer.set('relayStarted', true)
+          return { value: await hubRead.query(input, { signal }), direct: false }
+        },
+        onDirectError: failed
+      })
+      if (context) {
+        context.relayWon = !winner.direct
+        context.timer.set('viaDirect', winner.direct)
+      }
+      return winner.value
+    }
+    const controller = new AbortController()
+    try {
+      return await call(controller.signal)
     } catch {
-      lost()
-      return viaHub()
+      controller.abort()
+      failed()
+      return hubRead.query(input)
     }
   }
   return {
-    openTimeline: async (input: In<C['openTimeline']>) => {
-      if (input.toolPreviews && direct) {
+    openTimeline: async (input: In<C['openTimeline']>, context?: OpenReadContext) => {
+      if (input.toolPreviews && direct && !context?.relayWon) {
         // A direct snapshot must still be expandable after falling back to the hub.
         const plain = { ...input }
         delete plain.display
         if (!(await canReadDetailViaHub?.())) {
-          return read('openTimeline', { ...plain, toolPreviews: false })
+          return read('openTimeline', { ...plain, toolPreviews: false }, context)
         }
         if (input.display && !(await canReadDetailViaHub?.(true))) {
-          return read('openTimeline', plain)
+          return read('openTimeline', plain, context)
         }
       }
-      return read('openTimeline', input)
+      return read('openTimeline', input, context)
     },
-    getReplay: (input: In<C['getReplay']>) => read('getReplay', input),
+    getReplay: (input: In<C['getReplay']>, context?: OpenReadContext) =>
+      read('getReplay', input, context),
     readBlob: (input: In<C['readBlob']>) => read('readBlob', input),
     timelinePages: async (input: In<C['timelinePages']>) => {
       if (input.display && direct && !(await canReadDetailViaHub?.(true))) {
@@ -209,11 +254,13 @@ export async function readReplayPages(
   },
   tabId: string,
   afterSeq: number,
-  stale: () => boolean = () => false
+  stale: () => boolean = () => false,
+  firstPage?: ChatReplayPage
 ): Promise<WholeChatReplay | null> {
   const events: ChatHistoryPageEvent[] = []
   for (let from = afterSeq; ; ) {
-    const answer = await io.getReplay({ tabId, afterSeq: from, page: {} })
+    const answer = firstPage ?? (await io.getReplay({ tabId, afterSeq: from, page: {} }))
+    firstPage = undefined
     if (stale()) return null
     if (!isChatReplayPage(answer)) {
       const whole = answer as WholeChatReplay
@@ -244,15 +291,38 @@ interface OpenedPaged {
   live: { afterSeq: number; liveSeq: number; events: unknown[] }
 }
 
+export interface InitialChatHistory {
+  opened: OpenedPaged | ChatTimelineFullOpen
+  replay?: ChatReplayPage
+}
+
+/** Ask for the same first projection as openChatTimeline on the relay path. */
+export function hydrateHistoryOptions(
+  direct: boolean,
+  display?: ChatHistoryDisplay
+): { timelineVersion?: string } {
+  return direct
+    ? {}
+    : {
+        timelineVersion: toolPreviewVersion(TIMELINE_PROJECTION_VERSION, {
+          ...display,
+          windowed: true,
+          packedOpen: true
+        })
+      }
+}
+
 /**
- * Both clients open from the same projection. Older peers can request a full
- * replay. Other failures surface to the caller without an expensive second read.
+ * Both clients open from the same projection. An unmarked `full` reply can mean
+ * the computer supports a simpler preview format. A required replay starts at once.
  */
 export async function openChatTimeline(
   io: { openTimeline(input: In<ChatHubSlice['chat']['openTimeline']>): Promise<unknown> },
   tabId: string,
-  display?: ChatHistoryDisplay
-): Promise<OpenedPaged | { kind: 'full' }> {
+  display?: ChatHistoryDisplay,
+  bundled?: InitialChatHistory['opened']
+): Promise<OpenedPaged | ChatTimelineFullOpen> {
+  if (bundled && (bundled.kind === 'paged' || bundled.replayRequired)) return bundled
   try {
     const input = { tabId, version: TIMELINE_PROJECTION_VERSION }
     const compact = { ...input, toolPreviews: true }
@@ -262,13 +332,15 @@ export async function openChatTimeline(
       ...(display ? [display] : []),
       undefined
     ]
+    // An unmarked full response already tried the packed format.
+    if (bundled) preferences.shift()
     for (const preference of preferences) {
       const configured = (await io.openTimeline(
         preference ? { ...compact, display: preference } : compact
-      )) as OpenedPaged | { kind: 'full' }
-      if (configured.kind === 'paged') return configured
+      )) as OpenedPaged | ChatTimelineFullOpen
+      if (configured.kind === 'paged' || configured.replayRequired) return configured
     }
-    return (await io.openTimeline(input)) as OpenedPaged | { kind: 'full' }
+    return (await io.openTimeline(input)) as OpenedPaged | ChatTimelineFullOpen
   } catch (error) {
     const code = (error as { data?: { code?: string } } | null)?.data?.code
     const message = error instanceof Error ? error.message : ''
@@ -302,20 +374,41 @@ export type OpenedChatHistory =
 /** Read and decode an initial history, using bounded event replay on older peers. */
 export async function readInitialChatHistory(
   io: {
-    openTimeline(input: In<ChatHubSlice['chat']['openTimeline']>): Promise<unknown>
-    getReplay(input: In<ChatHubSlice['chat']['getReplay']>): Promise<unknown>
+    openTimeline(
+      input: In<ChatHubSlice['chat']['openTimeline']>,
+      context?: OpenReadContext
+    ): Promise<unknown>
+    getReplay(
+      input: In<ChatHubSlice['chat']['getReplay']>,
+      context?: OpenReadContext
+    ): Promise<unknown>
   },
   tabId: string,
   timer: ChatOpenTimer,
   stale: () => boolean,
-  display?: ChatHistoryDisplay
+  display?: ChatHistoryDisplay,
+  bundled?: InitialChatHistory
 ): Promise<OpenedChatHistory | null> {
-  const opened = await openChatTimeline(io, tabId, display)
+  const context: OpenReadContext = { timer }
+  timer.set('bundled', Boolean(bundled))
+  if (bundled) timer.set('viaDirect', false)
+  const opened = await openChatTimeline(
+    { openTimeline: (input) => io.openTimeline(input, context) },
+    tabId,
+    display,
+    bundled?.opened
+  )
   if (stale()) return null
   timer.mark('openMs')
   timer.set('paged', opened.kind === 'paged')
   if (opened.kind === 'full') {
-    const replay = await readReplayPages(io, tabId, -1, stale)
+    const replay = await readReplayPages(
+      { getReplay: (input) => io.getReplay(input, context) },
+      tabId,
+      -1,
+      stale,
+      bundled?.replay
+    )
     if (!replay || stale()) return null
     timer.mark('replayMs')
     timer.set('replayEvents', replay.events.length)

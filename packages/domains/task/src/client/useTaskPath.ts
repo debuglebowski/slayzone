@@ -1,9 +1,8 @@
 /**
  * A task's worktree path and custom working folder, read from the computer holding
- * them (robustness plan §9, P0; Phase 7d). The hub keeps no copy: `task.paths` relays
- * one read, batched across every task rendered in the same tick (a board or the
- * sidebar asks once, not once per row). With that computer away the answer is
- * `offline` and the UI says the task is "on <computer>" — never a stale path.
+ * them (robustness plan §9, P0; Phase 7d). `task.paths` relays a single read for an
+ * open task and batches list reads by their recorded holder. With that computer
+ * away the answer is `offline` and the UI says the task is "on <computer>".
  *
  * Never throws during render: a task without a folder of its own answers at once
  * without asking; a read that fails is shown as offline; no task is `loading`'s
@@ -34,45 +33,67 @@ export type TaskPathSubject = Pick<Task, 'id' | 'has_worktree' | 'has_base_dir' 
 
 const NONE: TaskPathState = { state: 'ok', worktreePath: null, baseDir: null }
 const LOADING: TaskPathView = { state: 'loading' }
+const UNKNOWN: TaskPathState = { state: 'offline', computerId: null }
 
 interface PathsClient {
   task: { paths: { query(input: { taskIds: string[] }): Promise<Record<string, TaskPathState>> } }
 }
 
-/** One pending batch per hub client: every id asked in the same tick, one request. */
-const loaders = new WeakMap<object, (taskId: string) => Promise<TaskPathState>>()
-function loaderFor(client: PathsClient): (taskId: string) => Promise<TaskPathState> {
+async function requestPaths(
+  client: PathsClient,
+  taskIds: string[]
+): Promise<Record<string, TaskPathState>> {
+  try {
+    return await client.task.paths.query({ taskIds })
+  } catch {
+    return {}
+  }
+}
+
+async function requestPath(client: PathsClient, taskId: string): Promise<TaskPathState> {
+  return (await requestPaths(client, [taskId]))[taskId] ?? UNKNOWN
+}
+
+type PathBatch = Map<string, Array<(state: TaskPathState) => void>>
+type BatchLoader = (task: TaskPathSubject) => Promise<TaskPathState>
+
+/** Batch by the recorded holder. The hub resolves the actual route for every id. */
+const loaders = new WeakMap<PathsClient, BatchLoader>()
+function loaderFor(client: PathsClient): BatchLoader {
   const known = loaders.get(client)
   if (known) return known
-  let pending: Map<string, Array<(state: TaskPathState) => void>> | null = null
-  const flush = async (batch: Map<string, Array<(state: TaskPathState) => void>>) => {
+  let pending: Map<string | null, PathBatch> | null = null
+  const flush = async (batch: PathBatch) => {
     const ids = [...batch.keys()]
     for (let i = 0; i < ids.length; i += TASK_PATHS_MAX) {
       const slice = ids.slice(i, i + TASK_PATHS_MAX)
-      const answer = await client.task.paths
-        .query({ taskIds: slice })
-        .catch((): Record<string, TaskPathState> => ({}))
+      const answer = await requestPaths(client, slice)
       for (const id of slice) {
-        // Not answered (the read failed): offline, never a guess.
-        const state = answer[id] ?? { state: 'offline' as const, computerId: null }
+        const state = answer[id] ?? UNKNOWN
         for (const resolve of batch.get(id) ?? []) resolve(state)
       }
     }
   }
-  const load = (taskId: string) =>
-    new Promise<TaskPathState>((resolve) => {
+  const load: BatchLoader = (task) => {
+    // Unknown holders share their own batch. The pin can differ from the actual
+    // holder, e.g. for staged inheritance, so keep them away from known holders.
+    const holder = task.worktree_computer_id ?? null
+    return new Promise<TaskPathState>((resolve) => {
       if (!pending) {
-        const batch = new Map<string, Array<(state: TaskPathState) => void>>()
-        pending = batch
+        const groups = new Map<string | null, PathBatch>()
+        pending = groups
         queueMicrotask(() => {
           pending = null
-          void flush(batch)
+          for (const batch of groups.values()) void flush(batch)
         })
       }
-      const waiting = pending.get(taskId) ?? []
+      const batch: PathBatch = pending.get(holder) ?? new Map()
+      const waiting = batch.get(task.id) ?? []
       waiting.push(resolve)
-      pending.set(taskId, waiting)
+      batch.set(task.id, waiting)
+      pending.set(holder, batch)
     })
+  }
   loaders.set(client, load)
   return load
 }
@@ -101,27 +122,47 @@ export const TASK_PATH_UNANSWERED_RETRY_MAX_MS = 15_000
  */
 export const TASK_PATH_OFFLINE_RECHECK_MS = 30_000
 
-/** An answer as cached: an unanswered one counts how many came in a row (its backoff). */
-type CachedTaskPath = TaskPathState & { unansweredStreak?: number }
+const TASK_PATH_STALE_MS = 15_000
+
+type CachedTaskPath = { answer: TaskPathState; readAt: number; unansweredStreak?: number }
+
+function freshTaskPath(queryClient: QueryClient, queryKey: readonly unknown[]) {
+  const query = queryClient.getQueryState<CachedTaskPath>(queryKey)
+  const data = query?.data
+  if (
+    !query?.isInvalidated &&
+    data?.answer.state === 'ok' &&
+    Date.now() - data.readAt < TASK_PATH_STALE_MS
+  )
+    return data
+  return undefined
+}
 
 function readTaskPath(
   queryClient: QueryClient,
   queryKey: readonly unknown[],
+  sharedKey: readonly unknown[],
   load: () => Promise<TaskPathState>
 ): Promise<CachedTaskPath> {
+  // Share completed, fresh answers without joining a list's in-flight request.
+  const shared = freshTaskPath(queryClient, sharedKey)
+  if (shared) return Promise.resolve(shared)
   return load().then((answer) => {
-    if (answer.state !== 'offline' || !answer.unanswered) return answer
+    const readAt = Date.now()
+    if (answer.state !== 'offline' || !answer.unanswered) return { answer, readAt }
     const prev = queryClient.getQueryData<CachedTaskPath>(queryKey)
     const streak =
-      prev?.state === 'offline' && prev.unanswered ? (prev.unansweredStreak ?? 0) + 1 : 0
-    return { ...answer, unansweredStreak: streak }
+      prev?.answer.state === 'offline' && prev.answer.unanswered
+        ? (prev.unansweredStreak ?? 0) + 1
+        : 0
+    return { answer, readAt, unansweredStreak: streak }
   })
 }
 
 /** When a cached answer is read again by itself: never while ok. */
 function refetchMs(data: CachedTaskPath | undefined): number | false {
-  if (data?.state !== 'offline') return false
-  if (!data.unanswered) return TASK_PATH_OFFLINE_RECHECK_MS
+  if (data?.answer.state !== 'offline') return false
+  if (!data.answer.unanswered) return TASK_PATH_OFFLINE_RECHECK_MS
   return Math.min(
     TASK_PATH_UNANSWERED_RETRY_MS * 2 ** (data.unansweredStreak ?? 0),
     TASK_PATH_UNANSWERED_RETRY_MAX_MS
@@ -130,9 +171,11 @@ function refetchMs(data: CachedTaskPath | undefined): number | false {
 
 /** Shared by every task-path query. */
 const TASK_PATH_QUERY_OPTIONS = {
-  // A path changes through an explicit event (useTaskPathChanges) or a key field;
-  // an answer also ages out and is re-read on next mount / connect.
-  staleTime: 15_000,
+  // Copying a completed read between queries must preserve its original age.
+  staleTime: (query: { state: { data?: CachedTaskPath; dataUpdatedAt: number } }) => {
+    const { data, dataUpdatedAt } = query.state
+    return Math.max(0, (data?.readAt ?? dataUpdatedAt) + TASK_PATH_STALE_MS - dataUpdatedAt)
+  },
   retry: false,
   refetchInterval: (query: { state: { data?: CachedTaskPath } }) => refetchMs(query.state.data)
 } as const
@@ -150,6 +193,32 @@ export function taskPathQueryKey(task: TaskPathSubject): readonly unknown[] {
     task.worktree_computer_id ?? null,
     task.computer_id ?? null
   ]
+}
+
+function singleTaskPathQuery(
+  queryClient: QueryClient,
+  client: PathsClient,
+  task: TaskPathSubject | null | undefined
+) {
+  const queryKey = task ? taskPathQueryKey(task) : [...TASK_PATHS_QUERY_ROOT, null]
+  return {
+    queryKey,
+    queryFn: () =>
+      readTaskPath(queryClient, queryKey, [...queryKey, 'batch'], () =>
+        requestPath(client, task!.id)
+      ),
+    ...TASK_PATH_QUERY_OPTIONS
+  }
+}
+
+/** Start the open task's folder read while its full row and page load. */
+export async function prefetchTaskPath(
+  queryClient: QueryClient,
+  client: PathsClient,
+  task: TaskPathSubject
+): Promise<void> {
+  if (hasOwnFolder(task))
+    await queryClient.prefetchQuery(singleTaskPathQuery(queryClient, client, task))
 }
 
 /**
@@ -183,16 +252,11 @@ export function useTaskPath(task: TaskPathSubject | null | undefined): TaskPathV
   const client = useClientForTask(task?.id ?? null) as unknown as PathsClient
   const queryClient = useQueryClient()
   const own = hasOwnFolder(task)
-  const queryKey = task ? taskPathQueryKey(task) : [...TASK_PATHS_QUERY_ROOT, null]
-  const query = useQuery({
-    queryKey,
-    queryFn: () => readTaskPath(queryClient, queryKey, () => loaderFor(client)(task!.id)),
-    enabled: !!task && own,
-    ...TASK_PATH_QUERY_OPTIONS
-  })
+  const options = singleTaskPathQuery(queryClient, client, task)
+  const query = useQuery({ ...options, enabled: !!task && own })
   if (!task) return LOADING
   if (!own) return NONE
-  const data = query.data
+  const data = (query.data ?? freshTaskPath(queryClient, [...options.queryKey, 'batch']))?.answer
   if (!data) return LOADING
   if (data.state === 'offline')
     return {
@@ -228,7 +292,7 @@ export function useHeldTaskPath(
 }
 
 /**
- * Many tasks' paths at once (a project's task list, the sidebar): one batched read.
+ * Many tasks' paths at once (a project's task list, the sidebar), batched by holder.
  * The map holds the WORKTREE path of each task whose computer answered; a task still
  * loading or away is absent (callers treat it as unknown, never as "no worktree").
  */
@@ -240,20 +304,24 @@ export function useTaskWorktreePaths(
   const queryClient = useQueryClient()
   const withWorktree = tasks.filter((t) => t.has_worktree)
   const results = useQueries({
-    queries: withWorktree.map((task) => ({
-      queryKey: taskPathQueryKey(task),
-      queryFn: () =>
-        readTaskPath(queryClient, taskPathQueryKey(task), () =>
-          loaderFor(
-            getClientForHub(getHubIdForTask(task.id), ambient as never) as unknown as PathsClient
-          )(task.id)
-        ),
-      ...TASK_PATH_QUERY_OPTIONS
-    }))
+    queries: withWorktree.map((task) => {
+      const singleKey = taskPathQueryKey(task)
+      const queryKey = [...singleKey, 'batch']
+      return {
+        queryKey,
+        queryFn: () =>
+          readTaskPath(queryClient, queryKey, singleKey, () =>
+            loaderFor(
+              getClientForHub(getHubIdForTask(task.id), ambient as never) as unknown as PathsClient
+            )(task)
+          ),
+        ...TASK_PATH_QUERY_OPTIONS
+      }
+    })
   })
   const entries: Array<[string, string]> = []
   withWorktree.forEach((task, i) => {
-    const data = results[i]?.data
+    const data = results[i]?.data?.answer
     if (data?.state === 'ok' && data.worktreePath) entries.push([task.id, data.worktreePath])
   })
   // Same answers → the same Map (consumers memoize on it).
@@ -268,7 +336,10 @@ export function peekTaskPath(
 ): TaskPathState | null {
   if (!task) return null
   if (!hasOwnFolder(task)) return NONE
-  return queryClient.getQueryData<TaskPathState>(taskPathQueryKey(task)) ?? null
+  const key = taskPathQueryKey(task)
+  const single = queryClient.getQueryData<CachedTaskPath>(key)
+  const batch = queryClient.getQueryData<CachedTaskPath>([...key, 'batch'])
+  return (batch && (!single || batch.readAt > single.readAt) ? batch : single)?.answer ?? null
 }
 
 /**

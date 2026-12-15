@@ -154,6 +154,17 @@ export async function projectFolder(db: SlayzoneDb, projectId: string): Promise<
   return (await projectFolders(db, [record])).get(record.id) ?? null
 }
 
+/** One visible-on-this-hub project, with the same placement data as the list. */
+export async function getProject(db: SlayzoneDb, id: string): Promise<Project | null> {
+  const record = parseProject(
+    await db.get<Record<string, unknown>>(
+      `SELECT * FROM projects p WHERE p.id = ? AND ${projectNotInTransitSql('p')}`,
+      [id]
+    )
+  )
+  return record ? attachPlacement(db, record) : null
+}
+
 export async function listAllProjects(db: SlayzoneDb): Promise<Project[]> {
   // A project moving between hubs shows on one of them only (project-move-sql.ts).
   const rows = await db.all<Record<string, unknown>>(

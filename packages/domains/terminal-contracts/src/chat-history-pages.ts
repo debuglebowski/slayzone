@@ -95,6 +95,9 @@ export type ChatReplayPage =
   | { events: ChatHistoryPageEvent[]; hasMore: true }
   | { events: ChatHistoryPageEvent[]; hasMore: false; live: ChatReplayLive }
 
+/** A timeline open without a snapshot. Older peers also use `full` for unsupported preview formats. */
+export type ChatTimelineFullOpen = { kind: 'full'; replayRequired?: true }
+
 /** Whether a replay answer is a page (`hasMore` set) or an older peer's whole replay. */
 export function isChatReplayPage(value: unknown): value is ChatReplayPage {
   return (

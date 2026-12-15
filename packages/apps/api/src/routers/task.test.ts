@@ -302,6 +302,26 @@ test('get: returns null for nonexistent (keeps legacy contract, no throw)', asyn
   expect(await caller.get({ id: 'nope' })).toBeNull()
 })
 
+test('openDetails: returns the task, its parent, children and project metadata', async () => {
+  const parent = await createTask('Parent for open')
+  const task = await createTask('Open details', {
+    parentId: parent.id,
+    description: 'Full task row'
+  })
+  const child = await createTask('Child for open', { parentId: task.id })
+
+  const details = await caller.openDetails({ id: task.id })
+  expect(details).toMatchObject({
+    task: { id: task.id, description: 'Full task row' },
+    project: { id: projectId },
+    parentTask: { id: parent.id },
+    subTasks: [{ id: child.id }],
+    tags: [],
+    taskTags: []
+  })
+  expect(await caller.openDetails({ id: 'missing' })).toBeNull()
+})
+
 // ===========================================================================
 // db:tasks:getAll
 // ===========================================================================

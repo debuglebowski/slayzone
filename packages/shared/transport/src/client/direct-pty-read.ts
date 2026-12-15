@@ -78,15 +78,22 @@ async function readOn(
 }
 
 /** One page, with its own deadline. */
-function pageReader(client: DirectClient, sessionId: string): PageRead {
-  return (after) =>
-    withDirectDeadline(
-      client.pty.getBufferSince.query({
-        sessionId,
-        afterSeq: after,
-        maxChars: DIRECT_BUFFER_PAGE_CHARS
-      })
+function pageReader(client: DirectClient, sessionId: string, signal?: AbortSignal): PageRead {
+  return (after) => {
+    if (signal?.aborted) throw new Error('Direct read cancelled')
+    return withDirectDeadline(
+      client.pty.getBufferSince.query(
+        {
+          sessionId,
+          afterSeq: after,
+          maxChars: DIRECT_BUFFER_PAGE_CHARS
+        },
+        { signal }
+      ),
+      undefined,
+      signal
     )
+  }
 }
 
 /** `pty.getBufferSince` over the direct link, every page joined. */
@@ -103,19 +110,25 @@ export async function readDirectPtyBuffer(
 export async function attachDirectPty(
   client: DirectClient,
   sessionId: string,
-  afterSeq: number
+  afterSeq: number,
+  signal?: AbortSignal
 ): Promise<{
   exists: boolean
   size: { cols: number; rows: number } | null
   buffer: DirectBuffer
 }> {
   const attached = await withDirectDeadline(
-    client.pty.attach.query({
-      sessionId,
-      afterSeq,
-      maxChars: DIRECT_BUFFER_PAGE_CHARS
-    })
+    client.pty.attach.query(
+      {
+        sessionId,
+        afterSeq,
+        maxChars: DIRECT_BUFFER_PAGE_CHARS
+      },
+      { signal }
+    ),
+    undefined,
+    signal
   )
-  const readPage = pageReader(client, sessionId)
+  const readPage = pageReader(client, sessionId, signal)
   return { ...attached, buffer: await readOn(readPage, attached.buffer, afterSeq) }
 }

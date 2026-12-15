@@ -414,44 +414,46 @@ export function createComputerTaskPaths(deps: ComputerTaskPathsDeps): TaskPathsD
         list.push(taskId)
         byComputer.set(computerId, list)
       }
-      for (const [computerId, all] of byComputer) {
-        // A row the hub still stages goes first: the read never misses it. Only the
-        // task's paths (never its history), and per task: one task whose row cannot
-        // be delivered is offline on its own; the batch's others still answer.
-        const ids: string[] = []
-        for (const id of all) {
-          try {
-            // Staged rows are the creator's: a personal workspace never takes them.
-            if (!(await personalOf(id))) await deps.flushTask(id, computerId, PATH_KINDS)
-            ids.push(id)
-          } catch (error) {
-            log(`staged paths of ${id} not delivered to ${computerId}`, error)
-            out[id] = notAnswered(computerId)
-          }
-        }
-        if (ids.length === 0) continue
-        try {
-          const rows = (await call(computerId, { op: 'get', taskIds: ids })) as Array<{
-            taskId: string
-            worktreePath: string | null
-            baseDir: string | null
-          }>
-          if (!Array.isArray(rows)) throw new Error('Invalid task paths answer')
-          const held = new Map(rows.map((r) => [r.taskId, r]))
-          for (const id of ids) {
-            const row = held.get(id)
-            out[id] = {
-              state: 'ok',
-              worktreePath: row?.worktreePath ?? null,
-              baseDir: row?.baseDir ?? null
+      await Promise.all(
+        [...byComputer].map(async ([computerId, all]) => {
+          // A row the hub still stages goes first: the read never misses it. Only the
+          // task's paths (never its history), and per task: one task whose row cannot
+          // be delivered is offline on its own; the batch's others still answer.
+          const ids: string[] = []
+          for (const id of all) {
+            try {
+              // Staged rows are the creator's: a personal workspace never takes them.
+              if (!(await personalOf(id))) await deps.flushTask(id, computerId, PATH_KINDS)
+              ids.push(id)
+            } catch (error) {
+              log(`staged paths of ${id} not delivered to ${computerId}`, error)
+              out[id] = notAnswered(computerId)
             }
           }
-        } catch (error) {
-          // It went away mid-read, or could not answer: as offline, never a guess.
-          log(`paths of ${ids.length} task(s) unreadable on ${computerId}`, error)
-          for (const id of ids) out[id] = notAnswered(computerId)
-        }
-      }
+          if (ids.length === 0) return
+          try {
+            const rows = (await call(computerId, { op: 'get', taskIds: ids })) as Array<{
+              taskId: string
+              worktreePath: string | null
+              baseDir: string | null
+            }>
+            if (!Array.isArray(rows)) throw new Error('Invalid task paths answer')
+            const held = new Map(rows.map((r) => [r.taskId, r]))
+            for (const id of ids) {
+              const row = held.get(id)
+              out[id] = {
+                state: 'ok',
+                worktreePath: row?.worktreePath ?? null,
+                baseDir: row?.baseDir ?? null
+              }
+            }
+          } catch (error) {
+            // It went away mid-read, or could not answer: as offline, never a guess.
+            log(`paths of ${ids.length} task(s) unreadable on ${computerId}`, error)
+            for (const id of ids) out[id] = notAnswered(computerId)
+          }
+        })
+      )
       return out
     },
 

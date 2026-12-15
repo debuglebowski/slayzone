@@ -7,7 +7,7 @@
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, test } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import { createTestHarness } from '../../../shared/test-utils/ipc-harness'
 import { checkComputerChatConsistency } from '@slayzone/chat-runtime/hub'
 import { createChatRuntimeHandlers } from '../../computer/src/handlers/chat-runtime'
@@ -285,6 +285,35 @@ test('read: a connected computer that does not answer is offline AND unanswered,
   // Away: plain offline (its connect re-reads every answer).
   f.online.delete('pc')
   expect(await paths.read(['t1'])).toEqual({ t1: { state: 'offline', computerId: 'pc' } })
+})
+
+test('read: a slow computer does not delay dispatch to another computer', async () => {
+  const f = await fixture()
+  f.h.db.prepare("UPDATE tasks SET computer_id='pc2' WHERE id='parent'").run()
+  let releaseSlow!: () => void
+  const slow = new Promise<void>((resolve) => {
+    releaseSlow = resolve
+  })
+  const requests: string[] = []
+  const paths = createComputerTaskPaths({
+    db: f.h.slayDb,
+    targetOf: f.handoff.targetOf,
+    flushTask: f.handoff.flushTask,
+    usable: (id) => f.online.has(id),
+    request: async (computerId, request) => {
+      requests.push(computerId)
+      if (computerId === 'pc') await slow
+      return f.request(computerId, request)
+    }
+  })
+  const reading = paths.read(['t1', 'parent'])
+  try {
+    await vi.waitFor(() => expect([...requests].sort()).toEqual(['pc', 'pc2']))
+  } finally {
+    releaseSlow()
+    await reading
+  }
+  expect(await reading).toMatchObject({ t1: { state: 'ok' }, parent: { state: 'ok' } })
 })
 
 test('read flushes only the task-path row: the open task never waits for any task’s history', async () => {

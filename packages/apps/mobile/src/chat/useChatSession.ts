@@ -36,6 +36,8 @@ import {
 } from '@slayzone/terminal/reducer'
 import {
   chatViaDirect,
+  hydrateHistoryOptions,
+  type InitialChatHistory,
   readInitialChatHistory,
   wantedTimelinePages,
   pageHasUnloaded,
@@ -268,6 +270,7 @@ export function useChatSession(target: ChatTarget): ChatSessionApi {
         const ticket = sync.beginLoad(kind)
         // A full load's step timings (`chat-open-timing.ts`), reported once painted.
         const timer = kind === 'full' ? createChatOpenTimer() : null
+        let bundled: InitialChatHistory | undefined
         timer?.set('reload', sync.loadedOnce)
         if (kind === 'full') {
           cancelPaintTiming.current?.()
@@ -275,9 +278,17 @@ export function useChatSession(target: ChatTarget): ChatSessionApi {
           setLoadingHistory(false)
           setHistoryError(null)
           try {
-            await sessionReady.track(
-              trpcClient.chat.hydrate.mutate({ tabId, taskId, mode, cwd, providerFlagsOverride })
+            const session = await sessionReady.track(
+              trpcClient.chat.hydrate.mutate({
+                tabId,
+                taskId,
+                mode,
+                cwd,
+                providerFlagsOverride,
+                ...hydrateHistoryOptions(direct !== null)
+              })
             )
+            bundled = session?.initialHistory
             timer?.mark('hydrateMs')
           } catch (err) {
             timer?.set('hydrateFailed', true)
@@ -293,11 +304,17 @@ export function useChatSession(target: ChatTarget): ChatSessionApi {
         try {
           if (stale()) return
           if (timer) {
-            const history = await readInitialChatHistory(chatIo, tabId, timer, stale)
+            const history = await readInitialChatHistory(
+              chatIo,
+              tabId,
+              timer,
+              stale,
+              undefined,
+              bundled
+            )
             if (!history || stale()) return
             replay = history
             if (history.kind === 'paged') paged = history
-            timer.set('viaDirect', direct !== null)
           } else {
             const all = await readReplayPages(chatIo, tabId, ticket.afterSeq, stale)
             if (!all || stale()) return

@@ -1,5 +1,6 @@
 export {
   listAllProjects,
+  getProject,
   createProject,
   assignUnownedProjects,
   updateProject,

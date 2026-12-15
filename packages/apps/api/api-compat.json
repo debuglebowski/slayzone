@@ -59,6 +59,8 @@
     "automations.update output": "Same as automations.create output: TriggerType gained 'recurring'; an older app shows no trigger text for it."
   },
   "newClient": {
+    "chat.hydrate input.timelineVersion dropped": "Older hubs and computers strip the optional projection version. Without initialHistory in the response, the client uses the existing openTimeline and getReplay reads.",
+    "task.openDetails added": "Gated by task-open-details. On older hubs the client reads the same data with the existing task, project and tag queries.",
     "task.getBlockerWaits added": "Gated: the Blocked by section reads it only when the hub has the 'blocker-waits' feature (hubHasFeature); on an older hub blockers show as before.",
     "task.setBlockerState added": "Gated: the per-blocker state select shows only when the hub has 'blocker-waits'.",
     "task.setBlockerWaits added": "Gated: the Blocked dialog (SuperSlay's B) opens only when the hub has 'blocked-until'; on an older hub B toggles the blocked flag as before.",

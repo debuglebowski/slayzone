@@ -159,11 +159,40 @@ describe('TerminalController: direct link', () => {
     }
   })
 
+  it('races a stalled attach over the hub without duplicating keystrokes', async () => {
+    jest.useFakeTimers()
+    try {
+      const hub = hubClient()
+      const direct = directClient()
+      direct.client.pty.attach.query = () => new Promise(() => {})
+      const c = new TerminalController(
+        's',
+        hub.client as never,
+        () => undefined,
+        (run) => run()
+      )
+      c.setDirect(direct.client as never)
+      const read = c.feed.restart()
+      await jest.advanceTimersByTimeAsync(150)
+      expect(hub.calls.map(([p]) => p)).toEqual(['hub.attach'])
+      await read
+      await c.write('x')
+      expect(direct.calls.map(([p]) => p)).toEqual(['direct.write'])
+      c.dispose()
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
   it('a long paged read over the direct link is not cut off while each page answers in time', async () => {
     jest.useFakeTimers()
     try {
       const hub = hubClient()
       const direct = directClient()
+      // A losing relay cannot truncate a healthy multi-page direct read.
+      hub.client.pty.attach.query = async () => {
+        throw new Error('relay offline')
+      }
       let page = 0
       direct.client.pty.attach.query = (() =>
         new Promise((r) =>

@@ -20,10 +20,8 @@ export function taskFullRowQuery(trpc: TaskTrpc, taskId: string) {
 }
 
 /**
- * Loads everything `TaskDetailDataLoader` suspends on for a task, on the
- * enclosing HubScope's hub: its detail (`taskDetailCache`) and, when that detail
- * carries only a board card row, the task's full row. Once the returned promise
- * settles, the loader renders the page without suspending.
+ * Warms all the data needed to mount a hidden task's full page on its own hub.
+ * A visible task can show its header while a board card's full row loads.
  *
  * A hidden tab's pane hydrates only after this (pane-hydration.ts): a hydration
  * that suspended instead committed a Suspense fallback, and every fallback a

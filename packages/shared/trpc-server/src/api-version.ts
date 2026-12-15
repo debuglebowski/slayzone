@@ -163,7 +163,9 @@ export const HUB_FEATURES = [
   'slack-app',
   /** `history.slayMode.addEvents` accepts field edits and Not now queue actions.
    *  The app keeps those entries in its window when the hub predates them. */
-  'slay-mode-history-edit-and-queue'
+  'slay-mode-history-edit-and-queue',
+  /** task.openDetails reads hub-owned page data in one request. */
+  'task-open-details'
 ] as const
 export type HubFeature = (typeof HUB_FEATURES)[number]
 

@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import React from 'react'
-import { render, screen, cleanup, fireEvent } from '@testing-library/react'
+import { act, render, screen, cleanup, fireEvent } from '@testing-library/react'
 import type { ComponentProps, ReactNode } from 'react'
+import type { BrowserTabsState } from '@slayzone/task-browser/shared'
 import type { TaskDetailData } from './taskDetailCache'
 
 // --- Module mocks (must be before component import) ---
@@ -232,7 +233,16 @@ vi.mock('./useTaskPath', async (importOriginal) => ({
     view.state === 'offline' ? 'on Remote Mac' : null
 }))
 vi.mock('@slayzone/task-browser', () => ({
-  BrowserPanel: React.forwardRef(() => null),
+  BrowserPanel: React.forwardRef<HTMLDivElement, { tabs: BrowserTabsState }>(function BrowserStub(
+    { tabs },
+    ref
+  ) {
+    return (
+      <div ref={ref} data-testid="browser-tabs">
+        {tabs.tabs.map((tab) => tab.url).join(',')}
+      </div>
+    )
+  }),
   registerBrowserTaskSource: () => {}
 }))
 vi.mock('@slayzone/task-browser/shared', () => ({}))
@@ -327,6 +337,9 @@ vi.mock('./task-detail/useDevServerDetection', () => {
 // useSubscription).
 // The domain's typed view (`./trpc`) re-exports the runtime; point it at this mock.
 vi.mock('./trpc', async () => await import('@slayzone/transport/client'))
+const siblingBrowserQuery = vi.hoisted(() =>
+  vi.fn(async (): Promise<{ url: string | null }> => ({ url: null }))
+)
 vi.mock('@slayzone/transport/client', () => {
   // Single self-referential proxy: every property access returns the SAME proxy
   // and every call resolves to []. Stability is load-bearing — returning a fresh
@@ -336,7 +349,12 @@ vi.mock('@slayzone/transport/client', () => {
   // calling at any depth resolves to [].
   type DeepProxy = (() => Promise<unknown[]>) & { [key: string]: DeepProxy }
   const handler: ProxyHandler<DeepProxy> = {
-    get: (_t, prop) => (prop === 'then' ? undefined : proxy),
+    get: (_t, prop) =>
+      prop === 'then'
+        ? undefined
+        : prop === 'getSiblingBrowserUrl'
+          ? { query: siblingBrowserQuery }
+          : proxy,
     apply: () => Promise.resolve([])
   }
   const proxy = new Proxy((() => Promise.resolve([])) as unknown as DeepProxy, handler)
@@ -515,6 +533,24 @@ globalThis.ResizeObserver = class {
 afterEach(cleanup)
 
 // --- Tests ---
+
+it('paints cold task details before the inherited browser URL and opens that URL directly', async () => {
+  const { promise, resolve } = Promise.withResolvers<{ url: string }>()
+  siblingBrowserQuery.mockImplementationOnce(() => promise)
+  const data = makeTaskDetailData({ browserTabs: undefined })
+  data.panelVisibility.browser = true
+
+  render(
+    <TaskDetailPage {...requiredProps} task={data.task} project={data.project} initialData={data} />
+  )
+  expect(screen.getByRole('textbox', { name: 'Task title' })).toHaveProperty(
+    'value',
+    data.task.title
+  )
+  expect((await screen.findByTestId('browser-tabs')).textContent).toBe('')
+  await act(async () => resolve({ url: 'https://example.test/task' }))
+  expect(screen.getByTestId('browser-tabs').textContent).toBe('https://example.test/task')
+})
 
 describe('TaskDetailPage — subtask race condition', () => {
   it('shows "Task not found" when both task and initialData are null', () => {

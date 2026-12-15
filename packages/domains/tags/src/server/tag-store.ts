@@ -8,6 +8,12 @@ export async function listAllTags(db: SlayzoneDb): Promise<Tag[]> {
   return (await db.prepare('SELECT * FROM tags ORDER BY sort_order, name').all()) as Tag[]
 }
 
+export async function listProjectTags(db: SlayzoneDb, projectId: string): Promise<Tag[]> {
+  return db.all<Tag>('SELECT * FROM tags WHERE project_id = ? ORDER BY sort_order, name', [
+    projectId
+  ])
+}
+
 export async function createTag(db: SlayzoneDb, data: CreateTagInput): Promise<Tag> {
   const id = randomUUID()
   const maxOrder = (await db

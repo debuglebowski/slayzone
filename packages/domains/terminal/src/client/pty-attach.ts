@@ -1,4 +1,4 @@
-import { attachDirectPty } from '@slayzone/transport/direct-client'
+import { attachDirectPty, raceDirectRead } from '@slayzone/transport/direct-client'
 import { directPtyFor, noteDirectPtyFailure } from './direct-pty'
 import type { TerminalState } from '@slayzone/terminal-contracts'
 
@@ -22,10 +22,18 @@ export interface PtyAttachResult {
 export interface PtyAttachClient {
   pty: {
     attach: {
-      query: (input: { sessionId: string; afterSeq: number }) => Promise<PtyAttachResult>
+      query: (
+        input: { sessionId: string; afterSeq: number },
+        options?: { signal: AbortSignal }
+      ) => Promise<PtyAttachResult>
     }
     exists: { query: (input: { sessionId: string }) => Promise<boolean> }
-    getState: { query: (input: { sessionId: string }) => Promise<TerminalState | null> }
+    getState: {
+      query: (
+        input: { sessionId: string },
+        options?: { signal: AbortSignal }
+      ) => Promise<TerminalState | null>
+    }
     getBufferSince: {
       query: (input: { sessionId: string; afterSeq: number }) => Promise<PtyAttachResult['buffer']>
     }
@@ -96,24 +104,38 @@ export async function attachPty(
   // The session's computer reachable directly (docs/direct-link.md): its buffer from
   // there, and the state — a hub record — from the hub, in parallel.
   const direct = directPtyFor(sessionId)
-  if (direct) {
-    const [attached, state] = await Promise.all([
-      // Paged: a full scrollback is larger than one WebRTC message.
-      // Each call has its own deadline: a half-open socket fails it in seconds.
-      attachDirectPty(direct, sessionId, afterSeq).catch((err: unknown) => {
-        noteDirectPtyFailure(sessionId, err)
-        return null
-      }),
-      client.pty.getState.query({ sessionId }).catch(() => null)
-    ])
-    if (attached)
-      return { exists: attached.exists, state, buffer: attached.buffer, size: attached.size }
-  }
+  if (!direct) return attachViaHub(client, sessionId, afterSeq)
+  return raceDirectRead<PtyAttachResult>({
+    direct: async (signal) => {
+      const [attached, state] = await Promise.all([
+        attachDirectPty(direct, sessionId, afterSeq, signal),
+        client.pty.getState.query({ sessionId }, { signal }).catch(() => null)
+      ])
+      return { ...attached, state }
+    },
+    relay: (signal) => attachViaHub(client, sessionId, afterSeq, signal),
+    // A stale absence must not cause another process to be spawned.
+    canUseRelay: (answer) => answer.exists && !answer.unavailable,
+    onDirectError(error) {
+      if (directPtyFor(sessionId) === direct) noteDirectPtyFailure(sessionId, error)
+    }
+  })
+}
+
+async function attachViaHub(
+  client: PtyAttachClient,
+  sessionId: string,
+  afterSeq: number,
+  signal?: AbortSignal
+): Promise<PtyAttachResult> {
   if (!attachUnsupported) {
     try {
-      return await client.pty.attach.query({ sessionId, afterSeq })
+      const input = { sessionId, afterSeq }
+      return await (signal
+        ? client.pty.attach.query(input, { signal })
+        : client.pty.attach.query(input))
     } catch (e) {
-      if (!isMissingProcedure(e)) throw e
+      if (signal?.aborted || !isMissingProcedure(e)) throw e
       attachUnsupported = true
     }
   }

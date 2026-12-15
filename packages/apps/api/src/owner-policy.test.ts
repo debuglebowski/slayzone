@@ -391,6 +391,36 @@ test('Trash checks project ownership before listing deleted tasks', async () => 
   expect(await request('owner')).not.toBeNull()
 })
 
+test('task.openDetails filters related rows of an individually shared task', async () => {
+  const filter = TRPC_OWNER_POLICY['task.openDetails']!.output!
+  const scope = {
+    allows: async ({ id }: { id: string }) => id === 'visible-child'
+  } as unknown as Parameters<typeof filter>[1]
+  const assignedTag = { id: 'assigned', project_id: 'hidden-project' }
+  const task = { id: 'shared-task' }
+
+  expect(
+    await filter(
+      {
+        task,
+        project: { id: 'hidden-project' },
+        tags: [assignedTag],
+        taskTags: [assignedTag],
+        parentTask: { id: 'hidden-parent' },
+        subTasks: [{ id: 'visible-child' }, { id: 'hidden-child' }]
+      },
+      scope
+    )
+  ).toEqual({
+    task,
+    project: null,
+    tags: [],
+    taskTags: [assignedTag],
+    parentTask: null,
+    subTasks: [{ id: 'visible-child' }]
+  })
+})
+
 describe('notify.onTasksChanged event filter (board parts)', () => {
   const filter = TRPC_OWNER_POLICY['notify.onTasksChanged']!.events!
   const visible = new Set(['mine'])

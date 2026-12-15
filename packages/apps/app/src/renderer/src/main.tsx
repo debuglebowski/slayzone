@@ -266,21 +266,15 @@ if (isFloatingGlobalAgentPanel) {
     await loadTabStoreState()
     electronBootstrap.bootMark('tabStoreReady resolved')
 
-    // Prefetch the ACTIVE tab's task detail — warms its Suspense cache before React
-    // mounts. Fire-and-forget: the cache's resolved-value tracking + notify ensures
-    // immediate re-render when data arrives, eliminating the 250ms use() scheduling
-    // delay. Keyed by hub exactly as TaskDetailDataLoader reads it (each tab sits in
-    // a HubScope, default hub unless the task is known to live elsewhere — which is
-    // not known yet here). Unkeyed, every entry missed and each tab fetched twice.
-    //
-    // Only the active one: hidden tabs load through the pane hydrator's queue (a few
-    // at a time, likeliest-to-open first). Prefetching every restored tab here put
-    // ~50 detail loads in front of the visible tab's, all at once, on a hub that
-    // answers one request at a time — on a busy hub, enough to time out every tab.
+    // Start the active tab's task request before React renders. A saved remote
+    // tab uses its own client once available. Hidden tabs load in the idle queue.
     const { tabs, activeTabIndex } = useTabStore.getState()
     const activeTab = tabs[activeTabIndex]
     if (activeTab?.type === 'task') {
-      void taskDetailCache.prefetch('taskDetail', activeTab.taskId, registry.defaultHubId)
+      const hubId = activeTab.hubId ?? registry.defaultHubId
+      if (hubId === registry.defaultHubId || getHubClient(hubId)) {
+        void taskDetailCache.prefetch('taskDetail', activeTab.taskId, hubId)
+      }
     }
 
     // E2E: expose the vanilla tRPC client so specs can call

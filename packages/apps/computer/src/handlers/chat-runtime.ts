@@ -942,7 +942,19 @@ export function createChatRuntimeHandlers(opts: {
         }
         if (['listSkills', 'listCommands', 'listAgents', 'listFiles'].includes(call.method))
           call.args[0] = await judgeChatPath(r, call.route.id, String(first))
-        return r.invoke(call, original)
+        const result = await r.invoke(call, original)
+        // The hub normally checks the outbox after every mutation. Include
+        // the empty check with this open, without relaying other tasks' data.
+        if (
+          call.method === 'hydrate' &&
+          result &&
+          typeof result === 'object' &&
+          'initialHistory' in result
+        ) {
+          const pending = await r.local.pendingMetadata(1)
+          return { ...result, metadataEmpty: pending.length === 0 }
+        }
+        return result
       }
       case 'inspect':
         return await r.storage.conversation(req.id)

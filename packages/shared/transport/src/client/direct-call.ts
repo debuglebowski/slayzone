@@ -22,21 +22,84 @@ export class DirectDeadlineError extends Error {
 
 export function withDirectDeadline<T>(
   p: Promise<T>,
-  ms: number = DIRECT_CALL_DEADLINE_MS
+  ms: number = DIRECT_CALL_DEADLINE_MS,
+  signal?: AbortSignal
 ): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new DirectDeadlineError()), ms)
+    const abort = () => {
+      clearTimeout(timer)
+      reject(new Error('Direct read cancelled'))
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', abort)
+      reject(new DirectDeadlineError())
+    }, ms)
+    if (signal?.aborted) abort()
+    else signal?.addEventListener('abort', abort, { once: true })
+    const cleanup = () => {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', abort)
+    }
     p.then(
       (v) => {
-        clearTimeout(timer)
+        cleanup()
         resolve(v)
       },
       (e: unknown) => {
-        clearTimeout(timer)
+        cleanup()
         reject(e)
       }
     )
   })
+}
+
+/**
+ * Opening reads only. Give the direct link a head start, then take the first
+ * usable answer. A relay error or offline result cannot displace a working
+ * direct link. A real direct failure starts (or joins) the same relay call.
+ * The caller still bounds each direct page separately.
+ */
+export async function raceDirectRead<T>(opts: {
+  direct(signal: AbortSignal): Promise<T>
+  relay(signal: AbortSignal): Promise<T>
+  onDirectError(error: unknown): void
+  canUseRelay?(answer: T): boolean
+}): Promise<T> {
+  const direct = new AbortController()
+  const hub = new AbortController()
+  let relay: Promise<T> | undefined
+  const viaHub = () => (relay ??= Promise.resolve().then(() => opts.relay(hub.signal)))
+  const viaDirect = async () => {
+    try {
+      return await opts.direct(direct.signal)
+    } catch (error) {
+      if (direct.signal.aborted) throw error
+      direct.abort()
+      opts.onDirectError(error)
+      return viaHub()
+    }
+  }
+
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const backup = new Promise<T>((resolve) => {
+    timer = setTimeout(() => {
+      void viaHub().then(
+        (answer) => {
+          if (!opts.canUseRelay || opts.canUseRelay(answer)) resolve(answer)
+        },
+        () => {
+          // If direct fails too, viaDirect returns this rejection.
+        }
+      )
+    }, 150)
+  })
+  try {
+    return await Promise.race([viaDirect(), backup])
+  } finally {
+    clearTimeout(timer)
+    direct.abort()
+    hub.abort()
+  }
 }
 
 /**

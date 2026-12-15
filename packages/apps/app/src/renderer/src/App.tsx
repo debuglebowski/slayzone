@@ -80,7 +80,11 @@ import {
   useSettingsViewStore
 } from '@slayzone/settings'
 import { setTabWorktreePathResolver, useTabStore } from '@slayzone/tabs-state'
-import { peekTaskPath, useTaskPathChanges } from '@slayzone/task/client/useTaskPath'
+import {
+  peekTaskPath,
+  prefetchTaskPath,
+  useTaskPathChanges
+} from '@slayzone/task/client/useTaskPath'
 import { resolveIdRef } from '@slayzone/refs'
 import { useDialogStore } from '@slayzone/dialogs'
 import { useTrack } from '@slayzone/telemetry/client'
@@ -686,6 +690,7 @@ function App(): React.JSX.Element {
   // reads changes constantly — a `tasks` dep would re-render all of them each time.
   const guardTaskOpen = useStableCallback(
     (taskId: string, fn: (id: string) => void, projectOverride?: Project) => {
+      const started = performance.now()
       const existing = useTabStore
         .getState()
         .tabs.some((t) => t.type === 'task' && t.taskId === taskId)
@@ -708,8 +713,7 @@ function App(): React.JSX.Element {
         return
       }
       if (taskProject) recordTaskOpen(taskProject.id)
-      // Seed the new tab's detail data from board state we already hold, so it
-      // renders on the first commit instead of suspending on hub round-trips.
+      // Seed task detail from the board so the page needs at most one full-row read.
       // Keyed by hub exactly as the tab's TaskDetailDataLoader reads it (its
       // pane's HubScope). The path answer is only ours for the selected project.
       const snapshot = buildTaskDetailSnapshot(taskId, {
@@ -720,9 +724,17 @@ function App(): React.JSX.Element {
         projectPathMissing:
           (taskProject?.id === selectedProjectId && selectedProjectPathMissing) || false
       })
+      const hubId = hubIdByTask.get(taskId) ?? defaultHubId
+      const hubKind = fed?.hubs.find((hub) => hub.id === hubId)?.kind ?? 'local'
+      const start = `sz:taskOpen:${taskId}:start`
+      performance.clearMarks(start)
+      performance.mark(start, {
+        startTime: started,
+        detail: `${hubKind}:${snapshot ? 'board' : 'cold'}`
+      })
       if (snapshot) {
-        const hubId = hubIdByTask.get(taskId) ?? defaultHubId
         taskDetailCache.prime('taskDetail', [taskId, hubId], snapshot)
+        void prefetchTaskPath(pathQueryClient, clientForTask(taskId), snapshot.task)
       }
       fn(taskId)
     }

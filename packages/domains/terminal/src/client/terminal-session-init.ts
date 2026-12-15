@@ -209,7 +209,7 @@ export async function initTerminalSession(
   let releaseSlot: () => void = () => {
     // No slot taken yet: nothing to release.
   }
-  const timeline = startMountTimeline(sessionId, mode)
+  const timeline = startMountTimeline(sessionId, mode, trpcClient)
 
   try {
     // Wait for container to have dimensions BEFORE initializing terminal

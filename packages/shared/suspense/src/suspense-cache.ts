@@ -34,6 +34,15 @@ export interface SuspenseCache<F extends Fetchers> {
   useData<K extends keyof F & string>(key: K, ...args: FetcherArgs<F[K]>): FetcherReturn<F[K]>
 
   /**
+   * React hook: returns undefined while pending and throws on failure. A mounted
+   * placeholder can update when data arrives without waiting for a Suspense retry.
+   */
+  useDataWhenReady<K extends keyof F & string>(
+    key: K,
+    ...args: FetcherArgs<F[K]>
+  ): FetcherReturn<F[K]> | undefined
+
+  /**
    * Start fetching data without suspending. Warms the cache so useData resolves instantly.
    * The returned promise settles (never rejects) once the entry has: from then on
    * useData returns — or throws — synchronously.
@@ -133,14 +142,17 @@ export function createSuspenseCache<F extends Fetchers>(fetchers: F): SuspenseCa
     return entry
   }
 
+  function useEntry(key: string, args: unknown[]): CacheEntry {
+    const k = cacheKey(key, args)
+    const subscribeEntry = useCallback((listener: () => void) => subscribe(k, listener), [k])
+    const getVersion = useCallback(() => versions.get(k) ?? 0, [k])
+    useSyncExternalStore(subscribeEntry, getVersion, getVersion)
+    return getOrFetch(key, args)
+  }
+
   return {
     useData(key, ...args) {
-      // Subscribe to THIS entry's changes, so its invalidation re-renders the reader.
-      const k = cacheKey(key, args)
-      const subscribeEntry = useCallback((l: () => void) => subscribe(k, l), [k])
-      const getVersion = useCallback(() => versions.get(k) ?? 0, [k])
-      useSyncExternalStore(subscribeEntry, getVersion, getVersion)
-      const entry = getOrFetch(key, args)
+      const entry = useEntry(key, args)
       // Entries are stored untyped (one string-keyed map for every fetcher);
       // the public signature is what ties a key back to its fetcher's return.
       type Data = FetcherReturn<F[typeof key]>
@@ -151,6 +163,12 @@ export function createSuspenseCache<F extends Fetchers>(fetchers: F): SuspenseCa
       }
       // Not yet resolved — fall through to use() which will suspend
       return use(entry.promise) as Data
+    },
+
+    useDataWhenReady(key, ...args) {
+      const entry = useEntry(key, args)
+      if (entry.error !== undefined) throw entry.error
+      return entry.value as FetcherReturn<F[typeof key]> | undefined
     },
 
     prefetch(key, ...args) {

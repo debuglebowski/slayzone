@@ -18,6 +18,8 @@ import {
 } from '@slayzone/transport/client'
 import {
   chatViaDirect,
+  hydrateHistoryOptions,
+  type InitialChatHistory,
   noteDirectChatEvent,
   noteDirectChatLink,
   readReplayPages,
@@ -338,8 +340,16 @@ async function hydrateAndReplay({
   report
 }: HydrateChatCtx): Promise<void> {
   timer.set('reload', loadedOnceRef.current)
+  let bundled: InitialChatHistory | undefined
+  const display = historyDisplay()
   try {
-    await sessionReady.track(trpcClient.chat.hydrate.mutate(target))
+    const session = await sessionReady.track(
+      trpcClient.chat.hydrate.mutate({
+        ...target,
+        ...hydrateHistoryOptions(viaDirect(), display)
+      })
+    )
+    bundled = session?.initialHistory
     timer.mark('hydrateMs')
     if (gen === genRef.current) onHydrateError(null)
   } catch (e) {
@@ -359,10 +369,10 @@ async function hydrateAndReplay({
       target.tabId,
       timer,
       stale,
-      historyDisplay()
+      bundled ? display : historyDisplay(),
+      bundled
     )
     if (!history || stale()) return
-    timer.set('viaDirect', viaDirect())
     const confirmed = new Set<string>()
     if (history.kind === 'paged') {
       openPaged(history)
@@ -442,11 +452,11 @@ export function useChatSession(opts: UseChatSessionOpts): UseChatSessionResult {
   )
   // Fixed identities for the hydrate effect: they read the CURRENT path when called,
   // so a lease that comes or goes does not re-run the load.
-  const openTimelineRead = useStableCallback((input: Parameters<typeof chatIo.openTimeline>[0]) =>
-    chatIo.openTimeline(input)
+  const openTimelineRead = useStableCallback((...args: Parameters<typeof chatIo.openTimeline>) =>
+    chatIo.openTimeline(...args)
   )
-  const getReplayRead = useStableCallback((input: Parameters<typeof chatIo.getReplay>[0]) =>
-    chatIo.getReplay(input)
+  const getReplayRead = useStableCallback((...args: Parameters<typeof chatIo.getReplay>) =>
+    chatIo.getReplay(...args)
   )
   const readsViaDirect = useStableCallback(() => directChat !== null)
   const restoreQueuedMs = useStableCallback(() => opts.restoreQueuedMs?.() ?? null)

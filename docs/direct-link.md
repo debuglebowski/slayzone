@@ -209,6 +209,22 @@ pong (a half-open socket brings no FIN), which ends its leases. A direct keystro
 backfill has a 3 s deadline; one that did not land (grant ended, socket closed, no
 answer in time) goes to the hub, and a transport failure drops the lease at once.
 
+**Task opens.** Desktop and mobile give direct chat history and terminal attach
+reads a 150 ms head start. If a read is still pending, the client asks the hub
+and uses the first usable answer. A losing read is cancelled locally. A relay win
+keeps the direct lease available for other work. Remaining pages of the same chat
+open follow the winning relay. Writes keep their existing ordering and deadlines.
+
+Without a direct link, `chat.hydrate` can include a projection or the first bounded
+replay page. An older peer ignores the optional `timelineVersion` and the client
+uses separate history reads. The durable receipt contains only the session result.
+
+Desktop records `renderer.task.open_timing` on the task's hub after the main chat
+or terminal is ready and has had a frame to paint. `visibleMs`, `detailsMs` and
+`usableMs` all start at the click. `renderer.chat.open_timing` records whether
+history arrived with hydrate (`bundled`) and whether a direct read needed the
+relay (`relayStarted`). `viaDirect` identifies the route that supplied the last read.
+
 **Gap-free switching:**
 - **Terminals.** Delivery is seq-ordered and gap-aware (`pty-delivery.ts`): a chunk
   past `lastSeq + 1` is held while the gap is read back, and the terminal's own

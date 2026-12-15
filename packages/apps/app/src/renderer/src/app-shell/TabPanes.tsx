@@ -459,6 +459,17 @@ function TaskPaneBody({
   // go. Giving it up stays immediate: one place mounts a page at a time.
   const regained = useLagWhileHidden(pagePlace.holds, onScreen)
   const holdsPage = pagePlace.holds && regained
+  const fallback = (
+    <TaskPaneFallback
+      taskId={taskId}
+      task={onScreen ? task : null}
+      project={project}
+      showProjectName={showProjectName}
+      compact={explodeMode}
+      zenMode={zenMode}
+      onClose={onScreen ? () => onCloseTab(taskId) : undefined}
+    />
+  )
   // A load that timed out (hub too busy) retries itself instead of parking the tab
   // on a dead-end error screen.
   return (
@@ -466,7 +477,7 @@ function TaskPaneBody({
       autoRetry={isTaskDetailTimeoutError}
       onReset={() => taskDetailCache.invalidate('taskDetail', taskId, hubId)}
     >
-      <Suspense fallback={<TaskPaneFallback taskId={taskId} />}>
+      <Suspense fallback={fallback}>
         {!holdsPage ? (
           <TaskPageElsewhere where={pagePlace.elsewhere} take={pagePlace.take} />
         ) : hydrated && !holdForTerminal ? (
@@ -496,7 +507,7 @@ function TaskPaneBody({
             {isViewActive && !explodeMode ? <ActiveDetailMark /> : null}
           </div>
         ) : (
-          <TaskPaneFallback taskId={taskId} />
+          fallback
         )}
       </Suspense>
     </ErrorBoundary>

@@ -2,13 +2,26 @@
  * Pre-init leg of the terminal mount trace (open-trace.ts): open requested →
  * Terminal mounted → init started.
  */
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
+import { startMountTimeline } from './mount-timeline'
 import {
   __resetOpenTraceForTest,
   noteTerminalMounted,
   takeOpenTrace,
   traceSessionOpen
 } from './open-trace'
+
+test('the terminal reports its mount to the session hub', async () => {
+  const mutate = vi.fn().mockResolvedValue(undefined)
+  const client = { diagnostics: { recordClientEvent: { mutate } } }
+  const timeline = startMountTimeline('t:main', 'terminal', client)
+  timeline.flush('restored')
+  await vi.waitFor(() =>
+    expect(mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ event: 'terminal.mount_timeline', sessionId: 't:main' })
+    )
+  )
+})
 
 test('open → mount → init yields both legs, then is consumed', () => {
   __resetOpenTraceForTest()

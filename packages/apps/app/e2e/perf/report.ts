@@ -85,6 +85,31 @@ function fmtMs(n: number): string {
   return `${Math.round(n).toString().padStart(4, ' ')}ms`
 }
 
+function renderTaskOpens(runs: IterationResult[]): string[] {
+  const prefix = 'sz:taskOpen:'
+  const groups = new Map<string, number[]>()
+  for (const { measures } of runs) {
+    for (const { name, duration } of measures) {
+      if (!name.startsWith(prefix)) continue
+      const samples = groups.get(name) ?? []
+      samples.push(duration)
+      groups.set(name, samples)
+    }
+  }
+  if (groups.size === 0) return []
+
+  const lines = ['| Task open | Samples | p95 | p99 |', '|---|---:|---:|---:|']
+  for (const [name, samples] of groups) {
+    samples.sort((a, b) => a - b)
+    const p95 = samples[Math.ceil(samples.length * 0.95) - 1]
+    const p99 = samples[Math.ceil(samples.length * 0.99) - 1]
+    lines.push(
+      `| ${name.slice(prefix.length).replaceAll(':', ' / ')} | ${samples.length} | ${fmtMs(p95).trim()} | ${fmtMs(p99).trim()} |`
+    )
+  }
+  return [...lines, '']
+}
+
 function renderScenario(result: ScenarioResult): string {
   const lines: string[] = []
   lines.push(`## ${result.name}`)
@@ -99,6 +124,8 @@ function renderScenario(result: ScenarioResult): string {
   lines.push(`- long task total p95: ${fmtMs(result.summary.longTaskP95).trim()}`)
   lines.push(`- IPC calls per iteration p50: ${result.summary.ipcCountP50}`)
   lines.push('')
+
+  lines.push(...renderTaskOpens(result.runs))
 
   // Per-iteration table
   lines.push('| iter | wall | longTask | profiler.actual Σ | IPC count | heap Δ MB |')

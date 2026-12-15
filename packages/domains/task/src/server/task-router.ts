@@ -38,6 +38,8 @@ import {
   type UpdateTaskInput
 } from '@slayzone/task-contracts'
 import { router, publicProcedure, type TrpcContext } from '@slayzone/trpc-server'
+import { getProject } from '@slayzone/projects/server'
+import { getTagsForTask, listProjectTags } from '@slayzone/tags/server'
 import { overlayWorkspace, overlayWorkspaces } from './workspace-overlay'
 import { findTaskMentions } from './mentions'
 
@@ -215,6 +217,34 @@ export const taskRouter = router({
     .query(async ({ ctx, input }) =>
       overlayWorkspace(ctx.db, await ops().getTaskOp(ctx.db, input.id), me(ctx))
     ),
+
+  /** The hub-owned data a cold task page needs in one request. Workspace and
+   * browser probes run in the respective panels after the page opens. */
+  openDetails: publicProcedure.input(z.object({ id: z.string() })).query(async ({ ctx, input }) => {
+    const { db } = ctx
+    const task = await ops().getTaskOp(db, input.id)
+    if (!task) return null
+    const [project, tags, taskTags, children, parent] = await Promise.all([
+      getProject(db, task.project_id),
+      listProjectTags(db, task.project_id),
+      getTagsForTask(db, task.id),
+      ops().getSubTasksOp(db, task.id),
+      task.parent_id ? ops().getTaskOp(db, task.parent_id) : null
+    ])
+    const [current, ...related] = await withWorkspaces(ctx, [
+      task,
+      ...children,
+      ...(parent ? [parent] : [])
+    ])
+    return {
+      task: current,
+      project,
+      tags,
+      taskTags,
+      subTasks: related.slice(0, children.length),
+      parentTask: parent ? related[children.length] : null
+    }
+  }),
 
   // A task's worktree path and custom folder live on its computer (§9 Phase 7d):
   // read there, never from the hub. A task whose computer is away answers `offline`.

@@ -53,7 +53,8 @@ import type { AgentWaitingOn, ChatSessionStateEntry } from '@slayzone/terminal-c
 import type {
   ChatEventPage,
   ChatHistoryPageBudget,
-  ChatReplayPage
+  ChatReplayPage,
+  ChatTimelineFullOpen
 } from '@slayzone/terminal-contracts'
 import type { AgentBackend, ChatSessionDriver, PermissionDecision } from '../agents/types'
 import { getBackend } from '../agents/registry'
@@ -739,7 +740,7 @@ export type ChatTimelineOpenResult =
       events: BufferedEvent[]
       live: ChatReplay['live']
     }
-  | { kind: 'full' }
+  | ChatTimelineFullOpen
 
 /** What a client needs to (re)draw a tab: its saved events, plus what is streaming right now. */
 export interface ChatReplay {
@@ -5100,19 +5101,25 @@ export function createChatTransport(
   ): Promise<ChatTimelineOpenResult> {
     const started = performance.now()
     const tab = tabs.get(tabId)
-    if (!tab) return { kind: 'full' }
-    const full = (reason: string): ChatTimelineOpenResult => {
+    if (!tab) return { kind: 'full', replayRequired: true }
+    const full = (reason: string, replayRequired = true): ChatTimelineFullOpen => {
       diagnostic(tab, 'info', 'chat.open_timeline', 'chat open timeline timing', {
         paged: false,
         fullBecause: reason,
         ms: Math.round(performance.now() - started)
       })
-      return { kind: 'full' }
+      return replayRequired ? { kind: 'full', replayRequired: true } : { kind: 'full' }
     }
     const display = parseToolPreviewVersion(TIMELINE_PROJECTION_VERSION, clientVersion)
     const compact = display !== null
-    if (!compact && clientVersion !== TIMELINE_PROJECTION_VERSION)
-      return full('full-client-version')
+    if (!compact && clientVersion !== TIMELINE_PROJECTION_VERSION) {
+      // Another projection version requires replay. Unknown flags on a compatible
+      // version can still be retried with simpler previews.
+      return full(
+        'full-client-version',
+        !clientVersion.startsWith(`${TIMELINE_PROJECTION_VERSION}+`)
+      )
+    }
     await flushEvents(tab)
     const projection = await tab.projection
     if (!projection?.usable) return full('full-no-projection')

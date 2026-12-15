@@ -5,7 +5,8 @@ import type {
   ChatBlobChunk,
   ChatCreateOpts,
   ChatHistoryDisplay,
-  ChatHistoryPageBudget
+  ChatHistoryPageBudget,
+  ChatReplayPage
 } from '@slayzone/terminal-contracts'
 import { assertHubLocalExecEnabled } from '@slayzone/platform/hub-switch-refusal'
 import { getPtyHostBridge } from '../pty-host'
@@ -15,6 +16,7 @@ import {
   shutdownAll,
   type TransportDeps,
   type ChatSessionInfo,
+  type ChatTimelineOpenResult,
   type ShutdownOptions,
   type TransportShutdownResult
 } from './chat-transport-manager'
@@ -989,10 +991,32 @@ export function createChatOps(opts: ChatHandlerOpts) {
      * started lazily on the first `chat:send` (or queue drain). Idempotent —
      * reattaches to an existing live session for the same tab.
      */
-    hydrate: (o: ChatCreateOpts): Promise<ChatSessionInfo> =>
-      openSession(o.tabId, async () =>
+    hydrate: async ({
+      timelineVersion,
+      ...o
+    }: ChatCreateOpts & { timelineVersion?: string }): Promise<
+      ChatSessionInfo & {
+        initialHistory?: { opened: ChatTimelineOpenResult; replay?: ChatReplayPage }
+      }
+    > => {
+      const session = await openSession(o.tabId, async () =>
         hydrateSession(await buildHydrateOpts(data, o, { fresh: false }))
-      ),
+      )
+      if (!timelineVersion) return session
+      // Only piggyback one bounded answer. Legacy clients and computers keep
+      // the separate read, as do clients with an established direct link.
+      try {
+        const opened = await openTimeline(o.tabId, timelineVersion)
+        if (opened.kind === 'full' && opened.replayRequired) {
+          const replay = await getReplayPage(o.tabId, -1, {})
+          return { ...session, initialHistory: { opened, replay } }
+        }
+        return { ...session, initialHistory: { opened } }
+      } catch {
+        // Hydration succeeded. Let the usual read path handle history errors.
+        return session
+      }
+    },
 
     /**
      * One snapshot for (re)drawing a tab: its saved events after `afterSeq`, and

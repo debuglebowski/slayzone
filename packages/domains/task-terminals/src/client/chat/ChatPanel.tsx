@@ -1,3 +1,4 @@
+import { reportTaskOpenAfterPaint } from '@slayzone/terminal/chat-open-timing'
 import { chatHistoryDisplayFor } from '@slayzone/terminal/chat-activity'
 import { activitySettingsOf } from './activity-settings'
 import {
@@ -1013,6 +1014,17 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
               }
             : null))
     const composerBlocked = Boolean(openError) || shownMove !== null
+    const chatReady =
+      isActive &&
+      !prefetchOnly &&
+      !hydrating &&
+      !composerBlocked &&
+      !hubReconnecting &&
+      (storage.status === null || chatComputerCanStart(storage.status.state))
+    useEffect(() => {
+      if (!chatReady) return
+      return reportTaskOpenAfterPaint(trpcClient, `${taskId}:${tabId}`, 'chat')
+    }, [chatReady, taskId, tabId, trpcClient])
 
     // Suggestion badges above the input: a click sends, so they show only while a
     // send would go now — not mid-turn, not while the composer is hidden or the

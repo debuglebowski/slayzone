@@ -1,5 +1,4 @@
 import { recordClientEvent } from '@slayzone/diagnostics/client'
-import { getTrpcClient } from './trpc'
 import { takeOpenTrace } from './open-trace'
 
 /**
@@ -16,7 +15,11 @@ export interface MountTimeline {
   flush(outcome: string): void
 }
 
-export function startMountTimeline(sessionId: string, mode: string | undefined): MountTimeline {
+export function startMountTimeline(
+  sessionId: string,
+  mode: string | undefined,
+  client: object
+): MountTimeline {
   const t0 = performance.now()
   // Open action → init start, when the opener traced it (see open-trace.ts).
   const preInit = takeOpenTrace(sessionId, t0)
@@ -30,7 +33,7 @@ export function startMountTimeline(sessionId: string, mode: string | undefined):
       if (flushed) return
       flushed = true
       try {
-        recordClientEvent(getTrpcClient(), {
+        recordClientEvent(client, {
           event: 'terminal.mount_timeline',
           level: 'info',
           sessionId,

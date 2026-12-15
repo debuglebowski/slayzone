@@ -128,6 +128,41 @@ test('computer endpoints persist drafts and reject foreign tab commands', async 
   ).toMatchObject({ draft: { text: 'local only' } })
 })
 
+test('hydrate can return initial history without persisting it in the command receipt', async () => {
+  const { h } = setup()
+  await h.request({ kind: 'bootstrap', value: bootstrap })
+  const hydrate = (timelineVersion: string) =>
+    h.request({
+      kind: 'invoke',
+      value: {
+        route: { id: 'store', epoch: 1 },
+        target: 'ops',
+        method: 'hydrate',
+        args: [
+          { taskId: 'task', tabId: 'tab', mode: 'claude-chat', cwd: bootstrap.cwd, timelineVersion }
+        ],
+        operationId: 'open-' + timelineVersion
+      }
+    })
+  const packed = toolPreviewVersion(TIMELINE_PROJECTION_VERSION, {
+    windowed: true,
+    packedOpen: true
+  })
+  const first = await hydrate(packed)
+  expect(first).toMatchObject({ initialHistory: { opened: { kind: 'paged' } } })
+  expect(first).toHaveProperty(
+    'metadataEmpty',
+    ((await h.request({ kind: 'pendingMetadata' })) as unknown[]).length === 0
+  )
+  expect(await hydrate(packed)).not.toHaveProperty('initialHistory')
+  expect(await hydrate('incompatible')).toMatchObject({
+    initialHistory: {
+      opened: { kind: 'full', replayRequired: true },
+      replay: { events: [], hasMore: false, live: { afterSeq: -1 } }
+    }
+  })
+})
+
 test('relayed and direct history reads hold spawn admission after ownership validation', async () => {
   const release = vi.fn()
   const holdHistoryRead = vi.fn(() => release)

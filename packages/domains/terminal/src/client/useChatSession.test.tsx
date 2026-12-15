@@ -327,6 +327,27 @@ afterEach(() => {
   directSub = null
 })
 
+it('opens relay history in the hydrate request with the current display preferences', async () => {
+  const hydrate = vi.spyOn(client.chat.hydrate, 'mutate').mockResolvedValueOnce({
+    initialHistory: {
+      opened: { kind: 'full', replayRequired: true },
+      replay: { ...saved([{ seq: 0, event: userMsg('earlier') }]), hasMore: false }
+    }
+  } as never)
+  const open = vi.spyOn(client.chat.openTimeline, 'query')
+  const replay = vi.spyOn(client.chat.getReplay, 'query')
+  const { result } = setup(true)
+  await act(async () => {})
+  expect(hydrate).toHaveBeenCalledWith(
+    expect.objectContaining({
+      timelineVersion: expect.stringContaining('+hide-thinking+windowed+packed-open')
+    })
+  )
+  expect(texts(result)).toEqual(['earlier'])
+  expect(open).not.toHaveBeenCalled()
+  expect(replay).not.toHaveBeenCalled()
+})
+
 describe('paged-history failures', () => {
   it('shows a transient paging failure without requesting a full replay', async () => {
     vi.spyOn(client.chat.openTimeline, 'query').mockRejectedValue(new Error('computer unavailable'))

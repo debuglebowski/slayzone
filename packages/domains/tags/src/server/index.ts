@@ -1,5 +1,6 @@
 export {
   listAllTags,
+  listProjectTags,
   createTag,
   updateTag,
   deleteTag,
