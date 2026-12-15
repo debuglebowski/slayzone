@@ -94,8 +94,12 @@ export function refuseSelfWait(task: string, tab: string | undefined): void {
     mode = undefined
   }
   const agent = process.env.SLAYZONE_AGENT_ID ?? ''
+  // SLAYZONE_AGENT_SURFACE marks every chat spawn (mcp-env.ts), a CCS profile's
+  // chat (`ccschat-<profile>`) included; the id checks cover older spawns.
   const isChatAgent =
-    (typeof mode === 'string' && mode.endsWith('-chat')) || agent.endsWith('-chat')
+    process.env.SLAYZONE_AGENT_SURFACE === 'chat' ||
+    (typeof mode === 'string' && mode.endsWith('-chat')) ||
+    agent.endsWith('-chat')
   if (!isChatAgent) return
   console.error(
     'Refusing to wait on your own chat turn: it stays open while this command runs. Target another task (--task) or tab (--tab).'

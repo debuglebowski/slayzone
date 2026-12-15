@@ -7,7 +7,7 @@ import {
   type ChatOwnershipStore,
   type HubChatOwnership
 } from './hub-ownership'
-import { chatStorageMode } from './storage-mode'
+import { chatStorageMode, chatStorageModeSql } from './storage-mode'
 import { isolateItem } from './hub-isolation'
 
 interface TransitionRow {
@@ -124,7 +124,7 @@ export function createHubProviderTransitions(opts: {
       {
         type: 'run',
         sql: `UPDATE terminal_tabs SET mode=?,agent_state='stopped' WHERE id=? AND ? AND
-        (CASE mode WHEN 'claude-code' THEN 'claude-chat' WHEN 'codex' THEN 'codex-chat' ELSE mode END)=? AND ${matches}`,
+        ${chatStorageModeSql('mode')}=? AND ${matches}`,
         params: [next.mode, from.tabId, restoreSelection ? 1 : 0, from.mode, ...identity]
       },
       {

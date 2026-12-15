@@ -1,25 +1,27 @@
 /**
- * CCS ("Claude Code Switch", the `ccs` CLI) account profiles as agents: one
- * Claude Code agent per profile, launched as `ccs <profile> …`.
+ * CCS ("Claude Code Switch", the `ccs` CLI) account profiles as agents: per
+ * profile a terminal agent (`ccs-<profile>`, Claude Code in a terminal) and a chat
+ * agent (`ccschat-<profile>`, Claude chat), both launched as `ccs <profile> …`.
  *
  * CCS does the launch — it sets the profile's `CLAUDE_CONFIG_DIR`, keychain item
- * and login — so SlayZone stores only the profile NAME. Nothing else CCS knows
- * (paths, tokens, settings files) is read into or kept by SlayZone. The names
- * come from `ccs auth list --json`, CCS's only JSON listing; other profile kinds
- * (API keys, CLIProxy) have no stable machine-readable list and are not synced.
+ * and login — so SlayZone stores only the profile NAME. The names come from
+ * `ccs auth list --json`, CCS's only JSON listing; other profile kinds (API keys,
+ * CLIProxy) have no stable machine-readable list and are not synced. The computer
+ * running a CCS chat also reads the profile's `instance_path` from that listing,
+ * to find the chat's transcripts (`ccs-instances.ts`); it is never stored. No
+ * token, key or settings file is read.
  *
- * The agents are `type: 'claude-code'`, so hooks, status, resume and every agent
- * picker treat them as Claude Code (`modeAgentId`).
+ * The terminal agents are `type: 'claude-code'`, so hooks, status, resume and every
+ * agent picker treat them as Claude Code (`modeAgentId`). The chat agents run as
+ * the built-in `claude-chat` (`chatBaseMode`).
  *
  * @module terminal/server/ccs-agents
  */
 
+import { CCS_PROFILE_NAME, ccsChatAgentId, ccsTerminalAgentId } from '@slayzone/terminal-contracts'
+
 /** Run on the computer, by argv (no shell). */
 export const CCS_AUTH_LIST_ARGV = { file: 'ccs', args: ['auth', 'list', '--json'] } as const
-
-/** CCS's own rule for an account profile name (`ACCOUNT_PROFILE_NAME_PATTERN`):
- *  also what keeps the name a single, unquoted word in the command templates. */
-const PROFILE_NAME = /^[a-zA-Z][a-zA-Z0-9_-]*$/
 
 /**
  * The account profile names in `ccs auth list --json` output. Only `name` is read.
@@ -40,7 +42,7 @@ export function parseCcsAuthList(stdout: string): string[] | null {
   const names: string[] = []
   for (const p of profiles) {
     const name = (p as { name?: unknown } | null)?.name
-    if (typeof name === 'string' && PROFILE_NAME.test(name) && !names.includes(name))
+    if (typeof name === 'string' && CCS_PROFILE_NAME.test(name) && !names.includes(name))
       names.push(name)
   }
   return names
@@ -48,58 +50,80 @@ export function parseCcsAuthList(stdout: string): string[] | null {
 
 export interface CcsAgentTemplate {
   id: string
+  profile: string
+  /** Which built-in agent's default flags a new row starts with. */
+  flagsFrom: 'claude-code' | 'claude-chat'
   label: string
   type: 'claude-code'
-  initialCommand: string
-  resumeCommand: string
+  initialCommand: string | null
+  resumeCommand: string | null
   headlessCommand: string
 }
 
-/** The agent row a profile becomes. The sync rewrites these fields each run. */
-export function ccsAgentTemplate(profile: string): CcsAgentTemplate {
-  return {
-    id: `ccs-${profile}`,
-    label: `Claude · ${profile} (CCS)`,
-    type: 'claude-code',
-    // CCS hands every arg it does not own to `claude`, so slay's own session ids
-    // work as for the built-in Claude agent.
-    initialCommand: `ccs ${profile} --session-id {id} {flags}`,
-    resumeCommand: `ccs ${profile} --resume {id} {flags}`,
-    // `--print`, never `-p`: ccs takes `-p`/`--prompt` as a request for its own
-    // delegation (and fails for profiles it cannot delegate to) instead of
-    // passing it to claude.
-    headlessCommand: `ccs ${profile} --print {prompt} {flags}`
-  }
+/**
+ * The agent rows a profile becomes: a terminal agent and a chat agent. The sync
+ * rewrites these fields each run.
+ */
+export function ccsAgentTemplates(profile: string): CcsAgentTemplate[] {
+  // `--print`, never `-p`: ccs takes `-p`/`--prompt` as a request for its own
+  // delegation (and fails for profiles it cannot delegate to) instead of
+  // passing it to claude.
+  const headlessCommand = `ccs ${profile} --print {prompt} {flags}`
+  return [
+    {
+      id: ccsTerminalAgentId(profile),
+      profile,
+      flagsFrom: 'claude-code',
+      label: `Claude · ${profile} (CCS)`,
+      type: 'claude-code',
+      // CCS hands every arg it does not own to `claude`, so slay's own session ids
+      // work as for the built-in Claude agent.
+      initialCommand: `ccs ${profile} --session-id {id} {flags}`,
+      resumeCommand: `ccs ${profile} --resume {id} {flags}`,
+      headlessCommand
+    },
+    {
+      // Claude chat through `ccs <profile>` (the chat backend builds the spawn;
+      // a chat agent has no terminal commands), like the built-in `claude-chat`.
+      id: ccsChatAgentId(profile),
+      profile,
+      flagsFrom: 'claude-chat',
+      label: `Claude Chat · ${profile} (CCS)`,
+      type: 'claude-code',
+      initialCommand: null,
+      resumeCommand: null,
+      headlessCommand
+    }
+  ]
 }
 
 export interface CcsSyncedRow {
   id: string
-  sourceRef: string
   enabled: boolean
-  sourceMissing: boolean
 }
 
 export interface CcsSyncPlan {
-  /** Profiles without an agent yet. */
-  add: string[]
-  /** Profiles whose agent gets the current templates (and is re-enabled if the
-   *  sync had disabled it). Includes the added ones. */
-  refresh: string[]
-  /** Agents whose profile is gone: disabled, marked missing. */
+  /** Agents to create. */
+  add: CcsAgentTemplate[]
+  /** Agents that get the current templates (and are re-enabled if the sync had
+   *  disabled them). Includes the added ones. */
+  refresh: CcsAgentTemplate[]
+  /** Ids of agents whose profile is gone: disabled, marked missing. */
   disable: string[]
 }
 
 /**
  * What a sync changes, given the profiles CCS lists and the agents earlier syncs
- * made. A gone profile's agent is disabled, never deleted (tasks keep its id); an
- * agent the user disabled stays disabled either way.
+ * made. A gone profile's agents are disabled, never deleted (tasks keep their
+ * ids); an agent the user disabled stays disabled either way.
  */
 export function planCcsSync(profiles: string[], rows: CcsSyncedRow[]): CcsSyncPlan {
-  const byRef = new Map(rows.map((r) => [r.sourceRef, r]))
-  const listed = new Set(profiles)
+  const existing = new Set(rows.map((r) => r.id))
+  const wanted = profiles.flatMap(ccsAgentTemplates)
+  const wantedIds = new Set(wanted.map((t) => t.id))
   return {
-    add: profiles.filter((p) => !byRef.has(p)),
-    refresh: [...profiles],
-    disable: rows.filter((r) => !listed.has(r.sourceRef) && r.enabled).map((r) => r.id)
+    add: wanted.filter((t) => !existing.has(t.id)),
+    refresh: wanted,
+    disable: rows.filter((r) => !wantedIds.has(r.id) && r.enabled).map((r) => r.id)
   }
 }

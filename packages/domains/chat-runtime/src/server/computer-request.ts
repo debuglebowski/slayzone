@@ -14,6 +14,7 @@ import {
   taskPathsRequestSchema
 } from '../shared'
 import { chatProcessControlSchema, chatControlPreparationSchema } from '../shared/protocol'
+import { CCS_PROFILE_NAME } from '@slayzone/terminal-contracts'
 import { computerArtifactRequestSchema } from './artifacts'
 import { chatTestRequestSchema } from './computer-testing-schema'
 const SAFE_SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/
@@ -22,7 +23,12 @@ const ROLLOUT_NAME = /^rollout-[A-Za-z0-9._:-]{1,120}\.jsonl$/
 const ROLLOUT_DATE = /^\d{4}\/\d{2}\/\d{2}$/
 
 export const sessionMoveFileRefSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('claude-transcript'), sessionId: z.string().regex(SAFE_SESSION_ID) }),
+  z.object({
+    kind: z.literal('claude-transcript'),
+    sessionId: z.string().regex(SAFE_SESSION_ID),
+    /** The CCS account profile whose config folder it is in; absent = the default one. */
+    ccsProfile: z.string().regex(CCS_PROFILE_NAME).optional()
+  }),
   z.object({ kind: z.literal('pty-history'), name: z.string().regex(SCROLLBACK_NAME) }),
   z.object({
     kind: z.literal('codex-rollout'),

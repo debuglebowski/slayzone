@@ -18,7 +18,7 @@ import {
   type ComputerMoveHost
 } from '@slayzone/task/server'
 import type { ComputerMove, ComputerMoveDestination } from '@slayzone/task-contracts'
-import { DEFAULT_AGENTS } from '@slayzone/terminal-contracts'
+import { DEFAULT_AGENTS, chatBaseMode } from '@slayzone/terminal-contracts'
 import type { ComputerPlacement } from './computer-placement'
 
 export function installComputerMoves(opts: {
@@ -223,7 +223,9 @@ export function installComputerMoves(opts: {
           const cli = program(tab)
           if (cli && !installed[cli] && !blockers.length)
             blockers.push(`Install ${cli} on the destination computer first.`)
-          const canResume = ['claude-code', 'claude-chat', 'codex-chat'].includes(tab.mode)
+          const canResume = ['claude-code', 'claude-chat', 'codex-chat'].includes(
+            chatBaseMode(tab.mode) ?? tab.mode
+          )
           return {
             tabId: tab.id,
             label: tab.label ?? tab.mode,

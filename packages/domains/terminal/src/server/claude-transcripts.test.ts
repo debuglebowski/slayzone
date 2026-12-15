@@ -15,8 +15,10 @@ import {
   readClaudeTranscriptMeta,
   claudeTranscriptExists,
   claudeTranscriptRetentionMs,
-  locateClaudeTranscript
+  locateClaudeTranscript,
+  claudeConfigRoots
 } from './claude-transcripts'
+import { enableCcsInstanceLookup } from './ccs-instances'
 
 // ---- encodeClaudeProjectDir (verified against real ~/.claude/projects names) ----
 describe('encodeClaudeProjectDir', () => {
@@ -209,6 +211,7 @@ describe('locateClaudeTranscript', () => {
   const repo = join(work, 'repo')
   const worktree = join(repo, '.claude', 'worktrees', 'wt1')
   const prev = process.env.CLAUDE_CONFIG_DIR
+  const defaultRoot = { dir: configDir, ccsProfile: null }
   const projectDirOf = (cwd: string): string =>
     join(configDir, 'projects', encodeClaudeProjectDir(cwd))
   const writeTranscript = (cwd: string, id: string, records: object[], name = `${id}.jsonl`) => {
@@ -235,13 +238,21 @@ describe('locateClaudeTranscript', () => {
   test('in the given folder: found, resume where asked (resumeCwd null)', async () => {
     const id = '11111111-1111-4111-8111-111111111111'
     const file = writeTranscript(repo, id, [{ type: 'user', cwd: repo }])
-    expect(await locateClaudeTranscript(id, repo)).toEqual({ path: file, resumeCwd: null })
+    expect(await locateClaudeTranscript(id, repo)).toEqual({
+      path: file,
+      root: defaultRoot,
+      resumeCwd: null
+    })
   })
 
   test('moved into a worktree: found there, resume from the worktree', async () => {
     const id = '22222222-2222-4222-8222-222222222222'
     const file = writeTranscript(worktree, id, moved(repo, worktree))
-    expect(await locateClaudeTranscript(id, repo)).toEqual({ path: file, resumeCwd: worktree })
+    expect(await locateClaudeTranscript(id, repo)).toEqual({
+      path: file,
+      root: defaultRoot,
+      resumeCwd: worktree
+    })
   })
 
   test('only a superseded copy left: not found', async () => {
@@ -258,7 +269,11 @@ describe('locateClaudeTranscript', () => {
     const id = '55555555-5555-4555-8555-555555555555'
     const gone = join(repo, '.claude', 'worktrees', 'deleted')
     const file = writeTranscript(gone, id, moved(repo, gone))
-    expect(await locateClaudeTranscript(id, repo)).toEqual({ path: file, resumeCwd: null })
+    expect(await locateClaudeTranscript(id, repo)).toEqual({
+      path: file,
+      root: defaultRoot,
+      resumeCwd: null
+    })
   })
 
   test('recorded folder outside the allowed roots: resume where asked', async () => {
@@ -267,7 +282,7 @@ describe('locateClaudeTranscript', () => {
     const located = await locateClaudeTranscript(id, repo, {
       isAllowedDir: (dir) => dir === repo
     })
-    expect(located).toEqual({ path: file, resumeCwd: null })
+    expect(located).toEqual({ path: file, root: defaultRoot, resumeCwd: null })
   })
 
   test('recorded folder does not match the project dir the file is in: resume where asked', async () => {
@@ -276,6 +291,7 @@ describe('locateClaudeTranscript', () => {
     const file = writeTranscript(worktree, id, moved(worktree, repo))
     expect(await locateClaudeTranscript(id, join(work, 'elsewhere'))).toEqual({
       path: file,
+      root: defaultRoot,
       resumeCwd: null
     })
   })
@@ -285,7 +301,11 @@ describe('locateClaudeTranscript', () => {
     const link = join(work, 'repo-link')
     symlinkSync(repo, link)
     const file = writeTranscript(repo, id, [{ type: 'user', cwd: repo }])
-    expect(await locateClaudeTranscript(id, link)).toEqual({ path: file, resumeCwd: null })
+    expect(await locateClaudeTranscript(id, link)).toEqual({
+      path: file,
+      root: defaultRoot,
+      resumeCwd: null
+    })
   })
 
   test('several copies: the newest wins', async () => {
@@ -293,7 +313,11 @@ describe('locateClaudeTranscript', () => {
     const old = writeTranscript(join(work, 'old'), id, [{ type: 'user', cwd: join(work, 'old') }])
     utimesSync(old, new Date(1_000_000), new Date(1_000_000))
     const fresh = writeTranscript(worktree, id, moved(repo, worktree))
-    expect(await locateClaudeTranscript(id, repo)).toEqual({ path: fresh, resumeCwd: worktree })
+    expect(await locateClaudeTranscript(id, repo)).toEqual({
+      path: fresh,
+      root: defaultRoot,
+      resumeCwd: worktree
+    })
   })
 
   test('the recorded folder is read from the tail of a large transcript', async () => {
@@ -304,7 +328,11 @@ describe('locateClaudeTranscript', () => {
       message: { content: `padding ${i} ${'x'.repeat(400)}` }
     }))
     const file = writeTranscript(worktree, id, [...filler, ...moved(repo, worktree)])
-    expect(await locateClaudeTranscript(id, repo)).toEqual({ path: file, resumeCwd: worktree })
+    expect(await locateClaudeTranscript(id, repo)).toEqual({
+      path: file,
+      root: defaultRoot,
+      resumeCwd: worktree
+    })
   })
 
   test('an id with path characters is refused', async () => {
@@ -321,12 +349,62 @@ describe('locateClaudeTranscript', () => {
     mkdirSync(oldProject, { recursive: true })
     mkdirSync(newProject, { recursive: true })
     const file = writeTranscript(oldProject, id, [{ type: 'user', cwd: oldProject }])
-    expect(await locateClaudeTranscript(id, newProject)).toEqual({ path: file, resumeCwd: null })
+    expect(await locateClaudeTranscript(id, newProject)).toEqual({
+      path: file,
+      root: defaultRoot,
+      resumeCwd: null
+    })
   })
 
   test('no hint folder (the computer decides): still found by id', async () => {
     const id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
     const file = writeTranscript(worktree, id, moved(repo, worktree))
-    expect(await locateClaudeTranscript(id, '')).toEqual({ path: file, resumeCwd: worktree })
+    expect(await locateClaudeTranscript(id, '')).toEqual({
+      path: file,
+      root: defaultRoot,
+      resumeCwd: worktree
+    })
+  })
+})
+
+// A CCS chat runs with its profile's CLAUDE_CONFIG_DIR (`ccs-instances.ts`): its
+// transcript is found there by id, and the location names that folder.
+describe('locateClaudeTranscript in CCS profile folders', () => {
+  const configDir = mkdtempSync(join(tmpdir(), 'ct-ccs-default-'))
+  const work = mkdtempSync(join(tmpdir(), 'ct-ccs-instance-'))
+  const repo = realpathSync(mkdtempSync(join(tmpdir(), 'ct-ccs-repo-')))
+  const prev = process.env.CLAUDE_CONFIG_DIR
+  const write = (root: string, cwd: string, id: string) => {
+    const dir = join(root, 'projects', encodeClaudeProjectDir(cwd))
+    mkdirSync(dir, { recursive: true })
+    const file = join(dir, `${id}.jsonl`)
+    writeFileSync(file, `${JSON.stringify({ type: 'user', cwd })}\n`)
+    return file
+  }
+  beforeAll(() => {
+    process.env.CLAUDE_CONFIG_DIR = configDir
+    enableCcsInstanceLookup(async () => [{ profile: 'work', dir: work }])
+  })
+  afterAll(() => {
+    enableCcsInstanceLookup(null)
+    if (prev === undefined) delete process.env.CLAUDE_CONFIG_DIR
+    else process.env.CLAUDE_CONFIG_DIR = prev
+  })
+
+  test('found in the profile folder, by the hinted folder or by id anywhere', async () => {
+    const id = '33333333-3333-4333-8333-333333333333'
+    const file = write(work, repo, id)
+    const root = { dir: work, ccsProfile: 'work' }
+    expect(await locateClaudeTranscript(id, repo)).toEqual({ path: file, root, resumeCwd: null })
+    expect(await locateClaudeTranscript(id, join(repo, 'gone'))).toMatchObject({ path: file, root })
+    expect(await claudeConfigRoots()).toEqual([{ dir: configDir, ccsProfile: null }, root])
+  })
+
+  test('lookup off: only the default folder', async () => {
+    const id = '44444444-4444-4444-8444-444444444444'
+    write(work, repo, id)
+    enableCcsInstanceLookup(null)
+    expect(await locateClaudeTranscript(id, repo)).toBeNull()
+    enableCcsInstanceLookup(async () => [{ profile: 'work', dir: work }])
   })
 })

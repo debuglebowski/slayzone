@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ccsAgentTemplate, parseCcsAuthList, planCcsSync } from './ccs-agents'
+import { ccsAgentTemplates, parseCcsAuthList, planCcsSync } from './ccs-agents'
 
 const listJson = (profiles: unknown[]) => JSON.stringify({ version: '7.65.1', profiles })
 
@@ -31,10 +31,12 @@ describe('parseCcsAuthList', () => {
   })
 })
 
-describe('ccsAgentTemplate', () => {
-  it('runs Claude Code through ccs with slay-minted session ids', () => {
-    expect(ccsAgentTemplate('work')).toEqual({
+describe('ccsAgentTemplates', () => {
+  it('a terminal agent: Claude Code through ccs with slay-minted session ids', () => {
+    expect(ccsAgentTemplates('work')[0]).toEqual({
       id: 'ccs-work',
+      profile: 'work',
+      flagsFrom: 'claude-code',
       label: 'Claude · work (CCS)',
       type: 'claude-code',
       initialCommand: 'ccs work --session-id {id} {flags}',
@@ -43,34 +45,49 @@ describe('ccsAgentTemplate', () => {
       headlessCommand: 'ccs work --print {prompt} {flags}'
     })
   })
+
+  it('a chat agent: no terminal commands, Claude chat flags', () => {
+    expect(ccsAgentTemplates('work')[1]).toEqual({
+      id: 'ccschat-work',
+      profile: 'work',
+      flagsFrom: 'claude-chat',
+      label: 'Claude Chat · work (CCS)',
+      type: 'claude-code',
+      initialCommand: null,
+      resumeCommand: null,
+      headlessCommand: 'ccs work --print {prompt} {flags}'
+    })
+  })
 })
 
 describe('planCcsSync', () => {
-  const row = (ref: string, enabled: boolean, missing = false) => ({
-    id: `ccs-${ref}`,
-    sourceRef: ref,
-    enabled,
-    sourceMissing: missing
+  const ids = (ts: { id: string }[]) => ts.map((t) => t.id)
+  const row = (id: string, enabled: boolean) => ({ id, enabled })
+
+  it('adds both agents of a new profile', () => {
+    const plan = planCcsSync(['work'], [])
+    expect(ids(plan.add)).toEqual(['ccs-work', 'ccschat-work'])
+    expect(ids(plan.refresh)).toEqual(['ccs-work', 'ccschat-work'])
+    expect(plan.disable).toEqual([])
   })
 
-  it('adds new profiles', () => {
-    expect(planCcsSync(['work'], [])).toEqual({ add: ['work'], refresh: ['work'], disable: [] })
+  it('adds only the missing chat agent of a profile synced before chat agents existed', () => {
+    const plan = planCcsSync(['work'], [row('ccs-work', true)])
+    expect(ids(plan.add)).toEqual(['ccschat-work'])
+    expect(ids(plan.refresh)).toEqual(['ccs-work', 'ccschat-work'])
   })
 
-  it('disables an enabled agent whose profile is gone, re-enables it when it is back', () => {
-    expect(planCcsSync([], [row('work', true)])).toEqual({
-      add: [],
-      refresh: [],
-      disable: ['ccs-work']
-    })
-    expect(planCcsSync(['work'], [row('work', false, true)])).toEqual({
-      add: [],
-      refresh: ['work'],
-      disable: []
-    })
+  it("disables a gone profile's enabled agents, refreshes them when it is back", () => {
+    const gone = planCcsSync([], [row('ccs-work', true), row('ccschat-work', true)])
+    expect(gone.disable).toEqual(['ccs-work', 'ccschat-work'])
+    expect(gone.add).toEqual([])
+    const back = planCcsSync(['work'], [row('ccs-work', false), row('ccschat-work', false)])
+    expect(back.add).toEqual([])
+    expect(ids(back.refresh)).toEqual(['ccs-work', 'ccschat-work'])
+    expect(back.disable).toEqual([])
   })
 
   it('leaves an agent the user disabled alone', () => {
-    expect(planCcsSync([], [row('work', false)])).toEqual({ add: [], refresh: [], disable: [] })
+    expect(planCcsSync([], [row('ccs-work', false)])).toEqual({ add: [], refresh: [], disable: [] })
   })
 })

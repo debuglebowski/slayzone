@@ -4,11 +4,18 @@ import {
   PINNED_MESSAGE_KEY_MAX,
   SIDE_QUESTION_MAX_CHARS,
   chatHistoryDisplaySchema,
-  chatToolDetailInputSchema
+  chatToolDetailInputSchema,
+  isChatSupported,
+  type ChatSupportedMode
 } from '@slayzone/terminal-contracts'
 
 const id = z.string().min(1).max(500),
   text = z.string().max(1_000_000)
+/** A chat mode: a base one or a CCS profile's (`isChatSupported`). */
+const chatModeSchema = z
+  .string()
+  .max(200)
+  .refine((m): m is ChatSupportedMode => isChatSupported(m), 'not a chat mode')
 export const chatIdentitySchema = z.object({
   id,
   taskId: id,
@@ -76,7 +83,7 @@ export const chatTabTransitionSchema = z
     id: z.string().uuid(),
     from: chatIdentitySchema,
     to: chatIdentitySchema,
-    next: chatIdentitySchema.extend({ mode: z.enum(['claude-chat', 'codex-chat']) })
+    next: chatIdentitySchema.extend({ mode: chatModeSchema })
   })
   .refine(
     ({ from, to, next }) =>
@@ -130,7 +137,7 @@ export const chatDraftSchema = z.object({
 const create = z.object({
   tabId: id,
   taskId: id,
-  mode: z.enum(['claude-chat', 'codex-chat']),
+  mode: chatModeSchema,
   cwd: z.string().max(10000),
   providerFlagsOverride: z.string().nullish()
 })

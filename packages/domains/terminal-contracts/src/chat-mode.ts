@@ -1,3 +1,5 @@
+import { chatBaseMode } from './types'
+
 /**
  * Chat permission/operating mode shared by main + client. Stored in
  * `provider_config.<agentId>.chatMode`. Maps onto `claude --permission-mode`
@@ -119,7 +121,7 @@ export function chatModeToCliPermissionMode(mode: string): string | null {
  * seeded into its provider_config.
  */
 export function chatOwnsSpawnFlags(mode: string): boolean {
-  return mode === 'claude-chat'
+  return chatBaseMode(mode) === 'claude-chat'
 }
 
 /** Flags the chat pills set, with whether they take a value. */

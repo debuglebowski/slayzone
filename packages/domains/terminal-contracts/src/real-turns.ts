@@ -1,3 +1,5 @@
+import { chatBaseMode } from './types'
+
 /**
  * Agents whose main-agent states come only from turns the agent really runs, never
  * from its process starting, resuming or redrawing: claude, terminal (`claude-code`)
@@ -16,5 +18,5 @@ const REAL_TURN_MODES: ReadonlySet<string> = new Set(['claude-code', 'claude-cha
 
 /** Whether every `running` of this agent mode's main agent is a real turn. */
 export function reportsOnlyRealTurns(mode: string | null | undefined): boolean {
-  return !!mode && REAL_TURN_MODES.has(mode)
+  return !!mode && REAL_TURN_MODES.has(chatBaseMode(mode) ?? mode)
 }

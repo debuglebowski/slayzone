@@ -1,4 +1,11 @@
 import type { ChatAttachmentKind } from './chat-attachments'
+import {
+  ccsChatAgentId,
+  ccsProfileOfChatMode,
+  ccsProfileOfTerminalAgent,
+  ccsTerminalAgentId,
+  chatBaseMode
+} from './types'
 
 /**
  * What a chat provider can do, asked by the chat UI instead of checking
@@ -192,7 +199,7 @@ const CAPABILITIES: Record<string, ChatCapabilities> = {
 }
 
 export function chatCapabilitiesForMode(mode: string): ChatCapabilities {
-  return CAPABILITIES[mode] ?? NONE
+  return CAPABILITIES[chatBaseMode(mode) ?? mode] ?? NONE
 }
 
 /**
@@ -203,10 +210,16 @@ export function chatCapabilitiesForMode(mode: string): ChatCapabilities {
 const HANDOFF_PARTNER: Record<string, string> = { 'claude-chat': 'claude-code' }
 
 export function terminalAgentIdForChat(chatMode: string): string | null {
-  return chatCapabilitiesForMode(chatMode).handoff ? (HANDOFF_PARTNER[chatMode] ?? null) : null
+  if (!chatCapabilitiesForMode(chatMode).handoff) return null
+  // A CCS profile's chat and terminal agents run the same profile (same session files).
+  const profile = ccsProfileOfChatMode(chatMode)
+  if (profile != null) return ccsTerminalAgentId(profile)
+  return HANDOFF_PARTNER[chatMode] ?? null
 }
 
 export function chatAgentIdForTerminal(terminalAgentId: string): string | null {
+  const profile = ccsProfileOfTerminalAgent(terminalAgentId)
+  if (profile != null) return ccsChatAgentId(profile)
   for (const [chat, terminal] of Object.entries(HANDOFF_PARTNER)) {
     if (terminal === terminalAgentId && chatCapabilitiesForMode(chat).handoff) return chat
   }

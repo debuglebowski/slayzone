@@ -10,6 +10,7 @@ import {
 } from '@slayzone/platform/path-scope'
 import {
   assertChatTabStateScope,
+  chatModeSqlPredicate,
   isChatSupported,
   type ChatTabStateScope,
   chatAgentIdForTerminal,
@@ -441,7 +442,7 @@ export function createHubChatRelay(opts: {
       const tables = await legacyChatTables(db)
       const tabs = await db.all<TabRow>(
         `SELECT t.id,t.task_id,t.mode FROM terminal_tabs t WHERE t.task_id=? AND (
-          t.mode IN ('claude-chat','codex-chat') OR ${legacyChatTabContentSql(tables)})
+          ${chatModeSqlPredicate('t.mode')} OR ${legacyChatTabContentSql(tables)})
           ORDER BY CASE WHEN EXISTS(SELECT 1 FROM chat_threads WHERE id=t.id) THEN 1 ELSE 0 END,t.created_at,t.id`,
         [taskId]
       )

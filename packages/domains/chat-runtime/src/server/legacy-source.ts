@@ -19,6 +19,8 @@ import type { HubChatOwnership } from './hub-ownership'
 import type { ChatMigrationSource } from './migration'
 import { TRANSFER_CHUNK_BYTES } from './transfers'
 import { legacyChatTabContentSql } from './legacy-census'
+import { chatStorageModeSql, terminalStorageAgentId } from './storage-mode'
+import { chatModeSqlPredicate } from '@slayzone/terminal-contracts'
 import { legacyChatTables } from '@slayzone/platform/legacy-chat-tables'
 import { migrationAttachmentScope } from './migration-attachments'
 import {
@@ -83,7 +85,7 @@ export function createLegacyChatSource(opts: {
   async function leader(taskId: string) {
     return (
       await db.get<{ id: string }>(
-        `SELECT id FROM terminal_tabs WHERE task_id=? AND (mode IN ('claude-chat','codex-chat') OR ${legacyChatTabContentSql(await legacyChatTables(db), 'terminal_tabs')}
+        `SELECT id FROM terminal_tabs WHERE task_id=? AND (${chatModeSqlPredicate('mode')} OR ${legacyChatTabContentSql(await legacyChatTables(db), 'terminal_tabs')}
           OR EXISTS(SELECT 1 FROM chat_tab_bindings b JOIN chat_ownership o ON o.id=b.conversation_id
             WHERE b.tab_id=terminal_tabs.id AND o.state<>'deleted'))
           AND NOT EXISTS(SELECT 1 FROM chat_threads WHERE id=terminal_tabs.id) ORDER BY created_at,id LIMIT 1`,
@@ -126,12 +128,7 @@ export function createLegacyChatSource(opts: {
     yield record('settings', 'bootstrap', bootstrap)
     const storageOnly = owner.tabId === `task-content:${owner.taskId}`
     if (!storageOnly) yield record('settings', 'provider', bootstrap.providerConfig)
-    const canonicalMode =
-      owner.mode === 'claude-chat'
-        ? 'claude-code'
-        : owner.mode === 'codex-chat'
-          ? 'codex'
-          : owner.mode
+    const canonicalMode = terminalStorageAgentId(owner.mode)
     const task = await db.get<{ provider_config: string | null; project_id: string | null }>(
       'SELECT provider_config,project_id FROM tasks WHERE id=?',
       [owner.taskId]
@@ -794,7 +791,7 @@ export function createLegacyChatSource(opts: {
         ops.push({
           type: 'run',
           sql: `DELETE FROM ${table} WHERE project_id=(SELECT project_id FROM tasks WHERE id=?) AND mode=? AND NOT EXISTS(SELECT 1 FROM terminal_tabs t JOIN tasks task ON task.id=t.task_id LEFT JOIN chat_tab_bindings b ON b.tab_id=t.id LEFT JOIN chat_ownership o ON o.id=b.conversation_id WHERE task.project_id=(SELECT project_id FROM tasks WHERE id=?)
-            AND COALESCE(o.mode,CASE t.mode WHEN 'claude-code' THEN 'claude-chat' WHEN 'codex' THEN 'codex-chat' ELSE t.mode END)=?
+            AND COALESCE(o.mode,${chatStorageModeSql('t.mode')})=?
             AND (o.state IS NULL OR o.state NOT IN ('active','deleted')))`,
           params: [owner.taskId, owner.mode, owner.taskId, owner.mode]
         })

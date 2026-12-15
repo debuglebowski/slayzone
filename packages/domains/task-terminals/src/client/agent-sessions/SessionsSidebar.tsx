@@ -12,6 +12,7 @@ import {
   IconButton,
   cn
 } from '@slayzone/ui'
+import { isChatSupported } from '@slayzone/terminal-contracts'
 import { useFamilySessions } from './useFamilySessions'
 import { useTaskSessionsOffline } from './TaskSessionsSource'
 
@@ -70,7 +71,7 @@ const ORIGIN_LABEL: Record<string, string> = {
 
 /** Where a session of the Claude family ran, for its badge. */
 function modeLabel(mode: string): string {
-  return mode.endsWith('-chat') ? 'Chat' : 'Terminal'
+  return isChatSupported(mode) ? 'Chat' : 'Terminal'
 }
 
 /** Card title: first user prompt (preferred), else a provenance label. */

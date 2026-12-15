@@ -75,6 +75,7 @@ import { createClaudeSessionHandlers } from './handlers/claude-session'
 import { createGitHandlers } from './handlers/git'
 import { createGitOpHandlers } from './handlers/git-op'
 import { createExecRunHandlers } from './handlers/exec-run'
+import { enableCcsInstanceLookup, execCcsInstanceSource } from '@slayzone/terminal/ccs-instances'
 import { createAgentConfigHandlers } from './handlers/agent-config'
 import { createUsageCollectHandlers } from './handlers/usage-collect'
 import { createTestScanHandlers } from './handlers/test-scan'
@@ -807,6 +808,10 @@ export function startComputer(
     (() => {
       // Logging is opt-in — with no sink, computer lifecycle diagnostics are discarded.
     })
+
+  // CCS chats keep their transcripts in their profile's config folder: every
+  // transcript lookup by session id here looks there too (ccs-instances.ts).
+  enableCcsInstanceLookup(execCcsInstanceSource)
 
   // This process's own freezes (a frozen computer misses heartbeats and is dropped
   // by its hubs): logged and reported to every hub — see stall-report.ts.

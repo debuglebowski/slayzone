@@ -49,9 +49,66 @@ export const BuiltinAgentId = {
  * mode here forces a corresponding adapter entry at compile time.
  */
 export const CHAT_SUPPORTED_MODES = ['claude-chat', 'codex-chat'] as const
-export type ChatSupportedMode = (typeof CHAT_SUPPORTED_MODES)[number]
+/** A chat provider SlayZone implements: what every chat mode runs as. */
+export type BaseChatMode = (typeof CHAT_SUPPORTED_MODES)[number]
+/** Every chat mode: a base one, or a CCS profile's Claude chat ({@link ccsChatAgentId}). */
+export type ChatSupportedMode = BaseChatMode | `${typeof CCS_CHAT_AGENT_PREFIX}${string}`
 export function isChatSupported(mode: string): mode is ChatSupportedMode {
-  return (CHAT_SUPPORTED_MODES as readonly string[]).includes(mode)
+  return chatBaseMode(mode) != null
+}
+
+/**
+ * The base chat mode `mode` runs as: itself for a base mode, `claude-chat` for a
+ * CCS profile's chat. Null = not a chat mode. Behaviour (adapter, capabilities,
+ * flags, pills) follows the base mode; identity (rows, settings, sessions) stays
+ * keyed on `mode` itself.
+ */
+export function chatBaseMode(mode: string): BaseChatMode | null {
+  if ((CHAT_SUPPORTED_MODES as readonly string[]).includes(mode)) return mode as BaseChatMode
+  return ccsProfileOfChatMode(mode) != null ? 'claude-chat' : null
+}
+
+/**
+ * CCS ("Claude Code Switch") account profiles, each synced as two agents: a
+ * terminal one (`ccs-<profile>`, a custom Claude Code agent) and a chat one
+ * (`ccschat-<profile>`, Claude chat run through `ccs <profile>`). The chat prefix
+ * is not `ccs-`, so no profile name makes the two ids collide.
+ */
+export const CCS_TERMINAL_AGENT_PREFIX = 'ccs-'
+export const CCS_CHAT_AGENT_PREFIX = 'ccschat-'
+/** CCS's own rule for an account profile name (`ACCOUNT_PROFILE_NAME_PATTERN`). */
+export const CCS_PROFILE_NAME = /^[a-zA-Z][a-zA-Z0-9_-]*$/
+
+export function ccsTerminalAgentId(profile: string): string {
+  return `${CCS_TERMINAL_AGENT_PREFIX}${profile}`
+}
+export function ccsChatAgentId(profile: string): `${typeof CCS_CHAT_AGENT_PREFIX}${string}` {
+  return `${CCS_CHAT_AGENT_PREFIX}${profile}`
+}
+/** The CCS profile a chat mode runs as, or null (not a CCS chat). */
+export function ccsProfileOfChatMode(mode: string): string | null {
+  if (!mode.startsWith(CCS_CHAT_AGENT_PREFIX)) return null
+  const profile = mode.slice(CCS_CHAT_AGENT_PREFIX.length)
+  return CCS_PROFILE_NAME.test(profile) ? profile : null
+}
+/** The CCS profile a terminal agent id names, or null. Shape only: callers that
+ *  need the agent to exist check that themselves. */
+export function ccsProfileOfTerminalAgent(agentId: string): string | null {
+  if (!agentId.startsWith(CCS_TERMINAL_AGENT_PREFIX)) return null
+  const profile = agentId.slice(CCS_TERMINAL_AGENT_PREFIX.length)
+  return CCS_PROFILE_NAME.test(profile) ? profile : null
+}
+
+/**
+ * SQL predicate: `column` holds a chat mode. The one place SQL learns which
+ * modes are chat — keep it in step with {@link isChatSupported}.
+ */
+export function chatModeSqlPredicate(column: string): string {
+  const base = CHAT_SUPPORTED_MODES.map((m) => `'${m}'`).join(',')
+  const name = `substr(${column}, ${CCS_CHAT_AGENT_PREFIX.length + 1})`
+  // `CCS_PROFILE_NAME` in GLOB: a letter, then only letters, digits, `_` and `-`.
+  const ccs = `(${column} GLOB '${CCS_CHAT_AGENT_PREFIX}[a-zA-Z]*' AND ${name} NOT GLOB '*[^a-zA-Z0-9_-]*')`
+  return `(${column} IN (${base}) OR ${ccs})`
 }
 
 /**
@@ -77,7 +134,8 @@ const SESSION_STAYS_REASONS: Readonly<Record<string, string>> = {
 export function sessionFollowsFolderChange(
   mode: string
 ): { ok: true } | { ok: false; reason: string } {
-  if ((SESSION_FOLLOWS_FOLDER_MODES as readonly string[]).includes(mode)) return { ok: true }
+  if ((SESSION_FOLLOWS_FOLDER_MODES as readonly string[]).includes(chatBaseMode(mode) ?? mode))
+    return { ok: true }
   const label = DEFAULT_AGENTS.find((a) => a.id === mode)?.label ?? mode
   return {
     ok: false,
@@ -384,7 +442,9 @@ export function isBuiltinAgentId(agentId: string): boolean {
  * not built-in.
  */
 export function modeAgentId(mode: string, declaredType: string | null | undefined): string {
-  if (isBuiltinAgentId(mode)) return mode
+  // A CCS profile's chat is a chat mode like the built-in ones: never hook-wired,
+  // whatever its row's `type`.
+  if (isBuiltinAgentId(mode) || isChatSupported(mode)) return mode
   return declaredType || mode
 }
 

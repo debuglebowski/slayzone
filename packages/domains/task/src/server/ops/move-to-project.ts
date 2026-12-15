@@ -16,7 +16,11 @@ import {
   parseColumnsConfig
 } from '@slayzone/projects-contracts'
 import type { ColumnConfig } from '@slayzone/projects-contracts'
-import { DEFAULT_AGENTS, sessionFollowsFolderChange } from '@slayzone/terminal-contracts'
+import {
+  DEFAULT_AGENTS,
+  chatBaseMode,
+  sessionFollowsFolderChange
+} from '@slayzone/terminal-contracts'
 import { buildTaskProjectChangedEvents, buildTaskUpdatedEvents } from '../history.js'
 import { emitAssigneeChangedIfAny, taskEvents } from '../events.js'
 import { resetConversation } from './task-conversations.js'
@@ -84,7 +88,9 @@ interface MovePlan {
  * Agent modes whose session can follow its task to another COMPUTER: the chat and the
  * files beside it travel (`moveSessionsToTaskComputer`) — a Claude transcript or a
  * Codex rollout is a file the target computer can resume from. Codex in a terminal
- * is not here: it asks which folder to use when it resumes elsewhere.
+ * is not here: it asks which folder to use when it resumes elsewhere. A CCS profile's
+ * chat counts as Claude chat (`chatBaseMode`): its transcript lands in the same
+ * profile's folder there (session-move-files).
  */
 const SESSION_FOLLOWS_COMPUTER_MODES: readonly string[] = [
   'claude-code',
@@ -277,7 +283,10 @@ async function planSessionTabs(
       mode: tab.mode
     }
     if (before !== after) {
-      if (!taskMoveSessionsOrNull() || !SESSION_FOLLOWS_COMPUTER_MODES.includes(tab.mode))
+      if (
+        !taskMoveSessionsOrNull() ||
+        !SESSION_FOLLOWS_COMPUTER_MODES.includes(chatBaseMode(tab.mode) ?? tab.mode)
+      )
         return { ...base, canKeep: false, reason: `Runs on another computer in ${ctx.targetName}` }
       return { ...base, canKeep: true, crossComputer: true }
     }

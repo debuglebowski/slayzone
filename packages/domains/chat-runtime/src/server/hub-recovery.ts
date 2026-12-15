@@ -12,6 +12,7 @@ import {
 import type { ChatComputerRequest } from './migration'
 import { legacyChatTabContentSql } from './legacy-census'
 import { isStorageOnlyChatOwner } from './storage-mode'
+import { isChatSupported } from '@slayzone/terminal-contracts'
 import { isComputerUnreachable, isolateItem } from './hub-isolation'
 
 export interface ComputerChatInventory extends ChatOwnership {
@@ -240,8 +241,7 @@ export function createChatRecovery(opts: {
             i.tabId === `prompt-history:${i.taskId}` || i.tabId === `task-content:${i.taskId}`
           // Unknown historical providers retain their identity/content without
           // implying a resumable backend or materializing an invented chat tab.
-          const storageOnly =
-            artifactRoot || promptRoot || !['claude-chat', 'codex-chat'].includes(i.mode)
+          const storageOnly = artifactRoot || promptRoot || !isChatSupported(i.mode)
           if (entry.inbox && !isStorageOnlyChatOwner(i)) return
           if (entry.state === 'deleted') {
             // A computer is authoritative only over content it holds.

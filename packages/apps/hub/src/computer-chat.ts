@@ -19,6 +19,8 @@ import {
   type TaskMoveSessionsDelegate
 } from '@slayzone/task/server'
 import {
+  CHAT_SUPPORTED_MODES,
+  chatModeSqlPredicate,
   defaultChatModeSettingKey,
   defaultChatModelSettingKey,
   defaultChatEffortSettingKey,
@@ -593,7 +595,8 @@ export function createComputerChatServices(opts: {
       providerConfig: await opts.legacyData.readProviderConfig(owner.taskId, owner.mode),
       settings: Object.fromEntries(
         await Promise.all(
-          ['claude-chat', 'codex-chat']
+          // The base chat modes', and this chat's own (a CCS profile's has its own defaults).
+          [...new Set<string>([...CHAT_SUPPORTED_MODES, owner.mode])]
             .flatMap((mode) => [
               defaultChatModeSettingKey(mode),
               defaultChatModelSettingKey(mode),
@@ -1722,7 +1725,7 @@ export function createComputerChatServices(opts: {
         (
           await opts.db.all<{ task_id: string }>(
             `SELECT DISTINCT t.task_id FROM terminal_tabs t LEFT JOIN chat_tab_bindings b ON b.tab_id=t.id LEFT JOIN chat_ownership o ON o.id=b.conversation_id
-              WHERE (t.mode IN ('claude-chat','codex-chat') OR ${legacyChatTabContentSql(tables)})
+              WHERE (${chatModeSqlPredicate('t.mode')} OR ${legacyChatTabContentSql(tables)})
               AND (o.id IS NULL OR o.state IN ('legacy','copying','verified') OR o.cleanup_pending=1)
               UNION SELECT task.id AS task_id FROM tasks task WHERE ${legacyChatTaskContentSql(tables)}`
           )
@@ -1783,7 +1786,7 @@ export function createComputerChatServices(opts: {
           const owners = await ownership.forTask(taskId)
           const tab = await opts.db.get<{ id: string }>(
             `SELECT t.id FROM terminal_tabs t LEFT JOIN chat_tab_bindings b ON b.tab_id=t.id LEFT JOIN chat_ownership o ON o.id=b.conversation_id WHERE t.task_id=?
-              AND (t.mode IN ('claude-chat','codex-chat') OR ${legacyChatTabContentSql(tables)})
+              AND (${chatModeSqlPredicate('t.mode')} OR ${legacyChatTabContentSql(tables)})
               AND (o.id IS NULL OR o.state IN ('legacy','copying','verified') OR o.cleanup_pending=1) ORDER BY t.created_at,t.id LIMIT 1`,
             [taskId]
           )

@@ -52,7 +52,7 @@ import type {
   CreateAgentDefinitionInput,
   UpdateAgentDefinitionInput
 } from '@slayzone/terminal-contracts'
-import { ccsAgentTemplate, parseCcsAuthList, planCcsSync } from '../ccs-agents'
+import { parseCcsAuthList, planCcsSync } from '../ccs-agents'
 import { DEFAULT_AGENTS } from '@slayzone/terminal-contracts'
 import { parseShellArgs } from '../adapters/flag-parser'
 import { resolveUserShell, setShellOverride } from '@slayzone/platform'
@@ -285,10 +285,11 @@ export function createPtyOps(db: SlayzoneDb, taskStore: TaskSessionStore) {
   }
 
   /**
-   * One agent per CCS account profile on the computer (`ccs-agents.ts`): new
-   * profiles are added (enabled, with the Claude agent's current default flags),
-   * every listed one gets the current command templates, a gone one is disabled.
-   * Only profile names cross from the computer.
+   * Two agents per CCS account profile on the computer (`ccs-agents.ts`): a
+   * terminal and a chat one. New ones are added (enabled, with the matching
+   * built-in Claude agent's current default flags), every listed one gets the
+   * current templates, a gone profile's are disabled. Only profile names cross
+   * from the computer.
    */
   const agentsSyncCcs = async (computerId?: string): Promise<CcsSyncResult> => {
     const r = await ccsProfilesProbe(computerId)
@@ -303,36 +304,25 @@ export function createPtyOps(db: SlayzoneDb, taskStore: TaskSessionStore) {
       }
     }
     const rows = (await db
-      .prepare(
-        `SELECT id, source_ref, enabled, source_missing, "order" FROM agents WHERE source = 'ccs'`
-      )
-      .all()) as {
-      id: string
-      source_ref: string | null
-      enabled: number
-      source_missing: number
-    }[]
+      .prepare(`SELECT id, enabled FROM agents WHERE source = 'ccs'`)
+      .all()) as { id: string; enabled: number }[]
     const plan = planCcsSync(
       profiles,
-      rows.map((row) => ({
-        id: row.id,
-        sourceRef: row.source_ref ?? '',
-        enabled: Boolean(row.enabled),
-        sourceMissing: Boolean(row.source_missing)
-      }))
+      rows.map((row) => ({ id: row.id, enabled: Boolean(row.enabled) }))
     )
-    const claude = (await db
-      .prepare(`SELECT default_flags FROM agents WHERE id = 'claude-code'`)
-      .get()) as { default_flags: string | null } | undefined
-    const defaultFlags =
-      claude?.default_flags ?? DEFAULT_AGENTS.find((a) => a.id === 'claude-code')?.defaultFlags
+    const flagRows = (await db
+      .prepare(`SELECT id, default_flags FROM agents WHERE id IN ('claude-code', 'claude-chat')`)
+      .all()) as { id: string; default_flags: string | null }[]
+    const defaultFlagsOf = (builtin: string): string | null =>
+      flagRows.find((f) => f.id === builtin)?.default_flags ??
+      DEFAULT_AGENTS.find((a) => a.id === builtin)?.defaultFlags ??
+      null
     const maxOrder = (await db.prepare('SELECT MAX("order") AS m FROM agents').get()) as
       | { m: number | null }
       | undefined
     const ops: { type: 'run'; sql: string; params: unknown[] }[] = []
-    // An id a user agent already has is left to it: that profile is not synced.
-    plan.add.forEach((profile, i) => {
-      const t = ccsAgentTemplate(profile)
+    // An id a user agent already has is left to it: that agent is not synced.
+    plan.add.forEach((t, i) => {
       ops.push({
         type: 'run',
         sql: `INSERT OR IGNORE INTO agents (id, label, type, initial_command, resume_command, headless_command, default_flags, enabled, is_builtin, "order", source, source_ref)
@@ -344,21 +334,28 @@ export function createPtyOps(db: SlayzoneDb, taskStore: TaskSessionStore) {
           t.initialCommand,
           t.resumeCommand,
           t.headlessCommand,
-          defaultFlags ?? null,
+          defaultFlagsOf(t.flagsFrom),
           (maxOrder?.m ?? 0) + 1 + i,
-          profile
+          t.profile
         ]
       })
     })
-    for (const profile of plan.refresh) {
-      const t = ccsAgentTemplate(profile)
+    for (const t of plan.refresh) {
       ops.push({
         type: 'run',
         sql: `UPDATE agents SET label = ?, type = ?, initial_command = ?, resume_command = ?, headless_command = ?,
-                enabled = CASE WHEN source_missing = 1 THEN 1 ELSE enabled END, source_missing = 0,
+                source_ref = ?, enabled = CASE WHEN source_missing = 1 THEN 1 ELSE enabled END, source_missing = 0,
                 updated_at = datetime('now')
-              WHERE source = 'ccs' AND source_ref = ?`,
-        params: [t.label, t.type, t.initialCommand, t.resumeCommand, t.headlessCommand, profile]
+              WHERE id = ? AND source = 'ccs'`,
+        params: [
+          t.label,
+          t.type,
+          t.initialCommand,
+          t.resumeCommand,
+          t.headlessCommand,
+          t.profile,
+          t.id
+        ]
       })
     }
     for (const id of plan.disable) {

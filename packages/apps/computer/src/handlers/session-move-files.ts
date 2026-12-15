@@ -7,9 +7,10 @@
  * the target, a sha-256 over each file.
  *
  *  - A Claude transcript (`<CLAUDE_CONFIG_DIR>/projects/<encoded folder>/<id>.jsonl`)
- *    is found by its session id wherever the CLI left it, and written under the
- *    project folder the task has on the TARGET computer, so `claude --resume <id>`
- *    from there finds it. The transcript only grows: an older copy already there is
+ *    is found by its session id wherever the CLI left it (the default config folder
+ *    or a CCS profile's), and written under the project folder the task has on the
+ *    TARGET computer, in the same profile's config folder there, so
+ *    `claude --resume <id>` (or `ccs <profile> --resume <id>`) from there finds it. The transcript only grows: an older copy already there is
  *    replaced; a copy that is not a prefix of the incoming one is left alone.
  *  - A Codex rollout (`<CODEX_HOME or ~/.codex>/sessions/YYYY/MM/DD/rollout-<time>-<id>.jsonl`)
  *    is found by its thread id and written at the same place under the target's Codex
@@ -46,6 +47,7 @@ import {
 } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { claudeTranscriptPath, locateClaudeTranscript } from '@slayzone/terminal/claude-transcripts'
+import { ccsInstanceDir } from '@slayzone/terminal/ccs-instances'
 import { ptyHistoryDir } from '../pty-history'
 
 const SAFE_SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/
@@ -136,9 +138,11 @@ export async function relocateClaudeTranscript(
   targetCwd: string
 ): Promise<void> {
   if (!SAFE_SESSION_ID.test(sessionId) || sourceCwd === targetCwd) return
-  const source = (await locateClaudeTranscript(sessionId, sourceCwd))?.path
-  if (!source) return
-  const target = claudeTranscriptPath(targetCwd, sessionId)
+  const found = await locateClaudeTranscript(sessionId, sourceCwd)
+  if (!found) return
+  const source = found.path
+  // Same config folder (a CCS profile's stays its): the CLI resuming it runs with it.
+  const target = claudeTranscriptPath(targetCwd, sessionId, found.root.dir)
   if (source === target) return
   if (existsSync(target)) {
     if (isPrefixOf(source, target)) return
@@ -179,11 +183,11 @@ export function createSessionMoveFiles(opts: {
       const found = findCodexRollout(ref.sessionId)
       return found && found.name === ref.name && found.date === ref.date ? found.path : null
     }
-    const found = await locateClaudeTranscript(
-      ref.sessionId,
-      (await opts.projectFolder(projectId, taskId)) ?? ''
-    )
-    return found?.path ?? null
+    return (await locateClaudeSource(taskId, projectId, ref.sessionId))?.path ?? null
+  }
+
+  async function locateClaudeSource(taskId: string, projectId: string, sessionId: string) {
+    return locateClaudeTranscript(sessionId, (await opts.projectFolder(projectId, taskId)) ?? '')
   }
 
   /** Where `ref` goes on THIS computer (null = no place for it here). */
@@ -195,7 +199,12 @@ export function createSessionMoveFiles(opts: {
     if (ref.kind === 'pty-history') return join(scrollbackDir(taskId), ref.name)
     if (ref.kind === 'codex-rollout') return join(codexHome(), 'sessions', ref.date, ref.name)
     const folder = await opts.projectFolder(projectId, taskId)
-    return folder ? claudeTranscriptPath(folder, ref.sessionId) : null
+    if (!folder) return null
+    // A CCS profile's transcript goes to that profile's folder here; no such
+    // profile here = no place for it (its chat cannot resume here anyway).
+    if (ref.ccsProfile == null) return claudeTranscriptPath(folder, ref.sessionId)
+    const configDir = await ccsInstanceDir(ref.ccsProfile)
+    return configDir ? claudeTranscriptPath(folder, ref.sessionId, configDir) : null
   }
 
   const stagingOf = (target: string): string => `${target}.slz-move.tmp`
@@ -217,10 +226,15 @@ export function createSessionMoveFiles(opts: {
         }
       for (const sessionId of [...new Set(await opts.sessionIds(taskId))].sort()) {
         if (!SAFE_SESSION_ID.test(sessionId)) continue
-        const path = await sourcePath(taskId, projectId, { kind: 'claude-transcript', sessionId })
-        if (!path) continue
+        const found = await locateClaudeSource(taskId, projectId, sessionId)
+        if (!found) continue
+        const { path, root } = found
         entries.push({
-          ref: { kind: 'claude-transcript', sessionId },
+          ref: {
+            kind: 'claude-transcript',
+            sessionId,
+            ...(root.ccsProfile != null ? { ccsProfile: root.ccsProfile } : {})
+          },
           size: statSync(path).size,
           hash: sha256File(path)
         })

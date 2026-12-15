@@ -3,6 +3,7 @@ import { open, readdir, realpath, stat } from 'fs/promises'
 import { homedir } from 'os'
 import { isAbsolute, join, relative } from 'path'
 import { createInterface } from 'readline'
+import { ccsInstances } from './ccs-instances'
 
 /**
  * Read-only access to Claude Code's on-disk transcripts (`~/.claude/projects/
@@ -32,12 +33,37 @@ export function claudeConfigDir(): string {
   return process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
 }
 
-export function claudeProjectDir(cwd: string): string {
-  return join(claudeConfigDir(), 'projects', encodeClaudeProjectDir(cwd))
+/** A folder Claude Code keeps state in: the default one, or a CCS profile's. */
+export interface ClaudeConfigRoot {
+  dir: string
+  /** The CCS account profile whose folder this is; null = the default one. */
+  ccsProfile: string | null
 }
 
-export function claudeTranscriptPath(cwd: string, conversationId: string): string {
-  return join(claudeProjectDir(cwd), `${conversationId}.jsonl`)
+/**
+ * Every folder a transcript on this machine can be in: the default one first, then
+ * each CCS account profile's (`ccs-instances.ts`; none unless the lookup is on).
+ * Session ids are unique, so finding one by id in any of them is unambiguous.
+ */
+export async function claudeConfigRoots(): Promise<ClaudeConfigRoot[]> {
+  const roots: ClaudeConfigRoot[] = [{ dir: claudeConfigDir(), ccsProfile: null }]
+  for (const i of await ccsInstances()) {
+    if (!roots.some((r) => r.dir === i.dir)) roots.push({ dir: i.dir, ccsProfile: i.profile })
+  }
+  return roots
+}
+
+export function claudeProjectDir(cwd: string, configDir: string = claudeConfigDir()): string {
+  return join(configDir, 'projects', encodeClaudeProjectDir(cwd))
+}
+
+/** Where `conversationId`'s transcript for `cwd` is, under `configDir` (default: the default one). */
+export function claudeTranscriptPath(
+  cwd: string,
+  conversationId: string,
+  configDir: string = claudeConfigDir()
+): string {
+  return join(claudeProjectDir(cwd, configDir), `${conversationId}.jsonl`)
 }
 
 /** Claude Code's default `cleanupPeriodDays`. */
@@ -71,6 +97,8 @@ export function claudeTranscriptExists(cwd: string, conversationId: string): boo
 export interface ClaudeTranscriptLocation {
   /** Absolute path of `<id>.jsonl`. */
   path: string
+  /** The folder it is under (`<root>/projects/…`): the CLI that resumes it runs with it. */
+  root: ClaudeConfigRoot
   /**
    * The folder the session last worked in, when it is NOT the folder the caller
    * asked about: a session that used EnterWorktree keeps its transcript only under
@@ -169,8 +197,9 @@ async function isDirectory(path: string): Promise<boolean> {
 
 /**
  * Find the transcript for `sessionId` on this machine, wherever the session's
- * folder moved to. Looks in `hintCwd`'s project dir first (the common case), then
- * in every project dir. Only the exact `<id>.jsonl` counts — a
+ * folder moved to, in any of its Claude config folders ({@link claudeConfigRoots}:
+ * the default one and each CCS profile's). Looks in `hintCwd`'s project dir first
+ * (the common case), then in every project dir. Only the exact `<id>.jsonl` counts — a
  * `.jsonl.superseded-*` copy is not a live conversation. Several copies: the
  * newest wins. Null = no transcript anywhere.
  *
@@ -184,25 +213,30 @@ export async function locateClaudeTranscript(
   opts: LocateClaudeTranscriptOptions = {}
 ): Promise<ClaudeTranscriptLocation | null> {
   if (!isSafeSessionId(sessionId)) return null
-  const projectsRoot = join(claudeConfigDir(), 'projects')
+  const roots = await claudeConfigRoots()
   const fileName = `${sessionId}.jsonl`
 
-  for (const name of projectDirNamesFor(hintCwd)) {
-    const path = join(projectsRoot, name, fileName)
-    if ((await mtimeIfFile(path)) != null) return { path, resumeCwd: null }
+  for (const root of roots) {
+    for (const name of projectDirNamesFor(hintCwd)) {
+      const path = join(root.dir, 'projects', name, fileName)
+      if ((await mtimeIfFile(path)) != null) return { path, root, resumeCwd: null }
+    }
   }
 
-  let entries: string[]
-  try {
-    entries = await readdir(projectsRoot)
-  } catch {
-    return null
-  }
-  let best: { path: string; dirName: string; mtime: number } | null = null
-  for (const dirName of entries) {
-    const path = join(projectsRoot, dirName, fileName)
-    const mtime = await mtimeIfFile(path)
-    if (mtime != null && (!best || mtime > best.mtime)) best = { path, dirName, mtime }
+  let best: { path: string; root: ClaudeConfigRoot; dirName: string; mtime: number } | null = null
+  for (const root of roots) {
+    const projectsRoot = join(root.dir, 'projects')
+    let entries: string[]
+    try {
+      entries = await readdir(projectsRoot)
+    } catch {
+      continue
+    }
+    for (const dirName of entries) {
+      const path = join(projectsRoot, dirName, fileName)
+      const mtime = await mtimeIfFile(path)
+      if (mtime != null && (!best || mtime > best.mtime)) best = { path, root, dirName, mtime }
+    }
   }
   if (!best) return null
 
@@ -219,7 +253,7 @@ export async function locateClaudeTranscript(
     (opts.isAllowedDir?.(recorded) ?? true) &&
     (await isDirectory(recorded)) &&
     projectDirNamesFor(recorded).includes(best.dirName)
-  return { path: best.path, resumeCwd: qualifies ? recorded : null }
+  return { path: best.path, root: best.root, resumeCwd: qualifies ? recorded : null }
 }
 
 /** `dir` is `root` or a folder inside it (symlinks resolved where they exist). */

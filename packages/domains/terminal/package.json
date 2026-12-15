@@ -42,6 +42,7 @@
     "./pty-backend": "./src/server/runtime/pty-backend.ts",
     "./reply-mirror": "./src/server/terminal-reply-mirror.ts",
     "./claude-transcripts": "./src/server/claude-transcripts.ts",
+    "./ccs-instances": "./src/server/ccs-instances.ts",
     "./chat-presentation": "./src/shared/chat-presentation.ts",
     "./chat-activity": "./src/shared/chat-activity.ts",
     "./chat-turn-changes": "./src/shared/chat-turn-changes.ts",

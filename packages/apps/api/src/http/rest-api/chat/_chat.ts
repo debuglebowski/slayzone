@@ -13,6 +13,7 @@ import type { Request, Response } from 'express'
 import { TRPCError } from '@trpc/server'
 import {
   chatCapabilitiesForMode,
+  chatBaseMode,
   isChatSupported,
   type ChatTurnStatus,
   type PermissionRequestEvent
@@ -224,7 +225,7 @@ export async function promptContext(
     ).catch(() => null)
   ])
   return {
-    autoModeAvailable: target.mode === 'claude-chat' && auto?.optedIn === true,
+    autoModeAvailable: chatBaseMode(target.mode) === 'claude-chat' && auto?.optedIn === true,
     permissionMode: info?.chatMode ?? null,
     cwd: info?.cwd ?? '',
     agent: target.mode === 'codex-chat' ? 'Codex' : 'Claude'

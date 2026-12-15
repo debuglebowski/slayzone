@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { claudeTranscriptPath } from '@slayzone/terminal/claude-transcripts'
+import { enableCcsInstanceLookup } from '@slayzone/terminal/ccs-instances'
 import { ptyHistoryDir } from '../pty-history'
 import {
   createSessionMoveFiles,
@@ -333,3 +334,68 @@ describe('a moved task’s session files', () => {
 
 // Keep the type exports used: the entry shape is what the app relays.
 export type { SessionMoveFileEntry, SessionMoveFiles }
+
+// A CCS chat's transcript is in its profile's config folder: it stays in that
+// profile's folder on a relocation, and lands in the same profile's folder on the
+// target computer (no such profile there = not asked for).
+describe('a CCS profile’s transcripts', () => {
+  afterEach(() => enableCcsInstanceLookup(null))
+  const profiles = (dirs: Record<string, string>) =>
+    enableCcsInstanceLookup(async () =>
+      Object.entries(dirs).map(([profile, dir]) => ({ profile, dir }))
+    )
+
+  test('relocation keeps it in the profile folder', async () => {
+    const work = join(root, 'ccs-work')
+    profiles({ work })
+    const source = join(root, 'before')
+    const target = join(root, 'after')
+    putTranscript(source, 'sess-1', 'first\n')
+    rmSync(claudeTranscriptPath(source, 'sess-1'))
+    mkdirSync(join(claudeTranscriptPath(source, 'sess-1', work), '..'), { recursive: true })
+    writeFileSync(claudeTranscriptPath(source, 'sess-1', work), 'ccs\n')
+    await relocateClaudeTranscript('sess-1', source, target)
+    expect(readFileSync(claudeTranscriptPath(target, 'sess-1', work), 'utf8')).toBe('ccs\n')
+    expect(existsSync(claudeTranscriptPath(target, 'sess-1'))).toBe(false)
+  })
+
+  test('a move lands it in the same profile’s folder on the target', async () => {
+    const A = side('a', { sessions: ['sess-1'] })
+    const B = side('b')
+    const aWork = join(root, 'a-ccs-work')
+    const bWork = join(root, 'b-ccs-work')
+    const file = claudeTranscriptPath(A.folder!, 'sess-1', aWork)
+    mkdirSync(join(file, '..'), { recursive: true })
+    writeFileSync(file, 'ccs chat\n')
+
+    profiles({ work: aWork })
+    const listed = await A.files.list(TASK, 'p')
+    expect(listed.map((f) => f.ref)).toEqual([
+      { kind: 'claude-transcript', sessionId: 'sess-1', ccsProfile: 'work' }
+    ])
+    expect(sessionMoveFileRefSchema.parse(listed[0].ref)).toEqual(listed[0].ref)
+
+    profiles({ personal: bWork })
+    expect(await B.files.missing(TASK, 'p', listed)).toEqual([])
+
+    profiles({ work: bWork })
+    const missing = await B.files.missing(TASK, 'p', listed)
+    expect(missing).toHaveLength(1)
+    const part = await (async () => {
+      profiles({ work: aWork })
+      return A.files.read(TASK, 'p', listed[0].ref, 0, 1000)
+    })()
+    profiles({ work: bWork })
+    await B.files.write({
+      taskId: TASK,
+      projectId: 'p',
+      ref: listed[0].ref,
+      offset: 0,
+      data: part.data,
+      complete: { size: listed[0].size, hash: listed[0].hash }
+    })
+    expect(readFileSync(claudeTranscriptPath(B.folder!, 'sess-1', bWork), 'utf8')).toBe(
+      'ccs chat\n'
+    )
+  })
+})
