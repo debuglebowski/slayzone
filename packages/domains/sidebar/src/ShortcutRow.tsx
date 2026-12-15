@@ -66,11 +66,9 @@ function BindingCell(props: ShortcutRowProps): ReactNode {
   }
 
   const shown = formatKeysForDisplay(effectiveKeys)
-  const clickable = editable ? props.onStartRecording : undefined
   const binding =
     shown === null ? (
       <span
-        onClick={clickable}
         className={cn(
           'rounded-md border border-dashed border-border px-2 py-0.5 text-xs italic text-muted-foreground/60',
           editable && 'cursor-pointer hover:border-ring hover:text-muted-foreground'
@@ -80,7 +78,6 @@ function BindingCell(props: ShortcutRowProps): ReactNode {
       </span>
     ) : (
       <span
-        onClick={clickable}
         className={cn(
           'rounded-md border border-border bg-muted px-2 py-0.5 font-mono text-xs text-muted-foreground',
           editable && 'cursor-pointer hover:border-ring hover:text-foreground'
@@ -116,7 +113,18 @@ function BindingCell(props: ShortcutRowProps): ReactNode {
 
   return (
     <div className="flex items-center gap-1">
-      {binding}
+      {editable ? (
+        <button
+          type="button"
+          className="inline-flex rounded-md"
+          aria-label={`Set shortcut for ${def.label}`}
+          onClick={props.onStartRecording}
+        >
+          {binding}
+        </button>
+      ) : (
+        binding
+      )}
       {removal}
     </div>
   )

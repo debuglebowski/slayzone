@@ -21,6 +21,8 @@ interface ShortcutsDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   keyRecorder: KeyRecorderComponent
+  /** A focused editor shares conflict handling, but never offers a global reset. */
+  subset?: { title: string; ids: readonly string[] }
 }
 
 /** Registry shortcuts bucketed by `group`, buckets in the order the registry first names them. */
@@ -55,7 +57,8 @@ const definitionOf = (id: string): ShortcutDefinition | undefined =>
 export function ShortcutsDialog({
   open,
   onOpenChange,
-  keyRecorder: Recorder
+  keyRecorder: Recorder,
+  subset
 }: ShortcutsDialogProps): ReactNode {
   const overrides = useShortcutStore((s) => s.overrides)
   const [expanded, setExpanded] = useState<string | null>(SECTIONS[0]?.title ?? null)
@@ -112,13 +115,33 @@ export function ShortcutsDialog({
 
   const rowFlow = (id: string): Flow => (flow.step !== 'idle' && flow.rowId === id ? flow : IDLE)
 
+  const renderRow = (def: ShortcutDefinition) => {
+    const mine = rowFlow(def.id)
+    return (
+      <ShortcutRow
+        key={def.id}
+        def={def}
+        effectiveKeys={resolveShortcutKeys(overrides, def.id)}
+        isRecordingThis={mine.step === 'listening'}
+        onStartRecording={() => moveTo({ step: 'listening', rowId: def.id })}
+        onCancelRecording={() => moveTo(IDLE)}
+        onClear={() => void useShortcutStore.getState().setOverride(def.id, null)}
+        conflictAction={mine.step === 'clash' ? mine.holder : null}
+        shadowAction={mine.step === 'overlap' ? mine.other : null}
+        onConfirmReassign={swapWithHolder}
+        onCancelConflict={() => moveTo(IDLE)}
+        onDismissShadow={() => moveTo(IDLE)}
+      />
+    )
+  }
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex max-h-[80vh] flex-col gap-3 sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>Keyboard Shortcuts</DialogTitle>
-          <DialogDescription className="sr-only">
-            Every keyboard shortcut of the app. Click a binding to record a new key combination.
+          <DialogTitle>{subset?.title ?? 'Keyboard Shortcuts'}</DialogTitle>
+          <DialogDescription className={subset ? undefined : 'sr-only'}>
+            Select a binding to record a new key combination.
           </DialogDescription>
         </DialogHeader>
 
@@ -132,59 +155,41 @@ export function ShortcutsDialog({
             one on macOS) sits in that padding, not over the clear buttons at the
             right edge of each row. */}
         <div className="-mx-6 min-h-0 flex-1 overflow-y-auto px-6 [scrollbar-gutter:stable]">
-          {SECTIONS.map((section) => {
-            const isOpen = expanded === section.title
-            return (
-              <section key={section.title} className="border-b border-border last:border-b-0">
-                <button
-                  type="button"
-                  data-state={isOpen ? 'open' : 'closed'}
-                  aria-expanded={isOpen}
-                  onClick={() => toggleSection(section.title)}
-                  className="flex w-full items-center justify-between py-2.5 text-xs font-semibold tracking-wider text-muted-foreground uppercase hover:text-foreground"
-                >
-                  {section.title}
-                  <ChevronRight
-                    className={cn('size-3.5 transition-transform', isOpen && 'rotate-90')}
-                  />
-                </button>
-                {isOpen && (
-                  <div className="pb-2">
-                    {section.items.map((def) => {
-                      const mine = rowFlow(def.id)
-                      return (
-                        <ShortcutRow
-                          key={def.id}
-                          def={def}
-                          effectiveKeys={resolveShortcutKeys(overrides, def.id)}
-                          isRecordingThis={mine.step === 'listening'}
-                          onStartRecording={() => moveTo({ step: 'listening', rowId: def.id })}
-                          onCancelRecording={() => moveTo(IDLE)}
-                          onClear={() => void useShortcutStore.getState().setOverride(def.id, null)}
-                          conflictAction={mine.step === 'clash' ? mine.holder : null}
-                          shadowAction={mine.step === 'overlap' ? mine.other : null}
-                          onConfirmReassign={swapWithHolder}
-                          onCancelConflict={() => moveTo(IDLE)}
-                          onDismissShadow={() => moveTo(IDLE)}
-                        />
-                      )
-                    })}
-                  </div>
-                )}
-              </section>
-            )
-          })}
+          {subset
+            ? shortcutDefinitions.filter((def) => subset.ids.includes(def.id)).map(renderRow)
+            : SECTIONS.map((section) => {
+                const isOpen = expanded === section.title
+                return (
+                  <section key={section.title} className="border-b border-border last:border-b-0">
+                    <button
+                      type="button"
+                      data-state={isOpen ? 'open' : 'closed'}
+                      aria-expanded={isOpen}
+                      onClick={() => toggleSection(section.title)}
+                      className="flex w-full items-center justify-between py-2.5 text-xs font-semibold tracking-wider text-muted-foreground uppercase hover:text-foreground"
+                    >
+                      {section.title}
+                      <ChevronRight
+                        className={cn('size-3.5 transition-transform', isOpen && 'rotate-90')}
+                      />
+                    </button>
+                    {isOpen && <div className="pb-2">{section.items.map(renderRow)}</div>}
+                  </section>
+                )
+              })}
         </div>
 
-        <DialogFooter>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => void useShortcutStore.getState().resetAll()}
-          >
-            Reset to Defaults
-          </Button>
-        </DialogFooter>
+        {!subset && (
+          <DialogFooter>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void useShortcutStore.getState().resetAll()}
+            >
+              Reset to Defaults
+            </Button>
+          </DialogFooter>
+        )}
       </DialogContent>
     </Dialog>
   )

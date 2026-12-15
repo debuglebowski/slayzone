@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./client": "./src/index.ts",
+    "./shortcuts": "./src/ShortcutsDialog.tsx",
     "./spaces": "./src/spaces/index.ts"
   },
   "scripts": {
