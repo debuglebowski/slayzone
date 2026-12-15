@@ -1943,6 +1943,7 @@ run_vitest_files "vitest (jsdom client suites)" \
   packages/apps/app/src/renderer/src/app-shell/useAppShortcuts.home-panels.test.tsx \
   packages/apps/app/src/renderer/src/hooks/useTabLifecycle.test.tsx \
   packages/domains/task-terminals/src/client/chat/useChatPanelKeyboard.test.tsx \
+  packages/domains/task-terminals/src/client/chat/useChatEffort.test.tsx \
   packages/domains/task-terminals/src/client/chat/AgentProblemCard.test.tsx \
   packages/domains/task-terminals/src/client/chat/ChatMovingNotice.test.tsx \
   packages/domains/task-terminals/src/client/chat/files-changed/files-changed.test.tsx \
