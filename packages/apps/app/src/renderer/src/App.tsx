@@ -186,7 +186,6 @@ import {
   useAuthFailureBanner,
   useAppShortcuts,
   useNavHistoryInputs,
-  useAppWheelZoom,
   useAppIpcListeners,
   useIdlePreload,
   COMMUNITY_DISCORD_URL,
@@ -891,9 +890,6 @@ function App(): React.JSX.Element {
 
   // Back/forward history: recording, mouse buttons, trackpad swipe.
   useNavHistoryInputs()
-
-  // Cmd/Ctrl+wheel zooms the app (artifacts and pan-zoom canvases zoom themselves).
-  useAppWheelZoom()
 
   // Global keyboard shortcuts (extracted — react-hotkeys + home-tab keydown listener)
   useAppShortcuts({

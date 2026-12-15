@@ -1,28 +1,21 @@
 /**
- * Zoom with the mouse wheel: the chord (Cmd+wheel on macOS, Ctrl+wheel elsewhere)
- * zooms whatever is under the pointer, one step per wheel notch.
- *
- * Who zooms:
- * - The app window (renderer `useAppWheelZoom`) zooms the whole app UI, except over
- *   an element marked `WHEEL_ZOOM_OWNER_ATTR`: that element zooms its own content
- *   (artifacts, pan-zoom canvases, the skill graph) and the app leaves the event alone.
- * - A browser-panel page (browser-chrome preload) zooms that page.
+ * Zoom with the mouse wheel, one step per wheel notch. Only content zooms this way,
+ * never the whole app UI (that is View → Zoom In/Out and its shortcuts):
+ * - An artifact (task-artifacts `useArtifactWheelZoom`) steps its own zoom on the
+ *   chord or a pinch (`isContentWheelZoom`).
+ * - A browser-panel page (browser-chrome preload) zooms that page on the chord
+ *   (`isWheelZoomChord`).
  * - An HTML artifact preview runs in a sandboxed cross-origin iframe the wheel never
  *   leaves, so main injects `buildHtmlPreviewWheelZoomBridgeScript()` into it and
- *   the wheel is relayed to the app renderer, which routes it as if it had bubbled.
+ *   the wheel is relayed to the app renderer, where the artifact around it zooms.
+ * Pan-zoom canvases (mermaid/SVG previews, the skill graph) handle their own wheel.
  *
- * Why Cmd on macOS: a trackpad pinch reaches the page as Ctrl+wheel with small
- * fractional deltas, indistinguishable from a real Ctrl+wheel (measured over CDP:
- * same `ctrlKey`, `deltaMode`, `wheelDeltaY`). Ctrl would make every pinch zoom the
- * whole UI. Content surfaces (`isContentWheelZoom`) take the pinch on purpose: there
- * a pinch zooming the content is what the user wants.
+ * Why Cmd on macOS for the browser page: a trackpad pinch reaches the page as
+ * Ctrl+wheel with small fractional deltas, indistinguishable from a real Ctrl+wheel
+ * (measured over CDP: same `ctrlKey`, `deltaMode`, `wheelDeltaY`). Ctrl would make
+ * every pinch a page-zoom step. Artifacts take the pinch on purpose: there a pinch
+ * zooming the content is what the user wants.
  */
-
-/** Marks an element that zooms its own content on the chord or a pinch. */
-export const WHEEL_ZOOM_OWNER_ATTR = 'data-wheel-zoom-owner'
-
-/** JSX props marking a wheel-zoom owner: `<div {...WHEEL_ZOOM_OWNER_PROPS}>`. */
-export const WHEEL_ZOOM_OWNER_PROPS = { [WHEEL_ZOOM_OWNER_ATTR]: '' } as const
 
 /**
  * Wheel distance per zoom step, CSS px. One mouse-wheel notch is one event of
@@ -36,7 +29,7 @@ const IDLE_RESET_MS = 300
 
 type Modifiers = Pick<WheelEvent, 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>
 
-/** The app-wide zoom chord: Cmd+wheel on macOS, Ctrl+wheel elsewhere, nothing else held. */
+/** The browser-page zoom chord: Cmd+wheel on macOS, Ctrl+wheel elsewhere, nothing else held. */
 export function isWheelZoomChord(e: Modifiers, isMac: boolean): boolean {
   if (e.altKey || e.shiftKey) return false
   return isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
@@ -136,10 +129,10 @@ const HTML_PREVIEW_WHEEL_ZOOM_BRIDGE_SCRIPT_TEMPLATE = `
 
 /**
  * Script main injects into HTML preview frames (beside the link bridge): relays a
- * zoom wheel (`isContentWheelZoom`) the page didn't handle to the app renderer. A
- * frame inside a wheel-zoom owner (the artifact panel) zooms the artifact; any other
- * (a chat artifact card) zooms the app on the chord, like the DOM around it.
- * The page can post the same message itself; that only zooms what a wheel could.
+ * zoom wheel (`isContentWheelZoom`) the page didn't handle to the app renderer, where
+ * a frame inside the artifact panel zooms the artifact; elsewhere (a chat artifact
+ * card) nothing zooms. The page can post the same message itself; that only zooms
+ * what a wheel could.
  */
 export function buildHtmlPreviewWheelZoomBridgeScript(): string {
   return HTML_PREVIEW_WHEEL_ZOOM_BRIDGE_SCRIPT_TEMPLATE.replace(

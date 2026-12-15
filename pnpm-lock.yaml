@@ -4097,9 +4097,6 @@ importers:
 
   packages/shared/markdown:
     dependencies:
-      '@slayzone/platform':
-        specifier: workspace:*
-        version: link:../platform
       '@slayzone/refs':
         specifier: workspace:*
         version: link:../refs

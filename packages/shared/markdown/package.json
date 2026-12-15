@@ -14,7 +14,6 @@
     "typecheck": "tsgo --noEmit"
   },
   "dependencies": {
-    "@slayzone/platform": "workspace:*",
     "@slayzone/refs": "workspace:*",
     "@slayzone/ui": "workspace:*",
     "lucide-react": "^1.74.0",

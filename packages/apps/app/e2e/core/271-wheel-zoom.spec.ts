@@ -8,8 +8,8 @@ import {
 } from '../fixtures/browser-view'
 import { getBrowserZoom, getRendererZoom, navigateToExample } from '../fixtures/browser-zoom'
 
-// Cmd+wheel (macOS) / Ctrl+wheel (elsewhere) zooms what is under the pointer: the app,
-// an artifact (its own zoom), or a browser-panel page. GitHub #193.
+// Cmd+wheel (macOS) / Ctrl+wheel (elsewhere) zooms an artifact (its own zoom) or a
+// browser-panel page under the pointer, never the whole app. GitHub #193.
 const CHORD = process.platform === 'darwin' ? 'Meta' : 'Control'
 
 const artifactsPanel = (page: Page) => page.locator('[data-panel-id="artifacts"]:visible')
@@ -84,22 +84,10 @@ test.describe('Wheel zoom', () => {
     await mainWindow.keyboard.press('Meta+0')
   })
 
-  test('the chord over the app zooms the app, one step per notch', async ({ mainWindow }) => {
+  test('over the app neither the chord nor a pinch zooms the app', async ({ mainWindow }) => {
     const before = await getRendererZoom(mainWindow)
     const { x, y } = await centerOf(mainWindow, '[data-testid="agent-trigger"]:visible')
-
     await wheelAt(mainWindow, x, y, -100, CHORD)
-    await expect.poll(() => getRendererZoom(mainWindow)).toBeGreaterThan(before)
-    const zoomedIn = await getRendererZoom(mainWindow)
-
-    await wheelAt(mainWindow, x, y, 100, CHORD)
-    await expect.poll(() => getRendererZoom(mainWindow)).toBeLessThan(zoomedIn)
-  })
-
-  test('on macOS a pinch (Ctrl+wheel) does not zoom the app', async ({ mainWindow }) => {
-    test.skip(process.platform !== 'darwin', 'Ctrl is the chord off macOS')
-    const before = await getRendererZoom(mainWindow)
-    const { x, y } = await centerOf(mainWindow, '[data-testid="agent-trigger"]:visible')
     await wheelAt(mainWindow, x, y, -100, 'Control')
     // Give a wrong zoom the time to land before asserting it didn't.
     await mainWindow.waitForTimeout(500)

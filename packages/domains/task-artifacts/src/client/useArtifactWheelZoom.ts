@@ -3,7 +3,6 @@ import { isWindowWithin } from '@slayzone/editor'
 import { stepZoom } from '@slayzone/task-contracts'
 import { useStableCallback } from '@slayzone/ui'
 import {
-  WHEEL_ZOOM_OWNER_ATTR,
   createWheelZoomStepper,
   isContentWheelZoom,
   parseHtmlPreviewWheelZoomMessage
@@ -61,11 +60,9 @@ export function useArtifactWheelZoom({
       if (!fromHere) return
       apply(step({ deltaY: msg.deltaY, deltaMode: 0, timeStamp: e.timeStamp }, 0), e.timeStamp)
     }
-    container.setAttribute(WHEEL_ZOOM_OWNER_ATTR, '')
     container.addEventListener('wheel', onWheel, { passive: false })
     window.addEventListener('message', onMessage)
     return () => {
-      container.removeAttribute(WHEEL_ZOOM_OWNER_ATTR)
       container.removeEventListener('wheel', onWheel)
       window.removeEventListener('message', onMessage)
     }
