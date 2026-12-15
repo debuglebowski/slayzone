@@ -1,7 +1,8 @@
 import { useState } from 'react'
+import { Check, Dices, Plus } from 'lucide-react'
 import {
-  Checkbox,
   cn,
+  SegmentedControl,
   Select,
   SelectContent,
   SelectItem,
@@ -12,13 +13,11 @@ import {
 import { getModeLabel, groupAgents } from '@slayzone/terminal'
 import type { AgentDefinition } from '@slayzone/terminal-contracts'
 import {
+  FALLBACK_AGENT_ID,
   formatDefaultAgent,
   parseDefaultAgent,
   type DefaultAgentSetting
 } from '@slayzone/settings-core/default-agent'
-
-/** The Select's value for Random (no agent id can hold `_`-led names). */
-const RANDOM = '__random__'
 
 /**
  * The agents the picker offers: the enabled ones, plus any the setting names (a
@@ -68,10 +67,10 @@ export function togglePool(
 }
 
 /**
- * The default agent control (`default_agent_id`): one agent, or Random with a
- * checkbox per agent for the pool new tasks pick from. Edits the raw setting value;
- * the pool can never be emptied (its last checkbox is locked). Used by the hub's
- * Agents page, the Providers tab and a project's own override.
+ * The default agent control (`default_agent_id`): One agent (a Select) or Random (a
+ * chip per agent for the pool new tasks pick from). Edits the raw setting value; the
+ * pool can never be emptied (its last chip is locked). Used by the hub's Agents page
+ * and a project's own override.
  */
 export function DefaultAgentPicker({
   value,
@@ -92,93 +91,117 @@ export function DefaultAgentPicker({
   ariaLabel?: string
 }) {
   const setting = parseDefaultAgent(value)
-  // The last pool seen, so Random → an agent → Random brings it back.
+  // The last pool and agent seen, so switching One agent ↔ Random brings each back.
   const [lastPool, setLastPool] = useState<string[]>(setting.kind === 'random' ? setting.pool : [])
   if (setting.kind === 'random' && setting.pool.join(',') !== lastPool.join(',')) {
     setLastPool(setting.pool)
   }
+  const [lastAgent, setLastAgent] = useState<string | null>(
+    setting.kind === 'agent' ? setting.agentId : null
+  )
+  if (setting.kind === 'agent' && setting.agentId !== lastAgent) setLastAgent(setting.agentId)
   const agents = pickerAgents(modes, setting)
   const { builtin, custom } = groupAgents(agents)
   const order = agents.map((m) => m.id)
 
-  const onSelect = (v: string) => {
-    if (v !== RANDOM) {
-      onChange(v)
+  const onMode = (mode: 'one' | 'random') => {
+    if (mode === (setting.kind === 'random' ? 'random' : 'one')) return
+    if (mode === 'random') {
+      const pool =
+        lastPool.length > 0 ? lastPool : [setting.kind === 'agent' ? setting.agentId : '']
+      onChange(formatDefaultAgent({ kind: 'random', pool: pool.filter(Boolean) }))
       return
     }
-    if (setting.kind === 'random') return
-    const pool = lastPool.length > 0 ? lastPool : [setting.agentId]
-    onChange(formatDefaultAgent({ kind: 'random', pool }))
+    const pool = setting.kind === 'random' ? setting.pool : []
+    onChange(lastAgent ?? pool[0] ?? FALLBACK_AGENT_ID)
   }
 
   return (
-    <div className="w-full space-y-2" data-testid={testId ? `${testId}-picker` : undefined}>
-      <Select
-        value={setting.kind === 'random' ? RANDOM : setting.agentId}
-        onValueChange={onSelect}
-        disabled={disabled}
-      >
-        <SelectTrigger
-          className={cn('max-w-sm', triggerClassName)}
-          data-testid={testId}
-          aria-label={ariaLabel}
+    <div
+      className="flex flex-col items-start gap-3"
+      data-testid={testId ? `${testId}-picker` : undefined}
+    >
+      <SegmentedControl
+        label={ariaLabel ?? 'Default agent'}
+        value={setting.kind === 'random' ? 'random' : 'one'}
+        options={[
+          ['one', 'One agent'],
+          [
+            'random',
+            <span key="random" className="inline-flex items-center gap-1">
+              <Dices className="size-3.5" />
+              Random
+            </span>
+          ]
+        ]}
+        onChange={onMode}
+        disabled={disabled ? ['one', 'random'] : undefined}
+        testIdPrefix="default-agent"
+      />
+      {setting.kind === 'agent' ? (
+        <Select value={setting.agentId} onValueChange={onChange} disabled={disabled}>
+          <SelectTrigger
+            className={cn('min-w-44 max-w-sm', triggerClassName)}
+            data-testid={testId}
+            aria-label={ariaLabel}
+          >
+            <SelectValue>{defaultAgentLabel(value, modes)}</SelectValue>
+          </SelectTrigger>
+          <SelectContent
+            position="popper"
+            align="start"
+            className="min-w-[var(--radix-select-trigger-width)] max-h-none"
+          >
+            {builtin.map((m) => (
+              <SelectItem key={m.id} value={m.id}>
+                {getModeLabel(m)}
+              </SelectItem>
+            ))}
+            {custom.length > 0 && builtin.length > 0 && <SelectSeparator />}
+            {custom.map((m) => (
+              <SelectItem key={m.id} value={m.id}>
+                {getModeLabel(m)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      ) : (
+        <div
+          role="group"
+          aria-label="Random pool"
+          className="flex flex-wrap gap-1.5"
+          data-testid="default-agent-pool"
         >
-          <SelectValue>
-            {setting.kind === 'random' ? 'Random' : defaultAgentLabel(value, modes)}
-          </SelectValue>
-        </SelectTrigger>
-        <SelectContent
-          position="popper"
-          align="start"
-          className="min-w-[var(--radix-select-trigger-width)] max-h-none"
-        >
-          {builtin.map((m) => (
-            <SelectItem key={m.id} value={m.id}>
-              {getModeLabel(m)}
-            </SelectItem>
-          ))}
-          {custom.length > 0 && builtin.length > 0 && <SelectSeparator />}
-          {custom.map((m) => (
-            <SelectItem key={m.id} value={m.id}>
-              {getModeLabel(m)}
-            </SelectItem>
-          ))}
-          <SelectSeparator />
-          <SelectItem value={RANDOM} data-testid="default-agent-random">
-            Random
-          </SelectItem>
-        </SelectContent>
-      </Select>
-      {setting.kind === 'random' && (
-        <fieldset className="space-y-2" data-testid="default-agent-pool" disabled={disabled}>
-          <legend className="text-xs text-muted-foreground">
-            Each new task gets one of these, picked at random when it is created.
-          </legend>
-          <div className="flex flex-wrap gap-x-4 gap-y-2 pt-1">
-            {agents.map((m) => {
-              const checked = setting.pool.includes(m.id)
-              const last = checked && setting.pool.length === 1
-              return (
-                <label
-                  key={m.id}
-                  className="flex items-center gap-2 text-sm"
-                  title={last ? 'Random needs at least one agent' : undefined}
-                >
-                  <Checkbox
-                    checked={checked}
-                    disabled={disabled || last}
-                    onCheckedChange={(c) => {
-                      const pool = togglePool(setting.pool, m.id, c === true, order)
-                      if (pool) onChange(formatDefaultAgent({ kind: 'random', pool }))
-                    }}
-                    data-testid={`default-agent-pool-${m.id}`}
-                  />
-                  {getModeLabel(m)}
-                </label>
-              )
-            })}
-          </div>
-        </fieldset>
+          {agents.map((m) => {
+            const checked = setting.pool.includes(m.id)
+            const last = checked && setting.pool.length === 1
+            return (
+              <button
+                key={m.id}
+                type="button"
+                role="checkbox"
+                aria-checked={checked}
+                disabled={disabled || last}
+                title={last ? 'Random needs at least one agent' : undefined}
+                onClick={() => {
+                  const pool = togglePool(setting.pool, m.id, !checked, order)
+                  if (pool) onChange(formatDefaultAgent({ kind: 'random', pool }))
+                }}
+                className={cn(
+                  'inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default',
+                  checked
+                    ? 'border-primary bg-surface-3 text-foreground'
+                    : 'border-dashed border-border text-muted-foreground hover:text-foreground',
+                  disabled && 'opacity-50'
+                )}
+                data-testid={`default-agent-pool-${m.id}`}
+              >
+                {checked ? <Check className="size-3.5" /> : <Plus className="size-3.5" />}
+                {getModeLabel(m)}
+              </button>
+            )
+          })}
+        </div>
       )}
     </div>
   )

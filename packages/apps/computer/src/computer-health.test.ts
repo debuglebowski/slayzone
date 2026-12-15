@@ -207,7 +207,7 @@ test('parses macOS memorystatus: percent free as macOS sees it, and the pressure
     expect(parseDarwinMemoryStatus(bad)).toBeNull()
 })
 
-// --- Idle-close: the hub's "Auto-close idle agents" setting, applied to chats ---
+// --- Idle-close: the hub's "Close idle agents" setting, applied to chats ---
 
 const NO_PRESSURE = async () => ({
   memory: { memoryTotal: 100, memoryAvailable: 90, memoryPressure: 0 },

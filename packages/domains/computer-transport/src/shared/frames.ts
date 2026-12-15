@@ -522,7 +522,7 @@ export interface ChatHibernateCheck {
 
 /**
  * `chat.idlePolicy` (computer → hub, no params): the hub's idle-close window — the
- * user's "Auto-close idle agents" setting — for chats this computer runs for it.
+ * user's "Close idle agents" setting — for chats this computer runs for it.
  * `null` = off. The computer asks on its idle sweep, so a changed setting reaches it
  * within one sweep and a reconnect needs no resend. A hub from before idle-close
  * answers method-not-found, which the computer reads as off.

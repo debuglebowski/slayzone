@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Label, toast } from '@slayzone/ui'
+import { toast } from '@slayzone/ui'
 import { COMPOSER_SUGGESTIONS_SETTING } from '@slayzone/terminal-contracts'
 import { useTRPC } from '../trpc'
 import { OverrideCount } from '../view/OverrideCount'
@@ -22,24 +22,22 @@ export function ComposerSuggestionsHubSettings() {
     })
   )
   return (
-    <div className="space-y-3" data-testid="composer-suggestions-hub-settings">
-      <Label className="text-base font-semibold">Composer suggestions</Label>
-      <div className="grid grid-cols-[180px_minmax(0,1fr)] items-start gap-3">
-        <span className="flex flex-col items-start gap-1">
-          <span className="text-sm text-muted-foreground">Suggestions</span>
-          <OverrideCount settingKey={key} />
-        </span>
-        <div className="max-w-xl space-y-2">
-          <p className="text-xs text-muted-foreground">
-            Badges above the chat composer; a click sends the prompt. Shown when the agent is idle.
-            "New chat only" badges show until the chat's first message.
+    <section className="space-y-3" data-testid="composer-suggestions-hub-settings">
+      <div className="flex items-start justify-between gap-3">
+        <div className="space-y-1">
+          <h3 className="text-base font-semibold">Composer suggestions</h3>
+          <p
+            className="text-xs text-muted-foreground"
+            title={
+              'Shown when the agent is idle. "New chat only" badges show until the chat\'s first message.'
+            }
+          >
+            Badges above the chat composer; a click sends the prompt.
           </p>
-          <ComposerSuggestionsEditor
-            value={query.data}
-            onSave={(value) => mutate({ key, value })}
-          />
         </div>
+        <OverrideCount settingKey={key} />
       </div>
-    </div>
+      <ComposerSuggestionsEditor value={query.data} onSave={(value) => mutate({ key, value })} />
+    </section>
   )
 }

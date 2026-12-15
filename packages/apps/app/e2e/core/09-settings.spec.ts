@@ -28,7 +28,7 @@ test.describe('Settings', () => {
     // The default agent is a hub setting. The only hub is local, so the nav lists
     // its pages as plain Workspace pages.
     await dialog.getByTestId('settings-nav-workspace-agents').click()
-    await expect(dialog.getByText('Default agent provider')).toBeVisible({ timeout: 5_000 })
+    await expect(dialog.getByTestId('default-agent-select-picker')).toBeVisible({ timeout: 5_000 })
   }
 
   test('open settings dialog', async ({ mainWindow }) => {
@@ -97,13 +97,11 @@ test.describe('Settings', () => {
     const s = seed(mainWindow)
     await s.setSetting('default_agent_id', 'codex')
     await openTerminalSettings(mainWindow)
-    // The hub's picker (the Providers list on the same page has its own).
     const dialog = settingsDialog(mainWindow).getByTestId('default-agent-select-picker')
 
-    const modeTrigger = dialog.getByTestId('default-agent-select')
-    await modeTrigger.click()
-    await mainWindow.getByTestId('default-agent-random').click()
-    await expect(modeTrigger).toHaveText(/Random/)
+    await dialog.getByTestId('default-agent-random').click()
+    await expect(dialog.getByTestId('default-agent-pool')).toBeVisible()
+    await expect(dialog.getByTestId('default-agent-select')).toHaveCount(0)
     // Starts from the agent it was; that one is locked (a pool is never empty).
     await expect.poll(async () => s.getSetting('default_agent_id')).toBe('random:codex')
     await expect(dialog.getByTestId('default-agent-pool-codex')).toBeDisabled()
@@ -117,6 +115,16 @@ test.describe('Settings', () => {
       const task = await s.createTask({ projectId: project.id, title: `Random agent ${i}` })
       expect(['claude-chat', 'codex']).toContain(task?.agent_id)
     }
+
+    // The Providers page (split from Agents) marks the pool.
+    await settingsDialog(mainWindow).getByTestId('settings-nav-workspace-providers').click()
+    const list = settingsDialog(mainWindow).getByTestId('provider-list')
+    await expect(list.getByTestId('provider-pool-claude-chat')).toBeVisible({ timeout: 5_000 })
+    await expect(list.getByTestId('provider-pool-codex')).toBeVisible()
+    await expect(list.getByTestId('provider-pool-claude-code')).toHaveCount(0)
+    await expect(settingsDialog(mainWindow).getByTestId('default-agent-select-picker')).toHaveCount(
+      0
+    )
 
     await s.setSetting('default_agent_id', 'claude-code')
   })

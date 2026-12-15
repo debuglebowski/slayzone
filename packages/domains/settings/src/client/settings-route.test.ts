@@ -29,10 +29,10 @@ describe('routeFromLegacyTab', () => {
     ['diagnostics', { kind: 'app', page: 'about' }],
     ['cli', { kind: 'app', page: 'cli' }],
     ['worktrees', { kind: 'hub', hubId: null, tab: 'worktrees' }],
-    ['ai-providers', { kind: 'hub', hubId: null, tab: 'agents' }],
-    ['ai-providers/codex', { kind: 'hub', hubId: null, tab: 'agents', sub: 'codex' }],
-    ['permissions', { kind: 'hub', hubId: null, tab: 'agents' }],
-    ['hooks', { kind: 'hub', hubId: null, tab: 'agents' }],
+    ['ai-providers', { kind: 'hub', hubId: null, tab: 'providers' }],
+    ['ai-providers/codex', { kind: 'hub', hubId: null, tab: 'providers', sub: 'codex' }],
+    ['permissions', { kind: 'hub', hubId: null, tab: 'providers' }],
+    ['hooks', { kind: 'hub', hubId: null, tab: 'providers' }],
     ['mcp', { kind: 'hub', hubId: null, tab: 'mcp' }],
     ['backup', { kind: 'hub', hubId: null, tab: 'backups' }],
     ['data', { kind: 'hub', hubId: null, tab: 'data' }],
@@ -94,6 +94,17 @@ describe('settingsPageKey', () => {
 })
 
 describe('normalizeRoute', () => {
+  it('sends a provider page under Agents to Providers, and keeps the Agents page', () => {
+    expect(normalizeRoute({ kind: 'hub', hubId: 'h', tab: 'agents', sub: 'codex' })).toEqual({
+      kind: 'hub',
+      hubId: 'h',
+      tab: 'providers',
+      sub: 'codex'
+    })
+    const agents: SettingsRoute = { kind: 'hub', hubId: 'h', tab: 'agents' }
+    expect(normalizeRoute(agents)).toBe(agents)
+  })
+
   it('sends the old lenses page to spaces and leaves other routes alone', () => {
     expect(normalizeRoute({ kind: 'prefs', page: 'lenses' })).toEqual({
       kind: 'prefs',

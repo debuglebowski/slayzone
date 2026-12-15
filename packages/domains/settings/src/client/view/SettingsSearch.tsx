@@ -35,8 +35,14 @@ const HUB_TABS: Array<[string, string, string, boolean]> = [
   ],
   [
     'agents',
-    'Agents & providers',
-    'default agent provider startup manual auto instant idle close flags chat permission mode model effort custom agent',
+    'Agents',
+    'default agent random pool new tasks startup manual auto instant idle close timeout composer suggestions badges',
+    false
+  ],
+  [
+    'providers',
+    'Providers',
+    'provider agent enable disable command flags chat permission mode model effort custom duplicate ccs profiles restore reset',
     false
   ],
   [

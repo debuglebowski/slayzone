@@ -288,16 +288,18 @@ function HubPage({ route }: { route: HubRoute }) {
         )}
         {tab === 'agents' && (
           <div className="space-y-8">
-            <AiProvidersSettingsTab
-              activeTab={route.sub ? `ai-providers/${route.sub}` : 'ai-providers'}
-              navigateTo={(t) => {
-                const next = routeFromLegacyTab(t)
-                go(next.kind === 'hub' ? { tab: next.tab, sub: next.sub } : {})
-              }}
-            />
-            {!route.sub && <AgentHubSettings />}
-            {!route.sub && <ComposerSuggestionsHubSettings />}
+            <AgentHubSettings />
+            <ComposerSuggestionsHubSettings />
           </div>
+        )}
+        {tab === 'providers' && (
+          <AiProvidersSettingsTab
+            activeTab={route.sub ? `ai-providers/${route.sub}` : 'ai-providers'}
+            navigateTo={(t) => {
+              const next = routeFromLegacyTab(t)
+              go(next.kind === 'hub' ? { tab: next.tab, sub: next.sub } : {})
+            }}
+          />
         )}
         {tab === 'users' && <HubUsersPage hubUrl={hubUrl} />}
         {tab === 'slack' && <HubSlackTab />}

@@ -1,6 +1,5 @@
 import { useEffect } from 'react'
 import { useAgents } from '@slayzone/terminal'
-import { SettingsTabIntro } from './SettingsTabIntro'
 import { ProviderListView } from './ai-providers/ProviderListView'
 import { ProviderDetailView } from './ai-providers/ProviderDetailView'
 import { useAiProviderForm } from './ai-providers/useAiProviderForm'
@@ -12,15 +11,7 @@ interface AiProvidersSettingsTabProps {
 }
 
 export function AiProvidersSettingsTab(props: AiProvidersSettingsTabProps) {
-  return (
-    <>
-      <SettingsTabIntro
-        title="Providers"
-        description="Configure AI coding assistants and custom agents. Each provider can have its own root command and default flags."
-      />
-      <Providers {...props} />
-    </>
-  )
+  return <Providers {...props} />
 }
 
 /**
@@ -44,7 +35,7 @@ function Providers({ activeTab, navigateTo }: AiProvidersSettingsTabProps) {
   useEffect(() => {
     syncCcs().catch(() => undefined)
   }, [syncCcs])
-  const { defaultAgentId, setDefaultAgentId: onDefaultAgentIdChange } = useDefaultAgent()
+  const { defaultAgentId } = useDefaultAgent()
 
   const form = useAiProviderForm({ createMode, testMode })
 
@@ -58,7 +49,6 @@ function Providers({ activeTab, navigateTo }: AiProvidersSettingsTabProps) {
           restoreDefaults={restoreDefaults}
           resetToDefaultState={resetToDefaultState}
           defaultAgentId={defaultAgentId}
-          onDefaultAgentIdChange={onDefaultAgentIdChange}
           form={form}
         />
       )}

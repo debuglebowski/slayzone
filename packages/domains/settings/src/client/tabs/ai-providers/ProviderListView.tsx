@@ -1,11 +1,27 @@
-import { ChevronRight, Copy, Plus, RefreshCw, CheckCircle2, AlertCircle } from 'lucide-react'
+import {
+  AlertCircle,
+  CheckCircle2,
+  ChevronRight,
+  Copy,
+  Dices,
+  MessageSquare,
+  MoreHorizontal,
+  Plus,
+  RefreshCw,
+  SquareTerminal
+} from 'lucide-react'
 import {
   Button,
+  cn,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
+  IconButton,
   Input,
   Label,
   Select,
@@ -16,14 +32,14 @@ import {
   Switch
 } from '@slayzone/ui'
 import { groupAgents } from '@slayzone/terminal'
-import { DETECTION_ENGINES } from '@slayzone/terminal-contracts'
+import { DETECTION_ENGINES, isChatSupported } from '@slayzone/terminal-contracts'
+import { parseDefaultAgent } from '@slayzone/settings-core/default-agent'
 import type {
   AgentId,
   AgentDefinition,
   UpdateAgentDefinitionInput
 } from '@slayzone/terminal-contracts'
 import type { AiProviderForm } from './useAiProviderForm'
-import { DefaultAgentPicker } from '../DefaultAgentPicker'
 
 interface ProviderListViewProps {
   modes: AgentDefinition[]
@@ -32,7 +48,6 @@ interface ProviderListViewProps {
   restoreDefaults: () => Promise<void>
   resetToDefaultState: () => Promise<void>
   defaultAgentId: AgentId
-  onDefaultAgentIdChange: (mode: AgentId) => void
   form: AiProviderForm
 }
 
@@ -43,7 +58,6 @@ export function ProviderListView({
   restoreDefaults,
   resetToDefaultState,
   defaultAgentId,
-  onDefaultAgentIdChange,
   form
 }: ProviderListViewProps) {
   const {
@@ -71,119 +85,102 @@ export function ProviderListView({
     testingId
   } = form
 
+  const { builtin, custom: nonBuiltin } = groupAgents(modes)
+  const sections = [
+    { key: 'builtin', title: 'Built-in', modes: builtin },
+    { key: 'ccs', title: 'CCS profiles', modes: nonBuiltin.filter((m) => m.source === 'ccs') },
+    { key: 'custom', title: 'Custom', modes: nonBuiltin.filter((m) => m.source == null) }
+  ].filter((section) => section.modes.length > 0)
+  const setting = parseDefaultAgent(defaultAgentId)
+  const duplicable = modes.filter((m) => m.id !== 'terminal')
+
   return (
     <div className="space-y-6">
-      <div className="space-y-3">
-        <Label className="text-sm font-medium">Default provider</Label>
-        <DefaultAgentPicker
-          value={defaultAgentId}
-          onChange={onDefaultAgentIdChange}
-          modes={modes}
-        />
-      </div>
-
-      <div className="flex items-center justify-between">
-        <Label className="text-base font-semibold">Providers</Label>
-        <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={restoreDefaults}>
-            Restore defaults
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={resetToDefaultState}
-            className="text-destructive hover:text-destructive"
-          >
-            Reset all
-          </Button>
-        </div>
-      </div>
-
-      <div className="space-y-6">
-        {(() => {
-          const { builtin, custom: nonBuiltin } = groupAgents(modes)
-          const custom = nonBuiltin.filter((m) => m.source == null)
-          const ccs = nonBuiltin.filter((m) => m.source === 'ccs')
-          const sections = [
-            { key: 'builtin', title: 'Built-in', modes: builtin },
-            { key: 'ccs', title: 'CCS profiles', modes: ccs },
-            { key: 'custom', title: 'Custom', modes: custom }
-          ].filter((section) => section.modes.length > 0)
-          return sections.map((section, i) => (
-            <div
-              key={section.key}
-              className={
-                i === 0 ? 'space-y-3' : 'space-y-3 pt-4 border-t border-border dark:border-border'
-              }
-            >
-              <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                {section.title}
-              </h4>
-              <div className="space-y-2">
-                {section.modes.map((mode) => (
-                  <ProviderRow
-                    key={mode.id}
-                    mode={mode}
-                    onOpen={() => navigateTo(`ai-providers/${mode.id}`)}
-                    onEnabledChange={(checked) => updateMode(mode.id, { enabled: checked })}
-                  />
-                ))}
-              </div>
-            </div>
-          ))
-        })()}
-      </div>
-
-      {!showAddForm ? (
-        <div className="flex gap-2">
-          <Button
-            variant="outline"
-            className="flex-1 border-dashed"
-            onClick={() => setShowAddForm(true)}
-          >
-            <Plus className="size-3.5 mr-1.5" />
-            Add Custom Provider
-          </Button>
+      <div className="overflow-hidden rounded-lg border" data-testid="provider-list">
+        {sections.map((section) => (
+          <div key={section.key} className="border-t first:border-t-0">
+            <h4 className="border-b bg-surface-1 px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              {section.title}
+            </h4>
+            {section.modes.map((mode) => (
+              <ProviderRow
+                key={mode.id}
+                mode={mode}
+                tag={
+                  setting.kind === 'agent'
+                    ? setting.agentId === mode.id
+                      ? 'default'
+                      : null
+                    : mode.enabled && setting.pool.includes(mode.id)
+                      ? 'pool'
+                      : null
+                }
+                onOpen={() => navigateTo(`ai-providers/${mode.id}`)}
+                onEnabledChange={(checked) => updateMode(mode.id, { enabled: checked })}
+              />
+            ))}
+          </div>
+        ))}
+        <div className="flex items-center border-t">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline" className="flex-1 border-dashed">
-                <Copy className="size-3.5 mr-1.5" />
-                Duplicate Provider
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-10 flex-1 justify-start rounded-none px-4 text-muted-foreground"
+                data-testid="provider-add"
+              >
+                <Plus className="size-3.5" />
+                Add provider
               </Button>
             </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              <DropdownMenuItem
+                onClick={() => setShowAddForm(true)}
+                data-testid="provider-add-custom"
+              >
+                <Plus className="size-3.5" />
+                Custom provider
+              </DropdownMenuItem>
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger data-testid="provider-duplicate">
+                  <Copy className="size-3.5" />
+                  Duplicate
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent>
+                  {duplicable.map((mode) => (
+                    <DropdownMenuItem key={mode.id} onClick={() => duplicateMode(mode)}>
+                      {mode.label}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <IconButton
+                variant="ghost"
+                size="icon-sm"
+                className="mr-2"
+                aria-label="More"
+                data-testid="provider-more"
+              >
+                <MoreHorizontal className="size-4" />
+              </IconButton>
+            </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              {(() => {
-                const builtin = modes.filter((m) => m.isBuiltin && m.id !== 'terminal')
-                const custom = modes.filter((m) => !m.isBuiltin)
-                return (
-                  <>
-                    <DropdownMenuLabel className="text-xs text-muted-foreground">
-                      Built-in
-                    </DropdownMenuLabel>
-                    {builtin.map((mode) => (
-                      <DropdownMenuItem key={mode.id} onClick={() => duplicateMode(mode)}>
-                        {mode.label}
-                      </DropdownMenuItem>
-                    ))}
-                    {custom.length > 0 && (
-                      <>
-                        <DropdownMenuLabel className="text-xs text-muted-foreground mt-4">
-                          Custom
-                        </DropdownMenuLabel>
-                        {custom.map((mode) => (
-                          <DropdownMenuItem key={mode.id} onClick={() => duplicateMode(mode)}>
-                            {mode.label}
-                          </DropdownMenuItem>
-                        ))}
-                      </>
-                    )}
-                  </>
-                )
-              })()}
+              <DropdownMenuItem onClick={restoreDefaults}>Restore defaults</DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem variant="destructive" onClick={resetToDefaultState}>
+                Reset all
+              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
-      ) : (
+      </div>
+
+      {showAddForm && (
         <div className="p-4 rounded-lg border border-dashed space-y-4">
           <div className="flex items-center justify-between">
             <h4 className="text-sm font-semibold">Add Custom Provider</h4>
@@ -330,40 +327,76 @@ export function ProviderListView({
 
 function ProviderRow({
   mode,
+  tag,
   onOpen,
   onEnabledChange
 }: {
   mode: AgentDefinition
+  /** The default agent, or one in the Random pool. */
+  tag: 'default' | 'pool' | null
   onOpen: () => void
   onEnabledChange: (checked: boolean) => void
 }) {
+  const chat = isChatSupported(mode.id) || isChatSupported(mode.type)
+  const shell = mode.id === 'terminal'
   return (
-    <button
-      type="button"
-      className="flex items-center gap-3 h-11 rounded-lg border px-4 w-full text-left hover:bg-accent/30 transition-colors"
-      onClick={onOpen}
+    <div
+      className={cn(
+        'relative flex h-12 items-center gap-3 border-b px-4 transition-colors last:border-0 hover:bg-accent/30',
+        !mode.enabled && 'text-muted-foreground'
+      )}
+      data-testid={`provider-row-${mode.id}`}
     >
-      <div className="size-4 flex items-center justify-center shrink-0">
-        <div className="size-2 rounded-full bg-blue-500" />
-      </div>
-      <span className="text-sm font-medium flex-1">{mode.label}</span>
-      <span className="text-xs text-muted-foreground truncate max-w-[200px] font-mono">
-        {mode.initialCommand}
+      {/* The whole row opens the provider; the switch sits above this button. */}
+      <button
+        type="button"
+        className="absolute inset-0 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        aria-label={`Open ${mode.label}`}
+        onClick={onOpen}
+      />
+      <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-surface-3 text-xs font-semibold text-foreground">
+        {mode.label.charAt(0).toUpperCase()}
       </span>
-      <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-        <Label
-          htmlFor={`list-enable-${mode.id}`}
-          className="text-[10px] uppercase text-muted-foreground font-semibold cursor-pointer"
+      <span className={cn('truncate text-sm font-medium', mode.enabled && 'text-foreground')}>
+        {mode.label}
+      </span>
+      {!shell && (
+        <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-surface-2 px-1.5 py-0.5 text-[11px] text-muted-foreground">
+          {chat ? <MessageSquare className="size-3" /> : <SquareTerminal className="size-3" />}
+          {chat ? 'Chat' : 'Terminal'}
+        </span>
+      )}
+      {tag === 'default' && (
+        <span
+          className="shrink-0 rounded-md bg-primary px-1.5 py-0.5 text-[11px] font-medium text-primary-foreground"
+          data-testid={`provider-default-${mode.id}`}
         >
-          Enabled
-        </Label>
-        <Switch
-          id={`list-enable-${mode.id}`}
-          checked={mode.enabled}
-          onCheckedChange={onEnabledChange}
-        />
-      </div>
-      <ChevronRight className="size-3.5 text-muted-foreground shrink-0" />
-    </button>
+          Default
+        </span>
+      )}
+      {tag === 'pool' && (
+        <span
+          className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground"
+          data-testid={`provider-pool-${mode.id}`}
+        >
+          <Dices className="size-3.5" />
+          In pool
+        </span>
+      )}
+      <span className="flex-1" />
+      {mode.initialCommand && (
+        <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">
+          {mode.initialCommand}
+        </span>
+      )}
+      <Switch
+        id={`list-enable-${mode.id}`}
+        className="relative"
+        aria-label={`Enable ${mode.label}`}
+        checked={mode.enabled}
+        onCheckedChange={onEnabledChange}
+      />
+      <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
+    </div>
   )
 }

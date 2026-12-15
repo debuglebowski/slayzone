@@ -5,8 +5,8 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { AgentDefinition } from '@slayzone/terminal-contracts'
 
 /**
- * The default agent control: one agent or Random with a pool. Pins what the pool
- * checkboxes write, that the pool can never be emptied, and the labels shown for a
+ * The default agent control: one agent or Random with a pool. Pins what the mode
+ * switch and the pool chips write, that the pool can never be emptied, and the labels shown for a
  * random default elsewhere (hub overview, all-projects table).
  */
 
@@ -63,7 +63,7 @@ describe('DefaultAgentPicker', () => {
     // Gemini is disabled and not in the pool: not offered.
     expect(screen.queryByTestId('default-agent-pool-gemini')).toBeNull()
     const codex = screen.getByTestId('default-agent-pool-codex')
-    expect(codex.getAttribute('data-state')).toBe('checked')
+    expect(codex.getAttribute('aria-checked')).toBe('true')
     // The last one is locked: Random cannot have an empty pool.
     expect(codex.hasAttribute('disabled')).toBe(true)
 
@@ -77,9 +77,51 @@ describe('DefaultAgentPicker', () => {
 
   it('random: a disabled agent in the pool stays listed', () => {
     render(<Harness initial="random:gemini,codex" onWrite={() => undefined} />)
-    expect(screen.getByTestId('default-agent-pool-gemini').getAttribute('data-state')).toBe(
-      'checked'
+    expect(screen.getByTestId('default-agent-pool-gemini').getAttribute('aria-checked')).toBe(
+      'true'
     )
+  })
+
+  it('One agent ↔ Random: each side comes back as it was left', () => {
+    const writes: string[] = []
+    render(<Harness initial="codex" onWrite={(v) => writes.push(v)} />)
+    // Random starts from the picked agent.
+    fireEvent.click(screen.getByTestId('default-agent-random'))
+    expect(writes.at(-1)).toBe('random:codex')
+    fireEvent.click(screen.getByTestId('default-agent-pool-claude-chat'))
+    expect(writes.at(-1)).toBe('random:claude-chat,codex')
+    // Back to One agent: the agent picked before Random.
+    fireEvent.click(screen.getByTestId('default-agent-one'))
+    expect(writes.at(-1)).toBe('codex')
+    // Random again: the pool as it was left.
+    fireEvent.click(screen.getByTestId('default-agent-random'))
+    expect(writes.at(-1)).toBe('random:claude-chat,codex')
+    // Choosing the mode already on writes nothing.
+    const n = writes.length
+    fireEvent.click(screen.getByTestId('default-agent-random'))
+    expect(writes.length).toBe(n)
+  })
+
+  it('One agent from a stored Random pool: its first agent', () => {
+    const writes: string[] = []
+    render(<Harness initial="random:codex-chat,claude-chat" onWrite={(v) => writes.push(v)} />)
+    fireEvent.click(screen.getByTestId('default-agent-one'))
+    expect(writes.at(-1)).toBe('codex-chat')
+  })
+
+  it('disabled: neither the mode nor the pool can change', () => {
+    const onChange = vi.fn()
+    render(
+      <DefaultAgentPicker
+        value="random:codex,claude-chat"
+        modes={MODES}
+        onChange={onChange}
+        disabled
+      />
+    )
+    fireEvent.click(screen.getByTestId('default-agent-one'))
+    fireEvent.click(screen.getByTestId('default-agent-pool-claude-chat'))
+    expect(onChange).not.toHaveBeenCalled()
   })
 })
 

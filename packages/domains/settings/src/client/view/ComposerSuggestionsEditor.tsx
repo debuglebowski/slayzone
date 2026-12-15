@@ -73,18 +73,20 @@ export function ComposerSuggestionsEditor({
   }
 
   return (
-    <div className="space-y-2" data-testid="composer-suggestions-editor">
+    <div
+      className="divide-y divide-border overflow-hidden rounded-lg border"
+      data-testid="composer-suggestions-editor"
+    >
       {draft.length === 0 && (
-        <p className="text-xs text-muted-foreground" data-testid="composer-suggestions-empty">
-          No suggestions.
+        <p
+          className="px-4 py-3 text-sm text-muted-foreground"
+          data-testid="composer-suggestions-empty"
+        >
+          No suggestions
         </p>
       )}
       {draft.map((s, index) => (
-        <div
-          key={s.id}
-          className="space-y-2 rounded-md border border-border p-2"
-          data-testid="composer-suggestion-row"
-        >
+        <div key={s.id} className="space-y-2 p-3" data-testid="composer-suggestion-row">
           <div className="flex items-center gap-2">
             <Input
               value={s.label}
@@ -155,7 +157,8 @@ export function ComposerSuggestionsEditor({
             placeholder="Prompt to send"
             aria-label="Prompt"
             disabled={disabled}
-            className="min-h-12"
+            className="min-h-9"
+            rows={2}
             data-testid="composer-suggestion-prompt"
             onChange={(e) => setDraft(edit(s.id, { prompt: e.target.value }))}
             onBlur={() => commit(draft)}
@@ -163,8 +166,9 @@ export function ComposerSuggestionsEditor({
         </div>
       ))}
       <Button
-        variant="outline"
+        variant="ghost"
         size="sm"
+        className="h-10 w-full justify-start rounded-none px-4 text-muted-foreground"
         disabled={disabled}
         onClick={() =>
           setDraft([...draft, { id: safeRandomUUID(), label: '', prompt: '', showIn: 'always' }])

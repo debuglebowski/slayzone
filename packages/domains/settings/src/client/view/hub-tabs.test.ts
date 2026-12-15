@@ -13,6 +13,7 @@ describe('hubPageTabs', () => {
       'users',
       'slack',
       'agents',
+      'providers',
       'tasks',
       'worktrees',
       'mcp',
@@ -26,6 +27,7 @@ describe('hubPageTabs', () => {
       'users',
       'slack',
       'agents',
+      'providers',
       'tasks',
       'worktrees'
     ])
@@ -40,6 +42,7 @@ describe('hubPageTabs', () => {
     expect(keys({ isDefault: true, solo: true, isLocal: true })).toEqual([
       'projects',
       'agents',
+      'providers',
       'tasks',
       'worktrees',
       'mcp',

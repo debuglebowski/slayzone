@@ -39,7 +39,7 @@ export interface ChatInventorySource {
   /** Ask the hub (`chat.hibernateCheck`): ownership, pinned tasks, and for `idle` its setting. */
   canHibernate(tabId: string, check: ChatHibernateCheck): Promise<boolean>
   /**
-   * The hub's idle-close window (`chat.idlePolicy`): the user's "Auto-close idle
+   * The hub's idle-close window (`chat.idlePolicy`): the user's "Close idle
    * agents" setting. `null` = off, unknown, or a hub from before idle-close.
    */
   idleCloseMs?(): Promise<number | null>

@@ -47,11 +47,12 @@ const APP_PAGES = new Set(['labs', 'about', 'cli'])
 /** Old dialog tab keys whose content is hub-wide. */
 const HUB_TABS: Record<string, string> = {
   worktrees: 'worktrees',
-  'ai-providers': 'agents',
+  'ai-providers': 'providers',
   // chat slash builtins (`/permissions`, `/hooks`) always pointed here; the dialog
-  // never had those keys and opened blank
-  permissions: 'agents',
-  hooks: 'agents',
+  // never had those keys and opened blank. A provider's page holds its chat
+  // permission mode.
+  permissions: 'providers',
+  hooks: 'providers',
   mcp: 'mcp',
   backup: 'backups',
   data: 'data'
@@ -74,7 +75,7 @@ export function routeFromLegacyTab(tab: string | null | undefined): SettingsRout
   if (tab === 'diagnostics') return { kind: 'app', page: 'about' }
   if (HUBS_TABS.has(tab)) return { kind: 'hubs' }
   if (tab.startsWith('ai-providers/')) {
-    return { kind: 'hub', hubId: null, tab: 'agents', sub: tab.slice('ai-providers/'.length) }
+    return { kind: 'hub', hubId: null, tab: 'providers', sub: tab.slice('ai-providers/'.length) }
   }
   const hubTab = HUB_TABS[tab]
   if (hubTab) return { kind: 'hub', hubId: null, tab: hubTab }
@@ -88,6 +89,9 @@ export function routeFromLegacyTab(tab: string | null | undefined): SettingsRout
 export function normalizeRoute(route: SettingsRoute): SettingsRoute {
   if (route.kind === 'prefs' && PREFS_ALIASES[route.page])
     return { kind: 'prefs', page: PREFS_ALIASES[route.page] }
+  // A provider's page was a sub-page of Agents & providers before Providers split out.
+  if (route.kind === 'hub' && route.tab === 'agents' && route.sub)
+    return { ...route, tab: 'providers' }
   return route
 }
 
