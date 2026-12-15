@@ -10,7 +10,7 @@ import {
   RefreshCw,
   Trash2
 } from 'lucide-react'
-import { ShortcutsDialog } from '@slayzone/sidebar/shortcuts'
+import { ShortcutsDialog } from '@slayzone/sidebar'
 import { useTabStore } from '@slayzone/tabs-state'
 import { extensionPin, useBrowserExtensionCatalog } from '@slayzone/task-browser/client'
 import type { BrowserExtensionEntry } from '@slayzone/task-browser/shared'

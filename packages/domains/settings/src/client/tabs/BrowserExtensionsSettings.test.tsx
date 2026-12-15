@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { ShortcutsDialog } from '@slayzone/sidebar/shortcuts'
+import { ShortcutsDialog } from '@slayzone/sidebar'
 import { KeyRecorder, TooltipProvider, useShortcutStore } from '@slayzone/ui'
 import { DEFAULT_PANEL_CONFIG } from '@slayzone/task-contracts'
 import { BrowserExtensionsSettings } from './BrowserExtensionsSettings'
