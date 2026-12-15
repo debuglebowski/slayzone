@@ -516,18 +516,22 @@ describe('refusals and stops', () => {
     expect(leftovers(store)).toEqual([])
   })
 
-  test('abort (content erasure) stops it with its reason', async () => {
+  test('an erasure asked during an erasure rewrite lets it finish; one more rewrite covers it', async () => {
+    // Stopping the running rewrite for each new erasure was a livelock: a hub retrying a
+    // slow erasure (or tasks deleted one by one) restarted a multi-minute rewrite forever.
     const { store } = seeded()
+    const lines: string[] = []
+    let asked: Promise<void> | null = null
     const c = compaction(store, {
-      finalKeys: 0,
+      log: (l) => lines.push(l),
       onPhase: (p) => {
-        if (p === 'copied') store.append(identity.id, 1, text('dirty'))
-        if (p === 'round') c.abort('content erasure ran; start again')
+        if (p === 'copied' && !asked) asked = c.rebuildForErasure()
       }
     })
-    c.start()
-    await c.idle()
-    expect(c.status().job).toMatchObject({ phase: 'cancelled', message: /content erasure/ })
+    await c.rebuildForErasure()
+    await asked
+    expect(lines.filter((l) => / stopped: /.test(l))).toEqual([])
+    expect(lines.filter((l) => / done: /.test(l))).toHaveLength(2)
     expect(leftovers(store)).toEqual([])
   })
 
@@ -625,7 +629,7 @@ describe('incremental reclaim', () => {
 })
 
 describe('computer runtime', () => {
-  test('a task deletion (content erasure) aborts a running rebuild', async () => {
+  test('a task deletion lets a running rebuild finish (its erasure asks its own rewrite)', async () => {
     const stateDir = mkdtempSync(join(tmpdir(), 'slz-chat-compact-rt-'))
     roots.push(stateDir)
     const r = createComputerChatRuntime({
@@ -658,10 +662,13 @@ describe('computer runtime', () => {
     r.storage.compose((db) => db.prepare("DELETE FROM events WHERE event LIKE '%gone %'").run())
     await r.blobBackfill.runNow()
     expect(r.blobBackfill.done()).toBe(true)
+    // An earlier deletion: the tables a deletion creates on first use exist already
+    // (a schema change fails a rebuild on its own).
+    r.storage.applyTaskLifecycle('earlier', 'deleted', 1)
     r.compaction.start()
     await r.compaction.idle()
-    expect(r.compaction.status().job).toMatchObject({ phase: 'cancelled', message: /erased/ })
-    expect(r.compaction.status().autoVacuum).toBe('none')
+    expect(r.compaction.status().job).toMatchObject({ phase: 'done' })
+    expect(r.compaction.status().autoVacuum).toBe('incremental')
     expect(leftovers(r.storage)).toEqual([])
   })
 })

@@ -148,7 +148,7 @@ the rest, restores the copy's triggers, checks the schema and swaps the file in
 (`maintenance.swapIn`; waits for backup leases and secondary connections). From then
 on a RECLAIM returns free pages in `incremental_vacuum` slices — started by the user,
 or automatically when an incremental store holds ≥ 64 MiB and ≥ 10 % free. Content
-erasure (task purge, `eraseTask`) aborts a running rebuild. Kill -9 at any step leaves
+erasure never stops a running rebuild: it waits for it, then runs its own. Kill -9 at any step leaves
 the old or the new file; `compact-*` leftovers go at boot.
 
 Derived indexes over events are trigger-maintained, never written by the JS insert
@@ -211,8 +211,10 @@ Content erasure never VACUUMs on the main thread. `finishStoredTaskErasure` dele
 verifies and says whether the file needs a rewrite (removed rows may survive as stale
 copies secure_delete misses — e.g. index divider keys — and in old WAL frames); the
 live store then runs a forced rebuild (`compaction.rebuildForErasure`: any mode, any
-backfill state; concurrent erasures share one rebuild that started after all their
-deletions), a restored archive `rebuildStoreFile` (the same throttled worker copy,
+backfill state; a rebuild in flight runs to its end, then one more serves every
+erasure asked meanwhile — at most two per burst; online it runs on the owner's
+unfenced lane, so no durable reply waits for it; a repeated `task.erase` for a task
+whose erasure still runs joins it), a restored archive `rebuildStoreFile` (the same throttled worker copy,
 renamed over it). The erasure reports done only after that rewrite. The old file is
 unlinked, not overwritten: what the guarantee covers is the store's files as read
 through the filesystem (an in-place VACUUM on a copy-on-write filesystem also leaves
@@ -616,3 +618,11 @@ fresh whole-FU2 review remain required.
     Root still composes remaining FU2 FS/control/metadata and current-main changes,
     then conducts independent R6 review;
     this worktree checkpoint is not whole-candidate DONE/SHIP.
+- 2026-12-15: erasure livelock. A 4.87 GiB store's rewrite took 91 s; the hub's
+  `task.erase` times out at 60 s and retries, and each new erasure stopped the rebuild
+  in flight and restarted it: no erasure ever finished. The long `finishErasure` call
+  also sat in the owner's tracked set, so every FULL fence (chat-open bootstrap,
+  lifecycle, ledger) waited on it: no chat opened for 10 min. Now: no erasure stops a
+  rebuild (it queues one more), the rewrite runs on `AsyncChatStorage.unfenced`
+  between `control.finishErasure` and `control.completeErasure`, and a repeated
+  `task.erase` joins the running one. The reply still comes after the rewrite.

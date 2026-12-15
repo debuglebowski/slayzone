@@ -259,6 +259,77 @@ test('task erasure drains an accepted online caller before purging its native ow
   }
 })
 
+test('an erasure waiting on its whole-file rewrite holds no durable reply; a retried erasure joins it', async () => {
+  // 2026-12-15: a 4.87 GiB store took 91 s to rewrite. Every durable reply (a chat
+  // open's bootstrap included) waited on the FULL fence behind the erasure, and the
+  // hub's retry restarted the rewrite: no chat opened for 10 minutes.
+  const stateDir = mkdtempSync(join(tmpdir(), 'online-erasure-fence-'))
+  const runtime = await openComputerChatRuntime({
+    stateDir,
+    hubScope: 'h',
+    computerId: 'pc',
+    workerPath,
+    blobBackfill: { automatic: false },
+    markerBackfill: { automatic: false },
+    // A slow rewrite: the copy reads 16 rows at a time; a pause after every 32 KiB.
+    compaction: {
+      automaticReclaim: false,
+      copyBatchBytes: 32 * 1024,
+      copySyncBytes: 32 * 1024,
+      copyPauseMs: 40
+    }
+  })
+  try {
+    await runtime.bootstrap(bootstrap)
+    await runtime.bootstrap({
+      ...bootstrap,
+      identity: {
+        id: 'other',
+        taskId: 'other-task',
+        tabId: 'other-tab',
+        mode: 'claude-chat',
+        epoch: 1
+      }
+    })
+    const filler = 'f'.repeat(2 * 1024)
+    for (let i = 0; i < 800; i++)
+      await runtime.storage.appendAt(
+        'other',
+        1,
+        i,
+        { kind: 'assistant-text', messageId: `m${i}`, text: filler },
+        1
+      )
+    await runtime.applyTaskLifecycle('t', 'deleted', 1)
+    const erasing = runtime.eraseTask('t', 1)
+    void erasing.catch(() => undefined)
+    // The rewrite runs.
+    for (let i = 0; i < 200; i++) {
+      if ((await runtime.compaction.status()).job?.phase === 'copying') break
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    }
+    const job = (await runtime.compaction.status()).job
+    expect(job).toMatchObject({ kind: 'rebuild', phase: 'copying' })
+    // A durable reply for unrelated work does not wait for the rewrite.
+    const fenced = await Promise.race([
+      runtime.storage.flush().then(() => 'flushed'),
+      new Promise((resolve) => setTimeout(() => resolve('held'), 500))
+    ])
+    expect(fenced).toBe('flushed')
+    expect((await runtime.compaction.status()).job).toMatchObject({ id: job!.id, phase: 'copying' })
+    // The hub retrying the same erasure joins it: the rewrite is not restarted.
+    const retried = runtime.eraseTask('t', 1)
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect((await runtime.compaction.status()).job).toMatchObject({ id: job!.id, phase: 'copying' })
+    expect(await erasing).toEqual({ taskId: 't', revision: 1, erased: true })
+    expect(await retried).toEqual({ taskId: 't', revision: 1, erased: true })
+    expect((await runtime.compaction.status()).job).toMatchObject({ id: job!.id, phase: 'done' })
+  } finally {
+    await runtime.close()
+    rmSync(stateDir, { recursive: true, force: true })
+  }
+})
+
 test('fatal diagnostic rejection revokes the online controller permit and preserves its first failure', async () => {
   const stateDir = mkdtempSync(join(tmpdir(), 'online-diagnostic-admission-'))
   const create = terminalRuntime.createChatTransport

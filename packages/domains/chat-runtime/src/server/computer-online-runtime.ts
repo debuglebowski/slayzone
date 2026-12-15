@@ -560,6 +560,40 @@ export async function openComputerChatRuntime(opts: OpenComputerChatRuntimeOptio
       await drainCalls(taskId)
     }
 
+    const erasing = new Map<
+      string,
+      { revision: number; work: Promise<{ taskId: string; revision: number; erased: true }> }
+    >()
+    async function eraseOnce(
+      taskId: string,
+      revision: number,
+      stopExternal?: () => Promise<void>
+    ): Promise<{ taskId: string; revision: number; erased: true }> {
+      cancelPreparedControls(taskId)
+      const block = taskAdmission.block(taskId)
+      uploads.revokeTask(taskId)
+      try {
+        const ending = removeTaskSessions(taskId)
+        await artifactPublication.cancelTask(taskId)
+        await block.ready
+        await ending
+        const applied = await remote.control.prepareErasure(taskId, revision)
+        return await uploads.withTaskErasure(taskId, async () => {
+          await stopExternal?.()
+          const { compact } = await remote.control.finishErasure(taskId)
+          // Stale copies of the erased rows go only with a whole-file rewrite, and the
+          // erasure is not done before it finished. Unfenced: no durable reply (a chat
+          // open) waits minutes behind it.
+          if (compact) await remote.erasureRewrite()
+          await remote.control.completeErasure(taskId, compact)
+          forgetTask(taskId)
+          return { taskId, revision: applied.revision, erased: true as const }
+        })
+      } finally {
+        block.release()
+      }
+    }
+
     return {
       storage,
       transport,
@@ -945,25 +979,24 @@ export async function openComputerChatRuntime(opts: OpenComputerChatRuntimeOptio
           block.release()
         }
       },
-      async eraseTask(taskId: string, revision: number, stopExternal?: () => Promise<void>) {
-        cancelPreparedControls(taskId)
-        const block = taskAdmission.block(taskId)
-        uploads.revokeTask(taskId)
-        try {
-          const ending = removeTaskSessions(taskId)
-          await artifactPublication.cancelTask(taskId)
-          await block.ready
-          await ending
-          const applied = await remote.control.prepareErasure(taskId, revision)
-          return await uploads.withTaskErasure(taskId, async () => {
-            await stopExternal?.()
-            await remote.control.finishErasure(taskId)
-            forgetTask(taskId)
-            return { taskId, revision: applied.revision, erased: true as const }
+      eraseTask(taskId: string, revision: number, stopExternal?: () => Promise<void>) {
+        // A repeat of an erasure still running (the hub retries one that outlived its
+        // request timeout: the rewrite of a large store takes minutes) joins it. A new
+        // run would queue one more whole-file rewrite per retry and never answer in time.
+        const running = erasing.get(taskId)
+        if (running && running.revision >= revision) return running.work
+        const work = (async () => {
+          await running?.work.catch(() => undefined)
+          return eraseOnce(taskId, revision, stopExternal)
+        })()
+        const entry = { revision, work }
+        erasing.set(taskId, entry)
+        void work
+          .finally(() => {
+            if (erasing.get(taskId) === entry) erasing.delete(taskId)
           })
-        } finally {
-          block.release()
-        }
+          .catch(() => undefined)
+        return work
       },
       async relocateProject(projectId: string, source: string, target: string) {
         const state = await remote.control.projectState(projectId)

@@ -55,6 +55,14 @@ export type AsyncChatStorage = Omit<
   readonly dir: string
   readonly path: string
   readonly db: SlayzoneDb<StorageOwnerTxnRegistry>
+  /**
+   * A call no durable fence ({@link flush}) waits for: one that commits nothing a
+   * reply must cover but can run for minutes (an erasure's whole-file rewrite). On the
+   * tracked `db` lane every durable reply (a chat open's bootstrap included) waited
+   * behind it (2026-12-15: 10 minutes). Close still drains it. Commits around it go on
+   * the `db` lane.
+   */
+  readonly unfenced: Pick<SlayzoneDb<StorageOwnerTxnRegistry>, 'namedTxn'>
   /** Physical writer exit, independent from lease-dependent close/cleanup. */
   readonly exited: Promise<void>
   /** Release/control lane only. Never admits a new publication after close/failure. */
@@ -265,6 +273,8 @@ async function openStorageOwner(
   let issued = 0
   const pending = new Set<Promise<unknown>>()
   const fences = new Set<Promise<void>>()
+  // Accepted unfenced calls: close drains them, a flush does not wait for them.
+  const unfencedWork = new Set<Promise<unknown>>()
   const track = <T>(work: () => Promise<T>): Promise<T> => {
     issued++
     const result = work()
@@ -339,7 +349,7 @@ async function openStorageOwner(
         await raw.namedTxn('chatStorage.prepareClose', {})
         // Release a paused fence before waiting for accepted work; waiting in
         // the reverse order would make close wait on its own pause.
-        const settled = await Promise.allSettled([...pending, ...fences])
+        const settled = await Promise.allSettled([...pending, ...fences, ...unfencedWork])
         const failures = settled.flatMap((entry) =>
           entry.status === 'rejected' ? [entry.reason] : []
         )
@@ -432,6 +442,18 @@ async function openStorageOwner(
       dir,
       path,
       db,
+      unfenced: {
+        namedTxn: ((...args: Parameters<typeof raw.namedTxn>) => {
+          if (closing || stopped) return Promise.reject(new Error('Chat storage is closed'))
+          const result = Promise.resolve(raw.namedTxn(...args))
+          unfencedWork.add(result)
+          void result.then(
+            () => unfencedWork.delete(result),
+            () => unfencedWork.delete(result)
+          )
+          return result
+        }) as SlayzoneDb<StorageOwnerTxnRegistry>['namedTxn']
+      },
       exited: raw.exited,
       publicationControl: (
         method: 'status' | 'cancel',

@@ -308,7 +308,8 @@ export function createOnlineChatStores(
       const maintenance =
         request.group === 'artifactPublication' ||
         ['retention', 'blobBackfill', 'markerBackfill', 'compaction'].includes(request.group) ||
-        (request.group === 'control' && ['prepareClose', 'finishErasure'].includes(request.method))
+        (request.group === 'control' &&
+          ['prepareClose', 'finishErasure', 'completeErasure'].includes(request.method))
       return execute(
         request.args,
         () => Reflect.apply(method, parent, request.args),

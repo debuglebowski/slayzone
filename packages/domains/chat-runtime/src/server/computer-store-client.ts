@@ -18,10 +18,15 @@ export function createComputerStoreClient(
     issued(work: Promise<unknown>, token: string | undefined): void
   }
 ) {
-  const call = (group: string, method: string, args: unknown[]) => {
+  const call = (
+    group: string,
+    method: string,
+    args: unknown[],
+    lane: Pick<AsyncChatStorage['db'], 'namedTxn'> = storage.db
+  ) => {
     hooks.before?.(group, method, args)
     const resumeToken = hooks.resumeToken(group, method, args)
-    const work = storage.db.namedTxn('chatRuntime.call', {
+    const work = lane.namedTxn('chatRuntime.call', {
       group,
       method,
       args,
@@ -86,5 +91,12 @@ export function createComputerStoreClient(
       }
     }
   }
-  return remote
+  return Object.assign(remote, {
+    /**
+     * `compaction.rebuildForErasure` on the unfenced lane: an erasure's whole-file
+     * rewrite commits nothing a durable reply must cover, so none waits for it.
+     */
+    erasureRewrite: () =>
+      call('compaction', 'rebuildForErasure', [], storage.unfenced) as Promise<void>
+  })
 }

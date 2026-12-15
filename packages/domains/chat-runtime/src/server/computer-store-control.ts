@@ -155,25 +155,27 @@ export function createComputerStoreControl(s: ChatStoreServices, jobs: ChatStore
       return forgotten
     },
     prepareErasure(taskId: string, revision: number) {
-      jobs.compaction.abort('Content was erased during compaction; start again')
       storage.compose((db) => prepareStoredTaskErasure(db, taskId, storage.dir))
       const applied = storage.applyTaskLifecycle(taskId, 'deleted', revision)
       if (applied.state !== 'deleted' || applied.revision < revision)
         throw new Error('Stale computer erasure request')
       return applied
     },
-    async finishErasure(taskId: string) {
+    /**
+     * Deletes and verifies the task's content. `compact: true` = stale copies may
+     * remain: the caller runs `compaction.rebuildForErasure` (unfenced lane, never
+     * inside this call) and then {@link completeErasure}. The erasure is not done before.
+     */
+    async finishErasure(taskId: string): Promise<{ compact: boolean }> {
       s.transfers.removeTask(taskId)
       s.artifacts.cleanupDeletedTasks(taskId)
       await s.artifacts.retryErasures(taskId)
       s.artifacts.collectGarbage()
-      const { compact } = await storage.compose((db) =>
-        finishStoredTaskErasure(db, storage.dir, taskId)
-      )
-      if (compact) {
-        await jobs.compaction.rebuildForErasure()
-        storage.compose((db) => markStoredTaskErasureCompacted(db, taskId))
-      }
+      return storage.compose((db) => finishStoredTaskErasure(db, storage.dir, taskId))
+    },
+    /** After {@link finishErasure} and, when it asked for one, a finished rewrite. */
+    async completeErasure(taskId: string, rewritten: boolean) {
+      if (rewritten) storage.compose((db) => markStoredTaskErasureCompacted(db, taskId))
       await s.backups.eraseTask(taskId)
       storage.deleteTaskFaults(taskId)
     },

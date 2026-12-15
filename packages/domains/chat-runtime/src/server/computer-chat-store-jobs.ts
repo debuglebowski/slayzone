@@ -58,7 +58,6 @@ export function createChatStoreJobs(
     backfillDone: () => blobBackfill.done(),
     ...(opts.log ? { log: opts.log } : {})
   })
-  storage.onTaskPurge(() => compaction.abort('Content was erased during compaction; start again'))
   let stopping: Promise<void> | null = null
   function stop() {
     return (stopping ??= (async () => {

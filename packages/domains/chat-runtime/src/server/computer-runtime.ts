@@ -277,8 +277,6 @@ export function assembleComputerChatRuntime(
     backfillDone: () => blobBackfill.done(),
     ...(opts.log ? { log: opts.log } : {})
   })
-  // Content erasure stops a rebuild: its copy came from a snapshot holding that content.
-  storage.onTaskPurge(() => compaction.abort('Content was erased during compaction; start again'))
   return {
     authority: createChatScopeAuthority(storage),
     diagnosticsConfig,
@@ -459,7 +457,6 @@ export function assembleComputerChatRuntime(
       return applied
     },
     async eraseTask(taskId: string, revision: number, stopExternal?: () => Promise<void>) {
-      compaction.abort('Content was erased during compaction; start again')
       storage.compose((raw) => prepareStoredTaskErasure(raw, taskId, storage.dir))
       const closing = storage
         .listForTask(taskId)

@@ -310,16 +310,7 @@ export const STORE_METHODS = {
   retention: ['configure', 'runNow'],
   blobBackfill: ['runNow', 'done', 'close'],
   markerBackfill: ['runNow', 'prioritize', 'done', 'close'],
-  compaction: [
-    'status',
-    'start',
-    'cancel',
-    'abort',
-    'checkReclaim',
-    'rebuildForErasure',
-    'idle',
-    'close'
-  ],
+  compaction: ['status', 'start', 'cancel', 'checkReclaim', 'rebuildForErasure', 'idle', 'close'],
   prompts: ['list', 'summaries', 'capture'],
   usageCursors: ['all', 'seed', 'commit'],
   control: [
@@ -337,6 +328,7 @@ export const STORE_METHODS = {
     'forgetConversation',
     'prepareErasure',
     'finishErasure',
+    'completeErasure',
     'projectState',
     'projectTaskIds',
     'relocateProject'

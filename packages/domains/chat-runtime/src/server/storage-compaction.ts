@@ -29,8 +29,9 @@
  *
  * Refused: while the event-blob backfill still runs (it frees more), with too little
  * disk (the copy needs the live data size), with nothing to reclaim. Stopped (copy
- * deleted, live untouched) by cancel, close, or `abort` — content erasure aborts it:
- * the copy was taken from a snapshot that still held the erased content.
+ * deleted, live untouched) by cancel or close. Content erasure never stops one: its
+ * copy may hold the erased content, so the erasure waits for it and then runs its own
+ * rewrite ({@link StorageCompaction.rebuildForErasure}).
  */
 import {
   closeSync,
@@ -715,8 +716,11 @@ export function createStorageCompaction(opts: StorageCompactionOptions) {
 
   // ── content erasure ──────────────────────────────────────────────────────
   // An erasure is done only after a rebuild that STARTED after its deletions finished.
-  // Requests coalesce: a newer one stops a rebuild in flight (its copy predates the
-  // newer deletions) and one restarted rebuild satisfies every request before it.
+  // Requests coalesce: a rebuild in flight runs to its end (its copy may predate the
+  // newer deletions), then ONE more rebuild satisfies every request made meanwhile.
+  // At most two rewrites per burst. Stopping the one in flight instead was a livelock
+  // (2026-12-15): a 91 s rewrite of a 4.87 GiB store, restarted by every hub retry of a
+  // timed-out erasure and every next deleted task, never finished.
   let erasureWanted = 0
   let erasureDone = 0
   let erasureChain: Promise<void> = Promise.resolve()
@@ -725,19 +729,19 @@ export function createStorageCompaction(opts: StorageCompactionOptions) {
   }
   function rebuildForErasure(): Promise<void> {
     const need = ++erasureWanted
-    halt('Content was erased during compaction; start again')
     const step = erasureChain.then(async () => {
       while (erasureDone < need) {
         if (closed) throw new Error('Chat storage is closing')
-        await running?.catch(() => undefined)
+        while (running) await running.catch(() => undefined)
+        if (closed) throw new Error('Chat storage is closing')
         const gen = erasureWanted
         const started = start(true, true)
-        await running?.catch(() => undefined)
+        await (running as Promise<void> | null)?.catch(() => undefined)
         const ended = job?.id === started.id ? job : null
         if (ended?.phase === 'done') erasureDone = Math.max(erasureDone, gen)
         else if (ended?.phase === 'failed')
           throw jobFailure ?? new Error(ended.message ?? 'Compaction failed')
-        // Cancelled: a newer erasure (run again) or closing (throws above).
+        // Cancelled by the user (run again) or closing (throws above).
       }
     })
     erasureChain = step.catch(() => undefined)
@@ -772,8 +776,6 @@ export function createStorageCompaction(opts: StorageCompactionOptions) {
     /** User start: a rebuild, or a reclaim on an incremental store. Throws {@link ChatCompactionRefused}. */
     start: () => start(false),
     cancel: () => halt('Cancelled'),
-    /** Stop with a reason (content erasure: the copy holds what was erased). */
-    abort: (reason: string) => halt(reason),
     /** Automatic reclaim check (incremental stores only); true when it started one. */
     checkReclaim,
     /**

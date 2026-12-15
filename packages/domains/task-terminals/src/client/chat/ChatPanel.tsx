@@ -26,6 +26,7 @@ import {
 import { ChatStorageNotice } from './ChatStorageNotice'
 import { ChatOpenFailure } from './ChatOpenFailure'
 import { advanceOpenRetry, chatOpenWaiting, type OpenRetry } from './chat-open-waiting'
+import { useAutoRetryOpen } from './useAutoRetryOpen'
 import { ChatMovingNotice } from './ChatMovingNotice'
 import { useChatTaskMove, type ChatTaskMove } from './task-move-context'
 import { openChatLink } from './chat-link'
@@ -450,6 +451,14 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
     const retryOpen = useStableCallback(() => {
       setOpenRetry('asked')
       return storage.retry()
+    })
+    // A failed open tries again by itself (the failure and Retry stay on screen). Not
+    // while the hub socket is down: its reconnect reopens the chat.
+    useAutoRetryOpen({
+      active: isActive && !hubReconnecting,
+      failed: (loadError ?? hydrateError ?? storage.error) != null,
+      loading: hydrating,
+      retry: () => void storage.retry()
     })
 
     const takesAnyFile = chatCapabilitiesForMode(mode).attachments === 'blocks'
