@@ -62,6 +62,12 @@ import { updateTask } from './ops/shared.js'
  * Untouched (MAIN session only): the first real turn — its start or, as above, its
  * end — clears it, for good.
  *
+ * Snooze (MAIN session only): a message reaching the task's agent ends it, whoever sent
+ * it (the user, another agent, an automation, the hub) — a real turn's start or, as
+ * above, its end clears `snoozed_until`. Working, the task shows as running; its turn
+ * ending puts it in Needs you (unread, not acknowledged: the wake, `snooze.ts` in
+ * @slayzone/task-contracts). A block stays: what it waits on is not the agent.
+ *
  * Turn time estimates (MAIN session only): `* → running` in a real turn moves the next
  * turn's (`next_turn_time_estimate_minutes`, said for the wait now over) to the current
  * turn's: `current_turn_time_estimate_at` = now + those minutes (Slay Mode's "Next one
@@ -97,12 +103,16 @@ export async function handleAttentionTransition(
     const clearUnread = !!row.needs_attention
     const clearAck = isMain && realTurn && !!row.acknowledged
     const clearUntouched = isMain && realTurn && !!row.untouched
+    const clearSnooze = isMain && realTurn && !!row.snoozed_until
     // The wait its next turn estimate was said for is over: that turn starts now.
     const nextTurn = isMain && realTurn ? row.next_turn_time_estimate_minutes : null
-    if (!clearUnread && !clearAck && !clearUntouched && nextTurn == null) return false
+    if (!clearUnread && !clearAck && !clearUntouched && !clearSnooze && nextTurn == null)
+      return false
     await updateTask(db, {
       id: taskId,
-      ...(clearUnread ? { needsAttention: false } : {}),
+      // Working: not unread (a wake would mark it; its turn's end does).
+      ...(clearUnread || clearSnooze ? { needsAttention: false } : {}),
+      ...(clearSnooze ? { snoozedUntil: null } : {}),
       ...(clearAck ? { acknowledged: false } : {}),
       ...(clearUntouched ? { untouched: false } : {}),
       ...(nextTurn != null
@@ -123,6 +133,8 @@ export async function handleAttentionTransition(
   const turnEnded = newState === 'idle' || newState === 'error'
   const clearAck = isMain && realTurn && turnEnded && !!row.acknowledged
   const clearUntouched = isMain && realTurn && turnEnded && !!row.untouched
+  // A turn whose running edge came before its input mark: its end clears the snooze.
+  const clearSnooze = isMain && realTurn && turnEnded && !!row.snoozed_until
   // The turn its time estimate was for is over.
   const clearCurrentTurnEstimate = isMain && turnEnded && row.current_turn_time_estimate_at != null
   const acknowledged = !!row.acknowledged && !clearAck
@@ -137,11 +149,14 @@ export async function handleAttentionTransition(
     )
   // Unread: the task entered Needs you (the rule), or any agent of it ended a real turn.
   const setUnread = !row.needs_attention && (entered || (turnEnded && realTurn))
-  if (!setUnread && !clearAck && !clearUntouched && !clearCurrentTurnEstimate) return false
+  if (!setUnread && !clearAck && !clearUntouched && !clearSnooze && !clearCurrentTurnEstimate)
+    return false
 
   await updateTask(db, {
     id: taskId,
-    ...(setUnread ? { needsAttention: true } : {}),
+    // Woken (`updateTask`): unread and not acknowledged. Already unread keeps its stamp.
+    ...(setUnread || clearSnooze ? { needsAttention: true } : {}),
+    ...(clearSnooze ? { snoozedUntil: null } : {}),
     ...(clearAck ? { acknowledged: false } : {}),
     ...(clearUntouched ? { untouched: false } : {}),
     ...(clearCurrentTurnEstimate ? { currentTurnTimeEstimateAt: null } : {})
@@ -188,6 +203,7 @@ interface AttentionRow {
   needs_attention: number
   acknowledged: number
   untouched: number
+  snoozed_until: string | null
   next_turn_time_estimate_minutes: number | null
   current_turn_time_estimate_at: number | null
   status: string
@@ -197,7 +213,7 @@ interface AttentionRow {
 async function readAttentionRow(db: SlayzoneDb, taskId: string): Promise<AttentionRow | undefined> {
   return (await db
     .prepare(
-      `SELECT t.main_agent_tab_id, t.needs_attention, t.acknowledged, t.untouched, t.next_turn_time_estimate_minutes, t.current_turn_time_estimate_at, t.status,
+      `SELECT t.main_agent_tab_id, t.needs_attention, t.acknowledged, t.untouched, t.snoozed_until, t.next_turn_time_estimate_minutes, t.current_turn_time_estimate_at, t.status,
               p.columns_config
        FROM tasks t LEFT JOIN projects p ON p.id = t.project_id WHERE t.id = ?`
     )

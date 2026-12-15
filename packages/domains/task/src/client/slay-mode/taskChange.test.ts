@@ -51,6 +51,15 @@ describe('task changes (Slay Mode undo)', () => {
     })
   })
 
+  it('a snooze its agent ended (a message reached it): undo leaves it, redo too', () => {
+    const until = '2026-12-11T08:00:00.000Z'
+    const snooze = { snoozedUntil: until, acknowledged: true }
+    // The hub cleared the snooze as the agent's turn started (`attention.ts`).
+    const working = { ...task, snoozed_until: null, acknowledged: false, needs_attention: false }
+    expect(taskHolds(working, snooze)).toBe(false)
+    expect(taskHolds({ ...working, snoozed_until: until, acknowledged: true }, snooze)).toBe(true)
+  })
+
   it('nothing else changed: just the fields written; no row back: as written', () => {
     const acked = { ...task, acknowledged: true, needs_attention: false }
     const written = { acknowledged: true, needsAttention: false }

@@ -28,6 +28,10 @@ import type { Task } from './types'
  * BOTH: unread, stamped now, and unacknowledged ({@link snoozeWakePatch}), so it lands
  * in Needs you with its dot. Every wake is one write, the hub's `updateTask` clearing a
  * snooze the task had ({@link wakesFromSnooze}).
+ *
+ * A message reaching its agent ends a snooze too, whoever sent it (`attention.ts` in
+ * `@slayzone/task`): the agent goes to running, and its turn ending puts the task in
+ * Needs you. A block stays.
  */
 
 // --- Waiting on other tasks (blockers) ---------------------------------------------
