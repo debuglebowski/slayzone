@@ -103,7 +103,34 @@ export type BrowserReloadTrigger = 'panel' | 'shortcut'
  * `tabs.*`    the (taskId, tabId) → live tab registry. The `slay browser` relay runs
  *             its operations against THIS registry, on the client that owns the tab.
  */
+export type OnePasswordAction = 'install' | 'open' | 'manage'
+
+export interface OnePasswordStatus {
+  version: string | null
+}
+
+/** Lower-right corner of the 1Password button, in renderer CSS pixels. */
+export type OnePasswordAnchor = Pick<BrowserViewBounds, 'x' | 'y'>
+
 export interface BrowserHostMethods {
+  'launch.create': (tabId: string, url: string) => string | null
+  'launch.destroy': (viewId: string) => void
+  'launch.setBounds': (viewId: string, bounds: BrowserViewBounds) => void
+  'launch.setVisible': (viewId: string, visible: boolean) => void
+  'launch.focus': (viewId: string) => void
+  'launch.navigate': (viewId: string, url: string) => void
+  'launch.goBack': (viewId: string) => void
+  'launch.goForward': (viewId: string) => void
+  'launch.reload': (viewId: string) => void
+  'launch.stateSnapshots': () => BrowserViewEvent[]
+  'launch.onePasswordStatus': () => OnePasswordStatus | null
+  'launch.onePassword': (
+    action: OnePasswordAction,
+    viewId: string | null,
+    anchor: OnePasswordAnchor
+  ) => OnePasswordStatus | null
+  'onePassword.available': () => boolean
+  'onePassword.signInUrl': (viewId: string) => string | null
   'view.create': (opts: CreateBrowserViewOptions) => string | null
   'view.destroy': (viewId: string) => void
   'view.destroyAllForTask': (taskId: string) => void
@@ -202,6 +229,8 @@ export type BrowserHostMethod = keyof BrowserHostMethods
 
 /** Events the host pushes to the renderer. */
 export interface BrowserHostEvents {
+  /** Private sign-in view events, delivered only to the renderer hosting the view. */
+  'launch-event': BrowserViewEvent
   /** Nav/load events per view. A new listener first gets one `state-snapshot` per
    *  live view (`view.stateSnapshots`), so it cannot miss did-navigate/dom-ready. */
   event: BrowserViewEvent
@@ -230,6 +259,20 @@ export interface RelayedTabOpts {
 
 /** Every method name, for the host-side dispatcher's allowlist. */
 export const BROWSER_HOST_METHODS = [
+  'launch.create',
+  'launch.destroy',
+  'launch.setBounds',
+  'launch.setVisible',
+  'launch.focus',
+  'launch.navigate',
+  'launch.goBack',
+  'launch.goForward',
+  'launch.reload',
+  'launch.stateSnapshots',
+  'launch.onePasswordStatus',
+  'launch.onePassword',
+  'onePassword.available',
+  'onePassword.signInUrl',
   'view.create',
   'view.destroy',
   'view.destroyAllForTask',

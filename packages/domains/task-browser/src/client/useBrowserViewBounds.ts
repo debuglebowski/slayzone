@@ -5,6 +5,7 @@ import { callBrowserHost } from './browser-host'
 import { useStableCallback } from '@slayzone/ui'
 
 interface UseBrowserViewBoundsOpts {
+  scope?: 'view' | 'launch'
   visible: boolean
   hidden?: boolean
   isResizing?: boolean
@@ -23,7 +24,7 @@ export function useBrowserViewBounds(
   viewId: string | null,
   opts: UseBrowserViewBoundsOpts
 ): { placeholderRef: (el: HTMLDivElement | null) => void; hiddenByOverlay: boolean } {
-  const { visible, hidden, isResizing, offScreen } = opts
+  const { visible, hidden, isResizing, offScreen, scope = 'view' } = opts
   const shouldPaint = visible && !hidden && !isResizing
   const effectivelyVisible = shouldPaint && !offScreen
   const [appZoomFactor, setAppZoomFactor] = useState(1)
@@ -95,14 +96,19 @@ export function useBrowserViewBounds(
           : (sent?.height ?? (last?.height && last.height > 0 ? last.height : FALLBACK_PARK_HEIGHT))
       if (sent && sent.width === width && sent.height === height) return
       sent = { width, height }
-      callBrowserHost('view.setBounds', viewId, { x: OFF_SCREEN_X, y: OFF_SCREEN_Y, width, height })
+      callBrowserHost(`${scope}.setBounds`, viewId, {
+        x: OFF_SCREEN_X,
+        y: OFF_SCREEN_Y,
+        width,
+        height
+      })
     }
     park()
     if (!el || typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(park)
     observer.observe(el)
     return () => observer.disconnect()
-  }, [viewId, shouldPaint, offScreen, appZoomFactor])
+  }, [viewId, shouldPaint, offScreen, appZoomFactor, scope])
 
   // Whether a dialog overlay or popover covers the placeholder — measured by the
   // rAF loop, so only while the view is on screen. A parked view is never covered
@@ -123,8 +129,8 @@ export function useBrowserViewBounds(
   const nativeVisible = shouldPaint && !hiddenByOverlay
   useEffect(() => {
     if (!viewId) return
-    callBrowserHost('view.setVisible', viewId, nativeVisible)
-  }, [viewId, nativeVisible])
+    callBrowserHost(`${scope}.setVisible`, viewId, nativeVisible)
+  }, [viewId, nativeVisible, scope])
 
   // rAF bounds tracking loop
   const startLoop = useCallback(() => {
@@ -182,7 +188,7 @@ export function useBrowserViewBounds(
         ) {
           lastBoundsRef.current = { x, y, width, height }
           if (width > 0 && height > 0) {
-            callBrowserHost('view.setBounds', vid, { x, y, width, height })
+            callBrowserHost(`${scope}.setBounds`, vid, { x, y, width, height })
           }
         }
       }
@@ -193,7 +199,7 @@ export function useBrowserViewBounds(
     if (!rafRef.current) {
       rafRef.current = requestAnimationFrame(tick)
     }
-  }, [])
+  }, [scope])
 
   const stopLoop = useCallback(() => {
     if (rafRef.current) {
@@ -216,9 +222,9 @@ export function useBrowserViewBounds(
   const handleMouseDown = useCallback(() => {
     const vid = viewIdRef.current
     if (vid) {
-      callBrowserHost('view.focus', vid)
+      callBrowserHost(`${scope}.focus`, vid)
     }
-  }, [])
+  }, [scope])
 
   // Callback ref — handles conditional mounting
   const placeholderRef = useCallback(

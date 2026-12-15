@@ -25,6 +25,7 @@ import {
 } from './mac-bundle-move'
 import { MacUpdateFlow } from './mac-update-flow'
 import { parseAppUpdateYml, ZoneGitHubProvider } from './zone-github-provider'
+import { onePasswordTestRoot } from './one-password-pilot-profile'
 
 let isRestarting = false
 
@@ -192,7 +193,7 @@ export function onQuitCommitted(): void {
 }
 
 export function initAutoUpdater(): void {
-  if (!app.isPackaged) return
+  if (!app.isPackaged || onePasswordTestRoot()) return
   checkInBackground('boot')
   setInterval(() => {
     console.log('[updater] periodic check')
@@ -259,7 +260,7 @@ function sendUpdateStatus(status: import('@slayzone/types').UpdateStatus): void 
 export async function checkForUpdates(): Promise<void> {
   sendUpdateStatus({ type: 'checking' })
 
-  if (!app.isPackaged) {
+  if (!app.isPackaged || onePasswordTestRoot()) {
     sendUpdateStatus({ type: 'not-available' })
     return
   }

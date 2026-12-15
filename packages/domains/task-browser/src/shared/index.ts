@@ -28,10 +28,14 @@ export type {
   BrowserHostMethod,
   BrowserHostEvents,
   BrowserHostEvent,
+  OnePasswordAction,
+  OnePasswordAnchor,
+  OnePasswordStatus,
   BrowserReloadTrigger,
   RelayedTabOpts
 } from './browser-host'
 export { BROWSER_HOST_METHODS } from './browser-host'
+export { isPrivateBrowserUrl } from './private-browser-url'
 export type {
   BrowserRelayOp,
   BrowserRequestOrigin,

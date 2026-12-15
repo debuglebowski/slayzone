@@ -73,7 +73,7 @@ export function BrowserTabBar({
         </button>
       </div>
       <PanelMenuButton contentClassName={BROWSER_MENU_CONTENT_CLASS}>
-        <BrowserMenuRows items={menuItems} />
+        {menuItems.length > 0 && <BrowserMenuRows items={menuItems} />}
       </PanelMenuButton>
     </div>
   )

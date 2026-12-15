@@ -2,12 +2,14 @@ import { ipcMain, type WebContents } from 'electron'
 import { isAppWindowWebContents } from './task-windows'
 import type { EventEmitter } from 'node:events'
 import { recipientsFor } from './browser-host-routing'
+import { isBrowserAccessibleContents } from './human-sign-in-context'
 import {
   BROWSER_HOST_METHODS,
   type BrowserHostEvent,
   type BrowserHostEvents,
   type BrowserHostMethod,
-  type BrowserHostMethods
+  type BrowserHostMethods,
+  type BrowserViewEvent
 } from '@slayzone/task-browser/shared'
 
 /**
@@ -38,6 +40,8 @@ export interface BrowserHostIpcDeps {
   impl: BrowserHostImpl
   /** The view manager's emitter: `event`, `shortcut`, `focused`, `engaged`, `create-task-from-link`. */
   viewEvents: Pick<EventEmitter, 'on'>
+  launchEvents: Pick<EventEmitter, 'on'>
+  launchOwner: (viewId: string) => WebContents | null
   /** The DOM `<webview>` shortcut emitter (`shortcut`). */
   webviewEvents: Pick<EventEmitter, 'on'>
 }
@@ -48,7 +52,7 @@ const VIEW_EVENTS = ['event', 'shortcut', 'focused', 'engaged', 'create-task-fro
 /** One of the app's own windows' renderer (task-windows registry) — not a panel web
  *  view, a popup a page opened, nor an extension page. */
 export function isAppRenderer(sender: WebContents): boolean {
-  if (sender.isDestroyed() || !isAppWindowWebContents(sender)) return false
+  if (!isBrowserAccessibleContents(sender) || !isAppWindowWebContents(sender)) return false
   return !sender.getURL().startsWith('chrome-extension:')
 }
 
@@ -67,6 +71,12 @@ export function registerBrowserHostIpc(deps: BrowserHostIpcDeps): void {
       send(event, payload as BrowserHostEvents[typeof event])
     )
   }
+  deps.launchEvents.on('event', (payload: BrowserViewEvent) => {
+    const sender = deps.launchOwner(payload.viewId)
+    if (sender && subscribers.has(sender) && !sender.isDestroyed()) {
+      sender.send('browser-host:event', 'launch-event', payload)
+    }
+  })
   deps.webviewEvents.on('shortcut', (payload: unknown) =>
     send('webview-shortcut', payload as BrowserHostEvents['webview-shortcut'])
   )
@@ -82,6 +92,12 @@ export function registerBrowserHostIpc(deps: BrowserHostIpcDeps): void {
     if (!isAppRenderer(e.sender)) throw new Error('browser host: not an app renderer')
     if (typeof method !== 'string' || !ALLOWED.has(method)) {
       throw new Error(`browser host: unknown method ${String(method)}`)
+    }
+    if (
+      (method.startsWith('launch.') || method.startsWith('onePassword.')) &&
+      e.senderFrame !== e.sender.mainFrame
+    ) {
+      throw new Error('1Password commands require the main app frame.')
     }
     const fn = deps.impl[method as BrowserHostMethod] as (
       sender: WebContents,
