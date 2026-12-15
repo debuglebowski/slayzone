@@ -9,7 +9,10 @@ const STORE_URL = 'https://clients2.google.com/service/update2/crx'
 const MAX_PACKAGE_BYTES = 128 * 1024 * 1024
 const VERSION = /^\d{1,5}(\.\d{1,5}){0,3}$/
 
-type ExtensionHost = Pick<Electron.Session['extensions'], 'loadExtension' | 'removeExtension'>
+type ExtensionHost = Pick<
+  Electron.Session['extensions'],
+  'getExtension' | 'loadExtension' | 'removeExtension'
+>
 
 interface LoadedPackage {
   directory: string
@@ -75,6 +78,8 @@ export function createOnePasswordStore(
   const runtime = join(directory, 'runtime')
   const cachePath = join(directory, 'verified.crx')
   let loaded: LoadedPackage | undefined
+  const isLoaded = () =>
+    !!loaded && extensions.getExtension(ONE_PASSWORD_ID)?.path === loaded.contents
 
   async function loadPackage(candidate: LoadedPackage): Promise<void> {
     const extension = await extensions.loadExtension(candidate.contents)
@@ -151,6 +156,7 @@ export function createOnePasswordStore(
   }
 
   return {
+    isLoaded,
     async restore(): Promise<void> {
       if (loaded) return
       // Start from signed bytes. Old unpacked pilot files are never opened.
@@ -173,13 +179,16 @@ export function createOnePasswordStore(
     },
 
     async installOrUpdate(): Promise<void> {
+      // The Web Store can unload the extension independently of this installer.
+      // An absent extension needs a full download even if the version is current.
+      if (!isLoaded()) loaded = undefined
       const crx = await downloadPackage(chromiumVersion, loaded?.version)
       if (crx) await activate(crx, true)
     },
 
     async remove(): Promise<void> {
       await rm(cachePath, { force: true })
-      if (loaded) extensions.removeExtension(ONE_PASSWORD_ID)
+      if (isLoaded()) extensions.removeExtension(ONE_PASSWORD_ID)
       loaded = undefined
       await rm(directory, { recursive: true, force: true })
     }

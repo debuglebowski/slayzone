@@ -43,15 +43,11 @@ All domains injected via IPC:
 - `@slayzone/tags/main` - Tag handlers
 - `@slayzone/settings/main` - Settings, theme handlers
 
-## Private browser sessions
+## 1Password in the Browser panel
 
-Set `SLAYZONE_DEV_1PASSWORD=1` in the repository’s `.env.local` or launch with `SLAYZONE_DEV_1PASSWORD=1 pnpm dev` to test the macOS task Browser panel flow with the automatic Chromium debugging port closed.
+On macOS, use **Settings → Panels → Browser → Extensions** to install or manage 1Password. The extension runs in the regular local task browser (`persist:browser-tabs`). The key icon opens its popup for the current tab. Local agents with browser access can interact with signed-in pages. Remote hub sessions and isolated tabs use their own partitions.
 
-Packaged macOS builds offer **Open with 1Password** in the task Browser panel menu. The current HTTPS page opens inside that panel with 1Password controls in its toolbar. **Close private sign-in** returns to the original task page. The private browser uses `persist:launch-browser` with its own extension store, and verifies the Chrome Web Store package on install, update and restore. Credential entry, vendor popups and signed-in pages share that private session. 1Password requires a process without Chromium remote debugging or Playwright. The signed preview uses the pilot's `persist:human-sign-in` test vault.
-
-These sessions stay outside task tabs, relay registration and app browser snapshots. Main checks the actual `WebContents` session for relay and direct browser operations, including capture and DevTools. In-flight work stays bound to its original tab registration and discards results if that registration ends. Local file previews deny the reserved session storage paths and their symlink aliases. Existing task tabs keep their current browser access.
-
-This boundary covers SlayZone browser APIs. Same-user shell and filesystem access, OS screen capture, and process debugging can cross the boundary.
+The Settings installer verifies the Chrome Web Store package on install, update and restore. Earlier installs reuse the signed archive. The old private profile's sign-in data stays in that profile, so users may need to sign in again. For local development, set `SLAYZONE_DEV_1PASSWORD=1` in the repository’s `.env.local` or run `SLAYZONE_DEV_1PASSWORD=1 pnpm dev` to close the automatic Chromium debugging port and enable the installer.
 
 ## Decision Log
 

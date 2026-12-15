@@ -31,7 +31,7 @@ CI_SKIP_POSTINSTALL=1 pnpm install --frozen-lockfile
 bash scripts/pilot/build-1password-pilot.sh
 ```
 
-Run `bash scripts/pilot/build-1password-pilot.sh --preview` to test the Browser panel entry. It builds `packages/apps/app/dist/1password-preview/mac-arm64/SlayZone 1Password Preview.app`. Quit the pilot or previous preview before opening it. Both use the same private profile and test vault. Open the test task's Browser panel and load the HTTPS login page. Choose **… → Open with 1Password** in the panel. The page opens inside the panel with **Open 1Password** beside the address field. Click the **×** at the right of that toolbar to return to the original task page.
+Run `bash scripts/pilot/build-1password-pilot.sh --preview` to test the Browser panel entry. It builds `packages/apps/app/dist/1password-preview/mac-arm64/SlayZone 1Password Preview.app`. Quit the pilot or previous preview before opening it. The preview uses the test data directory and its regular task browser session. Manage the extension in **Settings → Panels → Browser → Extensions**. Use the key icon in a local task tab to sign in. The separate pilot's vault session stays in its own partition.
 
 The build produces `packages/apps/app/dist/1password-pilot/mac-arm64/SlayZone 1Password Pilot.app`. It requires the installed **Developer ID Application: Kahan Tech AB (DRAYKWYC94)** signing identity and its local private key, and verifies the bundle signature, `DRAYKWYC94.zone.slay.app` application identifier, `.webauthn` keychain group, embedded profile, and empty URL scheme registrations. The pilot config uses the production entitlements and turns off publication and notarization.
 

@@ -126,7 +126,7 @@ export const FIXED_SECTIONS: FixedSection[] = [
         route: prefs('panels/browser'),
         label: 'Browser',
         testId: 'settings-nav-panels-browser',
-        keywords: 'browser web'
+        keywords: 'browser web extensions 1password passwords passkeys'
       }
     ]
   },

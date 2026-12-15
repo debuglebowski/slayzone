@@ -673,7 +673,7 @@ run_harness packages/apps/app/src/main/panel-link-bridge.test.ts
 run_harness packages/apps/app/src/main/browser-host-routing.test.ts
 run_harness packages/apps/app/src/main/human-sign-in-context.test.ts
 run_harness packages/apps/app/src/main/browser-registry.test.ts
-run_harness packages/apps/app/src/main/launch-browser-host.test.ts
+run_harness packages/apps/app/src/main/one-password-host.test.ts
 # Client host over IPC: sender check, allowlist, inputs, fan-out, update-status replay.
 run_harness packages/apps/app/src/main/client-host-ipc.test.ts
 run_harness packages/apps/app/src/main/oauth-loopback.test.ts
@@ -1939,7 +1939,7 @@ run_vitest_files "vitest (jsdom client suites)" \
   packages/apps/app/src/renderer/src/app-shell/useProjectPathGuard.hub.test.tsx \
   packages/apps/app/src/renderer/src/app-shell/ActiveTabSync.read-clear.test.tsx \
   packages/apps/app/src/renderer/src/app-shell/AppSidePanels.hub.test.tsx \
-  packages/domains/task-browser/src/client/BrowserPanelPrivateSignIn.test.tsx \
+  packages/domains/task-browser/src/client/BrowserPanelOnePassword.test.tsx \
   packages/apps/app/src/renderer/src/floatingGlobalAgentBoot.test.tsx \
   packages/apps/renderer-app/src/ExtensionsModal.test.tsx \
   packages/domains/agent-panels/src/agent-status/agent-status-hooks.test.tsx \

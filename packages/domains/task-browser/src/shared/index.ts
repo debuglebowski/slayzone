@@ -35,7 +35,6 @@ export type {
   RelayedTabOpts
 } from './browser-host'
 export { BROWSER_HOST_METHODS } from './browser-host'
-export { isPrivateBrowserUrl } from './private-browser-url'
 export type {
   BrowserRelayOp,
   BrowserRequestOrigin,

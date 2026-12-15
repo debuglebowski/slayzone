@@ -1,10 +1,15 @@
 import AdmZip from 'adm-zip'
+import { EventEmitter } from 'node:events'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createOnePasswordStore, ONE_PASSWORD_ID } from './one-password-pilot-extension'
+import { initializeBrowserOnePassword } from './one-password-host'
+import type { ElectronChromeExtensions } from 'electron-chrome-extensions'
 import { verifyWebStoreCrx } from './web-store-crx'
+
+vi.mock('electron', () => ({ BrowserWindow: {}, dialog: {} }))
 
 vi.mock('./web-store-crx', () => ({
   verifyWebStoreCrx: vi.fn((crx: Buffer) => {
@@ -163,3 +168,86 @@ describe('verified 1Password package lifecycle', () => {
     expect(host.loadExtension).not.toHaveBeenCalled()
   })
 })
+
+it('restores a signed install into the regular browser and activates its existing tab', async () => {
+  download('8.12.48.25')
+  await createOnePasswordStore(extensionHost(), root, chromiumVersion).installOrUpdate()
+  const extensions = extensionHost()
+  const session = { extensions } as unknown as Electron.Session
+  const activate = vi.fn()
+  const selectTab = vi.fn()
+  const shim = Object.assign(new EventEmitter(), {
+    selectTab,
+    api: { browserAction: { activate } }
+  }) as unknown as ElectronChromeExtensions
+  const browser = await initializeBrowserOnePassword(session, shim, root, vi.fn(), {
+    createTabForExtension: vi.fn()
+  })
+  const win = {
+    isDestroyed: () => false,
+    getContentBounds: () => ({ width: 900, height: 600 })
+  } as Electron.BrowserWindow
+  const tab = { id: 12, session, isDestroyed: () => false } as Electron.WebContents
+  expect(browser.status().version).toBe('8.12.48.25')
+  await browser.run('open', win, tab, { x: 800, y: 40 })
+  expect(selectTab).toHaveBeenCalledWith(tab)
+  expect(activate).toHaveBeenCalledWith(
+    { type: 'frame', sender: tab },
+    {
+      eventType: 'click',
+      extensionId: ONE_PASSWORD_ID,
+      tabId: 12,
+      anchorRect: { x: 800, y: 40, width: 0, height: 0 }
+    }
+  )
+  expect(request).toHaveBeenCalledTimes(1)
+  // Chromium can unload a managed extension independently of the Settings dialog.
+  extensions.removeExtension()
+  download('8.12.48.25')
+  await browser.run('install', win, null, { x: 0, y: 0 })
+  expect(browser.status().version).toBe('8.12.48.25')
+})
+
+it.each(['signin/?auth-only=1', 'native/signin'])(
+  'opens Add an account (%s) in the invoking panel even after the toolbar popup closes',
+  async (path) => {
+    const session = {
+      extensions: { getExtension: () => ({ version: 'test' }) }
+    } as unknown as Electron.Session
+    const win = {
+      isDestroyed: () => false,
+      getContentBounds: () => ({ width: 900, height: 600 }),
+      focus: vi.fn()
+    } as unknown as Electron.BrowserWindow
+    const tab = { id: 32, session, isDestroyed: () => false } as Electron.WebContents
+    const setWindowOpenHandler = vi.fn()
+    const popup = {
+      extensionId: ONE_PASSWORD_ID,
+      parent: win,
+      browserWindow: { webContents: { setWindowOpenHandler, session } },
+      destroy: vi.fn()
+    }
+    const shim = Object.assign(new EventEmitter(), {
+      selectTab: vi.fn(),
+      api: { browserAction: { activate: () => shim.emit('browser-action-popup-created', popup) } }
+    }) as unknown as ElectronChromeExtensions
+    const createTabForExtension = vi.fn().mockResolvedValue([tab, win])
+    const browser = await initializeBrowserOnePassword(session, shim, root, vi.fn(), {
+      createTabForExtension
+    })
+    await browser.run('open', win, tab, { x: 800, y: 40 })
+    expect(setWindowOpenHandler).toHaveBeenCalledOnce()
+    const open = setWindowOpenHandler.mock.calls[0][0]
+    const url = 'https://start.1password.com/' + path
+    for (const blocked of ['file:///tmp/test', 'javascript:void(0)', 'http://example.test/']) {
+      expect(open({ url: blocked })).toEqual({ action: 'deny' })
+    }
+    expect(open({ url, postBody: {} })).toEqual({ action: 'deny' })
+    expect(createTabForExtension).not.toHaveBeenCalled()
+    expect(open({ url })).toEqual({ action: 'deny' })
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(createTabForExtension).toHaveBeenCalledExactlyOnceWith({ url, openerTabId: 32 })
+    expect(popup.destroy).toHaveBeenCalledOnce()
+    expect(shim.listenerCount('browser-action-popup-created')).toBe(0)
+  }
+)

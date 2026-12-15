@@ -32,8 +32,8 @@ import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { readFileSync, promises as fsp, mkdirSync, appendFileSync, existsSync } from 'fs'
 import { ElectronChromeExtensions, setSessionPartitionResolver } from 'electron-chrome-extensions'
-import { installChromeWebStore } from 'electron-chrome-web-store'
-import { initializeLaunchOnePassword, initializeOnePasswordPilot } from './one-password-pilot'
+import { installChromeWebStore, uninstallExtension } from 'electron-chrome-web-store'
+import { initializeOnePasswordPilot } from './one-password-pilot'
 import { isOnePasswordPreview, onePasswordTestRoot } from './one-password-pilot-profile'
 import {
   enableTouchIdPasskeys,
@@ -80,8 +80,8 @@ import {
   browserCapturePng
 } from './browser-registry'
 import { isAppRenderer, registerBrowserHostIpc, type BrowserHostImpl } from './browser-host-ipc'
-import { LAUNCH_BROWSER_PARTITION } from '../shared/launch-browser'
-import { createLaunchBrowserHost } from './launch-browser-host'
+import { createOnePasswordHost, initializeBrowserOnePassword } from './one-password-host'
+import { ONE_PASSWORD_ID } from './one-password-pilot-extension'
 import { registerClientHostIpc } from './client-host-ipc'
 import { oauthLoopback } from './oauth-loopback'
 import { registerVoiceHostIpc, stopVoiceEngine } from './voice-host'
@@ -673,9 +673,7 @@ import {
   isBrowserAccessibleContents,
   isHumanSignInPartition,
   onePasswordStartupPolicy,
-  PILOT_SIGN_IN_PARTITION,
   privateBrowserExtensionsPath,
-  registerHumanSignInSession,
   resolveBrowserExtensionPartition
 } from './human-sign-in-context'
 import { writeFilePaths, readFilePaths, hasFilePaths } from './clipboard-handlers'
@@ -3160,7 +3158,7 @@ app
     initAutoUpdater()
     logBoot('auto-updater initialized')
 
-    const browserSession = session.fromPartition('persist:browser-tabs')
+    const browserSession = session.fromPartition(LOCAL_BROWSER_PARTITION)
 
     // Passkeys in the browser panel (browser-webauthn.ts): Electron serves no WebAuthn
     // platform request until configureWebAuthn, and cancels every passkey sign-in no
@@ -3492,29 +3490,6 @@ app
       sess.setDevicePermissionHandler(() => false)
       return sess
     }
-    let launchBrowserSession: Electron.Session | undefined
-    const getLaunchBrowserSession = () => {
-      if (launchBrowserSession) return launchBrowserSession
-
-      const sess = session.fromPartition(
-        onePasswordPreview ? PILOT_SIGN_IN_PARTITION : LAUNCH_BROWSER_PARTITION
-      )
-      registerHumanSignInSession(sess)
-      sess.setUserAgent(_chromeUa)
-      sess.webRequest.onBeforeSendHeaders(panelRequestHeaders)
-      sess.webRequest.onBeforeRequest(panelBeforeRequest(false, sess))
-      for (const scheme of BLOCKED_EXTERNAL_PROTOCOLS) sess.protocol.handle(scheme, blockProtocol)
-      sess.setPermissionRequestHandler(panelPermissionRequest)
-      sess.setDevicePermissionHandler(panelDevicePermission)
-      installWebAuthnAccountPicker(sess, askWebAuthnAccount)
-      launchBrowserSession = sess
-      return sess
-    }
-    const launchBrowserEvents = new EventEmitter()
-    const launchBrowserViews = new BrowserViewManager({
-      getSession: getLaunchBrowserSession,
-      events: launchBrowserEvents
-    })
     browserViewManager.setSessionResolver((partition) => ensurePanelPartition!(partition))
     browserViewManager.setUserActedCheck((id) => panelGestures.consume(id))
     // The reload shortcut pressed inside a tab: main saw the key itself.
@@ -3531,7 +3506,28 @@ app
           session: browserSession,
           // How extensions open, focus and close tabs (chrome.tabs.*): browser-panel tabs.
           // Without these, 1Password could not open its own sign-in page at all.
-          createTab: (details) => browserViewManager.createTabForExtension(details),
+          createTab: (details) =>
+            browserViewManager.createTabForExtension(details, async () => {
+              // Settings can install 1Password before the first task tab exists.
+              const url = details.url
+              if (!url?.startsWith(`chrome-extension://${ONE_PASSWORD_ID}/`)) {
+                throw new Error('Open a browser tab first.')
+              }
+              const win = new BrowserWindow({
+                width: 900,
+                height: 660,
+                autoHideMenuBar: true,
+                webPreferences: { session: browserSession, sandbox: true, contextIsolation: true }
+              })
+              chromeExtensions?.addTab(win.webContents, win)
+              try {
+                await win.loadURL(url)
+                return [win.webContents, win]
+              } catch (error) {
+                if (!win.isDestroyed()) win.destroy()
+                throw error
+              }
+            }),
           selectTab: (tab) => browserViewManager.selectTabForExtension(tab),
           removeTab: (tab) => browserViewManager.removeTabForExtension(tab),
           // chrome.windows.create (unlock / sign-in popups): a real window on the
@@ -3605,15 +3601,35 @@ app
       )
       buildAppMenu(currentOverrides)
     }
-    const launchOnePassword =
-      !pilotRoot && onePasswordStartup.enableOnePassword && !humanSignInUnavailableReason()
-        ? await initializeLaunchOnePassword(
-            createHumanSignInContext({ enabled: true, session: getLaunchBrowserSession() })!,
-            testRoot ? join(testRoot, 'Extensions') : privateBrowserExtensionsPath(),
-            launchBrowserViews
+    // Reuse the previously verified package. Browser data belongs to the regular
+    // local session and is never copied out of a legacy sign-in profile.
+    const verifiedPath = testRoot ? join(testRoot, 'Extensions') : privateBrowserExtensionsPath()
+    const onePassword =
+      chromeExtensions && onePasswordStartup.enableOnePassword && !humanSignInUnavailableReason()
+        ? await initializeBrowserOnePassword(
+            browserSession,
+            chromeExtensions,
+            verifiedPath,
+            async () => {
+              await uninstallExtension(ONE_PASSWORD_ID, { session: browserSession, extensionsPath })
+              saveExtensionPaths()
+            },
+            browserViewManager
           )
         : undefined
-    if (launchOnePassword) logBoot('1Password available in the Browser panel')
+    if (onePassword) {
+      logBoot(
+        onePassword.status().version
+          ? '1Password loaded in the local task browser'
+          : '1Password available in Browser settings'
+      )
+      const syncStatus = (_event: Electron.Event, extension: Electron.Extension) => {
+        if (extension.id === ONE_PASSWORD_ID)
+          browserViewEvents.emit('one-password-status', onePassword.status())
+      }
+      browserSession.extensions.on('extension-loaded', syncStatus)
+      browserSession.extensions.on('extension-unloaded', syncStatus)
+    }
 
     // Extension persistence — save/restore imported extension paths
     // (installChromeWebStore handles its own extensions, but we also support
@@ -3627,12 +3643,14 @@ app
     // (1Password: "Failed to initialize database").
     const isWebStoreInstall = (extPath: string) =>
       extPath.startsWith(extensionsPath + sep) || extPath === extensionsPath
+    const isManagedInstall = (extPath: string) =>
+      isWebStoreInstall(extPath) || extPath.startsWith(verifiedPath + sep)
     const saveExtensionPaths = () => {
       try {
         const exts = browserSession
           .getAllExtensions()
           .map((e) => e.path)
-          .filter((extPath) => !isWebStoreInstall(extPath))
+          .filter((extPath) => !isManagedInstall(extPath))
         fsp.writeFile(extensionsJsonPath, JSON.stringify(exts))
       } catch {
         /* best effort */
@@ -3650,16 +3668,16 @@ app
       try {
         const data = await fsp.readFile(extensionsJsonPath, 'utf-8')
         const paths: string[] = JSON.parse(data)
-        const webStoreIds = new Set(
+        const managedIds = new Set(
           browserSession
             .getAllExtensions()
-            .filter((e) => isWebStoreInstall(e.path))
+            .filter((e) => isManagedInstall(e.path))
             .map((e) => e.id)
         )
         for (const extPath of paths) {
-          if (isWebStoreInstall(extPath)) continue
+          if (isManagedInstall(extPath)) continue
           const id = await manifestExtensionId(extPath)
-          if (id && webStoreIds.has(id)) {
+          if (id && managedIds.has(id)) {
             console.log(
               '[extensions] skipping import already installed from the Web Store:',
               extPath
@@ -3703,15 +3721,23 @@ app
         })
         if (result.canceled || !result.filePaths[0]) return null
         try {
-          const ext = await browserSession.loadExtension(result.filePaths[0])
+          const path = result.filePaths[0]
+          if (
+            (await manifestExtensionId(path)) === ONE_PASSWORD_ID &&
+            onePassword?.status().version
+          ) {
+            return { error: '1Password is already installed.' }
+          }
+          const ext = await browserSession.loadExtension(path)
           saveExtensionPaths()
           return { id: ext.id, name: ext.name }
         } catch (err) {
           return { error: String(err) }
         }
       },
-      removeExtension: (extensionId: string) => {
+      removeExtension: async (extensionId: string): Promise<void> => {
         if (!chromeExtensions) return
+        if (extensionId === ONE_PASSWORD_ID && onePassword) return onePassword.remove()
         browserSession.removeExtension(extensionId)
         saveExtensionPaths()
       },
@@ -3727,7 +3753,7 @@ app
           return { error: 'Use Private Sign-In to manage the pilot extension.' }
         const id = await manifestExtensionId(extPath)
         const installed = id ? browserSession.getExtension(id) : null
-        if (installed && isWebStoreInstall(installed.path)) {
+        if (installed && isManagedInstall(installed.path)) {
           return { error: `${installed.name} is already installed from the Chrome Web Store` }
         }
         try {
@@ -3782,12 +3808,13 @@ app
       if (wcId != null) userLocalAccess.userNavigates(wcId, url)
     }
     const browserHostImpl: BrowserHostImpl = {
-      ...createLaunchBrowserHost({
-        views: launchBrowserViews,
-        taskViews: browserViewManager,
-        onePassword: launchOnePassword
+      ...createOnePasswordHost({
+        views: browserViewManager,
+        onePassword,
+        onOnePasswordStatus: (status) => browserViewEvents.emit('one-password-status', status)
       }),
-      'view.create': (_s, opts) => browserViewManager.createView(opts),
+      'view.create': (sender, opts) =>
+        browserViewManager.createView(opts, BrowserWindow.fromWebContents(sender)),
       'view.destroy': (_s, viewId) => browserViewManager.destroyView(viewId),
       'view.destroyAllForTask': (_s, taskId) => browserViewManager.destroyAllForTask(taskId),
       'view.reparentToCurrentWindow': (sender, viewId) => {
@@ -3877,8 +3904,6 @@ app
     }
     registerBrowserHostIpc({
       viewEvents: browserViewEvents,
-      launchEvents: launchBrowserEvents,
-      launchOwner: (viewId) => launchBrowserViews.getViewOwner(viewId),
       webviewEvents,
       impl: browserHostImpl
     })

@@ -13,7 +13,16 @@ import { callBrowserHost, getBrowserHost, useBrowserHostEvent } from './browser-
 import { BrowserRelayHostContext, useBrowserRelayHost } from './useBrowserRelayHost'
 import { browserViewKeeper } from './browser-view-keeper'
 import { useTrack } from '@slayzone/telemetry/client'
-import { cn, isPrimaryModifier, toast, useShortcutAction, useShortcutDisplay } from '@slayzone/ui'
+import { KeyRound } from 'lucide-react'
+import { useHubIsLocal } from './useHubIsLocal'
+import { useBrowserOnePassword } from './useBrowserOnePassword'
+import {
+  cn,
+  IconButton,
+  isPrimaryModifier,
+  useShortcutAction,
+  useShortcutDisplay
+} from '@slayzone/ui'
 import { useAppearance } from '@slayzone/ui'
 import { type BrowserTabPlaceholderHandle, type BrowserTabView } from './BrowserTabPlaceholder'
 import type { BrowserViewState } from './useBrowserView'
@@ -28,7 +37,6 @@ import { focusAddressBar, useBrowserMenuItems } from './browser-menu'
 import { rememberSiteZoom, sameZoomSite, siteZoom } from './site-zoom'
 import { BrowserMultiDeviceToolbar } from './BrowserMultiDeviceToolbar'
 import { BrowserViewport } from './BrowserViewport'
-import { PrivateSignInBrowser, type PrivateSignInHandle } from './PrivateSignInBrowser'
 import { ExtensionsManagerView, useBrowserExtensions } from './BrowserExtensionsManager'
 import { useBrowserTabs } from './useBrowserTabs'
 import { useBrowserMultiDevice } from './useBrowserMultiDevice'
@@ -67,25 +75,8 @@ export const BrowserPanel = forwardRef<BrowserPanelHandle, BrowserPanelProps>(fu
   ref
 ) {
   const hasBrowserHost = getBrowserHost() !== null
-  const [onePasswordAvailable, setOnePasswordAvailable] = useState(false)
-  const [privateSignIn, setPrivateSignIn] = useState<{ tabId: string; url: string } | null>(null)
-  const privateSignInRef = useRef<PrivateSignInHandle>(null)
-  const privatePage =
-    privateSignIn && tabs.tabs.some((tab) => tab.id === privateSignIn.tabId) ? privateSignIn : null
-  useEffect(() => {
-    const host = getBrowserHost()
-    if (!host) return
-    let active = true
-    void host.call('onePassword.available').then(
-      (available) => {
-        if (active) setOnePasswordAvailable(available)
-      },
-      () => undefined
-    )
-    return () => {
-      active = false
-    }
-  }, [])
+  const localHub = useHubIsLocal()
+  const onePassword = useBrowserOnePassword()
   const relayHost = useBrowserRelayHost(taskId, primaryInstance)
   const [ownerKey] = useState(() => Symbol('browser-panel'))
   const { browserDefaultUrl, browserDefaultZoom, browserDeviceDefaults } = useAppearance()
@@ -244,11 +235,6 @@ export const BrowserPanel = forwardRef<BrowserPanelHandle, BrowserPanelProps>(fu
     toggleSlot,
     setPreset
   } = useBrowserMultiDevice({ activeTab, updateActiveTab, browserDeviceDefaults })
-  const showingPrivatePage =
-    privatePage !== null &&
-    privatePage.tabId === tabs.activeTabId &&
-    !multiDeviceMode &&
-    !extensionsManagerOpen
 
   const {
     createNewTab,
@@ -288,7 +274,7 @@ export const BrowserPanel = forwardRef<BrowserPanelHandle, BrowserPanelProps>(fu
     findNext,
     handleFindTextChange
   } = useBrowserFind({
-    activeViewId: showingPrivatePage ? null : activeViewId,
+    activeViewId,
     multiDeviceMode,
     extensionsManagerOpen,
     activeTabId: tabs.activeTabId,
@@ -433,7 +419,7 @@ export const BrowserPanel = forwardRef<BrowserPanelHandle, BrowserPanelProps>(fu
   // Forward Cmd+Arrow to webpage via scope-aware shortcut system.
   // Only fires when browser scope is active (panel or WebContentsView focused).
   useShortcutAction('browser-scroll-top', () => {
-    if (showingPrivatePage || !activeViewId) return false
+    if (!activeViewId) return false // decline — let event propagate
     callBrowserHost('view.sendInputEvent', activeViewId, {
       type: 'keyDown',
       keyCode: 'Up',
@@ -442,7 +428,7 @@ export const BrowserPanel = forwardRef<BrowserPanelHandle, BrowserPanelProps>(fu
     return undefined
   })
   useShortcutAction('browser-scroll-bottom', () => {
-    if (showingPrivatePage || !activeViewId) return false
+    if (!activeViewId) return false
     callBrowserHost('view.sendInputEvent', activeViewId, {
       type: 'keyDown',
       keyCode: 'Down',
@@ -457,7 +443,7 @@ export const BrowserPanel = forwardRef<BrowserPanelHandle, BrowserPanelProps>(fu
     if (!container) return
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (showingPrivatePage || !isFocused || !captureShortcuts) return
+      if (!isFocused || !captureShortcuts) return
       if (isPrimaryModifier(e) && e.key === 't') {
         e.preventDefault()
         createNewTab()
@@ -478,16 +464,7 @@ export const BrowserPanel = forwardRef<BrowserPanelHandle, BrowserPanelProps>(fu
 
     container.addEventListener('keydown', handleKeyDown)
     return () => container.removeEventListener('keydown', handleKeyDown)
-  }, [
-    showingPrivatePage,
-    isFocused,
-    captureShortcuts,
-    tabs,
-    createNewTab,
-    closeTab,
-    switchToNextTab,
-    switchToPrevTab
-  ])
+  }, [isFocused, captureShortcuts, tabs, createNewTab, closeTab, switchToNextTab, switchToPrevTab])
 
   const handleNavigate = () => {
     if (extensionsManagerOpen || !inputUrl.trim()) return
@@ -552,32 +529,19 @@ export const BrowserPanel = forwardRef<BrowserPanelHandle, BrowserPanelProps>(fu
     () => ({
       focus: () => containerRef.current?.focus(),
       pickElement: () => {
-        if (!showingPrivatePage) handlePickElement()
+        handlePickElement()
       },
       reload: () => {
-        if (showingPrivatePage) privateSignInRef.current?.reload()
-        else activeActions?.reload()
+        activeActions?.reload()
       },
       focusUrlBar: () => {
-        if (showingPrivatePage) {
-          privateSignInRef.current?.focusAddressBar()
-          return
-        }
         if (findMode) closeFindMode()
         focusAddressBar(urlInputRef)
       },
-      getActiveViewId: () => (showingPrivatePage ? null : activeViewId),
+      getActiveViewId: () => activeViewId,
       newTab: (url?: string) => createNewTab(url)
     }),
-    [
-      showingPrivatePage,
-      handlePickElement,
-      activeActions,
-      findMode,
-      closeFindMode,
-      activeViewId,
-      createNewTab
-    ]
+    [handlePickElement, activeActions, findMode, closeFindMode, activeViewId, createNewTab]
   )
 
   const menuItems = useBrowserMenuItems({
@@ -613,21 +577,6 @@ export const BrowserPanel = forwardRef<BrowserPanelHandle, BrowserPanelProps>(fu
     captureShortcuts,
     toggleCaptureShortcuts,
     handleToggleExtensionsManager,
-    openWithOnePassword: onePasswordAvailable
-      ? () => {
-          const host = getBrowserHost()
-          const tabId = tabs.activeTabId
-          if (!host || !activeViewId || !tabId) return
-          void host.call('onePassword.signInUrl', activeViewId).then(
-            (url) => {
-              if (tabsRef.current.activeTabId !== tabId) return
-              if (url) setPrivateSignIn({ tabId, url })
-              else toast.error('Open an HTTPS page to use 1Password.')
-            },
-            () => toast.error('Could not open private sign-in.')
-          )
-        }
-      : undefined,
     zoomPct,
     setZoomPct
   })
@@ -662,8 +611,8 @@ export const BrowserPanel = forwardRef<BrowserPanelHandle, BrowserPanelProps>(fu
         onBlur={handleBlur}
         // Working in the panel's own chrome makes this client the one `slay browser`
         // reaches (input inside a web view arrives as the host's `engaged`).
-        onPointerDownCapture={showingPrivatePage ? undefined : relayHost.noteUse}
-        onKeyDownCapture={showingPrivatePage ? undefined : relayHost.noteUse}
+        onPointerDownCapture={relayHost.noteUse}
+        onKeyDownCapture={relayHost.noteUse}
       >
         <BrowserTabBar
           tabs={tabs}
@@ -674,28 +623,44 @@ export const BrowserPanel = forwardRef<BrowserPanelHandle, BrowserPanelProps>(fu
           onClose={closeTab}
           onRename={renameTab}
           onNewTab={() => createNewTab()}
-          menuItems={showingPrivatePage ? [] : menuItems}
+          menuItems={menuItems}
         />
 
-        {!showingPrivatePage && (
-          <BrowserToolbar
-            activeLocked={activeLocked}
-            findMode={findMode}
-            activeViewUrl={activeViewState.url}
-            activeTab={activeTab}
-            toggleActiveLock={toggleActiveLock}
-            findInputRef={findInputRef}
-            findText={findText}
-            handleFindTextChange={handleFindTextChange}
-            findNext={findNext}
-            closeFindMode={closeFindMode}
-            findResult={findResult}
-            items={menuItems}
-            lockDisabled={extensionsManagerOpen}
-          />
-        )}
+        <BrowserToolbar
+          activeLocked={activeLocked}
+          findMode={findMode}
+          activeViewUrl={activeViewState.url}
+          activeTab={activeTab}
+          toggleActiveLock={toggleActiveLock}
+          findInputRef={findInputRef}
+          findText={findText}
+          handleFindTextChange={handleFindTextChange}
+          findNext={findNext}
+          closeFindMode={closeFindMode}
+          findResult={findResult}
+          items={menuItems}
+          lockDisabled={extensionsManagerOpen}
+          trailing={
+            localHub &&
+            !activeTab?.isolated &&
+            !multiDeviceMode &&
+            !extensionsManagerOpen &&
+            onePassword.status?.version ? (
+              <IconButton
+                title="Open 1Password"
+                aria-label="Open 1Password"
+                variant="ghost"
+                size="icon-sm"
+                disabled={onePassword.busy || !activeViewId}
+                onClick={(event) => onePassword.run('open', activeViewId, event.currentTarget)}
+              >
+                <KeyRound className="size-4" />
+              </IconButton>
+            ) : null
+          }
+        />
 
-        {pickError && !showingPrivatePage && !multiDeviceMode && !extensionsManagerOpen && (
+        {pickError && !multiDeviceMode && !extensionsManagerOpen && (
           <div
             className="shrink-0 px-2 py-1.5 border-b text-xs text-destructive bg-destructive/5 truncate"
             title={pickError}
@@ -756,7 +721,6 @@ export const BrowserPanel = forwardRef<BrowserPanelHandle, BrowserPanelProps>(fu
             loadError={loadError}
             hasLoadedRealPage={activeViewState.hasLoadedRealPage}
             isActive={isActive}
-            suspended={showingPrivatePage}
             isResizing={isResizing}
             isPickingElement={isPickingElement}
             hiddenByOverlay={hiddenByOverlay}
@@ -764,21 +728,6 @@ export const BrowserPanel = forwardRef<BrowserPanelHandle, BrowserPanelProps>(fu
             setActiveViewState={setActiveViewState}
             setHiddenByOverlay={setHiddenByOverlay}
             onTabViewChange={handleTabViewChange}
-          />
-        )}
-
-        {privatePage && (
-          <PrivateSignInBrowser
-            key={privatePage.tabId}
-            ref={privateSignInRef}
-            url={privatePage.url}
-            shown={showingPrivatePage}
-            isActive={isActive !== false}
-            isResizing={isResizing}
-            onClose={() => {
-              setPrivateSignIn(null)
-              containerRef.current?.focus()
-            }}
           />
         )}
       </div>

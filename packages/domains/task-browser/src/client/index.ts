@@ -1,5 +1,6 @@
 export { BrowserPanel } from './BrowserPanel'
 export type { BrowserPanelHandle } from './BrowserPanel'
+export { useBrowserOnePassword } from './useBrowserOnePassword'
 export { useBrowserView } from './useBrowserView'
 export type { BrowserViewState, LoadError } from './useBrowserViewEvents'
 export { normalizeUrl } from './BrowserPanel.utils'

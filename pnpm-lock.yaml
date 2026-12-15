@@ -2693,6 +2693,9 @@ importers:
       '@slayzone/task':
         specifier: workspace:*
         version: link:../task
+      '@slayzone/task-browser':
+        specifier: workspace:*
+        version: link:../task-browser
       '@slayzone/task-contracts':
         specifier: workspace:*
         version: link:../task-contracts

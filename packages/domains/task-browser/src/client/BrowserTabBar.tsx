@@ -66,6 +66,9 @@ export function BrowserTabBar({
           </SortableContext>
         </DndContext>
         <button
+          type="button"
+          aria-label="New tab"
+          title="New tab"
           onClick={onNewTab}
           className="h-7 px-2 rounded-md hover:bg-accent/80 dark:hover:bg-accent/50 text-muted-foreground dark:text-muted-foreground flex items-center"
         >

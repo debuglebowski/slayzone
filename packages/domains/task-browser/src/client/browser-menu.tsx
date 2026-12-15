@@ -8,7 +8,6 @@ import {
   Crosshair,
   Globe,
   Import,
-  KeyRound,
   Keyboard,
   LayoutGrid,
   Moon,
@@ -323,7 +322,6 @@ export interface BrowserMenuItemsArgs {
   captureShortcuts: boolean
   toggleCaptureShortcuts: () => void
   handleToggleExtensionsManager: () => void
-  openWithOnePassword?: () => void
   /** The page's zoom, percent, and the setter that applies and remembers it. */
   zoomPct: number
   setZoomPct: (pct: number) => void
@@ -733,18 +731,6 @@ export function useBrowserMenuItems(a: BrowserMenuItemsArgs): BrowserMenuItem[] 
       onSelect: a.toggleCaptureShortcuts
     }
   )
-
-  if (a.openWithOnePassword) {
-    items.push({
-      id: 'one-password',
-      section: 'tools',
-      label: 'Open with 1Password',
-      icon: KeyRound,
-      pinnable: false,
-      disabled: busy || a.multiDeviceMode || !a.activeViewId || !a.webviewReady,
-      onSelect: a.openWithOnePassword
-    })
-  }
 
   if (EXTENSIONS_MANAGER_ENABLED) {
     items.push({

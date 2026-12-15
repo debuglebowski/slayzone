@@ -1,15 +1,10 @@
 import { BrowserWindow, Menu, clipboard, dialog } from 'electron'
 import { ElectronChromeExtensions } from 'electron-chrome-extensions'
-import type { OnePasswordAction, OnePasswordAnchor } from '@slayzone/task-browser/shared'
-import type { BrowserViewManager } from './browser-view-manager'
+import { activateOnePassword } from './one-password-host'
 import type { HumanSignInContext } from './human-sign-in-context'
 import { createOnePasswordStore, ONE_PASSWORD_ID } from './one-password-pilot-extension'
 
-async function initializeOnePasswordBrowser(
-  context: HumanSignInContext,
-  extensionsPath: string,
-  launchViews?: Pick<BrowserViewManager, 'selectTabForExtension' | 'removeTabForExtension'>
-) {
+async function initializeOnePasswordBrowser(context: HumanSignInContext, extensionsPath: string) {
   const { session } = context
   const store = createOnePasswordStore(session.extensions, extensionsPath, process.versions.chrome)
   const windows = new Set<BrowserWindow>()
@@ -74,13 +69,11 @@ async function initializeOnePasswordBrowser(
     },
     selectTab: (tab, win) => {
       if (!context.owns(tab)) return
-      if (!trackedWindow(win)) launchViews?.selectTabForExtension(tab)
-      else if (win.isVisible()) win.focus()
+      if (trackedWindow(win) && win.isVisible()) win.focus()
     },
     removeTab: (tab, win) => {
       if (tab.isDestroyed() || !context.owns(tab)) return
       if (trackedWindow(win)) win.close()
-      else launchViews?.removeTabForExtension(tab)
     },
     createWindow: async (details) => {
       const urls = Array.isArray(details.url) ? details.url : [details.url]
@@ -132,104 +125,18 @@ async function initializeOnePasswordBrowser(
     restoreError = null
   }
 
-  async function activateOnePassword(
-    window?: BrowserWindow,
-    contents?: Electron.WebContents,
-    anchor?: OnePasswordAnchor
-  ): Promise<void> {
-    if (!session.extensions.getExtension(ONE_PASSWORD_ID)) {
-      throw new Error('Install 1Password first.')
-    }
-    const win = window ?? getActiveWindow() ?? (await createWindow())
-    const tab = contents ?? win.webContents
-    if (tab.isDestroyed() || !context.owns(tab)) {
-      throw new Error('Open a private browser tab to use 1Password.')
-    }
-    // The pinned shim exposes action activation through this internal frame API.
-    const browserAction = (
-      extensions as unknown as {
-        api?: { browserAction?: { activate: (event: object, details: object) => void } }
-      }
-    ).api?.browserAction
-    if (!browserAction) throw new Error('The extension action API is unavailable.')
-    const { width, height } = win.getContentBounds()
-    extensions.selectTab(tab)
-    browserAction.activate(
-      { type: 'frame', sender: tab },
-      {
-        eventType: 'click',
-        extensionId: ONE_PASSWORD_ID,
-        tabId: tab.id,
-        anchorRect: {
-          x: Math.min(width, Math.max(0, anchor?.x ?? width - 16)),
-          y: Math.min(height, Math.max(0, anchor?.y ?? 0)),
-          width: 0,
-          height: 0
-        }
-      }
-    )
+  async function open(): Promise<void> {
+    const win = getActiveWindow() ?? (await createWindow())
+    activateOnePassword(session, extensions, win, win.webContents)
   }
 
   return {
-    extensions,
     createWindow,
     status: () => ({ version: session.extensions.getExtension(ONE_PASSWORD_ID)?.version ?? null }),
     restoreError: () => restoreError,
     installOrUpdate: installOrUpdateOnePassword,
     remove: removeOnePassword,
-    open: activateOnePassword
-  }
-}
-
-export async function initializeLaunchOnePassword(
-  context: HumanSignInContext,
-  extensionsPath: string,
-  views: BrowserViewManager
-) {
-  const browser = await initializeOnePasswordBrowser(context, extensionsPath, views)
-  views.setChromeExtensions(browser.extensions)
-  let busy = false
-
-  return {
-    status: browser.status,
-    async run(
-      action: OnePasswordAction,
-      window: BrowserWindow | null,
-      tab: Electron.WebContents | null,
-      anchor: OnePasswordAnchor
-    ) {
-      if (busy) throw new Error('1Password is already handling a request.')
-      busy = true
-      try {
-        switch (action) {
-          case 'open':
-            await browser.open(window ?? undefined, tab ?? undefined, anchor)
-            break
-          case 'install':
-            await browser.installOrUpdate()
-            break
-          case 'manage': {
-            const options: Electron.MessageBoxOptions = {
-              type: 'none',
-              message: '1Password',
-              detail: `Version ${browser.status().version ?? 'unavailable'}`,
-              buttons: ['Done', 'Check for Update', 'Remove 1Password'],
-              defaultId: 0,
-              cancelId: 0
-            }
-            const { response } = window
-              ? await dialog.showMessageBox(window, options)
-              : await dialog.showMessageBox(options)
-            if (response === 1) await browser.installOrUpdate()
-            if (response === 2) await browser.remove()
-            break
-          }
-        }
-        return browser.status()
-      } finally {
-        busy = false
-      }
-    }
+    open
   }
 }
 

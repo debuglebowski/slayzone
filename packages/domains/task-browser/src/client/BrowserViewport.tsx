@@ -18,7 +18,6 @@ interface BrowserViewportProps {
   loadError: BrowserViewState['error']
   hasLoadedRealPage: boolean
   isActive?: boolean
-  suspended?: boolean
   isResizing?: boolean
   isPickingElement: boolean
   hiddenByOverlay: boolean
@@ -36,7 +35,6 @@ export function BrowserViewport({
   loadError,
   hasLoadedRealPage,
   isActive,
-  suspended = false,
   isResizing,
   isPickingElement,
   hiddenByOverlay,
@@ -56,7 +54,7 @@ export function BrowserViewport({
   const initialUrl = (url: string | undefined): string =>
     !url || (!hubIsLocal && !hubMayNavigateTo(url, { fileAllowed: false })) ? 'about:blank' : url
   return (
-    <div className="relative flex-1 min-h-0" hidden={suspended}>
+    <div className="relative flex-1 min-h-0">
       {/* Render a placeholder per tab — each owns its own WebContentsView */}
       {tabs.tabs.map((tab) => (
         <BrowserTabPlaceholder
@@ -68,7 +66,7 @@ export function BrowserViewport({
           partition={browserPartitionForTab(partition, tab)}
           visible={tab.id === tabs.activeTabId && !extensionsManagerOpen}
           hidden={!!loadError || extensionsManagerOpen || !hasLoadedRealPage}
-          offScreen={isActive === false || suspended}
+          offScreen={isActive === false}
           isResizing={isResizing}
           locked={!!tab.locked}
           themeMode={tab.themeMode}
@@ -82,7 +80,7 @@ export function BrowserViewport({
         <div data-testid="browser-loading-animation" className="absolute inset-0 z-10 bg-surface-0">
           {/* The cover stays (it hides the not-yet-loaded view); the 324-dot pulse
               only runs while the task tab is showing — nothing sees it otherwise. */}
-          {isActive !== false && !suspended && <BrowserLoadingAnimation />}
+          {isActive !== false && <BrowserLoadingAnimation />}
         </div>
       )}
       {loadError && (
