@@ -1,8 +1,8 @@
 import { BrowserWindow, Menu, clipboard, dialog } from 'electron'
 import { ElectronChromeExtensions } from 'electron-chrome-extensions'
-import { activateOnePassword } from './one-password-host'
+import { activateExtensionAction } from './browser-extension-host'
 import type { HumanSignInContext } from './human-sign-in-context'
-import { createOnePasswordStore, ONE_PASSWORD_ID } from './one-password-pilot-extension'
+import { createOnePasswordStore, ONE_PASSWORD_ID } from './verified-extension-store'
 
 async function initializeOnePasswordBrowser(context: HumanSignInContext, extensionsPath: string) {
   const { session } = context
@@ -127,7 +127,7 @@ async function initializeOnePasswordBrowser(context: HumanSignInContext, extensi
 
   async function open(): Promise<void> {
     const win = getActiveWindow() ?? (await createWindow())
-    activateOnePassword(session, extensions, win, win.webContents)
+    activateExtensionAction(ONE_PASSWORD_ID, session, extensions, win, win.webContents)
   }
 
   return {

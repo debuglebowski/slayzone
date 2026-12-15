@@ -95,14 +95,18 @@ export interface BrowserViewEvent {
  */
 export type BrowserReloadTrigger = 'panel' | 'shortcut'
 
-export type OnePasswordAction = 'install' | 'open' | 'manage'
+export type BrowserExtensionKey = '1password' | 'superhuman'
+export type BrowserExtensionAction = 'install' | 'open' | 'update' | 'remove'
+export type BrowserExtensionAnchor = Pick<BrowserViewBounds, 'x' | 'y'>
 
-export interface OnePasswordStatus {
+export interface BrowserExtensionEntry {
+  key: BrowserExtensionKey
+  name: string
   version: string | null
+  /** Only a verified package installed here can be updated here. */
+  managed: boolean
+  icon?: string
 }
-
-/** Lower-right corner of the 1Password button, in renderer CSS pixels. */
-export type OnePasswordAnchor = Pick<BrowserViewBounds, 'x' | 'y'>
 
 /**
  * Every operation the client-local host answers. Keys are the wire method names.
@@ -113,12 +117,13 @@ export type OnePasswordAnchor = Pick<BrowserViewBounds, 'x' | 'y'>
  *             its operations against THIS registry, on the client that owns the tab.
  */
 export interface BrowserHostMethods {
-  'onePassword.status': () => OnePasswordStatus | null
-  'onePassword.run': (
-    action: OnePasswordAction,
+  'extensions.catalog': () => BrowserExtensionEntry[]
+  'extensions.run': (
+    key: BrowserExtensionKey,
+    action: BrowserExtensionAction,
     viewId: string | null,
-    anchor: OnePasswordAnchor
-  ) => OnePasswordStatus | null
+    anchor: BrowserExtensionAnchor
+  ) => void
   'view.create': (opts: CreateBrowserViewOptions) => string | null
   'view.destroy': (viewId: string) => void
   'view.destroyAllForTask': (taskId: string) => void
@@ -217,7 +222,7 @@ export type BrowserHostMethod = keyof BrowserHostMethods
 
 /** Events the host pushes to the renderer. */
 export interface BrowserHostEvents {
-  'one-password-status': OnePasswordStatus
+  'extensions-changed': null
   /** Nav/load events per view. A new listener first gets one `state-snapshot` per
    *  live view (`view.stateSnapshots`), so it cannot miss did-navigate/dom-ready. */
   event: BrowserViewEvent
@@ -246,8 +251,8 @@ export interface RelayedTabOpts {
 
 /** Every method name, for the host-side dispatcher's allowlist. */
 export const BROWSER_HOST_METHODS = [
-  'onePassword.status',
-  'onePassword.run',
+  'extensions.catalog',
+  'extensions.run',
   'view.create',
   'view.destroy',
   'view.destroyAllForTask',

@@ -477,6 +477,22 @@ export const shortcutDefinitions: ShortcutDefinition[] = [
     scope: 'task'
   },
 
+  // Optional extensions have no global key reservation. Both can be bound
+  // without displacing the existing Artifacts sidebar or element picker keys.
+  {
+    id: 'browser-open-1password',
+    label: 'Open 1Password',
+    group: 'Browser',
+    defaultKeys: null,
+    scope: 'browser'
+  },
+  {
+    id: 'browser-open-superhuman',
+    label: 'Open Superhuman Mail',
+    group: 'Browser',
+    defaultKeys: null,
+    scope: 'browser'
+  },
   // Browser (browser scope — beats task-scope Cmd+G/F)
   {
     id: 'browser-find',

@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createRef, useState } from 'react'
+import { useTabStore } from '@slayzone/tabs-state'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@slayzone/ui'
 import type { BrowserTabsState } from '../shared'
@@ -55,6 +56,17 @@ const taskUrl = 'https://example.test/task'
 const taskId = 'browser-task'
 const setLocked = vi.fn()
 let installed: boolean
+let mail: boolean
+const catalog = () => [
+  { key: '1password', name: '1Password', version: installed ? '8.12.48.25' : null, managed: true },
+  {
+    key: 'superhuman',
+    name: 'Superhuman Mail',
+    version: mail ? '3.1' : null,
+    managed: true,
+    icon: 'data:image/png;base64,AAAA'
+  }
+]
 registerBrowserTaskSource({ useImportTasks: () => [], useSetBrowserTabLocked: () => setLocked })
 
 function snapshot(viewId: string, url: string) {
@@ -75,6 +87,7 @@ function snapshot(viewId: string, url: string) {
 
 beforeEach(() => {
   installed = true
+  mail = false
   const views = new Map<string, string>()
   invoke.mockImplementation(async (method: string, args: unknown[]) => {
     switch (method) {
@@ -88,10 +101,10 @@ beforeEach(() => {
         return 101
       case 'view.stateSnapshots':
         return Array.from(views, ([id, url]) => snapshot(id, url))
-      case 'onePassword.status':
-        return { version: installed ? '8.12.48.25' : null }
-      case 'onePassword.run':
-        return { version: '8.12.48.25' }
+      case 'extensions.catalog':
+        return catalog()
+      case 'extensions.run':
+        return undefined
     }
   })
 })
@@ -152,7 +165,12 @@ it('uses the existing task tab for 1Password and keeps new tabs in the same brow
   expect(invoke).toHaveBeenCalledWith('tabs.register', [taskId, 'tab', 101])
   expect(panel.queryByRole('button', { name: 'New agent tab' })).toBeNull()
   fireEvent.click(open)
-  expect(invoke).toHaveBeenCalledWith('onePassword.run', ['open', 'task-view', { x: 0, y: 0 }])
+  expect(invoke).toHaveBeenCalledWith('extensions.run', [
+    '1password',
+    'open',
+    'task-view',
+    { x: 0, y: 0 }
+  ])
   fireEvent.click(panel.getByRole('button', { name: 'New tab' }))
   await waitFor(() => expect(savedTabs.mock.lastCall?.[0].tabs).toHaveLength(2))
   expect(invoke.mock.calls.filter(([name]) => name === 'view.create')).toHaveLength(2)
@@ -166,12 +184,13 @@ it('updates the toolbar when installed or removed from Settings without replacin
   expect(panel.queryByRole('button', { name: /1Password/ })).toBeNull()
   const changeVersion = (version: string | null) =>
     act(() => {
-      for (const listener of hostListeners) listener('one-password-status', { version })
+      installed = !!version
+      for (const listener of hostListeners) listener('extensions-changed', null)
     })
   changeVersion('8.12.48.25')
   expect(await panel.findByRole('button', { name: 'Open 1Password' })).toBeTruthy()
   changeVersion(null)
-  expect(panel.queryByRole('button', { name: /1Password/ })).toBeNull()
+  await waitFor(() => expect(panel.queryByRole('button', { name: /1Password/ })).toBeNull())
   expect(browser.current?.getActiveViewId()).toBe('task-view')
   expect(invoke.mock.calls.filter(([name]) => name === 'view.create')).toHaveLength(1)
 })
@@ -209,4 +228,104 @@ it('keeps the original tab and selects Add an account in the regular Browser pan
   expect(invoke).toHaveBeenCalledWith('view.create', [
     expect.objectContaining({ tabId, url, taskId, partition: 'persist:browser-tabs' })
   ])
+})
+
+it('pins both installed extensions and opens the correct action from the active view', async () => {
+  mail = true
+  const { panel } = setup()
+  const open = await panel.findByRole<HTMLButtonElement>('button', { name: 'Open Superhuman Mail' })
+  await waitFor(() => expect(open.disabled).toBe(false))
+  expect(open.querySelector('img')?.src).toBe('data:image/png;base64,AAAA')
+  fireEvent.click(open)
+  expect(invoke).toHaveBeenCalledWith('extensions.run', [
+    'superhuman',
+    'open',
+    'task-view',
+    { x: 0, y: 0 }
+  ])
+  const id = 'extension:superhuman'
+  act(() => useTabStore.getState().toggleBrowserToolbarPin(id))
+  expect(panel.queryByRole('button', { name: 'Open Superhuman Mail' })).toBeNull()
+  expect(panel.getByRole('button', { name: 'Open 1Password' })).toBeTruthy()
+  act(() => useTabStore.getState().toggleBrowserToolbarPin(id))
+})
+
+it('opens an unpinned action with its configured keyboard shortcut and respects unbinding', async () => {
+  const { useShortcutStore, registry } = await import('@slayzone/ui')
+  const { panel } = setup()
+  const button = await panel.findByRole<HTMLButtonElement>('button', { name: 'Open 1Password' })
+  await waitFor(() => expect(button.disabled).toBe(false))
+  const previous = useShortcutStore.getState().overrides
+  const key = 'browser-open-1password'
+  const pin = 'extension:1password'
+  const field = document.querySelector('[data-view-id="task-view"]')!
+  const otherAction = vi.fn()
+  const unregister = registry.register({
+    id: 'other',
+    scope: 'task',
+    keys: 'ctrl+shift+i',
+    handler: otherAction
+  })
+  const dispatch = (event: KeyboardEvent) => registry.dispatch(event, new Set(['task', 'browser']))
+  window.addEventListener('keydown', dispatch, true)
+  try {
+    act(() => {
+      useTabStore.getState().toggleBrowserToolbarPin(pin)
+      useShortcutStore.setState({ overrides: { ...previous, [key]: 'ctrl+shift+i' } })
+    })
+    expect(panel.queryByRole('button', { name: 'Open 1Password' })).toBeNull()
+    fireEvent.keyDown(field, { key: 'i', code: 'KeyI', ctrlKey: true, shiftKey: true })
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith('extensions.run', [
+        '1password',
+        'open',
+        'task-view',
+        { x: 0, y: 0 }
+      ])
+    )
+    expect(otherAction).not.toHaveBeenCalled()
+    act(() => useShortcutStore.setState({ overrides: { ...previous, [key]: null } }))
+    fireEvent.keyDown(field, { key: 'i', code: 'KeyI', ctrlKey: true, shiftKey: true })
+    expect(invoke.mock.calls.filter(([name]) => name === 'extensions.run')).toHaveLength(1)
+    expect(otherAction).toHaveBeenCalledOnce()
+  } finally {
+    unregister()
+    window.removeEventListener('keydown', dispatch, true)
+    act(() => {
+      useShortcutStore.setState({ overrides: previous })
+      useTabStore.getState().toggleBrowserToolbarPin(pin)
+    })
+  }
+})
+
+it('respects a rebound new tab shortcut and handles it just once in the browser toolbar', async () => {
+  const { useShortcutStore } = await import('@slayzone/ui')
+  const previous = useShortcutStore.getState().overrides
+  const { panel, savedTabs } = setup()
+  const pin = 'keyboard-passthrough'
+  const originalPins = useTabStore.getState().browserToolbarPins
+  const fromTask = vi.fn()
+  try {
+    act(() => {
+      useTabStore.getState().toggleBrowserToolbarPin(pin)
+      useShortcutStore.setState({ overrides: { ...previous, 'browser-new-tab': 'ctrl+shift+j' } })
+    })
+    const toggle = await panel.findByRole<HTMLButtonElement>('button', {
+      name: 'Keyboard passthrough'
+    })
+    await waitFor(() => expect(toggle.disabled).toBe(false))
+    fireEvent.click(toggle)
+    const field = panel.getByPlaceholderText('Enter URL...')
+    act(() => field.focus())
+    window.addEventListener('keydown', fromTask)
+    fireEvent.keyDown(field, { key: 'j', code: 'KeyJ', ctrlKey: true, shiftKey: true })
+    expect(savedTabs.mock.lastCall?.[0].tabs).toHaveLength(2)
+    expect(fromTask).not.toHaveBeenCalled()
+  } finally {
+    window.removeEventListener('keydown', fromTask)
+    act(() => {
+      useShortcutStore.setState({ overrides: previous })
+      useTabStore.setState({ browserToolbarPins: originalPins })
+    })
+  }
 })

@@ -565,6 +565,17 @@ describe('browser toolbar pins', () => {
     expect(DEFAULT_BROWSER_TOOLBAR_PINS).toContain('url')
   })
 
+  test('places new extensions beside the address bar and remembers explicit unpins', () => {
+    load({ browserToolbarPins: ['back', 'url', 'zoom'] })
+    const actions = ['extension:1password', 'extension:superhuman']
+    store.getState().offerBrowserExtensionPins(actions)
+    expect(store.getState().browserToolbarPins).toEqual(['back', 'url', ...actions, 'zoom'])
+    store.getState().toggleBrowserToolbarPin(actions[0])
+    load(persistedViewState(store.getState()))
+    store.getState().offerBrowserExtensionPins(actions)
+    expect(store.getState().browserToolbarPins).toEqual(['back', 'url', actions[1], 'zoom'])
+  })
+
   test('saved pins load in their order; junk and duplicates are dropped', () => {
     load({ browserToolbarPins: ['url', 'zoom', 7, 'zoom', 'back'] })
     expect(store.getState().browserToolbarPins).toEqual(['url', 'zoom', 'back'])

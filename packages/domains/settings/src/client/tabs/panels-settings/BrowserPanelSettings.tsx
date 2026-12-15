@@ -1,11 +1,10 @@
-import { useBrowserOnePassword } from '@slayzone/task-browser/client'
+import { ChevronRight } from 'lucide-react'
 import { Button, Input, Label, Switch } from '@slayzone/ui'
 import { CARD_CLASS } from './panels-settings.constants'
 import { PanelLayoutControls } from './PanelLayoutControls'
 import type { PanelSettingsState } from './usePanelSettings'
 
 export function BrowserPanelSettings({ state }: { state: PanelSettingsState }) {
-  const onePassword = useBrowserOnePassword()
   const {
     panelConfig,
     savePanelConfig,
@@ -112,38 +111,13 @@ export function BrowserPanelSettings({ state }: { state: PanelSettingsState }) {
           ))}
         </div>
       </div>
-      {onePassword.status && (
-        <div className={CARD_CLASS}>
-          <Label className="text-base font-semibold">Extensions</Label>
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <div className="text-sm font-medium">1Password</div>
-              <p className="text-sm text-muted-foreground">
-                Fill passwords and use passkeys in local browser tabs. Local agents can interact
-                with these tabs.
-              </p>
-            </div>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={onePassword.busy}
-              onClick={(event) =>
-                onePassword.run(
-                  onePassword.status?.version ? 'manage' : 'install',
-                  null,
-                  event.currentTarget
-                )
-              }
-            >
-              {onePassword.status.version
-                ? 'Manage'
-                : onePassword.busy
-                  ? 'Installing…'
-                  : 'Install 1Password'}
-            </Button>
-          </div>
-        </div>
-      )}
+      <Button
+        variant="outline"
+        className="w-full justify-between"
+        onClick={() => state.navigateTo('panels/browser-extensions')}
+      >
+        Browser Extensions <ChevronRight className="size-4" />
+      </Button>
       <div className={CARD_CLASS}>
         <PanelLayoutControls orderId="browser" panelConfig={panelConfig} onSave={savePanelConfig} />
       </div>

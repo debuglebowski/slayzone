@@ -15,6 +15,9 @@ interface DynamicOpts {
 
 interface Options {
   enabled?: boolean
+  /** Only handle events originating in this element, e.g. one of several mounted panels. */
+  targetRef?: React.RefObject<HTMLElement | null>
+  ignoreRepeat?: boolean
 }
 
 /**
@@ -37,6 +40,8 @@ export function useShortcutAction(
   })
 
   const enabled = options?.enabled ?? true
+  const targetRef = options?.targetRef
+  const ignoreRepeat = options?.ignoreRepeat
 
   // For static mode, resolve keys reactively from the store
   const isStatic = typeof idOrOpts === 'string'
@@ -63,8 +68,18 @@ export function useShortcutAction(
       scope,
       keys,
       handler: () => handlerRef.current(),
+      accepts:
+        targetRef || ignoreRepeat
+          ? (event) => {
+              if (ignoreRepeat && event.repeat) return false
+              return (
+                !targetRef ||
+                (event.target instanceof Node && !!targetRef.current?.contains(event.target))
+              )
+            }
+          : undefined,
       enabled
     })
     return unsub
-  }, [id, keys, scope, enabled])
+  }, [id, keys, scope, enabled, targetRef, ignoreRepeat])
 }

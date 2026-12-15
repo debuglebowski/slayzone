@@ -1,11 +1,15 @@
 import AdmZip from 'adm-zip'
 import { EventEmitter } from 'node:events'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createOnePasswordStore, ONE_PASSWORD_ID } from './one-password-pilot-extension'
-import { initializeBrowserOnePassword } from './one-password-host'
+import {
+  createVerifiedExtensionStore,
+  createOnePasswordStore,
+  ONE_PASSWORD_ID
+} from './verified-extension-store'
+import { initializeBrowserExtension, EXTENSION_CATALOG } from './browser-extension-host'
 import type { ElectronChromeExtensions } from 'electron-chrome-extensions'
 import { verifyWebStoreCrx } from './web-store-crx'
 
@@ -28,7 +32,7 @@ const chromiumVersion = '156.0.8078.100'
 let root: string
 const request = vi.fn<typeof fetch>()
 
-function extensionHost() {
+function extensionHost(id = ONE_PASSWORD_ID) {
   let loaded: Electron.Extension | null = null
   return {
     getExtension: vi.fn(() => loaded),
@@ -36,13 +40,13 @@ function extensionHost() {
       const manifest = JSON.parse(await readFile(join(path, 'manifest.json'), 'utf8'))
       expect(manifest.key).toBe('verified-key')
       loaded = {
-        id: ONE_PASSWORD_ID,
-        dynamicId: ONE_PASSWORD_ID,
+        id,
+        dynamicId: id,
         name: manifest.name,
         manifest,
         version: manifest.version,
         path,
-        url: `chrome-extension://${ONE_PASSWORD_ID}/`
+        url: `chrome-extension://${id}/`
       }
       return loaded
     }),
@@ -180,15 +184,22 @@ it('restores a signed install into the regular browser and activates its existin
     selectTab,
     api: { browserAction: { activate } }
   }) as unknown as ElectronChromeExtensions
-  const browser = await initializeBrowserOnePassword(session, shim, root, vi.fn(), {
-    createTabForExtension: vi.fn()
-  })
+  const browser = await initializeBrowserExtension(
+    EXTENSION_CATALOG[0],
+    session,
+    shim,
+    root,
+    vi.fn(),
+    {
+      createTabForExtension: vi.fn()
+    }
+  )
   const win = {
     isDestroyed: () => false,
     getContentBounds: () => ({ width: 900, height: 600 })
   } as Electron.BrowserWindow
   const tab = { id: 12, session, isDestroyed: () => false } as Electron.WebContents
-  expect(browser.status().version).toBe('8.12.48.25')
+  expect((await browser.status()).version).toBe('8.12.48.25')
   await browser.run('open', win, tab, { x: 800, y: 40 })
   expect(selectTab).toHaveBeenCalledWith(tab)
   expect(activate).toHaveBeenCalledWith(
@@ -205,7 +216,7 @@ it('restores a signed install into the regular browser and activates its existin
   extensions.removeExtension()
   download('8.12.48.25')
   await browser.run('install', win, null, { x: 0, y: 0 })
-  expect(browser.status().version).toBe('8.12.48.25')
+  expect((await browser.status()).version).toBe('8.12.48.25')
 })
 
 it.each(['signin/?auth-only=1', 'native/signin'])(
@@ -232,9 +243,16 @@ it.each(['signin/?auth-only=1', 'native/signin'])(
       api: { browserAction: { activate: () => shim.emit('browser-action-popup-created', popup) } }
     }) as unknown as ElectronChromeExtensions
     const createTabForExtension = vi.fn().mockResolvedValue([tab, win])
-    const browser = await initializeBrowserOnePassword(session, shim, root, vi.fn(), {
-      createTabForExtension
-    })
+    const browser = await initializeBrowserExtension(
+      EXTENSION_CATALOG[0],
+      session,
+      shim,
+      root,
+      vi.fn(),
+      {
+        createTabForExtension
+      }
+    )
     await browser.run('open', win, tab, { x: 800, y: 40 })
     expect(setWindowOpenHandler).toHaveBeenCalledOnce()
     const open = setWindowOpenHandler.mock.calls[0][0]
@@ -251,3 +269,110 @@ it.each(['signin/?auth-only=1', 'native/signin'])(
     expect(shim.listenerCount('browser-action-popup-created')).toBe(0)
   }
 )
+
+it('verifies Superhuman independently and removes only its own cached package', async () => {
+  const id = 'dcgcnpooblobhncpnddnhoendgbnglpn'
+  const first = extensionHost()
+  download('8.0')
+  await createOnePasswordStore(first, root, chromiumVersion).installOrUpdate()
+  const second = extensionHost(id)
+  const store = createVerifiedExtensionStore(second, root, chromiumVersion, id)
+  download('3.1')
+  await store.installOrUpdate()
+  expect(verifyWebStoreCrx).toHaveBeenLastCalledWith(expect.any(Buffer), id)
+  expect(new URL(String(request.mock.calls[1][0])).searchParams.get('x')).toContain('id=' + id)
+  expect(second.getExtension()?.id).toBe(id)
+  await store.remove()
+  expect(second.getExtension()).toBeNull()
+  expect(first.getExtension()?.version).toBe('8.0')
+  expect(await readFile(join(root, ONE_PASSWORD_ID, 'verified.crx'), 'utf8')).toBe('8.0')
+})
+
+it('rejects a package with a different loaded identity', async () => {
+  const host = extensionHost()
+  download('3.1')
+  const store = createVerifiedExtensionStore(
+    host,
+    root,
+    chromiumVersion,
+    'dcgcnpooblobhncpnddnhoendgbnglpn'
+  )
+  await expect(store.installOrUpdate()).rejects.toThrow(/unexpected/)
+  expect(host.getExtension()).toBeNull()
+})
+
+it('reuses an existing Superhuman install and opens Mail beside the requesting tab only', async () => {
+  const definition = EXTENSION_CATALOG.find(({ key }) => key === 'superhuman')!
+  const path = join(root, 'external')
+  await mkdir(path)
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB', 'base64')
+  await writeFile(join(path, 'icon.png'), png)
+  const session = {
+    extensions: {
+      getExtension: () => ({
+        id: definition.id,
+        version: '3.1',
+        path,
+        manifest: { icons: { 48: 'icon.png' } }
+      })
+    }
+  } as unknown as Electron.Session
+  const views = { createTabForExtension: vi.fn() }
+  const browser = await initializeBrowserExtension(
+    definition,
+    session,
+    {} as ElectronChromeExtensions,
+    root,
+    vi.fn(),
+    views
+  )
+  const win = { isDestroyed: () => false } as Electron.BrowserWindow
+  const tab = { id: 42, session, isDestroyed: () => false } as Electron.WebContents
+  const anchor = { x: 0, y: 0 }
+  await browser.run('install', win, null, anchor)
+  expect(request).not.toHaveBeenCalled()
+  await expect(browser.run('update', win, null, anchor)).rejects.toThrow(/managed elsewhere/)
+  await expect(
+    browser.run(
+      'open',
+      win,
+      { id: 43, isDestroyed: () => false, session: {} } as Electron.WebContents,
+      anchor
+    )
+  ).rejects.toThrow(/local browser/)
+  await browser.run('open', win, tab, anchor)
+  expect(views.createTabForExtension).toHaveBeenCalledOnce()
+  expect(views.createTabForExtension).toHaveBeenCalledWith({
+    url: 'https://mail.superhuman.com/',
+    openerTabId: 42
+  })
+  expect(await browser.status()).toMatchObject({
+    managed: false,
+    version: '3.1',
+    icon: 'data:image/png;base64,' + png.toString('base64')
+  })
+})
+
+it('does not expose icons through symlinks outside the package', async () => {
+  const path = join(root, 'external')
+  await mkdir(path)
+  await writeFile(
+    join(root, 'outside.png'),
+    Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB', 'base64')
+  )
+  await symlink(join(root, 'outside.png'), join(path, 'icon.png'))
+  const session = {
+    extensions: {
+      getExtension: () => ({ version: '1', path, manifest: { icons: { 48: 'icon.png' } } })
+    }
+  } as unknown as Electron.Session
+  const extension = await initializeBrowserExtension(
+    EXTENSION_CATALOG[0],
+    session,
+    {} as ElectronChromeExtensions,
+    root,
+    vi.fn(),
+    { createTabForExtension: vi.fn() }
+  )
+  expect((await extension.status()).icon).toBeUndefined()
+})

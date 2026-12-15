@@ -41,33 +41,6 @@ import {
   readSignedEntitlements
 } from './browser-webauthn'
 
-/**
- * The private surface of `ElectronChromeExtensions` that `activateExtension`
- * reaches through. The package exposes no public way to fire an extension's
- * browser action, so the toolbar button drives one of these two internals —
- * `api.browserAction.activate` where it exists, else the context router. Both
- * are optional here because either can disappear on a library upgrade, and the
- * call site must degrade to "not activated" rather than throw.
- */
-interface ElectronChromeExtensionsInternals {
-  api?: {
-    browserAction?: {
-      activate?: (
-        event: { type: string },
-        target: { extensionId: string; tabId: number }
-      ) => unknown
-    }
-  }
-  ctx?: {
-    router?: {
-      invoke: (
-        wc: Electron.WebContents,
-        channel: string,
-        payload: Record<string, unknown>
-      ) => unknown
-    }
-  }
-}
 import {
   registerBrowserTab,
   unregisterBrowserTab,
@@ -80,8 +53,13 @@ import {
   browserCapturePng
 } from './browser-registry'
 import { isAppRenderer, registerBrowserHostIpc, type BrowserHostImpl } from './browser-host-ipc'
-import { createOnePasswordHost, initializeBrowserOnePassword } from './one-password-host'
-import { ONE_PASSWORD_ID } from './one-password-pilot-extension'
+import {
+  activateExtensionAction,
+  createBrowserExtensionHost,
+  EXTENSION_CATALOG,
+  initializeBrowserExtension
+} from './browser-extension-host'
+import { ONE_PASSWORD_ID } from './verified-extension-store'
 import { registerClientHostIpc } from './client-host-ipc'
 import { oauthLoopback } from './oauth-loopback'
 import { registerVoiceHostIpc, stopVoiceEngine } from './voice-host'
@@ -101,6 +79,7 @@ import {
   isBrowserPanelPartition,
   isIsolatedPartition,
   isRemoteUserBrowserPartition,
+  type BrowserExtensionKey,
   type BrowserViewEvent
 } from '@slayzone/task-browser/shared'
 import {
@@ -3571,15 +3550,7 @@ app
     if (chromeExtensions) {
       ElectronChromeExtensions.handleCRXProtocol(browserSession)
       browserViewManager.setChromeExtensions(chromeExtensions)
-      chromeExtensions.on(
-        'browser-action-popup-created',
-        (popup: { browserWindow: Electron.BrowserWindow }) => {
-          if (popup.browserWindow && mainWindow && !mainWindow.isDestroyed()) {
-            popup.browserWindow.setParentWindow(mainWindow)
-          }
-        }
-      )
-
+      // The shim already parents each action popup to its own tab's window.
       logBoot('chrome-web-store install start')
       await installChromeWebStore({
         session: browserSession,
@@ -3604,31 +3575,34 @@ app
     // Reuse the previously verified package. Browser data belongs to the regular
     // local session and is never copied out of a legacy sign-in profile.
     const verifiedPath = testRoot ? join(testRoot, 'Extensions') : privateBrowserExtensionsPath()
-    const onePassword =
-      chromeExtensions && onePasswordStartup.enableOnePassword && !humanSignInUnavailableReason()
-        ? await initializeBrowserOnePassword(
-            browserSession,
-            chromeExtensions,
-            verifiedPath,
-            async () => {
-              await uninstallExtension(ONE_PASSWORD_ID, { session: browserSession, extensionsPath })
-              saveExtensionPaths()
-            },
-            browserViewManager
-          )
-        : undefined
-    if (onePassword) {
-      logBoot(
-        onePassword.status().version
-          ? '1Password loaded in the local task browser'
-          : '1Password available in Browser settings'
-      )
-      const syncStatus = (_event: Electron.Event, extension: Electron.Extension) => {
-        if (extension.id === ONE_PASSWORD_ID)
-          browserViewEvents.emit('one-password-status', onePassword.status())
+    const catalog = new Map<
+      BrowserExtensionKey,
+      Awaited<ReturnType<typeof initializeBrowserExtension>>
+    >()
+    const extensionsChanged = () => browserViewEvents.emit('extensions-changed', null)
+    if (chromeExtensions) {
+      for (const definition of EXTENSION_CATALOG) {
+        if (
+          definition.key === '1password' &&
+          (!onePasswordStartup.enableOnePassword || humanSignInUnavailableReason())
+        )
+          continue
+        const extension = await initializeBrowserExtension(
+          definition,
+          browserSession,
+          chromeExtensions,
+          verifiedPath,
+          async () => {
+            await uninstallExtension(definition.id, { session: browserSession, extensionsPath })
+            saveExtensionPaths()
+          },
+          browserViewManager
+        )
+        catalog.set(definition.key, extension)
       }
-      browserSession.extensions.on('extension-loaded', syncStatus)
-      browserSession.extensions.on('extension-unloaded', syncStatus)
+      // Includes installs and removals from the Chrome Web Store itself.
+      browserSession.extensions.on('extension-loaded', extensionsChanged)
+      browserSession.extensions.on('extension-unloaded', extensionsChanged)
     }
 
     // Extension persistence — save/restore imported extension paths
@@ -3695,7 +3669,7 @@ app
         /* no saved extensions or file doesn't exist */
       }
     }
-    if (chromeExtensions) void loadSavedExtensions()
+    if (chromeExtensions) await loadSavedExtensions()
 
     // Shared Chrome-extension ops — single impl behind the client-local browser host
     // (`extensions.*`) and the Playwright-only `browser:*` IPC test channels.
@@ -3722,12 +3696,9 @@ app
         if (result.canceled || !result.filePaths[0]) return null
         try {
           const path = result.filePaths[0]
-          if (
-            (await manifestExtensionId(path)) === ONE_PASSWORD_ID &&
-            onePassword?.status().version
-          ) {
-            return { error: '1Password is already installed.' }
-          }
+          const id = await manifestExtensionId(path)
+          if (id && browserSession.getExtension(id))
+            return { error: 'This extension is already installed.' }
           const ext = await browserSession.loadExtension(path)
           saveExtensionPaths()
           return { id: ext.id, name: ext.name }
@@ -3737,7 +3708,9 @@ app
       },
       removeExtension: async (extensionId: string): Promise<void> => {
         if (!chromeExtensions) return
-        if (extensionId === ONE_PASSWORD_ID && onePassword) return onePassword.remove()
+        const definition = EXTENSION_CATALOG.find((item) => item.id === extensionId)
+        const extension = definition && catalog.get(definition.key)
+        if (extension) return extension.remove()
         browserSession.removeExtension(extensionId)
         saveExtensionPaths()
       },
@@ -3766,32 +3739,12 @@ app
       },
       activateExtension: (extensionId: string) => {
         if (!chromeExtensions) return false
-        // Trigger the extension's browser action by accessing the library's internal API.
-        // The public API doesn't expose activate(), so we reach into the context's router.
         try {
-          const ext = browserSession.getExtension(extensionId)
-          if (!ext) return false
-          const activeWc = browserViewManager.getActiveWebContents()
-          if (!activeWc) return false
-          // Access internal browser action API through the context. Both members
-          // are private to electron-chrome-extensions and can move on upgrade,
-          // hence the two independent probes and the `false` fallthrough.
-          const internals = chromeExtensions as unknown as ElectronChromeExtensionsInternals
-          const api = internals.api
-          if (api?.browserAction?.activate) {
-            api.browserAction.activate({ type: 'click' }, { extensionId, tabId: activeWc.id })
-            return true
-          }
-          // Fallback: invoke via the internal handle system
-          const ctx = internals.ctx
-          if (ctx?.router) {
-            ctx.router.invoke(activeWc, 'browserAction.activate', {
-              eventType: 'click',
-              extensionId
-            })
-            return true
-          }
-          return false
+          const tab = browserViewManager.getActiveWebContents()
+          const window = tab && BrowserWindow.fromWebContents(tab)
+          if (!tab || !window) return false
+          activateExtensionAction(extensionId, browserSession, chromeExtensions, window, tab)
+          return true
         } catch (err) {
           console.warn('[browser:activate-extension] Failed:', err)
           return false
@@ -3808,10 +3761,10 @@ app
       if (wcId != null) userLocalAccess.userNavigates(wcId, url)
     }
     const browserHostImpl: BrowserHostImpl = {
-      ...createOnePasswordHost({
+      ...createBrowserExtensionHost({
         views: browserViewManager,
-        onePassword,
-        onOnePasswordStatus: (status) => browserViewEvents.emit('one-password-status', status)
+        extensions: catalog,
+        changed: extensionsChanged
       }),
       'view.create': (sender, opts) =>
         browserViewManager.createView(opts, BrowserWindow.fromWebContents(sender)),

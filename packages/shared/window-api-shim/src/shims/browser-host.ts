@@ -62,6 +62,8 @@ const METHODS: Record<string, (args: unknown[]) => unknown> = {
   'view.captureToTempFile': () => ({ success: false }),
   // The shim's own `onEvent` replays state to each new subscriber already.
   'view.stateSnapshots': () => [],
+  'extensions.catalog': () => [],
+  'extensions.run': notSupported,
   'extensions.list': (a) => call(browser, 'getExtensions', a, []),
   'extensions.load': (a) => call(browser, 'loadExtension', a, null),
   'extensions.remove': (a) => call(browser, 'removeExtension', a),

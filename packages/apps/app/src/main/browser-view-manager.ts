@@ -1617,6 +1617,8 @@ export class BrowserViewManager {
       // but the renderer's shortcut handler must not create browser tabs from web-panel views.
       const cmdShortcut = {
         viewId,
+        code: input.code,
+        repeat: input.isAutoRepeat,
         key: input.key,
         shift: Boolean(input.shift),
         alt: Boolean(input.alt),

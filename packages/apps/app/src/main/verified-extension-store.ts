@@ -30,9 +30,13 @@ function compareVersions(next: string, previous: string): number {
   return 0
 }
 
-async function downloadPackage(chromiumVersion: string, version?: string): Promise<Buffer | null> {
+async function downloadPackage(
+  extensionId: string,
+  chromiumVersion: string,
+  version?: string
+): Promise<Buffer | null> {
   const url = new URL(STORE_URL)
-  const request = new URLSearchParams({ id: ONE_PASSWORD_ID })
+  const request = new URLSearchParams({ id: extensionId })
   if (version) request.set('v', version)
   request.set('uc', '')
   url.search = new URLSearchParams({
@@ -69,39 +73,40 @@ async function downloadPackage(chromiumVersion: string, version?: string): Promi
   return Buffer.concat(chunks, size)
 }
 
-export function createOnePasswordStore(
+export function createVerifiedExtensionStore(
   extensions: ExtensionHost,
   extensionsPath: string,
-  chromiumVersion: string
+  chromiumVersion: string,
+  extensionId: string
 ) {
-  const directory = join(extensionsPath, ONE_PASSWORD_ID)
+  if (!/^[a-p]{32}$/.test(extensionId)) throw new Error('Invalid extension ID.')
+  const directory = join(extensionsPath, extensionId)
   const runtime = join(directory, 'runtime')
   const cachePath = join(directory, 'verified.crx')
   let loaded: LoadedPackage | undefined
-  const isLoaded = () =>
-    !!loaded && extensions.getExtension(ONE_PASSWORD_ID)?.path === loaded.contents
+  const isLoaded = () => !!loaded && extensions.getExtension(extensionId)?.path === loaded.contents
 
   async function loadPackage(candidate: LoadedPackage): Promise<void> {
     const extension = await extensions.loadExtension(candidate.contents)
-    if (extension.id !== ONE_PASSWORD_ID || extension.version !== candidate.version) {
+    if (extension.id !== extensionId || extension.version !== candidate.version) {
       extensions.removeExtension(extension.id)
-      throw new Error('Electron loaded an unexpected 1Password extension.')
+      throw new Error('Electron loaded an unexpected extension.')
     }
   }
 
   async function activate(crx: Buffer, save: boolean): Promise<void> {
-    const { archive, manifestKey } = verifyWebStoreCrx(crx, ONE_PASSWORD_ID)
+    const { archive, manifestKey } = verifyWebStoreCrx(crx, extensionId)
     const zip = new AdmZip(archive)
     const manifest: Record<string, unknown> | null = JSON.parse(zip.readAsText('manifest.json'))
     const version = manifest?.version
     if (manifest?.manifest_version !== 3 || typeof version !== 'string' || !VERSION.test(version)) {
-      throw new Error('The verified 1Password package has an invalid manifest.')
+      throw new Error('The verified extension package has an invalid manifest.')
     }
 
     const previous = loaded
     if (previous) {
       const order = compareVersions(version, previous.version)
-      if (order < 0) throw new Error('The Chrome Web Store returned an older 1Password version.')
+      if (order < 0) throw new Error('The Chrome Web Store returned an older extension version.')
       if (order === 0) return
     }
 
@@ -118,7 +123,7 @@ export function createOnePasswordStore(
       )
       if (save) await writeFile(stagedCrx, crx, { mode: 0o600, flag: 'wx' })
 
-      if (previous) extensions.removeExtension(ONE_PASSWORD_ID)
+      if (previous) extensions.removeExtension(extensionId)
       let candidateLoaded = false
       try {
         await loadPackage(candidate)
@@ -126,7 +131,7 @@ export function createOnePasswordStore(
         // Commit the signed archive only after Electron accepts the candidate.
         if (save) await rename(stagedCrx, cachePath)
       } catch (error) {
-        if (candidateLoaded) extensions.removeExtension(ONE_PASSWORD_ID)
+        if (candidateLoaded) extensions.removeExtension(extensionId)
         if (previous) {
           try {
             await loadPackage(previous)
@@ -134,7 +139,7 @@ export function createOnePasswordStore(
             loaded = undefined
             throw new AggregateError(
               [error, rollbackError],
-              '1Password could not reload. Restart to retry the saved package.'
+              'The extension could not reload. Restart to retry the saved package.'
             )
           }
         }
@@ -182,15 +187,23 @@ export function createOnePasswordStore(
       // The Web Store can unload the extension independently of this installer.
       // An absent extension needs a full download even if the version is current.
       if (!isLoaded()) loaded = undefined
-      const crx = await downloadPackage(chromiumVersion, loaded?.version)
+      const crx = await downloadPackage(extensionId, chromiumVersion, loaded?.version)
       if (crx) await activate(crx, true)
     },
 
     async remove(): Promise<void> {
       await rm(cachePath, { force: true })
-      if (isLoaded()) extensions.removeExtension(ONE_PASSWORD_ID)
+      if (isLoaded()) extensions.removeExtension(extensionId)
       loaded = undefined
       await rm(directory, { recursive: true, force: true })
     }
   }
+}
+
+export function createOnePasswordStore(
+  extensions: ExtensionHost,
+  extensionsPath: string,
+  chromiumVersion: string
+) {
+  return createVerifiedExtensionStore(extensions, extensionsPath, chromiumVersion, ONE_PASSWORD_ID)
 }

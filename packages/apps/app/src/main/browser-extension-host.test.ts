@@ -3,7 +3,7 @@ import type { BrowserWindow, Session } from 'electron'
 import { expect, it, vi } from 'vitest'
 import { registerBrowserHostIpc, type BrowserHostImpl } from './browser-host-ipc'
 import { BrowserViewManager, browserViewEvents } from './browser-view-manager'
-import { createOnePasswordHost } from './one-password-host'
+import { createBrowserExtensionHost } from './browser-extension-host'
 
 const fake = vi.hoisted(() => ({
   subscribe: vi.fn(),
@@ -131,13 +131,18 @@ it('opens 1Password on the local task view owned by the requesting window', asyn
     bounds: { x: 0, y: 0, width: 1, height: 1 }
   }
   const onePassword = {
-    status: vi.fn(() => ({ version: null })),
-    run: vi.fn(async () => ({ version: '8.12.48.25' }))
+    status: vi.fn(async () => ({
+      key: '1password' as const,
+      name: '1Password',
+      version: null,
+      managed: false
+    })),
+    run: vi.fn(async () => {})
   }
-  const impl = createOnePasswordHost({
+  const impl = createBrowserExtensionHost({
     views,
-    onePassword,
-    onOnePasswordStatus: (status) => browserViewEvents.emit('one-password-status', status)
+    extensions: new Map([['1password', onePassword]]),
+    changed: () => browserViewEvents.emit('extensions-changed', null)
   })
   registerBrowserHostIpc({
     impl: impl as BrowserHostImpl,
@@ -154,20 +159,25 @@ it('opens 1Password on the local task view owned by the requesting window', asyn
   const id = views.createView(taskOpts)!
   expect(fake.views[0].webContents).toHaveProperty('session', localSession)
   expect(views.getWebContentsId(id)).toBe(100)
-  expect(invoke(primaryEvent, 'onePassword.status', [])).toEqual({ version: null })
+  expect(await invoke(primaryEvent, 'extensions.catalog', [])).toMatchObject([
+    { key: '1password', version: null }
+  ])
+  expect(() =>
+    invoke(primaryEvent, 'extensions.run', ['unknown', 'install', null, { x: 0, y: 0 }])
+  ).toThrow(/unavailable/)
   const anchor = { x: 200, y: 40 }
-  const open = ['open', id, anchor]
-  expect(() => invoke(secondEvent, 'onePassword.run', open)).toThrow(/1Password/)
-  expect(() => invoke({ sender: primary, senderFrame: {} }, 'onePassword.run', open)).toThrow(
+  const open = ['1password', 'open', id, anchor]
+  expect(() => invoke(secondEvent, 'extensions.run', open)).toThrow(/extension/i)
+  expect(() => invoke({ sender: primary, senderFrame: {} }, 'extensions.run', open)).toThrow(
     'app frame'
   )
-  expect(() => invoke({ sender: fake.views[0].webContents }, 'onePassword.run', open)).toThrow(
+  expect(() => invoke({ sender: fake.views[0].webContents }, 'extensions.run', open)).toThrow(
     'app renderer'
   )
-  expect(() => invoke(primaryEvent, 'onePassword.run', ['unknown', id, anchor])).toThrow(
-    /1Password/
-  )
-  await invoke(primaryEvent, 'onePassword.run', open)
+  expect(() =>
+    invoke(primaryEvent, 'extensions.run', ['1password', 'unknown', id, anchor])
+  ).toThrow(/extension/i)
+  await invoke(primaryEvent, 'extensions.run', open)
   expect(onePassword.run).toHaveBeenCalledOnce()
   expect(onePassword.run).toHaveBeenCalledWith('open', win, fake.views[0].webContents, {
     x: 300,
@@ -178,18 +188,16 @@ it('opens 1Password on the local task view owned by the requesting window', asyn
     partition: 'browser-tabs-isolated',
     tabId: 'remote'
   })
-  expect(() => invoke(primaryEvent, 'onePassword.run', ['open', remote, anchor])).toThrow(
-    /1Password/
-  )
+  expect(() =>
+    invoke(primaryEvent, 'extensions.run', ['1password', 'open', remote, anchor])
+  ).toThrow(/extension/i)
   const extensionTab = views.createTabForExtension({ url: 'https://example.test/open-and-fill' })
   const opening = primary.send.mock.calls.at(-1)?.[2]
   expect(opening).toMatchObject({ type: 'new-tab-request', viewId: id, taskId: 'task' })
   views.createView({ ...taskOpts, tabId: opening.tabId, url: opening.url })
   await expect(extensionTab).resolves.toEqual([fake.views.at(-1)!.webContents, win])
-  await invoke(primaryEvent, 'onePassword.run', ['install', null, anchor])
+  await invoke(primaryEvent, 'extensions.run', ['1password', 'install', null, anchor])
   for (const window of [primary, second]) {
-    expect(window.send).toHaveBeenCalledWith('browser-host:event', 'one-password-status', {
-      version: '8.12.48.25'
-    })
+    expect(window.send).toHaveBeenCalledWith('browser-host:event', 'extensions-changed', null)
   }
 })

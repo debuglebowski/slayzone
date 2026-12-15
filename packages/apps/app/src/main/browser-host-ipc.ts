@@ -50,7 +50,7 @@ const VIEW_EVENTS = [
   'focused',
   'engaged',
   'create-task-from-link',
-  'one-password-status'
+  'extensions-changed'
 ] as const
 
 /** One of the app's own windows' renderer (task-windows registry) — not a panel web
@@ -91,8 +91,8 @@ export function registerBrowserHostIpc(deps: BrowserHostIpcDeps): void {
     if (typeof method !== 'string' || !ALLOWED.has(method)) {
       throw new Error(`browser host: unknown method ${String(method)}`)
     }
-    if (method.startsWith('onePassword.') && e.senderFrame !== e.sender.mainFrame) {
-      throw new Error('1Password commands require the main app frame.')
+    if (method.startsWith('extensions.') && e.senderFrame !== e.sender.mainFrame) {
+      throw new Error('Extension commands require the main app frame.')
     }
     const fn = deps.impl[method as BrowserHostMethod] as (
       sender: WebContents,

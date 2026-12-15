@@ -7,6 +7,8 @@ export interface HandlerEntry {
   keys: string
   /** Return false to decline handling (event propagates normally). */
   handler: () => boolean | void
+  /** Restrict a binding to the originating component before choosing the winner. */
+  accepts?: (event: KeyboardEvent) => boolean
   enabled: boolean
 }
 
@@ -38,6 +40,7 @@ export class ShortcutRegistry {
       if (!entry.enabled) continue
       if (!activeScopes.has(entry.scope)) continue
       if (!matchesShortcut(e, entry.keys)) continue
+      if (entry.accepts && !entry.accepts(e)) continue
       // Pick highest priority. Among equal priority, last-registered wins (>=).
       if (!best || SCOPE_PRIORITY[entry.scope] >= SCOPE_PRIORITY[best.scope]) {
         best = entry

@@ -18,7 +18,6 @@ interface BrowserToolbarProps {
   /** The browser items (`useBrowserMenuItems`): the pinned ones show here. */
   items: BrowserMenuItem[]
   lockDisabled: boolean
-  trailing?: React.ReactNode
 }
 
 export function BrowserToolbar({
@@ -34,8 +33,7 @@ export function BrowserToolbar({
   closeFindMode,
   findResult,
   items,
-  lockDisabled,
-  trailing
+  lockDisabled
 }: BrowserToolbarProps) {
   return (
     <div className="shrink-0 p-2 border-b flex items-center gap-1 relative">
@@ -142,14 +140,11 @@ export function BrowserToolbar({
           <BrowserToolbarItems
             items={items}
             trailing={
-              <>
-                {trailing}
-                <BrowserLockToggle
-                  activeTab={activeTab}
-                  disabled={lockDisabled}
-                  onToggle={toggleActiveLock}
-                />
-              </>
+              <BrowserLockToggle
+                activeTab={activeTab}
+                disabled={lockDisabled}
+                onToggle={toggleActiveLock}
+              />
             }
           />
         </div>

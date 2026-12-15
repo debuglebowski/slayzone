@@ -132,16 +132,26 @@ export function useBrowserFind({
 
   // Find shortcuts via scope-aware registry. Routes from both DOM focus
   // ([data-browser-panel] focusin) and WCV focus (browser-view:shortcut IPC).
-  useShortcutAction('browser-find', () => {
-    if (findMode) {
-      focusFindInput(true)
-    } else {
-      openFindMode()
-    }
+  useShortcutAction(
+    'browser-find',
+    () => {
+      if (findMode) {
+        focusFindInput(true)
+      } else {
+        openFindMode()
+      }
+    },
+    { targetRef: containerRef }
+  )
+  useShortcutAction('browser-find-next', () => findNext(true), {
+    enabled: findMode,
+    targetRef: containerRef
   })
-  useShortcutAction('browser-find-next', () => findNext(true), { enabled: findMode })
-  useShortcutAction('browser-find-prev', () => findNext(false), { enabled: findMode })
-  useShortcutAction('browser-escape', closeFindMode, { enabled: findMode })
+  useShortcutAction('browser-find-prev', () => findNext(false), {
+    enabled: findMode,
+    targetRef: containerRef
+  })
+  useShortcutAction('browser-escape', closeFindMode, { enabled: findMode, targetRef: containerRef })
 
   return {
     findMode,

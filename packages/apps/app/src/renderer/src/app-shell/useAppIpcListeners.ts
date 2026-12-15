@@ -147,6 +147,11 @@ export function useAppIpcListeners(deps: AppIpcListenersDeps): void {
   useBrowserEngagementForwarder()
 
   useBrowserHostEvent('shortcut', (payload) => {
+    // A view's keyboard events belong to the window and panel that host
+    // it. Start at its placeholder and bubble through the app shortcut system.
+    const source = document.querySelector(`[data-view-id="${CSS.escape(payload.viewId)}"]`)
+    if (!source && payload.kind === 'browser-tab') return
+    const target = payload.kind === 'browser-tab' && source ? source : document
     // WebContentsView is a separate web contents — focusin never fires in
     // renderer when it has focus. Set browser scope before dispatching so
     // the shortcut registry sees the correct active scopes.
@@ -155,14 +160,8 @@ export function useAppIpcListeners(deps: AppIpcListenersDeps): void {
     if (payload.kind !== 'web-panel') {
       scopeTracker.setComponentScope('browser', payload.viewId)
     }
-    // Dispatch on document (not window) so react-hotkeys-hook sees it —
-    // it listens on document. Events on document also bubble to window,
-    // so raw window.addEventListener handlers still work.
-    // react-hotkeys-hook tracks pressed keys by e.code via keydown events.
-    // Emit modifier keydowns first so the pressed-key set is correct, then
-    // emit the actual key. Include code on all events.
     const key = payload.key
-    const code = key.length === 1 ? `Key${key.toUpperCase()}` : key
+    const code = payload.code || (key.length === 1 ? `Key${key.toUpperCase()}` : key)
     const mods = {
       shiftKey: payload.shift,
       metaKey: payload.meta,
@@ -195,7 +194,16 @@ export function useAppIpcListeners(deps: AppIpcListenersDeps): void {
       document.dispatchEvent(
         new KeyboardEvent('keydown', { key: 'Alt', code: 'AltLeft', ...mods, bubbles: true })
       )
-    document.dispatchEvent(new KeyboardEvent('keydown', { key, code, ...mods, bubbles: true }))
+    target.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key,
+        code,
+        ...mods,
+        repeat: payload.repeat,
+        bubbles: true,
+        cancelable: true
+      })
+    )
   })
 
   // When a WebContentsView gains focus, dispatch a synthetic focusin on the

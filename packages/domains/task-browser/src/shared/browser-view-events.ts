@@ -20,6 +20,8 @@ export interface BrowserCreateTaskFromLinkIntent {
  *  it). `kind` distinguishes browser tabs from web panels (scope routing). */
 export interface BrowserShortcutPayload {
   viewId: string
+  code?: string
+  repeat?: boolean
   key: string
   shift: boolean
   alt: boolean

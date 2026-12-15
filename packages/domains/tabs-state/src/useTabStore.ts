@@ -256,6 +256,7 @@ export interface TabState {
   // Ids of the browser panel's ⋯ items also shown on its toolbar, in toolbar order
   // (`DEFAULT_BROWSER_TOOLBAR_PINS` until changed). One list for every browser panel.
   browserToolbarPins: string[]
+  browserExtensionPinsOffered: string[]
   // Ids of the agent panel's ⋯ items also shown on its header, in header order
   // (`DEFAULT_AGENT_HEADER_PINS` until changed). One list for every agent panel.
   agentHeaderPins: string[]
@@ -343,6 +344,7 @@ export interface TabState {
   /** Move a pinned entry to where `overId` is (footer drag and drop). */
   moveSidebarFooterPin: (id: string, overId: string) => void
   /** Show the browser ⋯ item `id` on the toolbar (at the end), or stop showing it. */
+  offerBrowserExtensionPins: (ids: string[]) => void
   toggleBrowserToolbarPin: (id: string) => void
   /** Drop the pinned browser item `id` where `overId` is on the toolbar. */
   moveBrowserToolbarPin: (id: string, overId: string) => void
@@ -479,6 +481,7 @@ export interface TabState {
     sidebarFooterPins?: unknown
     sidebarFooterPinsOffered?: unknown
     browserToolbarPins?: unknown
+    browserExtensionPinsOffered?: unknown
     agentHeaderPins?: unknown
     // Spaces, or — saved by an older release — lenses and `tree*` display settings:
     // read by `loadSpaces`, which validates every value.
@@ -577,6 +580,7 @@ export const useTabStore = create<TabState>()(
     sidebarFooterPins: [...DEFAULT_SIDEBAR_FOOTER_PINS],
     sidebarFooterPinsOffered: [...DEFAULT_SIDEBAR_FOOTER_PINS],
     browserToolbarPins: [...DEFAULT_BROWSER_TOOLBAR_PINS],
+    browserExtensionPinsOffered: [],
     agentHeaderPins: [...DEFAULT_AGENT_HEADER_PINS],
     spaces: defaultSpaces(),
     activeSpaceId: TODAY_SPACE_ID,
@@ -651,6 +655,20 @@ export const useTabStore = create<TabState>()(
         return next ? { sidebarFooterPins: next } : {}
       }),
 
+    // Offer each installed action once, alongside the URL. Keep the user's
+    // order and unpins across restarts, updates and reinstalls.
+    offerBrowserExtensionPins: (ids) =>
+      set((s) => {
+        const fresh = ids.filter((id) => !s.browserExtensionPinsOffered.includes(id))
+        if (!fresh.length) return s
+        const pins = [...s.browserToolbarPins]
+        const url = pins.indexOf('url')
+        pins.splice(url < 0 ? pins.length : url + 1, 0, ...fresh.filter((id) => !pins.includes(id)))
+        return {
+          browserToolbarPins: pins,
+          browserExtensionPinsOffered: [...s.browserExtensionPinsOffered, ...fresh]
+        }
+      }),
     toggleBrowserToolbarPin: (id) =>
       set((s) => ({ browserToolbarPins: togglePin(s.browserToolbarPins, id) })),
 
@@ -1091,6 +1109,7 @@ export const useTabStore = create<TabState>()(
         sidebarAutoHide: !!state.sidebarAutoHide,
         ...footerPinsOf(state.sidebarFooterPins, state.sidebarFooterPinsOffered),
         browserToolbarPins: parsePins(state.browserToolbarPins, DEFAULT_BROWSER_TOOLBAR_PINS),
+        browserExtensionPinsOffered: parsePins(state.browserExtensionPinsOffered, []),
         agentHeaderPins: parsePins(state.agentHeaderPins, DEFAULT_AGENT_HEADER_PINS),
         spaces,
         activeSpaceId,
@@ -1439,6 +1458,7 @@ export function persistedViewState(state: TabState) {
     sidebarFooterPins: state.sidebarFooterPins,
     sidebarFooterPinsOffered: state.sidebarFooterPinsOffered,
     browserToolbarPins: state.browserToolbarPins,
+    browserExtensionPinsOffered: state.browserExtensionPinsOffered,
     agentHeaderPins: state.agentHeaderPins,
     treeOpenProjects: state.treeOpenProjects,
     taskSectionsCollapsed: state.taskSectionsCollapsed,

@@ -36,3 +36,23 @@ describe('useShortcutAction (static id)', () => {
     expect(handler).not.toHaveBeenCalled()
   })
 })
+
+it('routes a shared binding to its originating panel even when another panel mounted last', () => {
+  const first = document.createElement('div')
+  const second = document.createElement('div')
+  const input = first.appendChild(document.createElement('input'))
+  const left = vi.fn()
+  const right = vi.fn()
+  renderHook(() => useShortcutAction('browser-find', left, { targetRef: { current: first } }))
+  renderHook(() => useShortcutAction('browser-find', right, { targetRef: { current: second } }))
+  input.addEventListener('keydown', (event) => registry.dispatch(event, new Set(['browser'])))
+  input.dispatchEvent(
+    new KeyboardEvent('keydown', {
+      key: 'f',
+      metaKey: detectPlatform() === 'mac',
+      ctrlKey: detectPlatform() !== 'mac'
+    })
+  )
+  expect(left).toHaveBeenCalledOnce()
+  expect(right).not.toHaveBeenCalled()
+})

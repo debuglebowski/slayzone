@@ -13,27 +13,27 @@ import { callBrowserHost, getBrowserHost, useBrowserHostEvent } from './browser-
 import { BrowserRelayHostContext, useBrowserRelayHost } from './useBrowserRelayHost'
 import { browserViewKeeper } from './browser-view-keeper'
 import { useTrack } from '@slayzone/telemetry/client'
-import { KeyRound } from 'lucide-react'
+import { KeyRound, Mail } from 'lucide-react'
 import { useHubIsLocal } from './useHubIsLocal'
-import { useBrowserOnePassword } from './useBrowserOnePassword'
+import { extensionPin, useBrowserExtensionCatalog } from './useBrowserExtensionCatalog'
 import {
   cn,
-  IconButton,
-  isPrimaryModifier,
+  matchesShortcut,
+  useShortcutStore,
   useShortcutAction,
   useShortcutDisplay
 } from '@slayzone/ui'
 import { useAppearance } from '@slayzone/ui'
 import { type BrowserTabPlaceholderHandle, type BrowserTabView } from './BrowserTabPlaceholder'
 import type { BrowserViewState } from './useBrowserView'
-import type { BrowserTab, BrowserTabsState } from '../shared'
+import type { BrowserTab, BrowserTabsState, BrowserExtensionKey } from '../shared'
 import { MultiDeviceGrid } from './MultiDeviceGrid'
 import { EXTENSIONS_MANAGER_ENABLED } from './BrowserPanel.constants'
 import { generateTabId, normalizeUrl } from './BrowserPanel.utils'
 import type { BrowserPanelHandle, BrowserPanelProps } from './BrowserPanel.types'
 import { BrowserTabBar } from './BrowserTabBar'
 import { BrowserToolbar } from './BrowserToolbar'
-import { focusAddressBar, useBrowserMenuItems } from './browser-menu'
+import { focusAddressBar, useBrowserMenuItems, type BrowserMenuItem } from './browser-menu'
 import { rememberSiteZoom, sameZoomSite, siteZoom } from './site-zoom'
 import { BrowserMultiDeviceToolbar } from './BrowserMultiDeviceToolbar'
 import { BrowserViewport } from './BrowserViewport'
@@ -76,15 +76,13 @@ export const BrowserPanel = forwardRef<BrowserPanelHandle, BrowserPanelProps>(fu
 ) {
   const hasBrowserHost = getBrowserHost() !== null
   const localHub = useHubIsLocal()
-  const onePassword = useBrowserOnePassword()
+  const catalog = useBrowserExtensionCatalog()
   const relayHost = useBrowserRelayHost(taskId, primaryInstance)
   const [ownerKey] = useState(() => Symbol('browser-panel'))
   const { browserDefaultUrl, browserDefaultZoom, browserDeviceDefaults } = useAppearance()
   const elementPickerShortcut = useShortcutDisplay('browser-element-picker')
   const { track } = useTrack()
   const urlInputRef = useRef<HTMLInputElement>(null)
-  const [inputUrl, setInputUrl] = useState('')
-  const [isFocused, setIsFocused] = useState(false)
   const [devToolsOpen, setDevToolsOpen] = useState(false)
   const [captureShortcuts, setCaptureShortcuts] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -175,6 +173,14 @@ export const BrowserPanel = forwardRef<BrowserPanelHandle, BrowserPanelProps>(fu
   const webviewReady = activeViewState.domReady
 
   const activeTab = tabs.tabs.find((t) => t.id === tabs.activeTabId) || null
+
+  // Reset an editable draft before painting a different page or tab.
+  const [inputUrl, setInputUrl] = useState(activeTab?.url ?? '')
+  const [draftSource, setDraftSource] = useState({ id: activeTab?.id, url: activeTab?.url })
+  if (draftSource.id !== activeTab?.id || draftSource.url !== activeTab?.url) {
+    setDraftSource({ id: activeTab?.id, url: activeTab?.url })
+    setInputUrl(activeTab?.url ?? '')
+  }
 
   const updateActiveTab = useCallback(
     (patch: Partial<BrowserTab>) => {
@@ -303,11 +309,6 @@ export const BrowserPanel = forwardRef<BrowserPanelHandle, BrowserPanelProps>(fu
     callBrowserHost('view.setKeyboardPassthrough', activeViewId, captureShortcuts)
   }, [activeViewId, captureShortcuts])
 
-  // Update URL bar when active tab changes
-  useEffect(() => {
-    setInputUrl(activeTab?.url || '')
-  }, [activeTab?.id, activeTab?.url])
-
   // Each tab's view visibility (incl. on tab switch) has exactly one writer:
   // useBrowserViewBounds, from its `visible` prop (active tab, extensions manager
   // closed) plus loading/error/resize/overlay. A second writer here would show a
@@ -418,53 +419,50 @@ export const BrowserPanel = forwardRef<BrowserPanelHandle, BrowserPanelProps>(fu
 
   // Forward Cmd+Arrow to webpage via scope-aware shortcut system.
   // Only fires when browser scope is active (panel or WebContentsView focused).
-  useShortcutAction('browser-scroll-top', () => {
-    if (!activeViewId) return false // decline — let event propagate
-    callBrowserHost('view.sendInputEvent', activeViewId, {
-      type: 'keyDown',
-      keyCode: 'Up',
-      modifiers: ['meta']
-    })
-    return undefined
-  })
-  useShortcutAction('browser-scroll-bottom', () => {
-    if (!activeViewId) return false
-    callBrowserHost('view.sendInputEvent', activeViewId, {
-      type: 'keyDown',
-      keyCode: 'Down',
-      modifiers: ['meta']
-    })
-    return undefined
-  })
+  useShortcutAction(
+    'browser-scroll-top',
+    () => {
+      if (!activeViewId) return false // decline — let event propagate
+      callBrowserHost('view.sendInputEvent', activeViewId, {
+        type: 'keyDown',
+        keyCode: 'Up',
+        modifiers: ['meta']
+      })
+      return undefined
+    },
+    { targetRef: containerRef }
+  )
+  useShortcutAction(
+    'browser-scroll-bottom',
+    () => {
+      if (!activeViewId) return false
+      callBrowserHost('view.sendInputEvent', activeViewId, {
+        type: 'keyDown',
+        keyCode: 'Down',
+        modifiers: ['meta']
+      })
+      return undefined
+    },
+    { targetRef: containerRef }
+  )
 
-  // Keyboard shortcuts when focused
-  useEffect(() => {
-    const container = containerRef.current
-    if (!container) return
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (!isFocused || !captureShortcuts) return
-      if (isPrimaryModifier(e) && e.key === 't') {
-        e.preventDefault()
-        createNewTab()
-      }
-      if (isPrimaryModifier(e) && e.key === 'w') {
-        e.preventDefault()
-        if (tabs.activeTabId) closeTab(tabs.activeTabId)
-      }
-      if (e.ctrlKey && e.key === 'Tab' && !e.shiftKey) {
-        e.preventDefault()
-        switchToNextTab()
-      }
-      if (e.ctrlKey && e.key === 'Tab' && e.shiftKey) {
-        e.preventDefault()
-        switchToPrevTab()
-      }
-    }
-
-    container.addEventListener('keydown', handleKeyDown)
-    return () => container.removeEventListener('keydown', handleKeyDown)
-  }, [isFocused, captureShortcuts, tabs, createNewTab, closeTab, switchToNextTab, switchToPrevTab])
+  // With page passthrough on, keep tab controls working in the panel's own
+  // chrome. A handled key must not also run the enclosing task's command.
+  const handleToolbarShortcut = (event: React.KeyboardEvent) => {
+    if (!captureShortcuts || event.defaultPrevented) return
+    const { getKeys, isRecording } = useShortcutStore.getState()
+    if (isRecording) return
+    const matches = (id: string) => matchesShortcut(event.nativeEvent, getKeys(id))
+    if (matches('browser-new-tab')) {
+      createNewTab()
+      requestAnimationFrame(() => focusAddressBar(urlInputRef))
+    } else if (matches('close-tab') && tabs.activeTabId) closeTab(tabs.activeTabId)
+    else if (matches('next-tab')) switchToNextTab()
+    else if (matches('prev-tab')) switchToPrevTab()
+    else return
+    event.preventDefault()
+    event.stopPropagation()
+  }
 
   const handleNavigate = () => {
     if (extensionsManagerOpen || !inputUrl.trim()) return
@@ -487,13 +485,6 @@ export const BrowserPanel = forwardRef<BrowserPanelHandle, BrowserPanelProps>(fu
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter') handleNavigate()
-  }
-
-  const handleFocus = () => setIsFocused(true)
-  const handleBlur = (e: React.FocusEvent) => {
-    if (!containerRef.current?.contains(e.relatedTarget as Node)) {
-      setIsFocused(false)
-    }
   }
 
   const toggleDevTools = useCallback(() => {
@@ -544,7 +535,7 @@ export const BrowserPanel = forwardRef<BrowserPanelHandle, BrowserPanelProps>(fu
     [handlePickElement, activeActions, findMode, closeFindMode, activeViewId, createNewTab]
   )
 
-  const menuItems = useBrowserMenuItems({
+  const baseItems = useBrowserMenuItems({
     canGoBack,
     canGoForward,
     isLoading,
@@ -581,6 +572,31 @@ export const BrowserPanel = forwardRef<BrowserPanelHandle, BrowserPanelProps>(fu
     setZoomPct
   })
 
+  const menuItems = [...baseItems]
+  const passwordKeys = useShortcutDisplay('browser-open-1password')
+  const mailKeys = useShortcutDisplay('browser-open-superhuman')
+  if (localHub && !activeTab?.isolated && !multiDeviceMode && !extensionsManagerOpen) {
+    for (const entry of catalog.entries) {
+      if (!entry.version) continue
+      const shortcut = entry.key === '1password' ? passwordKeys : mailKeys
+      menuItems.push({
+        id: extensionPin(entry.key),
+        section: 'extensions',
+        label: entry.name,
+        icon: entry.key === '1password' ? KeyRound : Mail,
+        image: entry.icon,
+        ariaLabel: 'Open ' + entry.name,
+        shortcut,
+        tooltip: shortcut ? entry.name + ' · ' + shortcut : entry.name,
+        disabled: !!catalog.busy || !activeViewId || activeLocked,
+        onActivate: (anchor) => void catalog.run(entry.key, 'open', activeViewId, anchor)
+      })
+    }
+  }
+
+  useExtensionShortcut('1password', menuItems, containerRef)
+  useExtensionShortcut('superhuman', menuItems, containerRef)
+
   if (!hasBrowserHost) {
     return (
       <div
@@ -607,8 +623,7 @@ export const BrowserPanel = forwardRef<BrowserPanelHandle, BrowserPanelProps>(fu
           className
         )}
         tabIndex={-1}
-        onFocus={handleFocus}
-        onBlur={handleBlur}
+        onKeyDown={handleToolbarShortcut}
         // Working in the panel's own chrome makes this client the one `slay browser`
         // reaches (input inside a web view arrives as the host's `engaged`).
         onPointerDownCapture={relayHost.noteUse}
@@ -640,24 +655,6 @@ export const BrowserPanel = forwardRef<BrowserPanelHandle, BrowserPanelProps>(fu
           findResult={findResult}
           items={menuItems}
           lockDisabled={extensionsManagerOpen}
-          trailing={
-            localHub &&
-            !activeTab?.isolated &&
-            !multiDeviceMode &&
-            !extensionsManagerOpen &&
-            onePassword.status?.version ? (
-              <IconButton
-                title="Open 1Password"
-                aria-label="Open 1Password"
-                variant="ghost"
-                size="icon-sm"
-                disabled={onePassword.busy || !activeViewId}
-                onClick={(event) => onePassword.run('open', activeViewId, event.currentTarget)}
-              >
-                <KeyRound className="size-4" />
-              </IconButton>
-            ) : null
-          }
         />
 
         {pickError && !multiDeviceMode && !extensionsManagerOpen && (
@@ -734,3 +731,25 @@ export const BrowserPanel = forwardRef<BrowserPanelHandle, BrowserPanelProps>(fu
     </BrowserRelayHostContext.Provider>
   )
 })
+
+function useExtensionShortcut(
+  key: BrowserExtensionKey,
+  items: BrowserMenuItem[],
+  targetRef: React.RefObject<HTMLDivElement | null>
+) {
+  const item = items.find((item) => item.id === extensionPin(key))
+  useShortcutAction(
+    'browser-open-' + key,
+    () => {
+      if (!item?.onActivate || item.disabled) return false
+      const container = targetRef.current
+      const target =
+        container?.querySelector(`[data-browser-toolbar-pin="${item.id}"] button`) ??
+        container?.querySelector('[aria-label="Panel menu"]')
+      const bounds = target?.getBoundingClientRect()
+      item.onActivate({ x: bounds?.right ?? 0, y: bounds?.bottom ?? 0 })
+      return true
+    },
+    { targetRef, enabled: !!item && !item.disabled, ignoreRepeat: true }
+  )
+}

@@ -56,8 +56,8 @@ import type { TaskUrlEntry } from './BrowserPanel.types'
 import type { BrowserTabPlaceholderHandle } from './BrowserTabPlaceholder'
 import { EXTENSIONS_MANAGER_ENABLED } from './BrowserPanel.constants'
 
-/** The ⋯ menu's groups, in order: getting around, how the page looks, page tools. */
-const SECTIONS = ['navigate', 'view', 'tools'] as const
+/** The ⋯ menu's groups, in order: navigation, appearance, page tools and extensions. */
+const SECTIONS = ['navigate', 'view', 'tools', 'extensions'] as const
 export type BrowserMenuSection = (typeof SECTIONS)[number]
 
 /**
@@ -72,6 +72,9 @@ export interface BrowserMenuItem {
   section: BrowserMenuSection
   label: string
   icon: ComponentType<{ className?: string }>
+  /** Optional packaged PNG. The component icon is the fallback. */
+  image?: string
+  onActivate?: (anchor: { x: number; y: number }) => void
   /** Default true. */
   pinnable?: boolean
   onSelect?: () => void
@@ -172,10 +175,17 @@ function BrowserMenuRow({ item }: { item: BrowserMenuItem }): ReactNode {
       disabled={item.disabled}
       onSelect={(e) => {
         if (item.keepOpen) e.preventDefault()
-        item.onSelect?.()
+        if (item.onActivate) {
+          const { right, bottom } = (e.currentTarget as HTMLElement).getBoundingClientRect()
+          requestAnimationFrame(() => item.onActivate?.({ x: right, y: bottom }))
+        } else item.onSelect?.()
       }}
     >
-      <Icon className="size-4" />
+      {item.image ? (
+        <img src={item.image} alt="" className="size-4 object-contain" />
+      ) : (
+        <Icon className="size-4" />
+      )}
       <span>{item.label}</span>
       {item.checked ? (
         <Check className="col-start-3 size-4" />
@@ -278,9 +288,18 @@ function ToolbarButton({ item }: { item: BrowserMenuItem }): React.JSX.Element {
             disabled={item.disabled}
             aria-pressed={item.checked === undefined ? undefined : item.checked}
             className={cn(item.checked && item.activeClassName)}
-            onClick={() => item.onSelect?.()}
+            onClick={(event) => {
+              if (item.onActivate) {
+                const { right, bottom } = event.currentTarget.getBoundingClientRect()
+                item.onActivate({ x: right, y: bottom })
+              } else item.onSelect?.()
+            }}
           >
-            <Icon className="size-4" />
+            {item.image ? (
+              <img src={item.image} alt="" className="size-4 object-contain" />
+            ) : (
+              <Icon className="size-4" />
+            )}
           </IconButton>
         </span>
       </TooltipTrigger>
