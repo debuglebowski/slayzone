@@ -47,8 +47,6 @@ interface SessionInfoLite {
   chatMode?: string | null
   chatModel?: string | null
   chatEffort?: string | null
-  /** The effort the CLI runs when none is chosen (Codex reports it at thread start). */
-  cliEffort?: string | null
   chatCollaboration?: string | null
 }
 
@@ -97,7 +95,9 @@ function apply(
 export function useChatSettings(
   target: ChatTarget,
   livePermissionMode: string | null,
-  onError: (message: string) => void
+  onError: (message: string) => void,
+  /** The effort the CLI runs when none is chosen (`state.cliEffort`); null: not reported. */
+  cliEffort: string | null = null
 ): ChatSettings {
   const trpc = useTRPC()
   const client = useTRPCClient()
@@ -136,8 +136,8 @@ export function useChatSettings(
     effort:
       live?.chatEffort ??
       (storedEffort.data as string | null | undefined) ??
-      // Nothing chosen: the effort the CLI itself runs, when it said (Codex config.toml).
-      (storedEffort.isSuccess ? (live?.cliEffort ?? DEFAULT_CHAT_EFFORT) : null),
+      // Nothing chosen: the effort the CLI itself runs, once it said (its settings / config.toml).
+      (storedEffort.isSuccess ? (cliEffort ?? DEFAULT_CHAT_EFFORT) : null),
     collaboration:
       live?.chatCollaboration ??
       (storedCollaboration.data as string | undefined) ??

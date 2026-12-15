@@ -811,6 +811,53 @@ describe('ClaudeSessionDriver — initialize (command descriptions + argument hi
     expect(c.emitted).toEqual([])
   })
 
+  test('after initialize, the effort the CLI runs (get_settings applied.effort) becomes a live cli-effort', async () => {
+    const { driver, emitted, initRequests, written } = setup()
+    const asked = () =>
+      (written as Array<{ request?: { subtype?: string }; request_id?: string }>).filter(
+        (m) => m.request?.subtype === 'get_settings'
+      )
+    expect(asked(), 'not before the CLI answered initialize').toEqual([])
+    driver.handleLine(initReply(initRequests[0].request_id, {}))
+    await new Promise((r) => setTimeout(r, 0))
+    expect(asked()).toHaveLength(1)
+    driver.handleLine(
+      initReply(asked()[0].request_id!, {
+        // Settings sources carry env values: only `applied.effort` is read.
+        effective: { effortLevel: 'xhigh', env: { SECRET: 'x' } },
+        applied: { model: 'claude-sonnet-5-5', effort: 'xhigh' }
+      })
+    )
+    await new Promise((r) => setTimeout(r, 0))
+    expect(emitted).toEqual([{ kind: 'cli-effort', effort: 'xhigh' }])
+  })
+
+  test('a get_settings error or no applied effort: no cli-effort', async () => {
+    const a = setup()
+    a.driver.handleLine(initReply(a.initRequests[0].request_id, {}))
+    await new Promise((r) => setTimeout(r, 0))
+    const req = (a.written as Array<{ request?: { subtype?: string }; request_id: string }>).find(
+      (m) => m.request?.subtype === 'get_settings'
+    )!
+    a.driver.handleLine(
+      JSON.stringify({
+        type: 'control_response',
+        response: { subtype: 'error', request_id: req.request_id, error: 'Unsupported' }
+      })
+    )
+    await new Promise((r) => setTimeout(r, 0))
+    expect(a.emitted).toEqual([])
+    const b = setup()
+    b.driver.handleLine(initReply(b.initRequests[0].request_id, {}))
+    await new Promise((r) => setTimeout(r, 0))
+    const reqB = (b.written as Array<{ request?: { subtype?: string }; request_id: string }>).find(
+      (m) => m.request?.subtype === 'get_settings'
+    )!
+    b.driver.handleLine(initReply(reqB.request_id, { applied: { model: 'x' } }))
+    await new Promise((r) => setTimeout(r, 0))
+    expect(b.emitted).toEqual([])
+  })
+
   test('a failing initialize write does not fail start', async () => {
     const driver = claudeChatBackend.createDriver()
     const started = driver.start({

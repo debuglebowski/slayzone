@@ -121,7 +121,8 @@ export interface ChatComposerProps {
   models: ChatModelsView
   handleModelChange: ModelApi['handleModelChange']
   modelChanging: ModelApi['modelChanging']
-  chatEffort: EffortApi['chatEffort']
+  /** The effort that runs: the chosen one, else the CLI's own (ChatPanel). */
+  chatEffort: string
   handleEffortChange: EffortApi['handleEffortChange']
   effortChanging: EffortApi['effortChanging']
   chatCollaboration: CollaborationApi['chatCollaboration']

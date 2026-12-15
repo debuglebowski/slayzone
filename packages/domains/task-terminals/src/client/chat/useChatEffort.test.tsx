@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
-// Pins what the effort pill shows: the session's effort > the saved one > the
-// effort the CLI itself runs (Codex reports it at thread start) > the fallback;
-// and that it re-reads when the model changes (a switch may step the effort down)
-// and when a session starts (the CLI's own effort arrives with it).
+// Pins the chosen effort the pill shows: the session's > the saved one; null when
+// none is chosen (the panel then shows the CLI's own, `state.cliEffort`); and that
+// it re-reads when the model changes (a Codex switch may step the effort down).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, renderHook } from '@testing-library/react'
 
@@ -40,8 +39,7 @@ const base: Props = {
   tabId: 'tab1',
   cwd: '/repo',
   settingsGeneration: 0,
-  chatModel: 'gpt-6.2-sol',
-  sessionKey: null
+  chatModel: 'gpt-6.2-sol'
 }
 
 const flush = () =>
@@ -65,22 +63,15 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('useChatEffort', () => {
-  it('nothing chosen: shows the effort the CLI runs (Codex config.toml), not a made-up Medium', async () => {
-    m.getInfo.mockResolvedValue({ chatEffort: null, cliEffort: 'xhigh' })
-    m.getEffort.mockResolvedValue(null)
-    const hook = await setup()
-    expect(hook.result.current.chatEffort).toBe('xhigh')
-  })
-
-  it('nothing chosen and nothing reported: the fallback', async () => {
+  it('nothing chosen: null, never a made-up Medium', async () => {
     m.getInfo.mockResolvedValue({ chatEffort: null })
     m.getEffort.mockResolvedValue(null)
     const hook = await setup()
-    expect(hook.result.current.chatEffort).toBe('medium')
+    expect(hook.result.current.chatEffort).toBeNull()
   })
 
-  it('a saved effort wins over the CLI’s own', async () => {
-    m.getInfo.mockResolvedValue({ chatEffort: null, cliEffort: 'xhigh' })
+  it('a saved effort when the session has none', async () => {
+    m.getInfo.mockResolvedValue({ chatEffort: null })
     m.getEffort.mockResolvedValue('low')
     const hook = await setup()
     expect(hook.result.current.chatEffort).toBe('low')
@@ -94,16 +85,5 @@ describe('useChatEffort', () => {
     hook.rerender({ ...base, chatModel: 'gpt-6-luna' })
     await flush()
     expect(hook.result.current.chatEffort).toBe('max')
-  })
-
-  it('re-reads when a session starts (the CLI reports its own effort then)', async () => {
-    m.getInfo.mockResolvedValue({ chatEffort: null })
-    m.getEffort.mockResolvedValue(null)
-    const hook = await setup()
-    expect(hook.result.current.chatEffort).toBe('medium')
-    m.getInfo.mockResolvedValue({ chatEffort: null, cliEffort: 'xhigh' })
-    hook.rerender({ ...base, sessionKey: 'thread-1' })
-    await flush()
-    expect(hook.result.current.chatEffort).toBe('xhigh')
   })
 })

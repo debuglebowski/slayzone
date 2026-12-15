@@ -683,9 +683,22 @@ describe('ChatSession: controls', () => {
     expect(screen.queryByLabelText(/^Effort:/)).toBeNull()
   })
 
+  it('Claude, no effort chosen: the chip shows the effort Claude runs (its settings), not Medium', async () => {
+    const hub = fakeHub({ tabId: TAB, taskId: TASK, session: { taskId: TASK, cwd: '/w' } })
+    hub.on('chat.getReplay', () => ({
+      events: [],
+      live: { afterSeq: -1, liveSeq: 0, events: [{ kind: 'cli-effort', effort: 'xhigh' }] }
+    }))
+    await open(hub, 'claude-chat')
+    expect(await screen.findByLabelText('Effort: Extra-high')).toBeOnTheScreen()
+  })
+
   it('Codex, no effort chosen: the chip shows the effort Codex runs (its config), not Medium', async () => {
     const hub = fakeHub({ tabId: TAB, taskId: TASK, session: { taskId: TASK, cwd: '/w' } })
-    hub.on('chat.getInfo', () => ({ taskId: TASK, cwd: '/w', cliEffort: 'ultra' }))
+    hub.on('chat.getReplay', () => ({
+      events: [],
+      live: { afterSeq: -1, liveSeq: 0, events: [{ kind: 'cli-effort', effort: 'ultra' }] }
+    }))
     hub.on('chat.getModels', () => CODEX_LISTED)
     hub.on('chat.getModel', () => 'gpt-6-luna')
     await open(hub, 'codex-chat')

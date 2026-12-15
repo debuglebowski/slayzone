@@ -225,12 +225,32 @@ export class ClaudeSessionDriver implements ChatSessionDriver {
         const commands = initializeCommands(data)
         if (commands && commands.length > 0)
           this.ctx?.emit({ kind: 'cli-command-details', commands })
+        this.readCliEffort()
       },
       () => {
         /* no reply, an error reply, or the session ended: names only */
       }
     )
     return written.catch(() => undefined)
+  }
+
+  /**
+   * The effort the CLI runs when SlayZone sends none (`get_settings` →
+   * `applied.effort`: `--effort`, else settings.json `effortLevel`, else the
+   * model's default), as a live `cli-effort`. Only that field is read: the
+   * reply's setting sources carry env values. An older CLI refuses: nothing.
+   */
+  private readCliEffort(): void {
+    this.issueControl({ subtype: 'get_settings' }, INITIALIZE_TIMEOUT_MS).response.then(
+      (data) => {
+        const effort = (data as { response?: { applied?: { effort?: unknown } } } | null)?.response
+          ?.applied?.effort
+        if (typeof effort === 'string' && effort) this.ctx?.emit({ kind: 'cli-effort', effort })
+      },
+      () => {
+        /* unsupported, no reply, or the session ended: the pill keeps its fallback */
+      }
+    )
   }
 
   handleLine(line: string): void {

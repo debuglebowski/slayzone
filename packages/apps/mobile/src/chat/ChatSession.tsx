@@ -175,7 +175,7 @@ function ChatView({
   const storageMessage = storage.status ? chatAvailabilityMessage(storage.status) : null
   const storageError = session.loadError ?? storage.error
   const { state } = session
-  const settings = useChatSettings(target, state.permissionMode, notify)
+  const settings = useChatSettings(target, state.permissionMode, notify, state.cliEffort)
   const models = useChatModels({
     taskId: target.taskId,
     mode: target.mode,

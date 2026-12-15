@@ -84,6 +84,7 @@ type AgentEventPayload =
   | CliCommandDetailsEvent
   | ContextUsageEvent
   | CliModelsEvent
+  | CliEffortEvent
 
 /** TRANSPORT-INTERNAL: binds a provider execution to a host request. Not history. */
 export interface TurnStartedEvent {
@@ -385,16 +386,21 @@ export interface CliModelsEvent {
   models: ChatModelInfo[]
 }
 
+/**
+ * The reasoning effort the CLI runs when none is chosen: its own config
+ * (Claude `get_settings` → `applied.effort`: settings.json `effortLevel`;
+ * Codex `thread/start.reasoningEffort`: config.toml), else the model's default.
+ * Live only, like `cli-models`: it describes the CLI, not the conversation.
+ */
+export interface CliEffortEvent {
+  kind: 'cli-effort'
+  effort: string
+}
+
 export interface TurnInitEvent {
   kind: 'turn-init'
   sessionId: string
   model: string
-  /**
-   * The reasoning effort the CLI runs when none is chosen (Codex
-   * `thread/start.reasoningEffort`: config.toml, else the model's default).
-   * Undefined when the provider doesn't report it.
-   */
-  effort?: string
   cwd: string
   tools: string[]
   permissionMode?: string

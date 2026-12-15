@@ -206,6 +206,7 @@ describe('CodexChatSession ⇄ fake codex app-server', () => {
     expect(kinds.indexOf('cli-models')).toBeGreaterThan(kinds.indexOf('turn-init'))
     expect(kinds.filter((k) => k !== 'cli-models')).toEqual([
       'turn-init',
+      'cli-effort',
       'turn-started',
       'stream-message-start',
       'stream-block-start',

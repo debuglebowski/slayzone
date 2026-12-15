@@ -628,6 +628,12 @@ export interface ChatTimelineState {
    * the CLI, not the conversation, so a new conversation keeps them.
    */
   cliCommandDetails: CliCommandDetails | null
+  /**
+   * The effort the CLI runs when none is chosen (`cli-effort`: its own config,
+   * else the model's default). Live only; describes the CLI, so a new
+   * conversation keeps it. Null: not reported (yet).
+   */
+  cliEffort: string | null
   /** True between a compaction start and its outcome (or the turn's end). */
   compacting: boolean
   usage: SessionUsage
@@ -788,6 +794,7 @@ export function initialState(opts: { agentStartedTurns?: boolean } = {}): ChatTi
     notStarted: true,
     cliCommands: null,
     cliCommandDetails: null,
+    cliEffort: null,
     compacting: false,
     usage: { contextTokens: null, contextWindow: null, sessionCostUsd: null, lastTotalCostUsd: 0 },
     ...initialPromptState(),
@@ -1705,7 +1712,8 @@ function applyEvent(state: ChatTimelineState, event: AgentEvent, ts: number): Ch
           model: event.model,
           permissionMode: event.permissionMode ?? null,
           cliCommands: nextCliCommands(null, event),
-          cliCommandDetails: state.cliCommandDetails
+          cliCommandDetails: state.cliCommandDetails,
+          cliEffort: state.cliEffort
         }
         // A provider that announces its session only once a message reached it
         // (Claude): that message opened THIS conversation, it is not the old one's.
@@ -2631,6 +2639,8 @@ function applyEvent(state: ChatTimelineState, event: AgentEvent, ts: number): Ch
     case 'cli-models':
       // Read through `chat.getModels` (stored per project), not the timeline.
       return state
+    case 'cli-effort':
+      return state.cliEffort === event.effort ? state : { ...state, cliEffort: event.effort }
     case 'context-usage':
       // Codex reports the context directly (Claude: `applyContextUsage` from its calls).
       if (

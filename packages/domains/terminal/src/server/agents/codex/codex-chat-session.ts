@@ -644,12 +644,12 @@ class CodexChatSession implements ChatSessionDriver {
       kind: 'turn-init',
       sessionId: resp.thread.id,
       model: this.model ?? resp.model,
-      ...(resp.reasoningEffort ? { effort: resp.reasoningEffort } : {}),
       cwd: resp.cwd,
       tools: [],
       permissionMode: this.mode ?? undefined,
       ...(this.cliVersion ? { cliVersion: this.cliVersion } : {})
     })
+    if (resp.reasoningEffort) this.emit(ctx, { kind: 'cli-effort', effort: resp.reasoningEffort })
     void this.loadModels(ctx)
     this.scheduleBackgroundPoll()
     // Flush any messages the user sent before the handshake completed.

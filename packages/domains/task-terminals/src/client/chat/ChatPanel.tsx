@@ -73,6 +73,7 @@ import {
   chatCapabilitiesForMode,
   chatComputerCanStart,
   chatProviderForMode,
+  DEFAULT_CHAT_EFFORT,
   nearestOfferedEffort,
   visibleComposerSuggestions
 } from '@slayzone/terminal-contracts'
@@ -321,17 +322,18 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
       tabId,
       cwd,
       settingsGeneration,
-      chatModel,
-      sessionKey: state.sessionId
+      chatModel
     })
-    // The level that runs: on a model without the effort, the nearest lower one
-    // it offers — what Codex is sent (`turnEffort`).
+    // The level that runs: the chosen one, else the CLI's own (its settings /
+    // config.toml); on a model without it, the nearest lower one it offers —
+    // what Codex is sent (`turnEffort`).
+    const runningEffort = savedEffort ?? state.cliEffort ?? DEFAULT_CHAT_EFFORT
     const chatEffort = effortLevels
       ? (nearestOfferedEffort(
-          savedEffort,
+          runningEffort,
           effortLevels.map((l) => l.id)
-        ) ?? savedEffort)
-      : savedEffort
+        ) ?? runningEffort)
+      : runningEffort
     const {
       chatCollaboration,
       collaborationChanging,

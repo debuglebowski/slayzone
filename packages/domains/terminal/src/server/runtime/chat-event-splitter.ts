@@ -68,7 +68,7 @@ export function isStreamFragment(kind: AgentEvent['kind']): boolean {
 export class ChatEventSplitter {
   private open: OpenMessage | null = null
   private readonly cliMetadata = new Map<
-    'cli-command-details' | 'cli-models' | 'turn-status',
+    'cli-command-details' | 'cli-models' | 'cli-effort' | 'turn-status',
     AgentEvent
   >()
 
@@ -137,6 +137,7 @@ export class ChatEventSplitter {
       }
       case 'cli-command-details':
       case 'cli-models':
+      case 'cli-effort':
       case 'turn-status':
         // Describes the CLI or the server's turn status, not the conversation.
         // Keep its latest value for viewers attaching after initialize completed.

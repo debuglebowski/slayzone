@@ -245,9 +245,9 @@ describe('which model and effort a turn sends', () => {
     expect((await turn(h)).effort).toBe('xhigh')
   })
 
-  it('turn-init carries the effort Codex resolved for the thread (config.toml)', async () => {
+  it('the effort Codex resolved for the thread (config.toml) is a live cli-effort', async () => {
     const h = await harness({}, { threadEffort: 'xhigh' })
-    expect(ofKind(h.emitted, 'turn-init')[0]).toMatchObject({ effort: 'xhigh' })
+    expect(ofKind(h.emitted, 'cli-effort')).toEqual([{ kind: 'cli-effort', effort: 'xhigh' }])
   })
 
   it('plan mode with no effort chosen keeps Codex’s own effort, not the model default', async () => {
