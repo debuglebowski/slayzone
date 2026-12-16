@@ -1,7 +1,8 @@
 /**
  * Push notifications for the signed-in app (`push-controller.ts`): registers the phone
- * with every signed-in hub (again when the token changes, and with a hub that refused
- * it whenever the app comes back to the foreground), opens the task a tapped
+ * with every signed-in hub that takes push (again when the token changes; a hub that
+ * refused is asked again only when its answer may have changed — the app back from the
+ * background, the hub reconnected, the user turning notifications on), opens the task a tapped
  * notification names, and keeps the banner off while that task is on screen. The demo
  * hub (served inside the app) is never registered.
  *
@@ -15,6 +16,7 @@
  * (best effort, a few seconds at most), then signs out.
  */
 import { usePathname, useRouter } from 'expo-router'
+import { hubPermitsPush } from '@slayzone/transport/client'
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef } from 'react'
 import { AppState } from 'react-native'
 import { taskNeedsYouVerdict } from '../agents/hub-agents'
@@ -76,6 +78,7 @@ export function PushProvider({
     return {
       hubId: session.entry.id,
       hubRef: session.entry.label,
+      pushAllowed: () => hubPermitsPush(client as unknown as Parameters<typeof hubPermitsPush>[0]),
       register: (input) => client.push.register.mutate(input),
       unregister: (input) => client.push.unregister.mutate(input)
     }
@@ -88,23 +91,40 @@ export function PushProvider({
   useEffect(() => {
     if (hubKey) sync()
   }, [hubKey, sync])
-  // And whenever the app comes back: a hub that refused before (push switched off
-  // there, offline, older) may take it now. Hubs already registered are skipped.
+  // And whenever the app comes back: a hub that was offline may be reached now. One
+  // that refused (push switched off there, older) is asked again only after the app was
+  // in the background — not for a dialog or Control Center (inactive), which iOS can
+  // flip many times a second. Hubs already registered are skipped.
+  const appState = useRef(AppState.currentState)
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') sync()
+      const was = appState.current
+      appState.current = state
+      if (state !== 'active') return
+      if (was === 'background') controller.forgetRefusals()
+      sync()
     })
     return () => sub.remove()
-  }, [sync])
+  }, [controller, sync])
 
-  useEffect(
-    () =>
-      device.onTokenChange(() => {
-        controller.tokenChanged()
-        sync()
-      }),
-    [device, controller, sync]
-  )
+  // A hub whose socket (re)opens may have changed its mind (restarted with push on, or
+  // upgraded): ask it again. Also retries a hub that was offline at the first sync.
+  const openKey = feeds
+    .filter((f) => f.connection?.status === 'open')
+    .map((f) => f.hub.id)
+    .join('\n')
+  const openBefore = useRef<ReadonlySet<string>>(new Set())
+  useEffect(() => {
+    const open = new Set(openKey ? openKey.split('\n') : [])
+    const reopened = [...open].filter((id) => !openBefore.current.has(id))
+    openBefore.current = open
+    if (reopened.length === 0) return
+    for (const id of reopened) controller.forgetRefusals(id)
+    sync()
+  }, [openKey, controller, sync])
+
+  // A new token (`onTokenChange` never fires for the one already read): every hub gets it.
+  useEffect(() => device.onTokenChange(sync), [device, sync])
 
   const openTapped = useStableCallback((data: unknown) => {
     const link = controller.linkOf(
@@ -188,7 +208,12 @@ export function PushProvider({
     })
   })
 
-  const settings = useMemo<PushSettingsValue>(() => ({ device, resync: sync }), [device, sync])
+  // The user turned notifications on: every hub is asked again, refused or not.
+  const resync = useStableCallback(() => {
+    controller.forgetRefusals()
+    sync()
+  })
+  const settings = useMemo<PushSettingsValue>(() => ({ device, resync }), [device, resync])
   return (
     <PushSettingsContext.Provider value={settings}>
       <SignOutContext.Provider value={signOutHub}>{children}</SignOutContext.Provider>

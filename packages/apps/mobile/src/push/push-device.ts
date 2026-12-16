@@ -12,6 +12,7 @@ import type { TrayNotification, TrayPlan } from './tray'
 
 /** The native events `PushProvider` listens to; tests pass their own. */
 export interface PushNative extends PushDevice {
+  /** The system gave this phone a new push token (never for a token `token()` read). */
   onTokenChange(listener: () => void): () => void
   /** A notification was tapped (also the one that launched the app, once). */
   onTap(listener: (data: unknown) => void): () => void
@@ -26,6 +27,22 @@ export interface PushNative extends PushDevice {
 const DEVICE_ID_KEY = 'push-device-id'
 
 let deviceIdOnce: Promise<string> | null = null
+
+/**
+ * The device (APNs) push token last seen, read or reported. iOS sends
+ * `onDevicePushToken` on every token read (`getDevicePushTokenAsync` →
+ * `registerForRemoteNotifications` → `didRegister`), the token unchanged; a listener
+ * that read the token again on each would loop (expo-notifications warns of it). Only a
+ * token that differs from a known one is a change.
+ */
+let knownDeviceToken: string | null = null
+
+/** Note `token`; true when it replaces a different known one (the system rolled it). */
+function noteDeviceToken(token: string): boolean {
+  const changed = knownDeviceToken !== null && knownDeviceToken !== token
+  knownDeviceToken = token
+  return changed
+}
 
 function readDeviceId(): Promise<string> {
   deviceIdOnce ??= (async () => {
@@ -81,11 +98,17 @@ export const expoPushDevice: PushNative = {
     return granted
   },
   async token() {
-    return (await Notifications.getExpoPushTokenAsync({ projectId: projectId() })).data
+    // The device token first (one native call), noted before its echo event arrives.
+    const devicePushToken = await Notifications.getDevicePushTokenAsync()
+    noteDeviceToken(String(devicePushToken.data))
+    return (await Notifications.getExpoPushTokenAsync({ projectId: projectId(), devicePushToken }))
+      .data
   },
   deviceId: readDeviceId,
   onTokenChange(listener) {
-    const sub = Notifications.addPushTokenListener(() => listener())
+    const sub = Notifications.addPushTokenListener((t) => {
+      if (noteDeviceToken(String(t.data))) listener()
+    })
     return () => sub.remove()
   },
   onTap(listener) {

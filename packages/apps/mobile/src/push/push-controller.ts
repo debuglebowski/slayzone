@@ -7,6 +7,12 @@
  *
  * Permission is asked once, the first time a hub is signed in (iOS shows the dialog
  * once; afterwards only Settings changes it). Denied: nothing is registered.
+ *
+ * A hub is asked only when it may take the phone: not one whose `hub.describe` says push
+ * is off, and not one that refused this token already (push off, or older without
+ * `push`) until that refusal is forgotten — the app back from the background, the hub
+ * reconnected, the user turning notifications on (`PushProvider`). A hub that was not
+ * reached (offline) is asked again at the next sync.
  */
 import type { AttentionPushData } from '@slayzone/push'
 import { tabPathOfLink } from '../deep-links'
@@ -33,15 +39,20 @@ export interface PushHub {
   hubId: string
   /** The hub's address as this app names it (`taskHref`): echoed in each notification. */
   hubRef: string
+  /** May this hub take push at all (`hubPermitsPush`: its switch as `hub.describe` says)? */
+  pushAllowed(): Promise<boolean>
   register(input: { deviceId: string; token: string; hubRef: string }): Promise<unknown>
   unregister(input: { deviceId: string }): Promise<unknown>
 }
 
 export interface PushController {
-  /** Register with every hub not registered yet. Never throws. */
+  /**
+   * Register with every hub that has not this token yet (a new token: every hub again),
+   * skipping a hub that refused it. Never throws.
+   */
   sync(hubs: readonly PushHub[]): Promise<void>
-  /** The token changed: every hub gets it at the next sync. */
-  tokenChanged(): void
+  /** Ask a hub that refused (one hub, or all) again at the next sync. */
+  forgetRefusals(hubId?: string): void
   /** Signing out of a hub: tell it to stop (best effort). */
   unregister(hub: PushHub): Promise<void>
   /** The link a tapped notification opens; null when not ours or its hub is not signed in. */
@@ -57,6 +68,16 @@ function attentionData(data: unknown): AttentionPushData | null {
     : null
 }
 
+/**
+ * Did the hub refuse on purpose — push switched off there (`HUB_PUSH_DISABLED`), or a
+ * hub older than `push` (`NOT_FOUND`)? Anything else (offline, a timeout) was not an
+ * answer.
+ */
+function isRefusal(err: unknown): boolean {
+  const data = (err as { data?: { code?: unknown; appCode?: unknown } } | null)?.data
+  return data?.appCode === 'HUB_PUSH_DISABLED' || data?.code === 'NOT_FOUND'
+}
+
 function safeDecode(path: string): string {
   try {
     return decodeURIComponent(path)
@@ -68,6 +89,8 @@ function safeDecode(path: string): string {
 export function createPushController(device: PushDevice): PushController {
   /** hubId → the token it was given. */
   const registered = new Map<string, string>()
+  /** hubId → the token it refused. */
+  const refused = new Map<string, string>()
   let running: Promise<void> = Promise.resolve()
 
   const syncNow = async (hubs: readonly PushHub[]): Promise<void> => {
@@ -78,14 +101,18 @@ export function createPushController(device: PushDevice): PushController {
     const [token, deviceId] = await Promise.all([device.token(), device.deviceId()])
     await Promise.all(
       hubs
-        .filter((hub) => registered.get(hub.hubId) !== token)
-        .map((hub) =>
-          hub
-            .register({ deviceId, token, hubRef: hub.hubRef })
-            .then(() => void registered.set(hub.hubId, token))
-            // An older hub (no `push`), push switched off there, or offline: next sync.
-            .catch(() => undefined)
-        )
+        .filter((hub) => registered.get(hub.hubId) !== token && refused.get(hub.hubId) !== token)
+        .map(async (hub) => {
+          if (!(await hub.pushAllowed().catch(() => true))) return
+          await hub.register({ deviceId, token, hubRef: hub.hubRef }).then(
+            () => {
+              registered.set(hub.hubId, token)
+              refused.delete(hub.hubId)
+            },
+            // Refused: not again for this token. Offline: next sync.
+            (err: unknown) => void (isRefusal(err) && refused.set(hub.hubId, token))
+          )
+        })
     )
   }
 
@@ -95,10 +122,12 @@ export function createPushController(device: PushDevice): PushController {
       running = running.then(() => syncNow(hubs)).catch(() => undefined)
       return running
     },
-    tokenChanged() {
-      registered.clear()
+    forgetRefusals(hubId) {
+      if (hubId === undefined) refused.clear()
+      else refused.delete(hubId)
     },
     async unregister(hub) {
+      refused.delete(hub.hubId)
       if (!registered.delete(hub.hubId)) return
       const deviceId = await device.deviceId().catch(() => null)
       if (deviceId) await hub.unregister({ deviceId }).catch(() => undefined)

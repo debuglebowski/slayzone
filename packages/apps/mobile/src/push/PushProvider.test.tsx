@@ -9,6 +9,10 @@ const mockNavigate = jest.fn()
 const mockSignOut = jest.fn()
 const mockSent: Array<{ hub: string; op: string; input: unknown }> = []
 const mockRefuse = { register: false }
+/** `hub.describe`'s `switches.enablePush` (undefined: a hub older than the switch). */
+const mockDescribe: { enablePush?: boolean } = {}
+/** One client per hub, as `clientFor` gives (`hub.describe` answers are kept per client). */
+const mockClients = new Map<string, object>()
 interface MockTask {
   id: string
   needs_attention: boolean
@@ -20,6 +24,7 @@ let mockFeeds: Array<{
   hub: { id: string }
   board: { data?: { tasks: MockTask[]; projects: [] } }
   agents: { loaded: boolean; state: { byId: Record<string, string>; waitingById?: object } }
+  connection?: { status: 'idle' | 'connecting' | 'open' }
 }> = []
 let mockSessions: Array<{
   entry: ReturnType<typeof hubEntryOf>
@@ -37,21 +42,40 @@ jest.mock('../hub-sessions', () => ({
 jest.mock('../hub-connections', () => ({
   useHubFeeds: () => ({
     feeds: mockFeeds,
-    clientFor: (hubId: string) => ({
-      push: {
-        register: {
-          mutate: async (input: unknown) => {
-            mockSent.push({ hub: hubId, op: 'register', input })
-            if (mockRefuse.register)
-              throw new Error('Push notifications are switched off on this hub')
+    clientFor: (hubId: string) => {
+      let client = mockClients.get(hubId)
+      if (!client) {
+        client = {
+          hub: {
+            describe: {
+              query: async () => ({
+                switches: mockDescribe.enablePush === undefined ? undefined : { ...mockDescribe }
+              })
+            }
+          },
+          push: {
+            register: {
+              mutate: async (input: unknown) => {
+                mockSent.push({ hub: hubId, op: 'register', input })
+                if (mockRefuse.register)
+                  throw Object.assign(
+                    new Error('Push notifications are switched off on this hub'),
+                    {
+                      data: { code: 'FORBIDDEN', appCode: 'HUB_PUSH_DISABLED' }
+                    }
+                  )
+              }
+            },
+            unregister: {
+              mutate: async (input: unknown) =>
+                void mockSent.push({ hub: hubId, op: 'unregister', input })
+            }
           }
-        },
-        unregister: {
-          mutate: async (input: unknown) =>
-            void mockSent.push({ hub: hubId, op: 'unregister', input })
         }
+        mockClients.set(hubId, client)
       }
-    })
+      return client
+    }
   })
 }))
 
@@ -63,12 +87,16 @@ const applied: TrayPlan[] = []
 
 function fakeNative() {
   let tap: ((data: unknown) => void) | null = null
-  const native: PushNative & { tap(data: unknown): void } = {
+  let tokenListener: (() => void) | null = null
+  const native: PushNative & { tap(data: unknown): void; tokenChanged(): void } = {
     permission: async () => 'granted',
     request: async () => true,
     token: async () => 'ExponentPushToken[x]',
     deviceId: async () => 'dev',
-    onTokenChange: () => () => undefined,
+    onTokenChange: (l) => {
+      tokenListener = l
+      return () => undefined
+    },
     onTap: (l) => {
       tap = l
       return () => undefined
@@ -76,7 +104,8 @@ function fakeNative() {
     setForegroundFilter: () => undefined,
     presented: async () => tray,
     apply: async (plan) => void applied.push(plan),
-    tap: (data) => tap?.(data)
+    tap: (data) => tap?.(data),
+    tokenChanged: () => tokenListener?.()
   }
   return native
 }
@@ -95,6 +124,8 @@ const flush = () => act(async () => new Promise((r) => setTimeout(r, 0)))
 beforeEach(() => {
   mockSent.length = 0
   mockRefuse.register = false
+  delete mockDescribe.enablePush
+  mockClients.clear()
   mockFeeds = []
   tray = []
   applied.length = 0
@@ -238,12 +269,35 @@ test('the tray keeps what it cannot judge yet: a hub whose agents have not loade
   await waitFor(() => expect(applied.at(-1)).toEqual({ dismiss: [], present: null, badge: 1 }))
 })
 
-test('a hub that refused registration (push off there) is asked again when the app comes back', async () => {
-  let onChange: (state: string) => void = () => undefined
-  const spy = jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, listener) => {
-    onChange = listener as (state: string) => void
-    return { remove: () => undefined } as ReturnType<typeof AppState.addEventListener>
-  })
+const registers = () => mockSent.filter((s) => s.op === 'register').length
+
+let restoreAppState: (() => void) | null = null
+afterEach(() => {
+  restoreAppState?.()
+  restoreAppState = null
+})
+
+function captureAppState() {
+  const listeners: Array<(state: string) => void> = []
+  // Swapped, not spied: jest-expo's AppState is a mock already, and restoring a spy on
+  // a mock leaves it answering undefined for the tests after.
+  const original = AppState.addEventListener
+  AppState.addEventListener = ((_type: string, listener: (state: string) => void) => {
+    listeners.push(listener)
+    return { remove: () => undefined }
+  }) as unknown as typeof AppState.addEventListener
+  const go = async (state: string) => {
+    await act(async () => listeners.at(-1)?.(state))
+    await flush()
+  }
+  restoreAppState = () => {
+    AppState.addEventListener = original
+  }
+  return { go }
+}
+
+test('a hub that refused registration (push off there) is asked again only after the app was in the background', async () => {
+  const app = captureAppState()
   mockRefuse.register = true
   await render(
     <PushProvider device={fakeNative()}>
@@ -251,14 +305,83 @@ test('a hub that refused registration (push off there) is asked again when the a
     </PushProvider>
   )
   await flush()
-  expect(mockSent.filter((s) => s.op === 'register')).toHaveLength(1)
+  expect(registers()).toBe(1)
   mockRefuse.register = false
-  await act(async () => onChange('active'))
-  await flush()
-  expect(mockSent.filter((s) => s.op === 'register')).toHaveLength(2)
+  // A dialog or Control Center (inactive → active): the refusal still stands.
+  await app.go('inactive')
+  await app.go('active')
+  expect(registers()).toBe(1)
+  // Back from the background: asked again, and takes it.
+  await app.go('background')
+  await app.go('active')
+  expect(registers()).toBe(2)
   // Registered now: coming back again asks nothing more.
-  await act(async () => onChange('active'))
+  await app.go('background')
+  await app.go('active')
+  expect(registers()).toBe(2)
+})
+
+test('a token event with no new token registers nothing more', async () => {
+  const native = fakeNative()
+  await render(
+    <PushProvider device={native}>
+      <Text>app</Text>
+    </PushProvider>
+  )
   await flush()
-  expect(mockSent.filter((s) => s.op === 'register')).toHaveLength(2)
-  spy.mockRestore()
+  expect(registers()).toBe(1)
+  for (let i = 0; i < 5; i++) {
+    await act(async () => native.tokenChanged())
+    await flush()
+  }
+  expect(registers()).toBe(1)
+})
+
+test('a hub whose describe says push is off is never asked', async () => {
+  const app = captureAppState()
+  mockDescribe.enablePush = false
+  await render(
+    <PushProvider device={fakeNative()}>
+      <Text>app</Text>
+    </PushProvider>
+  )
+  await flush()
+  await app.go('background')
+  await app.go('active')
+  expect(registers()).toBe(0)
+})
+
+test('a refused hub is asked again when it reconnects', async () => {
+  const feed = (status: 'connecting' | 'open') => ({
+    hub: { id: home.id },
+    board: {},
+    agents: { loaded: false, state: { byId: {} } },
+    connection: { status }
+  })
+  mockFeeds = [feed('open')]
+  mockRefuse.register = true
+  const native = fakeNative()
+  // A new element each time, so the provider renders again with the new feeds.
+  const ui = () => (
+    <PushProvider device={native}>
+      <Text>app</Text>
+    </PushProvider>
+  )
+  const screen = await render(ui())
+  await flush()
+  expect(registers()).toBe(1)
+  // Re-rendered with the socket still open: nothing new.
+  mockFeeds = [feed('open')]
+  await screen.rerender(ui())
+  await flush()
+  expect(registers()).toBe(1)
+  mockRefuse.register = false
+  mockFeeds = [feed('connecting')]
+  await screen.rerender(ui())
+  await flush()
+  expect(registers()).toBe(1)
+  mockFeeds = [feed('open')]
+  await screen.rerender(ui())
+  await flush()
+  expect(registers()).toBe(2)
 })

@@ -13,7 +13,7 @@ import type { RuntimeClient } from './runtime'
 /** The fields of a `hub.describe` answer this module reads. A hub older than one sends none. */
 type HubDescribe = {
   scopes?: readonly Scope[] | null
-  switches?: { enableTelemetry?: boolean }
+  switches?: { enableTelemetry?: boolean; enablePush?: boolean }
   wire?: { compactBytes?: boolean; toolPreviews?: boolean; chatDisplay?: number }
   features?: readonly string[]
 }
@@ -157,6 +157,22 @@ export async function hubPermitsTelemetry(client: RuntimeClient): Promise<boolea
   return describeOf(client).then(
     (d) => d.switches?.enableTelemetry !== false,
     () => false
+  )
+}
+
+/**
+ * Does the hub behind `client` take phones for push notifications —
+ * `SLAYZONE_HUB_ENABLE_PUSH`, reported in `hub.describe`'s switches? A phone asks this
+ * before `push.register`, so a hub with push off is never asked.
+ *
+ * True for a hub older than the switch. FAILS OPEN: true when the hub cannot be asked
+ * (registering itself then answers, and refuses if push is off). Not remembered on
+ * failure. A socket that opens again brings a fresh answer (`rememberDescribe`).
+ */
+export async function hubPermitsPush(client: RuntimeClient): Promise<boolean> {
+  return describeOf(client).then(
+    (d) => d.switches?.enablePush !== false,
+    () => true
   )
 }
 

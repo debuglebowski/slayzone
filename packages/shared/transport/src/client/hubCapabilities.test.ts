@@ -7,13 +7,19 @@
  * `hub.describe`; the client asks once and skips what the scope gate would refuse.
  */
 import { describe, expect, it, vi } from 'vitest'
-import { hubAllows, hubPermitsTelemetry, hubReadsCompactBytes } from './hubCapabilities'
+import {
+  hubAllows,
+  hubPermitsPush,
+  hubPermitsTelemetry,
+  hubReadsCompactBytes,
+  rememberDescribe
+} from './hubCapabilities'
 import type { RuntimeClient } from './runtime'
 
 function fakeClient(
   describe: () => Promise<{
     scopes?: string[] | null
-    switches?: { enableTelemetry?: boolean }
+    switches?: { enableTelemetry?: boolean; enablePush?: boolean }
     wire?: { compactBytes?: boolean }
   }>
 ) {
@@ -107,6 +113,43 @@ describe('hubPermitsTelemetry', () => {
     }))
     expect(await hubAllows(client, 'settings.get')).toBe(true)
     expect(await hubPermitsTelemetry(client)).toBe(false)
+    expect(query).toHaveBeenCalledTimes(1)
+  })
+})
+
+/**
+ * `hubPermitsPush` — `SLAYZONE_HUB_ENABLE_PUSH` as the hub reports it in `hub.describe`,
+ * so the phone does not ask a hub that will refuse. Fails open: `push.register` itself
+ * then answers.
+ */
+describe('hubPermitsPush', () => {
+  it('a hub with push off forbids it; on, or older than the switch, permits it', async () => {
+    expect(
+      await hubPermitsPush(fakeClient(async () => ({ switches: { enablePush: false } })).client)
+    ).toBe(false)
+    expect(
+      await hubPermitsPush(fakeClient(async () => ({ switches: { enablePush: true } })).client)
+    ).toBe(true)
+    expect(await hubPermitsPush(fakeClient(async () => ({ scopes: null })).client)).toBe(true)
+  })
+
+  it('a hub that cannot be asked permits it (registering decides), and is asked again', async () => {
+    let calls = 0
+    const { client, query } = fakeClient(async () => {
+      calls += 1
+      if (calls === 1) throw new Error('hub down')
+      return { switches: { enablePush: false } }
+    })
+    expect(await hubPermitsPush(client)).toBe(true)
+    expect(await hubPermitsPush(client)).toBe(false)
+    expect(query).toHaveBeenCalledTimes(2)
+  })
+
+  it('reads the fresher answer a reopened socket brought', async () => {
+    const { client, query } = fakeClient(async () => ({ switches: { enablePush: false } }))
+    expect(await hubPermitsPush(client)).toBe(false)
+    rememberDescribe(client, { switches: { enablePush: true } })
+    expect(await hubPermitsPush(client)).toBe(true)
     expect(query).toHaveBeenCalledTimes(1)
   })
 })

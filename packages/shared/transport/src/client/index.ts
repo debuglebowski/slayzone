@@ -132,6 +132,7 @@ export {
   hubAllows,
   hubFeatureOrThrow,
   hubHasFeature,
+  hubPermitsPush,
   hubPermitsTelemetry,
   hubSupportsToolPreviews,
   knownApiIncompatibility

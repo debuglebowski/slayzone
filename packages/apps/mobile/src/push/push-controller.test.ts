@@ -18,20 +18,31 @@ function fakeDevice(permission: 'granted' | 'denied' | 'undetermined' = 'granted
   return { device, calls }
 }
 
-function fakeHub(address: string, fail = false) {
+/** What a hub's `push.register` throws: refused on purpose, or not reached. */
+const PUSH_OFF = Object.assign(new Error('Push notifications are switched off on this hub'), {
+  data: { code: 'FORBIDDEN', appCode: 'HUB_PUSH_DISABLED' }
+})
+const NO_PUSH = Object.assign(new Error('No procedure found on path "push.register"'), {
+  data: { code: 'NOT_FOUND' }
+})
+const OFFLINE = new Error('WebSocket closed')
+
+function fakeHub(address: string, fail: Error | null = null) {
   const sent: Array<{ op: string; input: unknown }> = []
+  const state = { fail, allowed: true }
   const hub: PushHub = {
     hubId: `hub:${address}`,
     hubRef: address,
+    pushAllowed: async () => state.allowed,
     register: async (input) => {
       sent.push({ op: 'register', input })
-      if (fail) throw new Error('No procedure push.register')
+      if (state.fail) throw state.fail
     },
     unregister: async (input) => {
       sent.push({ op: 'unregister', input })
     }
   }
-  return { hub, sent }
+  return { hub, sent, state }
 }
 
 const data = (fields: Partial<AttentionPushData> = {}): AttentionPushData => ({
@@ -75,13 +86,59 @@ test('asks for permission once when undetermined; denied registers nothing', asy
   expect(other.sent).toEqual([])
 })
 
-test('a hub that cannot take it (older, or push off) is retried at the next sync', async () => {
+test('a hub that refused (push off there, or older without push) is not asked again', async () => {
   const { device } = fakeDevice()
-  const old = fakeHub('old.example', true)
+  const off = fakeHub('off.example', PUSH_OFF)
+  const old = fakeHub('old.example', NO_PUSH)
   const c = createPushController(device)
-  await expect(c.sync([old.hub])).resolves.toBeUndefined()
-  await c.sync([old.hub])
-  expect(old.sent).toHaveLength(2)
+  await expect(c.sync([off.hub, old.hub])).resolves.toBeUndefined()
+  await c.sync([off.hub, old.hub])
+  await c.sync([off.hub, old.hub])
+  expect(off.sent).toHaveLength(1)
+  expect(old.sent).toHaveLength(1)
+})
+
+test('a refused hub is asked again once its refusal is forgotten, or with a new token', async () => {
+  const { device } = fakeDevice()
+  const off = fakeHub('off.example', PUSH_OFF)
+  const other = fakeHub('other.example', PUSH_OFF)
+  const c = createPushController(device)
+  await c.sync([off.hub, other.hub])
+  c.forgetRefusals(off.hub.hubId)
+  await c.sync([off.hub, other.hub])
+  expect(off.sent).toHaveLength(2)
+  expect(other.sent).toHaveLength(1)
+  c.forgetRefusals()
+  await c.sync([off.hub, other.hub])
+  expect(other.sent).toHaveLength(2)
+  device.tokenNow = 'ExponentPushToken[two]'
+  await c.sync([off.hub, other.hub])
+  expect(off.sent).toHaveLength(4)
+  expect(other.sent).toHaveLength(3)
+})
+
+test('a hub that was not reached (offline) is retried at the next sync', async () => {
+  const { device } = fakeDevice()
+  const down = fakeHub('down.example', OFFLINE)
+  const c = createPushController(device)
+  await expect(c.sync([down.hub])).resolves.toBeUndefined()
+  down.state.fail = null
+  await c.sync([down.hub])
+  await c.sync([down.hub])
+  expect(down.sent).toHaveLength(2)
+})
+
+test('a hub that says push is off is not asked at all, until it says on', async () => {
+  const { device } = fakeDevice()
+  const off = fakeHub('off.example')
+  off.state.allowed = false
+  const c = createPushController(device)
+  await c.sync([off.hub])
+  await c.sync([off.hub])
+  expect(off.sent).toEqual([])
+  off.state.allowed = true
+  await c.sync([off.hub])
+  expect(off.sent).toHaveLength(1)
 })
 
 test('a new token registers again everywhere', async () => {
@@ -90,7 +147,6 @@ test('a new token registers again everywhere', async () => {
   const c = createPushController(device)
   await c.sync([a.hub])
   device.tokenNow = 'ExponentPushToken[two]'
-  c.tokenChanged()
   await c.sync([a.hub])
   expect(a.sent.map((s) => (s.input as { token: string }).token)).toEqual([
     'ExponentPushToken[one]',
