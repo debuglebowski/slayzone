@@ -113,9 +113,10 @@ export function createTrpcWsClient(opts: CreateTrpcClientOpts) {
   // installed probe it only reproduces @trpc/client's own defaults.
   const trace = connectTraceFor(opts.url)
   const pacer = createConnectPacer(opts.url, { trace })
-  // Open sockets: checked at a wake, and closed without waiting on the browser's
+  // Check open sockets on wake and on slow calls, without waiting on the browser's
   // closing handshake (see socketLiveness.ts).
-  const liveness = createSocketLiveness()
+  const liveness = createSocketLiveness({ checkHub: () => getHubConnectProbe()?.(opts.url) })
+  let closing = false
   // Every socket attempt is bounded: one stuck in its handshake is given up instead of
   // parking every operation on this hub (see connectHandshake.ts).
   const WatchedWebSocket = createWatchedWebSocket({
@@ -207,6 +208,8 @@ export function createTrpcWsClient(opts: CreateTrpcClientOpts) {
       connectDeadlineLink({
         connectionState: wsClient.connectionState,
         deadlineMs: opts.connectDeadlineMs,
+        liveness,
+        canRetry: () => !closing && (!hold || presentedToken === readToken()),
         hubUrl: opts.url
       }),
       shareSubscriptionsLink(), // one hub-side subscription per path + input
@@ -228,6 +231,7 @@ export function createTrpcWsClient(opts: CreateTrpcClientOpts) {
   })
   const closeSocket = wsClient.close.bind(wsClient)
   wsClient.close = () => {
+    closing = true
     stopResumeWatch()
     return closeSocket()
   }

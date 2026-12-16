@@ -93,6 +93,31 @@ export function forwardedPathOf(originalUrl: string): string | null {
   return slash === -1 ? null : originalUrl.slice(slash)
 }
 
+// A pooled connection can disappear between CLI reads. Bound the wait for
+// headers on single-task GETs only. Once a response starts, the caller owns
+// its stream and the timer must no longer be able to interrupt it.
+async function readTask(
+  url: string,
+  headers: Headers,
+  signal: AbortSignal
+): Promise<globalThis.Response> {
+  const attempt = async (ms: number) => {
+    const deadline = new AbortController()
+    const timer = setTimeout(() => deadline.abort(), ms)
+    try {
+      return await fetch(url, { headers, signal: AbortSignal.any([signal, deadline.signal]) })
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+  try {
+    return await attempt(1_000)
+  } catch (error) {
+    if (signal.aborted) throw error
+    return attempt(5_000)
+  }
+}
+
 async function forward(req: Request, res: Response): Promise<void> {
   if (refusedForLogin(res)) return
   const hubs = await hubCredentials()
@@ -146,19 +171,26 @@ async function forward(req: Request, res: Response): Promise<void> {
   }
 
   const abort = new AbortController()
-  res.on('close', () => abort.abort())
+  res.once('close', () => abort.abort())
+  if (res.destroyed) return
+  const url = `${hub.origin}${forwarded}`
   let upstream: globalThis.Response
   try {
-    upstream = await fetch(`${hub.origin}${forwarded}`, {
-      method: req.method,
-      headers,
-      body,
-      signal: abort.signal,
-      // Required by undici for a stream body.
-      ...(body instanceof ReadableStream ? { duplex: 'half' } : {})
-    } as RequestInit)
+    const taskDetail =
+      req.method === 'GET' && /^\/api\/tasks\/[^/]+$/.test(path) && path !== '/api/tasks/search'
+    upstream = taskDetail
+      ? await readTask(url, headers, abort.signal)
+      : await fetch(url, {
+          method: req.method,
+          headers,
+          body,
+          signal: abort.signal,
+          // Required by undici for a stream body.
+          ...(body instanceof ReadableStream ? { duplex: 'half' } : {})
+        } as RequestInit)
   } catch {
-    if (!res.headersSent) refuse(res, 502, `Could not reach hub "${hub.label}" (${hub.origin}).`)
+    if (!abort.signal.aborted && !res.headersSent)
+      refuse(res, 502, `Could not reach hub "${hub.label}" (${hub.origin}).`)
     return
   }
   if (upstream.status === 401) {

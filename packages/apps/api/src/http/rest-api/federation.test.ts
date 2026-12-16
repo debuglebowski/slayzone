@@ -64,6 +64,7 @@ describe('federation routes', () => {
   let remote: Server
   let gateway: Server
   let gatewayUrl = ''
+  let requests = 0
   let seen: { method?: string; url?: string; auth?: string; caller?: string; body?: string }
   let hubs: FederationHubCredential[] = []
 
@@ -79,6 +80,12 @@ describe('federation routes', () => {
           caller: req.headers['x-slayzone-caller'] as string | undefined,
           body
         }
+        requests++
+        if (req.url === '/api/tasks/drop' || (req.url === '/api/tasks/reset' && requests === 1)) {
+          req.socket.destroy()
+          return
+        }
+        if (req.url === '/api/tasks/stall' && requests === 1) return
         if (req.url?.includes('expired')) {
           res.writeHead(401).end()
           return
@@ -112,6 +119,7 @@ describe('federation routes', () => {
 
   beforeEach(() => {
     seen = {}
+    requests = 0
   })
 
   const hubPath = (id: string, path: string) =>
@@ -148,6 +156,34 @@ describe('federation routes', () => {
       caller: 'agent',
       body: JSON.stringify({ title: 'hello' })
     })
+  })
+
+  it.each(['reset', 'stall'])('recovers a task read after a connection %s', async (failure) => {
+    const res = await fetch(hubPath('hub:remote', '/api/tasks/' + failure), {
+      signal: AbortSignal.timeout(3_000)
+    })
+    expect(res.status).toBe(201)
+    expect(await res.json()).toEqual({ ok: true, data: { from: 'remote' } })
+    expect(requests).toBe(2)
+    expect(seen.auth).toBe('Bearer secret-bearer')
+  })
+
+  it('stops after one failed read retry', async () => {
+    const res = await fetch(hubPath('hub:remote', '/api/tasks/drop'))
+    expect(res.status).toBe(502)
+    expect(requests).toBe(2)
+  })
+
+  it('does not retry a write when the response is lost', async () => {
+    const res = await fetch(hubPath('hub:remote', '/api/tasks/drop'), { method: 'DELETE' })
+    expect(res.status).toBe(502)
+    expect(requests).toBe(1)
+  })
+
+  it('passes through a refused task read without retrying', async () => {
+    const res = await fetch(hubPath('hub:remote', '/api/tasks/expired'))
+    expect(res.status).toBe(401)
+    expect(requests).toBe(1)
   })
 
   it('refuses what runs code on the other hub, without calling it', async () => {

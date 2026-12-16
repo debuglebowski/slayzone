@@ -22,7 +22,10 @@ import { createTrpcWsClient } from './runtime'
 import { createSocketLiveness } from './socketLiveness'
 
 const t = initTRPC.create({ transformer: wireSuperjson })
-const router = t.router({ ping: t.procedure.query(() => 'pong') })
+const router = t.router({
+  ping: t.procedure.query(() => 'pong'),
+  write: t.procedure.mutation(() => 'pong')
+})
 
 interface Message {
   id: number
@@ -37,6 +40,7 @@ interface Message {
  */
 function network() {
   let accepting = true
+  let silent = false
   const sockets: TestSocket[] = []
   class TestSocket extends EventTarget {
     static CONNECTING = 0
@@ -44,7 +48,9 @@ function network() {
     static CLOSING = 2
     static CLOSED = 3
     readyState = 0
-    dead = false
+    dead = silent
+    responseDelay = 5
+    calls: string[] = []
     pings = 0
     constructor(_url: string | URL) {
       super()
@@ -72,7 +78,6 @@ function network() {
     }
     send(data: string) {
       if (this.readyState !== 1) throw new Error('Socket is not open')
-      if (this.dead) return
       if (data === 'PING') {
         this.pings++
         setTimeout(() => this.readyState === 1 && !this.dead && this.receive('PONG'), 5)
@@ -81,18 +86,23 @@ function network() {
       if (data === 'PONG') return
       const decoded: Message | Message[] = JSON.parse(data)
       for (const message of Array.isArray(decoded) ? decoded : [decoded]) {
+        this.calls.push(message.params!.path)
+        if (this.dead) continue
         setTimeout(() => {
           if (this.readyState !== 1 || this.dead) return
           this.receive(
             JSON.stringify({ id: message.id, result: { data: wireSuperjson.serialize('pong') } })
           )
-        }, 5)
+        }, this.responseDelay)
       }
     }
   }
   return {
     sockets,
     WebSocket: TestSocket as unknown as typeof WebSocket,
+    silenceNewSockets: () => {
+      silent = true
+    },
     accept: (value: boolean) => {
       accepting = value
     }
@@ -218,6 +228,133 @@ describe('socket liveness', () => {
     ws.close()
     await advance(5_000)
     expect(closed).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('in-flight calls on a silent hub socket', () => {
+  it.each([false, true])(
+    'recovers concurrent reads once, never resends writes (wake=%s)',
+    async (wake) => {
+      const { net, client, host } = setup()
+      await Promise.all([client.ping.query(), advance(50)])
+      const first = net.sockets[0]
+      expect(first.pings).toBe(0)
+      first.dead = true
+      if (wake) host.resume()
+      const result = Promise.allSettled([
+        client.ping.query(),
+        client.ping.query(),
+        client.write.mutate()
+      ])
+      await advance(1_200)
+      expect(first.pings).toBe(1)
+      expect(net.sockets).toHaveLength(2)
+      expect(first.calls).toEqual(['ping', 'ping', 'ping', 'write'])
+      expect(net.sockets[1].calls).toEqual(['ping', 'ping'])
+      expect(await result).toEqual([
+        { status: 'fulfilled', value: 'pong' },
+        { status: 'fulfilled', value: 'pong' },
+        {
+          status: 'rejected',
+          reason: expect.objectContaining({ message: expect.stringContaining('Lost connection') })
+        }
+      ])
+    }
+  )
+
+  it('recovers sooner when the hub answers a separate health check', async () => {
+    const { net, client } = setup()
+    await Promise.all([client.ping.query(), advance(50)])
+    const health = vi.fn(async () => true)
+    setHubConnectProbe(health)
+    net.sockets[0].dead = true
+    const result = Promise.all([client.ping.query(), client.ping.query()])
+    await advance(600)
+    expect(health).toHaveBeenCalledTimes(1)
+    expect(health).toHaveBeenCalledWith(URL_)
+    expect(net.sockets).toHaveLength(2)
+    expect(await result).toEqual(['pong', 'pong'])
+  })
+
+  it('gives a busy hub time to answer when health is also slow', async () => {
+    const { net, client } = setup()
+    await Promise.all([client.ping.query(), advance(50)])
+    const first = net.sockets[0]
+    setHubConnectProbe(() => new Promise((resolve) => setTimeout(() => resolve(true), 1_500)))
+    first.dead = true
+    const result = Promise.allSettled([client.write.mutate()])
+    await advance(1_200)
+    expect(first.readyState).toBe(1)
+    first.dead = false
+    first.receive(JSON.stringify({ id: 2, result: { data: wireSuperjson.serialize('pong') } }))
+    await advance(2_000)
+    expect(await result).toEqual([{ status: 'fulfilled', value: 'pong' }])
+    expect(net.sockets).toHaveLength(1)
+  })
+
+  it('lets a slow procedure finish on a responsive socket', async () => {
+    const { net, client } = setup()
+    await Promise.all([client.ping.query(), advance(50)])
+    net.sockets[0].responseDelay = 3_000
+    const result = client.ping.query()
+    await advance(3_100)
+    expect(await result).toBe('pong')
+    expect(net.sockets).toHaveLength(1)
+    expect(net.sockets[0].pings).toBe(1)
+    expect(net.sockets[0].calls).toEqual(['ping', 'ping'])
+  })
+
+  it('cancels the active check when the last caller aborts', async () => {
+    const { net, client } = setup()
+    await Promise.all([client.ping.query(), advance(50)])
+    const first = net.sockets[0]
+    first.dead = true
+    const controller = new AbortController()
+    const result = Promise.allSettled([client.ping.query(undefined, { signal: controller.signal })])
+    await advance(300)
+    expect(first.pings).toBe(1)
+    controller.abort()
+    await advance(2_000)
+    expect((await result)[0].status).toBe('rejected')
+    expect(first.readyState).toBe(1)
+    expect(net.sockets).toHaveLength(1)
+    first.dead = false
+  })
+
+  it('does not resurrect a closing client to retry a read', async () => {
+    const { net, client, wsClient } = setup()
+    await Promise.all([client.ping.query(), advance(50)])
+    net.sockets[0].dead = true
+    const result = Promise.allSettled([client.ping.query()])
+    await advance(300)
+    const closed = wsClient.close()
+    await advance(4_000)
+    await closed
+    expect((await result)[0].status).toBe('rejected')
+    expect(net.sockets).toHaveLength(1)
+  })
+
+  it('does not replay a read after an ordinary server close', async () => {
+    const { net, client } = setup()
+    await Promise.all([client.ping.query(), advance(50)])
+    net.sockets[0].responseDelay = 500
+    const result = Promise.allSettled([client.ping.query()])
+    await advance(20)
+    net.sockets[0].close()
+    await advance(1_200)
+    expect((await result)[0].status).toBe('rejected')
+    expect(net.sockets.flatMap((ws) => ws.calls)).toEqual(['ping', 'ping'])
+  })
+
+  it('gives up after a single retry when the replacement is silent too', async () => {
+    const { net, client } = setup()
+    await Promise.all([client.ping.query(), advance(50)])
+    net.sockets[0].dead = true
+    net.silenceNewSockets()
+    const result = Promise.allSettled([client.ping.query()])
+    await advance(3_500)
+    expect(net.sockets.flatMap((ws) => ws.calls)).toEqual(['ping', 'ping', 'ping'])
+    expect((await result)[0].status).toBe('rejected')
   })
 })
 
