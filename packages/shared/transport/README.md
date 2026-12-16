@@ -27,6 +27,12 @@ The tRPC client: links, the boot singleton, multi-hub federation (`FederationPro
   current socket serving until its replacement opens, ignores superseded sockets and
   moves each subscription once. Recheck both module formats with
   `src/client/wsReconnect.test.ts` when updating tRPC; installs must apply the patch.
+- `socketLiveness.ts` shares a PING across calls still waiting after 200 ms.
+  Any incoming frame clears the check. After another 200 ms of silence, desktop
+  checks `/health` independently. If it answers first, the client replaces the
+  silent socket immediately. Otherwise it allows up to 3 s for a busy hub
+  (800 ms for clients without a health probe). `connectDeadlineLink.ts` retries
+  affected queries once. Mutations never replay and tRPC manages subscriptions.
 - Desktop-host procedures (`menu.*` and the host `app.*` routers listed in
   `src/shared/host-paths.ts`) run in the Electron host, reached only through the local
   hub's bridge. Every other hub's client forwards them to the local hub

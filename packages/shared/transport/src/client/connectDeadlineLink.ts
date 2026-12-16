@@ -1,6 +1,7 @@
 import { TRPCClientError, type TRPCLink, type TRPCWebSocketClient } from '@trpc/client'
-import { observable } from '@trpc/server/observable'
+import { observable, type Unsubscribable } from '@trpc/server/observable'
 import type { AnyTRPCRouter } from '@trpc/server'
+import type { SocketLiveness } from './socketLiveness'
 
 /**
  * Fail an operation that is still waiting for its hub's socket to open.
@@ -62,6 +63,10 @@ export interface ConnectDeadlineLinkOpts {
   deadlineMs?: number
   /** Named in the error, so a multi-hub client says WHICH hub went missing. */
   hubUrl?: string
+  /** Probe a silent socket while a call waits. Only a probe failure can replay a query. */
+  liveness?: SocketLiveness
+  /** Stop retries across client disposal or a change of identity. */
+  canRetry?: () => boolean
 }
 
 /**
@@ -108,19 +113,38 @@ export function connectDeadlineLink<TRouter extends AnyTRPCRouter>(
 
         // Subscribing IS sending — the operation is registered downstream here,
         // before the deadline is armed, so the ordinary path is unchanged.
-        const request = next(op).subscribe({
-          next: (value) => observer.next(value),
-          error: (err) => {
-            done = true
-            disarm()
-            observer.error(namedConnectionLoss(err, opts.hubUrl))
-          },
-          complete: () => {
-            done = true
-            disarm()
-            observer.complete()
-          }
-        })
+        const stopWatching = opts.liveness?.watchRequest()
+        let request: Unsubscribable
+        const send = (retry: boolean): void => {
+          request = next(op).subscribe({
+            next: (value) => observer.next(value),
+            error: (err) => {
+              if (
+                !retry &&
+                op.type === 'query' &&
+                !err.shape &&
+                opts.liveness?.timedOut(err.cause)
+              ) {
+                // Let tRPC finish removing the old call and starting its reconnect.
+                queueMicrotask(() => {
+                  if (done) return
+                  if (!op.signal?.aborted && (opts.canRetry?.() ?? true)) send(true)
+                  else observer.error(namedConnectionLoss(err, opts.hubUrl))
+                })
+                return
+              }
+              done = true
+              disarm()
+              observer.error(namedConnectionLoss(err, opts.hubUrl))
+            },
+            complete: () => {
+              done = true
+              disarm()
+              observer.complete()
+            }
+          })
+        }
+        send(false)
 
         const expire = (): void => {
           if (done) return
@@ -156,6 +180,8 @@ export function connectDeadlineLink<TRouter extends AnyTRPCRouter>(
 
         return () => {
           disarm()
+          done = true
+          stopWatching?.()
           stateSub.unsubscribe()
           request.unsubscribe()
         }
