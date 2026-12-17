@@ -1,6 +1,6 @@
 /** Deterministic event orderings against the installed CJS and ESM tRPC clients. */
 import { createRequire } from 'node:module'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createTRPCClient, createWSClient, wsLink, type TRPCClient } from '@trpc/client'
 import { initTRPC } from '@trpc/server'
 import { wireSuperjson } from '@slayzone/trpc-server/wire'
@@ -116,7 +116,14 @@ function network() {
 const clients: Array<{ close: () => Promise<void> }> = []
 const advance = (ms = 10) => vi.advanceTimersByTimeAsync(ms)
 
+// The reconnect loop's jitter at its top: each wait is the full default backoff, the
+// schedule these timings are written against (connectPacing.ts `jitteredBackoff`).
+beforeEach(() => {
+  vi.spyOn(Math, 'random').mockReturnValue(1)
+})
+
 afterEach(async () => {
+  vi.mocked(Math.random).mockRestore()
   for (const client of clients.splice(0)) {
     const closed = client.close()
     await advance()

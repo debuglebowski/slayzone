@@ -110,6 +110,7 @@ import {
 } from './boot-config'
 import { checkHubSession } from '@slayzone/hub-auth/client'
 import { nodeHubTransport } from '@slayzone/hub-auth/client-node'
+import { probeHubSocketStatus } from './hub-socket-status'
 import type { HubEntry, LocalComputerStatus } from '@slayzone/types'
 import {
   setHubTokenCipher,
@@ -4159,6 +4160,16 @@ app
         if (!win.isDestroyed()) win.webContents.send('app:hub-tokens-changed', { hubId })
       }
     })
+    // The host woke: every window checks its hub sockets now (transport hostResume.ts).
+    // The OS says so here; a renderer's own timer cannot tell a sleep from a hidden
+    // window's throttled timers.
+    const tellWindowsHostWoke = (): void => {
+      for (const win of BrowserWindow.getAllWindows()) {
+        if (!win.isDestroyed()) win.webContents.send('app:host-wake')
+      }
+    }
+    powerMonitor.on('resume', tellWindowsHostWoke)
+    powerMonitor.on('unlock-screen', tellWindowsHostWoke)
     // Whether a stored bearer still signs in (Settings' "Signed in" vs "Session
     // expired"). A stored token alone said "Signed in" for a session the hub had long
     // dropped, while every call to that hub failed.
@@ -4295,6 +4306,27 @@ app
     ipcMain.handle('app:probe-server-health', (_event, rawUrl: string) =>
       probeRemoteHealth(typeof rawUrl === 'string' ? rawUrl : '')
     )
+    // Main-side GET /api/trpc-sockets/status: did the hub get a socket's frames? The
+    // renderer's slow-call and wake checks ask (transport socketLiveness.ts). Main holds
+    // the bearer; it goes only to the hub it belongs to (hub-socket-status.ts).
+    ipcMain.handle('app:probe-socket-status', (_event, raw: unknown) => {
+      const request = (raw ?? {}) as { hubId?: unknown; wsUrl?: unknown; sid?: unknown }
+      return probeHubSocketStatus(
+        {
+          hubId: typeof request.hubId === 'string' ? request.hubId : null,
+          wsUrl: typeof request.wsUrl === 'string' ? request.wsUrl : '',
+          sid: typeof request.sid === 'string' ? request.sid : ''
+        },
+        {
+          transport: nodeHubTransport,
+          tokenOf: (hubId) => hubTokens().get(hubId),
+          registeredUrl: (hubId) =>
+            resolveHubRegistry(
+              readBootConfig(getClientStateRoot(), getLegacyClientStateRoot())
+            ).find((hub) => hub.id === hubId)?.url ?? null
+        }
+      )
+    })
     // May this document open a direct-link socket to a computer now (CSP + main's probe)?
     ipcMain.handle('app:direct-link-prepare', (event, address: unknown, hubId: unknown) =>
       directLinkGate.prepare(

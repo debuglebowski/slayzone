@@ -35,6 +35,7 @@ import {
   type HubConnectProbe,
   setHubConnectProbe
 } from './connectPacing'
+import { HUB_SOCKET_CLOSE } from './socketCloseCodes'
 
 // Observe (never alter) the loop's "how long until the next attempt?" question:
 // the real client's pacer is the real one, its retryDelayMs calls reported here.
@@ -58,6 +59,8 @@ vi.mock('./connectPacing', async (importOriginal) => {
 })
 
 const WS_URL = 'ws://hub.test/trpc'
+/** Jitter at its top: each wait is the full default backoff (the pre-jitter schedule). */
+const TOP_OF_JITTER = (): number => 1
 
 afterEach(() => {
   setHubConnectProbe(null)
@@ -71,7 +74,11 @@ afterEach(() => {
  */
 async function pacerInFailureStreak(probe: HubConnectProbe | null) {
   let t = 10_000
-  const pacer = createConnectPacer(WS_URL, { now: () => t, probe: () => probe })
+  const pacer = createConnectPacer(WS_URL, {
+    now: () => t,
+    probe: () => probe,
+    random: TOP_OF_JITTER
+  })
   const clock = { set: (ms: number) => void (t = ms), get: () => t }
   // Constructor attempt: never probed, fails before opening.
   expect(await pacer.url()).toBe(WS_URL)
@@ -84,6 +91,66 @@ async function pacerInFailureStreak(probe: HubConnectProbe | null) {
   expect(pacer.retryDelayMs(1)).toBe(2000)
   return { pacer, clock, t0: 10_000 }
 }
+
+describe('reconnect backoff: short-lived sockets and full jitter', () => {
+  function pacerAt(random: () => number) {
+    let t = 100_000
+    const pacer = createConnectPacer(WS_URL, { now: () => t, probe: () => null, random })
+    const live = async (ms: number, code = 1006) => {
+      await pacer.url()
+      pacer.onOpen()
+      t += ms
+      pacer.onCloseOrError(code)
+    }
+    return { pacer, live, wait: (ms: number) => void (t += ms) }
+  }
+
+  it('each wait is rand(0, min(30s, 1s·2^step)); the first step stays 0', () => {
+    const { pacer } = pacerAt(() => 0.25)
+    expect([0, 1, 2, 3, 5, 8].map((i) => pacer.retryDelayMs(i))).toEqual([
+      0, 500, 1000, 2000, 7500, 7500
+    ])
+  })
+
+  it('a socket that lived under 30s counts as a failed attempt: the next loop starts a step up', async () => {
+    const { pacer, live } = pacerAt(() => 0.5)
+    await live(5_000)
+    expect(pacer.retryDelayMs(0)).toBe(1000) // step 1: rand(0, 2s)
+    await live(1_000)
+    expect(pacer.retryDelayMs(0)).toBe(2000) // step 2: rand(0, 4s)
+    expect(pacer.retryDelayMs(1)).toBe(4000) // and the loop goes on from there
+  })
+
+  it('a close that says nothing about the hub (replaced, disposed, wake check) is no failure', async () => {
+    const { pacer, live } = pacerAt(() => 0.5)
+    for (const close of [
+      HUB_SOCKET_CLOSE.replaced,
+      HUB_SOCKET_CLOSE.disposed,
+      HUB_SOCKET_CLOSE.wake
+    ]) {
+      await live(1_000, close.code)
+      expect(pacer.retryDelayMs(0)).toBe(0)
+    }
+    await live(1_000, HUB_SOCKET_CLOSE.slowCall.code)
+    expect(pacer.retryDelayMs(0)).toBe(1000)
+  })
+
+  it('30s of stable uptime clears the count', async () => {
+    const { pacer, live } = pacerAt(() => 0.5)
+    await live(1_000)
+    await live(1_000)
+    await live(30_000)
+    expect(pacer.retryDelayMs(0)).toBe(0)
+  })
+
+  it('a wake clears the count', async () => {
+    const { pacer, live } = pacerAt(() => 0.5)
+    await live(1_000)
+    await live(1_000)
+    pacer.noteHostResumed()
+    expect(pacer.retryDelayMs(0)).toBe(0)
+  })
+})
 
 describe('connect pacing for an unreachable hub', () => {
   it('with a probe that says "down", queries do not open sockets outside the backoff schedule', async () => {
@@ -145,7 +212,11 @@ describe('connect pacing for an unreachable hub', () => {
       pacer.onCloseOrError()
     }
     // The loop's delays are @trpc/client's defaults.
-    const fresh = createConnectPacer(WS_URL, { now: () => 0, probe: () => null })
+    const fresh = createConnectPacer(WS_URL, {
+      now: () => 0,
+      probe: () => null,
+      random: TOP_OF_JITTER
+    })
     const delays = [0, 1, 2, 3, 4, 5, 6].map((i) => fresh.retryDelayMs(i))
     expect(delays).toEqual([0, 2000, 4000, 8000, 16_000, 30_000, 30_000])
     expect(delays).toEqual([0, 1, 2, 3, 4, 5, 6].map(exponentialBackoff))
@@ -154,7 +225,11 @@ describe('connect pacing for an unreachable hub', () => {
   it('the first connect is never probed (boot path byte-identical)', async () => {
     const probe = vi.fn(async (_url: string) => false)
     let t = 0
-    const pacer = createConnectPacer(WS_URL, { now: () => t, probe: () => probe })
+    const pacer = createConnectPacer(WS_URL, {
+      now: () => t,
+      probe: () => probe,
+      random: TOP_OF_JITTER
+    })
     expect(await pacer.url()).toBe(WS_URL)
     // Nor is the first reconnect after a socket that had opened drops, even
     // off-schedule: the hub was just reachable.

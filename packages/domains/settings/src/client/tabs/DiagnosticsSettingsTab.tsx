@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react'
 import { formatDateTime } from '@slayzone/date-format'
 import {
+  hubCallStats,
   hubSocketCloses,
+  resetHubCallStats,
   subscribeHubSocketCloses,
   useHubRegistryStore
 } from '@slayzone/transport/client'
 import { directLinkStatus, directUseCounts } from '@slayzone/transport/direct-client'
 import { describeDirectLink } from './direct-link-status'
+import { describeHubCalls } from './hub-calls'
 import { describeHubSocketCloses } from './hub-socket-closes'
 import { useQuery, useMutation } from '@tanstack/react-query'
 import { useTRPC, useTRPCClient } from '../trpc'
@@ -115,6 +118,7 @@ export function DiagnosticsSettingsTab() {
       />
       <DirectLinkCard />
       <HubConnectionsCard />
+      <HubCallsCard />
       <Card>
         <CardHeader>
           <CardTitle>Logging</CardTitle>
@@ -368,6 +372,64 @@ function HubConnectionsCard() {
           ))}
         </CardContent>
       )}
+    </Card>
+  )
+}
+
+/**
+ * What this window asks each hub for: per procedure, the calls, how long they take and
+ * how much the hub sent back (`hubCallStats.ts`). Polled: reading it is cheap.
+ */
+function HubCallsCard() {
+  const hubs = useHubRegistryStore((s) => s.hubs)
+  const read = () =>
+    describeHubCalls(
+      hubCallStats(),
+      (id) => hubs.find((h) => h.id === id)?.label ?? null,
+      Date.now()
+    )
+  const [views, setViews] = useState(read)
+  useVisibleInterval(() => setViews(read()), 2_000, { runOnVisible: true })
+  const reset = () => {
+    resetHubCallStats()
+    setViews(read())
+  }
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Hub calls</CardTitle>
+        <CardDescription>
+          What this window asks each hub for, biggest answers first. Sizes are JSON characters
+          received (about bytes); latencies are upper bounds.{' '}
+          {views.length === 0 ? 'None so far.' : ''}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4" data-testid="hub-calls">
+        {views.map((view) => (
+          <div key={view.key} className="space-y-1">
+            <div className="text-sm">
+              <span className="font-medium text-foreground">{view.hub}</span>
+              <span className="text-muted-foreground"> · {view.summary}</span>
+            </div>
+            {view.rows.map((row) => (
+              <div
+                key={row.key}
+                className="grid grid-cols-[minmax(0,1fr)_140px_200px_100px] items-center gap-4 text-sm"
+              >
+                <span className="truncate font-mono text-xs" title={row.path}>
+                  {row.path}
+                </span>
+                <span className="text-muted-foreground">{row.calls}</span>
+                <span className="text-muted-foreground">{row.latency}</span>
+                <span className="text-right text-muted-foreground">{row.received}</span>
+              </div>
+            ))}
+          </div>
+        ))}
+        <Button variant="outline" size="sm" onClick={reset}>
+          Reset counts
+        </Button>
+      </CardContent>
     </Card>
   )
 }

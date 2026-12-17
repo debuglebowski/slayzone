@@ -74,6 +74,13 @@ const api: ElectronAPI = {
         ipcRenderer.removeListener('app:hub-tokens-changed', handler)
       }
     },
+    onHostWake: (listener) => {
+      const handler = (): void => listener()
+      ipcRenderer.on('app:host-wake', handler)
+      return () => {
+        ipcRenderer.removeListener('app:host-wake', handler)
+      }
+    },
     checkHubSession: (payload: { hubId: string; url: string }) =>
       ipcRenderer.invoke('app:check-hub-session', payload) as Promise<
         | { state: 'valid'; email: string | null }
@@ -111,6 +118,7 @@ const api: ElectronAPI = {
         authRequired?: boolean
         signIn?: { sso: boolean; password: boolean }
       }>,
+    probeSocketStatus: (request) => ipcRenderer.invoke('app:probe-socket-status', request),
     floatingAgentBootFailed: () =>
       ipcRenderer.invoke('floating-global-agent-panel:boot-failed') as Promise<void>,
     prepareDirectLink: (address: string, hubId: string) =>

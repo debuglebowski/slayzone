@@ -70,6 +70,11 @@ export const electronBootstrap = {
   // A host without token events (web shell, fork shim) never changes them under a window.
   onHubTokensChanged: (listener: (hubId: string) => void): (() => void) =>
     api().app.onHubTokensChanged?.(listener) ?? (() => undefined),
+  /** The host's wake events, or null where it has none (ticker fallback, hostResume.ts). */
+  hostWakeBridge: (): ((listener: () => void) => () => void) | null => {
+    const onHostWake = api().app.onHostWake
+    return onHostWake ? (listener) => onHostWake(listener) : null
+  },
   // A host without the check (a main/preload from before it) cannot say whether a
   // bearer is stored, so `unreachable` (unknown), never `none` (no bearer). Hosts with
   // no bearer store at all (web shell, fork shim) implement it and answer `none`.
@@ -106,6 +111,9 @@ export const electronBootstrap = {
   probeServerHealth: (url: string) =>
     api().app.probeServerHealth?.(url) ??
     Promise.resolve({ ok: false as const, error: NOT_IMPLEMENTED }),
+  /** Outside the desktop app nothing can ask: null = the hub cannot say. */
+  probeSocketStatus: (request: { hubId: string | null; wsUrl: string; sid: string }) =>
+    api().app.probeSocketStatus?.(request) ?? Promise.resolve(null),
   /** The floating agent window could not boot: the host makes room for its message. */
   floatingAgentBootFailed: () => api().app.floatingAgentBootFailed?.() ?? Promise.resolve(),
   /** Direct link: may this document open a socket to `address` from hub `hubId` now? */

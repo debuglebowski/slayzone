@@ -8,6 +8,7 @@ import {
   encodeBase64,
   hasBytes,
   portableBase64,
+  wireClientTransformer,
   wireSuperjson
 } from './wire-bytes'
 import { trpcTransformer } from './trpc-transformer'
@@ -110,5 +111,30 @@ describe('compact bytes on the wire', () => {
     expect(encodeBase64(whole.subarray(2, 5))).toBe(
       Buffer.from(whole.subarray(2, 5)).toString('base64')
     )
+  })
+})
+
+describe('client transformer', () => {
+  it('decodes a response in place: the parsed frame’s own objects, no deep copy', () => {
+    const frame = JSON.parse('{"json":{"tasks":[{"id":"a","tags":["x"]}],"n":2}}')
+    const value = wireClientTransformer.output.deserialize(frame) as typeof frame.json
+    expect(value).toBe(frame.json)
+    expect(value.tasks[0]).toBe(frame.json.tasks[0])
+  })
+
+  it('still revives every superjson type, in place, from what the hub sends', () => {
+    const at = new Date('2026-12-17T10:00:00.000Z')
+    const bytes = sampleBytes(300)
+    const sent = { at, ids: new Set(['a', 'b']), nested: { bytes } }
+    const frame = JSON.parse(JSON.stringify(trpcTransformer.output.serialize(sent)))
+    const value = wireClientTransformer.output.deserialize(frame) as typeof sent
+    expect(value).toEqual(sent)
+    expect(value.at).toBeInstanceOf(Date)
+    expect(value.nested).toBe(frame.json.nested)
+  })
+
+  it('serializes input exactly as wireSuperjson (compact bytes included)', () => {
+    const input = { blob: new CompactBytes(sampleBytes(64)), at: new Date(0) }
+    expect(wireClientTransformer.input.serialize(input)).toEqual(wireSuperjson.serialize(input))
   })
 })

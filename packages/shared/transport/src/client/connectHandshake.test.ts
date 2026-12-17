@@ -210,6 +210,7 @@ function makeClient(
 }
 
 afterEach(async () => {
+  vi.restoreAllMocks()
   setHubConnectProbe(null)
   setHubConnectAbortListener(null)
   _resetHubConnectTraces()
@@ -362,6 +363,8 @@ describe('connect pacing with a probe that is wrong', () => {
     const sockets = countSockets()
     const url = `ws://127.0.0.1:${port}/trpc?windowId=1`
     // Constructor attempt and loop attempt 0 are refused; attempt 1 is due at 2s.
+    // The loop's jitter at its top: attempt 1 is due at the full 2s.
+    vi.spyOn(Math, 'random').mockReturnValue(1)
     const { client } = makeClient(url, { hedgeAfterMs: 100, deadlineMs: 30_000 })
     await sleep(200)
     await startHub({ port })

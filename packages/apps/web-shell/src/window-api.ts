@@ -88,6 +88,8 @@ const webApiTarget: ElectronAPI = {
     },
     setBootSettings: async () => ({ ok: true }),
     probeServerHealth: async () => ({ ok: false, error: NOT_SUPPORTED }),
+    // No bearer-holding main here: the hub cannot be asked, so a slow call never closes.
+    probeSocketStatus: async () => null,
     // Rendered by this browser (print dialog / canvas / download) — see artifact-export.ts.
     exportArtifact: (request) => exportArtifactInBrowser(request),
     // Downloads stream into browser downloads (a folder as one zip) — see client-save.ts.

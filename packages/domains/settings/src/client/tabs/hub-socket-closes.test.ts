@@ -11,6 +11,9 @@ const close = (over: Record<string, unknown> = {}) => ({
   closedAt: 125_000,
   durationMs: 125_000,
   closedBy: 'remote' as const,
+  appCode: null,
+  appReason: '',
+  synthetic: false,
   ...over
 })
 
@@ -52,6 +55,28 @@ describe('describeHubSocketCloses', () => {
       code: '1006 lost (no close frame)',
       lived: '1h 0m',
       by: 'hub or network'
+    })
+  })
+
+  it("names this app's own close with its code and reason, and says when the hub never confirmed it", () => {
+    const [row] = describeHubSocketCloses(
+      [
+        close({
+          code: 4100,
+          reason: 'peer never acknowledged',
+          wasClean: false,
+          closedBy: 'app',
+          appCode: 4100,
+          appReason: 'keepalive: nothing heard after PING',
+          synthetic: true
+        })
+      ],
+      () => null
+    )
+    expect(row).toMatchObject({
+      code: '4100 keepalive missed',
+      reason: 'keepalive: nothing heard after PING · close never confirmed',
+      by: 'this app'
     })
   })
 })

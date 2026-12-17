@@ -170,7 +170,11 @@ export const HUB_FEATURES = [
    *  `epoch` + `revision`, `notify.onTasksChanged({ revisions: true })` events carry
    *  `revision`, and `task.loadBoardChanges` answers what changed since one — the
    *  catch-up after a dropped socket instead of the whole board. */
-  'board-revisions'
+  'board-revisions',
+  /** `GET /api/trpc-sockets/status?sid=`: whether the hub has one `/trpc` socket and how
+   *  many frames it got on it (./socket-status). An app checks a slow call's socket with
+   *  it; on an older hub it never closes a socket for a slow call. */
+  'trpc-socket-status'
 ] as const
 export type HubFeature = (typeof HUB_FEATURES)[number]
 

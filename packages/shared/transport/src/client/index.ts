@@ -27,12 +27,29 @@ export {
   type HubSocketClose
 } from './hubSocketLog'
 export {
+  HUB_SOCKET_CLOSE,
+  hubSocketCloseMeaning,
+  type HubSocketCloseLabel
+} from './socketCloseCodes'
+export {
   inProcessLink,
   type InProcessBackend,
   type InProcessProcedure,
   type InProcessSubscription
 } from './inProcessLink'
 export { setHubConnectProbe, type HubConnectProbe } from './connectPacing'
+export { type HostWakeBridge, setHostWakeBridge } from './hostResume'
+export {
+  type HubCallStatsRow,
+  type HubCallStatsSnapshot,
+  hubCallStats,
+  resetHubCallStats
+} from './hubCallStats'
+export {
+  type HubSocketProbe,
+  type HubSocketStatusRequest,
+  setHubSocketProbe
+} from './socketStatus'
 export {
   setHubConnectAbortListener,
   type HubConnectAbort,

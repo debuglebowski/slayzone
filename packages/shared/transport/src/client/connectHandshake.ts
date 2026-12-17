@@ -1,3 +1,5 @@
+import { HUB_SOCKET_CLOSE } from './socketCloseCodes'
+import { identifySocket, newSocketId, withSocketId } from './socketStatus'
 import { isLoopbackAuthority } from '@slayzone/platform/hub-addr'
 import type { HubConnectProbe } from './connectPacing'
 import type { ConnectTrace } from './connectTrace'
@@ -150,7 +152,7 @@ export function createWatchedWebSocket(opts: HandshakeWatchOpts): typeof WebSock
       abortListener?.({ url: opts.wsUrl, reason, waitedMs: Date.now() - createdAt })
       // On a CONNECTING socket this FAILS the connection (`error`, then `close`):
       // trpc's ordinary failure path takes it from here.
-      ws.close()
+      ws.close(HUB_SOCKET_CLOSE.handshake.code, `${HUB_SOCKET_CLOSE.handshake.reason} (${reason})`)
     }
     const check = (): void => {
       hedgeTimer = null
@@ -192,8 +194,12 @@ export function createWatchedWebSocket(opts: HandshakeWatchOpts): typeof WebSock
 
   // A plain constructor function (not a subclass): it returns a real socket of the
   // CURRENT global, so a host or test that swaps `WebSocket` later is honoured.
+  // Each socket names itself (`socketStatus.ts`): its hub can then say whether it still
+  // has THIS socket and got its PING.
   function WatchedWebSocket(url: string | URL, protocols?: string | string[]): WebSocket {
-    const ws = new globalThis.WebSocket(url, protocols)
+    const sid = newSocketId()
+    const ws = new globalThis.WebSocket(withSocketId(url, sid), protocols)
+    identifySocket(ws, sid)
     watch(ws)
     return ws
   }
