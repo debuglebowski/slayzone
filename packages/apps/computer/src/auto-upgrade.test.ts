@@ -321,3 +321,18 @@ it('replaces the running connector only once it has connected (or failed to)', a
   await d.check()
   expect(refused).toEqual(['stop:1.0.0', 'commit:2.0.0'])
 })
+
+// Every 30 s tick used to report `checking` then `connected` even when the hub's release
+// was the one running: two PUTs per tick, nothing new in either.
+it('reports no `checking` when the hub wants the release already running', async () => {
+  const s = setup()
+  await s.controller.check()
+  await s.controller.check()
+  expect(s.deps.status.mock.calls.map(([phase]) => phase)).toEqual(['connected', 'connected'])
+  s.hub('2.0.0')
+  await s.controller.check()
+  expect(s.deps.status.mock.calls.map(([phase]) => phase).slice(2, 4)).toEqual([
+    'checking',
+    'installing'
+  ])
+})

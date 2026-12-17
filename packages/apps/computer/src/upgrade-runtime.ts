@@ -233,15 +233,55 @@ export function readLogTail(path: string, maxBytes = 1500): string {
   }
 }
 
-/** One in-flight report plus the latest pending state; old phases cannot arrive last. */
+/**
+ * How often an unchanged upgrade status is restated to the hub. The upgrade loop runs
+ * every 30 s and restates its status each time; the hub only needs a change, plus a
+ * slow sign that the report still flows (`reportedAt`).
+ */
+export const UPGRADE_STATUS_FRESHNESS_MS = 15 * 60_000
+
+/** A status's identity for "did it change": every field but its `updatedAt` stamp. */
+export function upgradeStatusKey(status: Record<string, unknown>): string {
+  return JSON.stringify(
+    Object.keys(status)
+      .filter((k) => k !== 'updatedAt')
+      .sort()
+      .map((k) => [k, status[k]])
+  )
+}
+
+/**
+ * One in-flight report plus the latest pending state; old phases cannot arrive last.
+ * A status equal to the latest one (ignoring `updatedAt`) is not sent again while that
+ * one is queued or was delivered within `freshnessMs`; one whose report failed is sent
+ * again by the next call.
+ */
 export function createStatusReporter(
   send: (status: Record<string, unknown>) => Promise<void>,
-  onError: (error: unknown) => void
+  onError: (error: unknown) => void,
+  options: { freshnessMs?: number; now?: () => number } = {}
 ): (status: Record<string, unknown>) => void {
-  let pending: Record<string, unknown> | undefined
+  const freshnessMs = options.freshnessMs ?? UPGRADE_STATUS_FRESHNESS_MS
+  const now = options.now ?? Date.now
+  interface Entry {
+    key: string
+    status: Record<string, unknown>
+    /** Waiting or being sent. */
+    queued: boolean
+    deliveredAt: number | null
+  }
+  let latest: Entry | undefined
+  let pending: Entry | undefined
   let sending = false
   return (status) => {
-    pending = status
+    const key = upgradeStatusKey(status)
+    if (
+      latest?.key === key &&
+      (latest.queued || (latest.deliveredAt !== null && now() - latest.deliveredAt < freshnessMs))
+    )
+      return
+    if (pending) pending.queued = false
+    latest = pending = { key, status, queued: true, deliveredAt: null }
     if (sending) return
     sending = true
     void (async () => {
@@ -250,9 +290,12 @@ export function createStatusReporter(
           const next = pending
           pending = undefined
           try {
-            await send(next)
+            await send(next.status)
+            next.deliveredAt = now()
           } catch (err) {
             onError(err)
+          } finally {
+            next.queued = false
           }
         }
       } finally {
@@ -822,6 +865,7 @@ async function initializeUpgradeSupervisor(
     }
     committed.set(hubUrl, initial)
     let displayedVersion = initial.version
+    let persistedStatusKey: string | undefined
     const reportStatus = createStatusReporter(
       (status) => reportUpgradeStatus(root, hubUrl, status),
       (err) => log('cannot report upgrade status', { hubUrl, error: String(err) })
@@ -976,11 +1020,18 @@ async function initializeUpgradeSupervisor(
             ...(typeof detail.error === 'string' ? { error: detail.error.slice(0, 2048) } : {}),
             updatedAt: new Date().toISOString()
           }
-          log(`auto-upgrade: ${phase}`, { hubUrl, ...detail })
-          try {
-            atomicJson(join(dir, 'upgrade-status.json'), status)
-          } catch (err) {
-            log('cannot persist upgrade status', { error: String(err) })
+          // The loop restates its status every tick: log and persist a change only.
+          const key = upgradeStatusKey(status)
+          if (key !== persistedStatusKey) {
+            persistedStatusKey = key
+            log(`auto-upgrade: ${phase}`, { hubUrl, ...detail })
+            try {
+              atomicJson(join(dir, 'upgrade-status.json'), status)
+            } catch (err) {
+              // Written again on the next tick.
+              persistedStatusKey = undefined
+              log('cannot persist upgrade status', { error: String(err) })
+            }
           }
           reportStatus(status)
         }

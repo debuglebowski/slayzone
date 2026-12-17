@@ -106,12 +106,13 @@ export function createUpgradeController(
           return
         target = await deps.discover()
         if (stopping || (deps.retry !== false && !retry.ready(target, now()))) return
-        deps.status('checking', { version: current.version })
         if (target === current.version) {
+          // The steady state: no `checking` first, it would only restate this tick.
           await current.worker.connected()
           deps.status('connected', { version: current.version })
           return
         }
+        deps.status('checking', { version: current.version })
         if (staged?.version !== target) {
           deps.status('installing', { target })
           staged = { version: target, entry: await deps.install(target) }

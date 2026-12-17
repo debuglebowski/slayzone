@@ -107,3 +107,46 @@ it('keeps slow status reports ordered and coalesces newer progress', async () =>
   const { vi } = await import('vitest')
   await vi.waitFor(() => expect(delivered).toEqual(['checking', 'failed']))
 })
+
+// The upgrade loop restates its status every 30 s; the hub hears only a change, a
+// report the hub never got, and a slow freshness report.
+it('reports only a changed status, a failed one again, and a stale one after the freshness window', async () => {
+  const { createStatusReporter } = await import('./upgrade-runtime')
+  const { vi } = await import('vitest')
+  let t = 0
+  let fail = false
+  const sent: string[] = []
+  const report = createStatusReporter(
+    async (status) => {
+      if (fail) throw new Error('hub down')
+      sent.push(`${status.phase}@${status.updatedAt}`)
+    },
+    () => {},
+    { freshnessMs: 1_000, now: () => t }
+  )
+  const flush = () => new Promise((r) => setTimeout(r, 0))
+  report({ phase: 'connected', currentVersion: '1.0.0', updatedAt: 'a' })
+  await vi.waitFor(() => expect(sent).toEqual(['connected@a']))
+  // Same status, new timestamp: nothing to say.
+  t = 500
+  report({ phase: 'connected', currentVersion: '1.0.0', updatedAt: 'b' })
+  await flush()
+  expect(sent).toEqual(['connected@a'])
+  // A change goes out at once.
+  report({ phase: 'installing', currentVersion: '1.0.0', target: '2.0.0', updatedAt: 'c' })
+  await vi.waitFor(() => expect(sent).toEqual(['connected@a', 'installing@c']))
+  // A report that failed is sent again by the next tick, though unchanged.
+  fail = true
+  report({ phase: 'connected', currentVersion: '2.0.0', updatedAt: 'd' })
+  await flush()
+  fail = false
+  report({ phase: 'connected', currentVersion: '2.0.0', updatedAt: 'e' })
+  await vi.waitFor(() => expect(sent).toEqual(['connected@a', 'installing@c', 'connected@e']))
+  // Unchanged past the freshness window: one refresh.
+  t = 2_000
+  report({ phase: 'connected', currentVersion: '2.0.0', updatedAt: 'f' })
+  await vi.waitFor(() => expect(sent.at(-1)).toBe('connected@f'))
+  report({ phase: 'connected', currentVersion: '2.0.0', updatedAt: 'g' })
+  await flush()
+  expect(sent).toHaveLength(4)
+})
