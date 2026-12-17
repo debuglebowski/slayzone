@@ -7,6 +7,7 @@ import {
 } from '@tanstack/react-query'
 import { hubFeatureOrThrow, useFederationOrNull, useHubId } from '@slayzone/transport/client'
 import type { HubFeature } from '@slayzone/trpc-server/api-version'
+import type { TaskChangeKind } from '@slayzone/task-contracts'
 import { useTRPCClient, type TaskTrpcClient } from '../trpc'
 
 /**
@@ -19,7 +20,13 @@ import { useTRPCClient, type TaskTrpcClient } from '../trpc'
  * Keys live under {@link ACROSS_HUBS_KEY} (never a hub's `trpc` key: the rows here are
  * tagged). Every query client that holds such reads registers itself, so
  * `invalidateAcrossHubs` refreshes them all after the app's own write — from a view or
- * from a task page (which reads through its hub's own client); every hub is also polled.
+ * from a task page (which reads through its hub's own client).
+ *
+ * A hub's `tasks-changed` refreshes the reads on that hub alone, and only those showing
+ * what changed (`refreshOn` vs the event's kinds). A hub that names kinds
+ * (`task-change-kinds`: every report and control write signals) is polled only as a
+ * slow backstop; an older one every 15 s, as before. Polls pause while the window is
+ * hidden (react-query's `refetchIntervalInBackground` is off).
  */
 
 export const ACROSS_HUBS_KEY = 'acrossHubs'
@@ -76,6 +83,8 @@ export interface AcrossHubs<T> {
 interface HubAnswer<T> {
   rows: readonly T[]
   tooOld: boolean
+  /** The hub names change kinds (`task-change-kinds`): its events keep this read fresh. */
+  changeKinds?: boolean
 }
 
 export function useAcrossHubs<T>(spec: {
@@ -86,6 +95,12 @@ export function useAcrossHubs<T>(spec: {
   read: (client: TaskTrpcClient) => Promise<readonly T[]>
   /** Ask only these hubs (those signed in); absent: every hub signed in. */
   hubIds?: readonly string[]
+  /**
+   * What of a task, changed on a hub, this read shows (`TasksChangedEvent.kinds`): a
+   * change of another kind does not refresh it. Absent: any change refreshes it. `[]`:
+   * never refreshed by task changes (only by its poll and `invalidateAcrossHubs`).
+   */
+  refreshOn?: readonly TaskChangeKind[]
   enabled?: boolean
   refetchInterval?: number
   /** Read again when the window gets focus. Default off. */
@@ -107,8 +122,11 @@ export function useAcrossHubs<T>(spec: {
     queries: hubs.map(({ hubId, client }) => ({
       queryKey: keyOf(hubId),
       queryFn: () => answerOf(client, spec.feature, spec.read),
+      // What `acrossHubsTasksChanged` matches an event's kinds against.
+      meta: { [REFRESH_ON]: spec.refreshOn ?? null },
       enabled: spec.enabled ?? true,
-      refetchInterval: spec.refetchInterval ?? POLL_MS,
+      refetchInterval: (query: { state: { data?: unknown } }) =>
+        pollIntervalOf(query.state.data as HubAnswer<T> | undefined, spec.refetchInterval),
       refetchOnWindowFocus: spec.refetchOnWindowFocus ?? false,
       staleTime: spec.staleTime ?? 0,
       // A hub briefly unreachable (booting, reconnecting): ask again soon, not at the
@@ -158,14 +176,34 @@ async function answerOf<T>(
 ): Promise<HubAnswer<T>> {
   // A hub that cannot be asked right now fails the read (it is retried), never counts
   // as too old: that answer would stick until the next poll.
-  const supported = await hubFeatureOrThrow(
-    client as unknown as Parameters<typeof hubFeatureOrThrow>[0],
-    feature
-  )
-  return supported ? { rows: await read(client), tooOld: false } : NO_ROWS
+  const asked = client as unknown as Parameters<typeof hubFeatureOrThrow>[0]
+  const supported = await hubFeatureOrThrow(asked, feature)
+  if (!supported) return NO_ROWS
+  const [rows, changeKinds] = await Promise.all([
+    read(client),
+    // Cached per client (`hub.describe` once): never a second request per read.
+    hubFeatureOrThrow(asked, 'task-change-kinds').catch(() => false)
+  ])
+  return { rows, tooOld: false, changeKinds }
+}
+
+/**
+ * How often a hub's read is polled: its own interval when it has one, else a slow
+ * backstop for a hub whose events name their kinds (a writer that missed one), else
+ * 15 s (an older hub's report and control writes may not signal).
+ */
+export function pollIntervalOf(
+  answer: Pick<HubAnswer<unknown>, 'changeKinds'> | undefined,
+  own: number | undefined
+): number {
+  if (own !== undefined) return own
+  return answer?.changeKinds ? BACKSTOP_MS : POLL_MS
 }
 
 const POLL_MS = 15_000
+const BACKSTOP_MS = 2 * 60_000
+/** Query `meta` key: the spec's `refreshOn`. */
+const REFRESH_ON = 'acrossHubsRefreshOn'
 const RETRIES = 3
 const RETRY_DELAY_MS = 1_000
 const NO_ROWS: HubAnswer<never> = { rows: [], tooOld: true }
@@ -195,29 +233,77 @@ export function invalidateAcrossHubs(name?: string): Promise<void> {
 
 /** At most one refresh per this window while a hub keeps saying tasks changed. */
 const CHANGE_REFRESH_MS = 1_500
-let changeTimer: ReturnType<typeof setTimeout> | null = null
-let changeAgain = false
+
+/** What a hub said changed: its tasks' `kinds` (null: any). */
+export interface AcrossHubsChange {
+  hubId: string
+  /** The tasks named; null = unknown scope (any kind). */
+  taskIds: readonly string[] | null
+  kinds: readonly TaskChangeKind[] | null
+}
+
+interface PendingRefresh {
+  timer: ReturnType<typeof setTimeout>
+  /** Changed since the last refresh: null = any kind; undefined = nothing. */
+  kinds: Set<TaskChangeKind> | null | undefined
+}
+/** One throttle per hub (`''`: every hub, a change of unknown origin). */
+const pending = new Map<string, PendingRefresh>()
+
+/** Refresh the reads of `hubId` ('' = every hub) showing one of `kinds` (null: any). */
+function refreshChanged(hubId: string, kinds: ReadonlySet<TaskChangeKind> | null): Promise<void> {
+  return Promise.all(
+    [...clients.keys()].map((c) =>
+      c.invalidateQueries({
+        queryKey: [ACROSS_HUBS_KEY],
+        predicate: (q) => {
+          if (hubId && q.queryKey[2] !== hubId) return false
+          const shows = q.meta?.[REFRESH_ON] as readonly TaskChangeKind[] | null | undefined
+          if (!shows) return true
+          if (shows.length === 0) return false
+          return kinds === null || shows.some((k) => kinds.has(k))
+        }
+      })
+    )
+  ).then(() => undefined)
+}
 
 /**
  * A hub said tasks changed (`notify.onTasksChanged`): an agent may have reported (a
  * question, a note, an answer) or a Controlled by link changed. Refresh the shown reads
- * across hubs — at once, then at most once per {@link CHANGE_REFRESH_MS} while changes
- * keep coming (a busy agent writes often), the last change always included.
+ * of that hub that show what changed — at once, then at most once per
+ * {@link CHANGE_REFRESH_MS} while changes keep coming (a busy agent writes often), the
+ * last change always included. Without `change` (its hub unknown): every hub's.
  */
-export function acrossHubsTasksChanged(): void {
+export function acrossHubsTasksChanged(change?: AcrossHubsChange): void {
   if (clients.size === 0) return
-  if (changeTimer) {
-    changeAgain = true
+  const hubId = change?.hubId ?? ''
+  const kinds = change && change.taskIds !== null && change.kinds ? new Set(change.kinds) : null
+  const open = pending.get(hubId)
+  if (open) {
+    if (kinds === null || open.kinds === null) open.kinds = null
+    else open.kinds = new Set([...(open.kinds ?? []), ...kinds])
     return
   }
-  void invalidateAcrossHubs()
-  changeTimer = setTimeout(function settle() {
-    if (!changeAgain) {
-      changeTimer = null
-      return
-    }
-    changeAgain = false
-    void invalidateAcrossHubs()
-    changeTimer = setTimeout(settle, CHANGE_REFRESH_MS)
-  }, CHANGE_REFRESH_MS)
+  void refreshChanged(hubId, kinds)
+  const state: PendingRefresh = {
+    kinds: undefined,
+    timer: setTimeout(function settle() {
+      if (state.kinds === undefined) {
+        pending.delete(hubId)
+        return
+      }
+      const merged = state.kinds
+      state.kinds = undefined
+      void refreshChanged(hubId, merged)
+      state.timer = setTimeout(settle, CHANGE_REFRESH_MS)
+    }, CHANGE_REFRESH_MS)
+  }
+  pending.set(hubId, state)
+}
+
+/** Test seam: forget the throttles. */
+export function __resetAcrossHubsForTest(): void {
+  for (const p of pending.values()) clearTimeout(p.timer)
+  pending.clear()
 }

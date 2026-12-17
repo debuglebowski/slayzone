@@ -53,6 +53,6 @@ export async function storeRelayedReports(
       if (!(err instanceof ReportError)) throw err
     }
   }
-  if (stored > 0) deps.notifyRenderer({ taskIds: [taskId] })
+  if (stored > 0) deps.notifyRenderer({ taskIds: [taskId], kinds: ['reports'] })
   return stored
 }

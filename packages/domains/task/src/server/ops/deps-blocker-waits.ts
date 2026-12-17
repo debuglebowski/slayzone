@@ -192,7 +192,7 @@ export async function setBlockerWaitsOp(
     Date.now(),
     opts
   )
-  deps.onMutation?.({ taskIds: changed })
+  deps.onMutation?.({ taskIds: changed, kinds: ['row'] })
 }
 
 /** What `taskId`'s link to `blockerTaskId` waits for: changed, and re-armed. */
@@ -209,5 +209,5 @@ export async function setBlockerStateOp(
   )
   if (!link) throw new InvalidTaskUpdateError('That task does not block this one.')
   const changed = await writeBlockerLinks(db, taskId, [{ blockerTaskId, state }], 'add')
-  deps.onMutation?.({ taskIds: changed })
+  deps.onMutation?.({ taskIds: changed, kinds: ['row'] })
 }

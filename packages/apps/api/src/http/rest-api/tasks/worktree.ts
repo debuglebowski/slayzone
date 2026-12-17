@@ -38,7 +38,7 @@ export function registerTaskWorktreeRoute(app: Express, deps: RestApiDeps): void
         branch: body.branch as string | undefined,
         existingBranch: body.existingBranch as string | undefined
       })
-      deps.notifyRenderer({ taskIds: [task.row.id] })
+      deps.notifyRenderer({ taskIds: [task.row.id], kinds: ['row'] })
       res.json({ ok: true, data: { taskId: task.row.id, ...result } })
     } catch (err) {
       if (err instanceof TaskWorktreeError) {

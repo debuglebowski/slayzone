@@ -181,7 +181,7 @@ export function registerViewRoutes(app: Express, deps: RestApiDeps): void {
         res.status(500).json({ ok: false, error: 'Failed to create folder' })
         return
       }
-      deps.notifyRenderer({ taskIds: [ownerId] })
+      deps.notifyRenderer({ taskIds: [ownerId], kinds: ['artifacts'] })
       res.json({ ok: true, data: folder })
     } catch (err) {
       if (respondFrameTooLarge(res, err)) return

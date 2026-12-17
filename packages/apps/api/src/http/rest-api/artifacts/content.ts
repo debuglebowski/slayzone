@@ -181,7 +181,7 @@ export async function createOwnedArtifactFromStream(
       return
     }
 
-    deps.notifyRenderer({ taskIds: [artifact.task_id] })
+    deps.notifyRenderer({ taskIds: [artifact.task_id], kinds: ['artifacts'] })
     res.json({ ok: true, data: artifact })
   } catch (err) {
     if (respondFrameTooLarge(res, err)) return
@@ -384,7 +384,7 @@ export function registerArtifactsContentRoutes(app: Express, deps: RestApiDeps):
         return
       }
 
-      deps.notifyRenderer({ taskIds: [artifact.task_id] })
+      deps.notifyRenderer({ taskIds: [artifact.task_id], kinds: ['artifacts'] })
       res.json({ ok: true, data: artifact })
     } catch (err) {
       if (respondFrameTooLarge(res, err)) return

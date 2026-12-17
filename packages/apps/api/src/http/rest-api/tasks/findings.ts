@@ -90,7 +90,7 @@ export function registerTaskFindingRoutes(app: Express, deps: RestApiDeps): void
         if (!taskId) return
         const ids = resolveFindingIds(await listFindings(deps.db, taskId), refs)
         await setFindingsState(deps.db, taskId, ids, state)
-        deps.notifyRenderer({ taskIds: [taskId] })
+        deps.notifyRenderer({ taskIds: [taskId], kinds: ['findings'] })
         res.json({ ok: true, data: { ids } })
       } catch (err) {
         fail(res, err)

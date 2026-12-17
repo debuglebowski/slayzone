@@ -15,7 +15,9 @@ import { currentSecurityContext } from '@slayzone/platform/security-log'
  * Merging keeps the scope honest: the union of every named task id, or "unknown
  * scope" (`null`) as soon as any merged signal named none. Named parts (`partsOf`:
  * lists that are not task rows, e.g. tag definitions) merge the same way; an
- * unknown scope supersedes them (it refreshes everything anyway).
+ * unknown scope supersedes them (it refreshes everything anyway). Named kinds
+ * (`kindsOf`: what of the named tasks changed) merge as a union, and are unknown
+ * (`null`) as soon as a merged signal named tasks without saying what of them.
  *
  * Signals are bucketed by the acting user (`currentSecurityContext().actor`):
  * the owner gate attributes a delivered event to the user on the async context
@@ -38,20 +40,31 @@ interface Bucket {
   unknown: boolean
   ids: Set<string>
   parts: Set<string>
+  /** A merged signal named tasks without kinds → deliver unknown kinds. */
+  anyKind: boolean
+  kinds: Set<string>
 }
 
 /**
  * @param deliver called with the merged ids, or `null` for unknown scope, the
- *   merged parts (always empty with `null`), and the bucket delivered (its acting user,
- *   '' for none).
+ *   merged parts (always empty with `null`), the bucket delivered (its acting user,
+ *   '' for none), and the merged kinds (`null`: unknown — always with unknown scope).
  * @param idsOf the ids a signal names, or undefined when it names none.
  * @param partsOf the parts a signal names besides its ids (none by default).
+ * @param kindsOf what of its named ids a signal says changed; undefined: anything (the
+ *   default).
  */
 export function createNotifyCoalescer<T>(
-  deliver: (taskIds: string[] | null, parts: string[], bucket: string) => void,
+  deliver: (
+    taskIds: string[] | null,
+    parts: string[],
+    bucket: string,
+    kinds: string[] | null
+  ) => void,
   idsOf: (change: T | undefined) => readonly string[] | undefined,
   windowMs = NOTIFY_COALESCE_MS,
-  partsOf: (change: T | undefined) => readonly string[] | undefined = () => undefined
+  partsOf: (change: T | undefined) => readonly string[] | undefined = () => undefined,
+  kindsOf: (change: T | undefined) => readonly string[] | undefined = () => undefined
 ): Coalescer<T> {
   const buckets = new Map<string, Bucket>()
   let disposed = false
@@ -65,12 +78,15 @@ export function createNotifyCoalescer<T>(
       }
       const taskIds = bucket.unknown ? null : [...bucket.ids]
       const parts = bucket.unknown ? [] : [...bucket.parts]
+      const kinds = bucket.unknown || bucket.anyKind ? null : [...bucket.kinds]
       bucket.dirty = false
       bucket.unknown = false
       bucket.ids = new Set()
       bucket.parts = new Set()
+      bucket.anyKind = false
+      bucket.kinds = new Set()
       bucket.timer = arm(key, bucket)
-      deliver(taskIds, parts, key)
+      deliver(taskIds, parts, key, kinds)
     }, windowMs)
 
   return {
@@ -79,12 +95,16 @@ export function createNotifyCoalescer<T>(
       const key = currentSecurityContext()?.actor ?? ''
       const ids = idsOf(change)
       const parts = partsOf(change) ?? []
+      // Kinds speak of the named ids only: a signal naming none leaves them alone.
+      const kinds = ids && ids.length > 0 ? (kindsOf(change) ?? null) : []
       const open = buckets.get(key)
       if (open) {
         open.dirty = true
         if (!ids) open.unknown = true
         else for (const id of ids) open.ids.add(id)
         for (const part of parts) open.parts.add(part)
+        if (kinds === null) open.anyKind = true
+        else for (const kind of kinds) open.kinds.add(kind)
         return
       }
       const bucket: Bucket = {
@@ -92,11 +112,18 @@ export function createNotifyCoalescer<T>(
         dirty: false,
         unknown: false,
         ids: new Set(),
-        parts: new Set()
+        parts: new Set(),
+        anyKind: false,
+        kinds: new Set()
       }
       bucket.timer = arm(key, bucket)
       buckets.set(key, bucket)
-      deliver(ids ? [...ids] : null, ids ? [...new Set(parts)] : [], key)
+      deliver(
+        ids ? [...ids] : null,
+        ids ? [...new Set(parts)] : [],
+        key,
+        ids && kinds ? [...new Set(kinds)] : null
+      )
     },
     dispose() {
       disposed = true

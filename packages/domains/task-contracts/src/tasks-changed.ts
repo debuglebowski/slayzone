@@ -19,7 +19,31 @@ export interface TasksChange {
    * `taskIds`: nothing else the board shows changed.
    */
   parts?: readonly BoardPart[]
+  /**
+   * What of the named tasks changed ({@link TaskChangeKind}), so a client refetches only
+   * the queries that show it (a new artifact: the artifact lists, not the task's row,
+   * reports, findings and tags). Absent: anything of them may have changed — always
+   * safe. Same promise as `taskIds`: naming kinds vouches that nothing else of those
+   * tasks changed. Says nothing of `parts`.
+   */
+  kinds?: readonly TaskChangeKind[]
 }
+
+/**
+ * What of a task a {@link TasksChange} can say changed: `row` = the task's own row (its
+ * fields, blocked state, sub-task links), `tags` = which tags it carries, `artifacts` =
+ * its artifacts, folders and artifact links, `reports` = its agent reports, `findings` =
+ * what its agents did outside SlayZone, `controls` = who controls it (orchestrators).
+ */
+export const TASK_CHANGE_KINDS = [
+  'row',
+  'tags',
+  'artifacts',
+  'reports',
+  'findings',
+  'controls'
+] as const
+export type TaskChangeKind = (typeof TASK_CHANGE_KINDS)[number]
 
 /**
  * Board lists a {@link TasksChange} can name besides task rows: `tags` = tag
@@ -51,4 +75,10 @@ export interface TasksChangedEvent {
    * after a dropped socket.
    */
   revision?: number
+  /**
+   * What of `taskIds` changed (see `TasksChange.kinds`), merged across the coalesced
+   * burst; absent = anything of them may have. Sent only to a subscriber that asked
+   * (`{ changeKinds: true }`), by a hub that knows them (`task-change-kinds`).
+   */
+  kinds?: TaskChangeKind[]
 }

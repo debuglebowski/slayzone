@@ -98,7 +98,7 @@ export function registerTaskTagsRoutes(app: Express, deps: RestApiDeps): void {
       }
 
       // Only this task's tags changed: clients patch its row.
-      deps.notifyRenderer({ taskIds: [task.id] })
+      deps.notifyRenderer({ taskIds: [task.id], kinds: ['tags'] })
       res.json({ ok: true, data: await currentTagNames(db, task.id) })
     } catch (err) {
       res.status(500).json({ ok: false, error: err instanceof Error ? err.message : String(err) })
@@ -137,7 +137,7 @@ export function registerTaskTagsRoutes(app: Express, deps: RestApiDeps): void {
       }
 
       // Only this task's tags changed: clients patch its row.
-      deps.notifyRenderer({ taskIds: [task.id] })
+      deps.notifyRenderer({ taskIds: [task.id], kinds: ['tags'] })
       res.json({ ok: true, data: await currentTagNames(db, task.id) })
     } catch (err) {
       res.status(500).json({ ok: false, error: err instanceof Error ? err.message : String(err) })

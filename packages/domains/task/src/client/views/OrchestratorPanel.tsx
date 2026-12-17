@@ -120,7 +120,8 @@ export function OrchestratorPanel({ panelId, instance }: LayoutPanelProps): Reac
   const controls = useAcrossHubs({
     name: 'controls.list',
     feature: 'task-reports',
-    read: (client) => client.controls.list.query()
+    read: (client) => client.controls.list.query(),
+    refreshOn: ['controls']
   })
   const taskId = typeof instance.settings.taskId === 'string' ? instance.settings.taskId : null
   const task = taskId ? (board?.tasks.find((t) => t.id === taskId) ?? null) : null

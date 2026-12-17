@@ -597,7 +597,8 @@ function MessageTargetPicker({
   const controls = useAcrossHubs({
     name: 'controls.list',
     feature: 'task-reports',
-    read: (client) => client.controls.list.query()
+    read: (client) => client.controls.list.query(),
+    refreshOn: ['controls']
   })
   const candidates = orchestratorCandidates(board.tasks, board.projects, controls.data ?? [])
   return (

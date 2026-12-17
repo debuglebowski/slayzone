@@ -2271,6 +2271,7 @@ run_vitest_files "vitest (tasks-changed refresh)" \
   packages/domains/tasks/src/client/board-revisions.test.ts \
   packages/domains/tasks/src/client/hub-board-cache.test.ts \
   packages/domains/tasks/src/client/useTasksData.reconnect.test.tsx \
+  packages/domains/tasks/src/client/useTasksData.kinds.test.tsx \
   packages/domains/tasks/src/client/board-patch.test.ts \
   packages/domains/tasks/src/client/board-load-report.test.ts \
   packages/domains/tasks/src/client/archived-rows.test.ts \
@@ -2434,6 +2435,7 @@ run_vitest_files 'pull requests: PR panel, chip, Watch PR, since review, Reviews
   packages/domains/worktrees/src/client/LinkWorktreeDialog.test.tsx \
   packages/domains/tasks/src/client/TaskPrStateChip.test.tsx \
   packages/domains/task/src/client/views/acrossHubs.test.tsx \
+  packages/domains/task/src/client/views/acrossHubs.kinds.test.tsx \
   packages/shared/diff-view/src/DiffView.line-after.test.tsx
 
 # Tasks: estimates, completing open subtasks with the parent, Mark read, the Portal panel,

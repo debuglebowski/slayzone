@@ -16,5 +16,5 @@ export async function setBlockersOp(
     'set'
   )
   // The task's row (its blocked flag), and every blocker it lost or gained.
-  deps.onMutation?.({ taskIds: changed })
+  deps.onMutation?.({ taskIds: changed, kinds: ['row'] })
 }

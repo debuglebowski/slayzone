@@ -16,5 +16,5 @@ export async function removeBlockerOp(
   ])
   await settleBlockAttention(db, taskId, wasBlocked)
   // The blocked task's row (its blocked flag) and the blocker's dependents changed.
-  deps.onMutation?.({ taskIds: [taskId, blockerTaskId] })
+  deps.onMutation?.({ taskIds: [taskId, blockerTaskId], kinds: ['row'] })
 }

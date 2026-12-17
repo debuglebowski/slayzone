@@ -120,6 +120,8 @@ export function useReviewPrs(opts: UseReviewPrsOptions = {}): ReviewPrs {
     feature: 'reviews',
     hubIds: opts.hubIds,
     read: readList(false),
+    // Pull requests are GitHub's: a task change does not change them.
+    refreshOn: [],
     enabled,
     refetchInterval: REVIEW_PRS_POLL_MS,
     refetchOnWindowFocus: true,
@@ -158,6 +160,8 @@ export function useReviewPrs(opts: UseReviewPrsOptions = {}): ReviewPrs {
     name: 'reviews.taskLinks',
     feature: 'reviews',
     read: (c) => (c as unknown as ReviewsClient).reviews.taskLinks.query(),
+    // A task's PR link and branch are on its row.
+    refreshOn: ['row'],
     enabled: enabled && !!merged,
     refetchInterval: LINKS_POLL_MS
   }).data

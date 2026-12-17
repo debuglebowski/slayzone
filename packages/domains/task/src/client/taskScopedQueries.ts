@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { useQueryClient, type Query, type QueryClient } from '@tanstack/react-query'
 import { useSubscription } from '@slayzone/transport/client'
+import type { TaskChangeKind, TasksChangedEvent } from '@slayzone/task-contracts'
 import { useStableCallback } from '@slayzone/ui'
 import { useTRPC } from './trpc'
 
@@ -20,6 +21,10 @@ import { useTRPC } from './trpc'
  *   is revealed (`useTaskScopedQueriesFreshOnReveal`) — what the user sees is
  *   never older than before, hidden work is just not done until it is seen.
  *
+ * - an event that says what of its tasks changed (`TasksChangedEvent.kinds`) refetches
+ *   only the queries showing that ({@link TASK_SCOPED_KINDS}): a new artifact re-reads
+ *   the artifact lists, not the row, tags, reports and findings too.
+ *
  * Queries are matched by tRPC path + the input field naming the task, so this
  * works on any hub's QueryClient (keys carry no client identity).
  */
@@ -38,6 +43,26 @@ const TASK_SCOPED_INPUT: Record<string, string> = {
   // What the task's agents did outside SlayZone (the findings badge and card).
   'findings.listForTask': 'taskId'
 }
+
+/** What of its task each per-task query shows: a change of any other kind leaves it. */
+const TASK_SCOPED_KINDS: Record<string, readonly TaskChangeKind[]> = {
+  'task.get': ['row'],
+  // Sub-task rows (a child's row change names its parent too).
+  'task.getSubTasks': ['row'],
+  'tags.getForTask': ['tags'],
+  'artifacts.getByTask': ['artifacts'],
+  'artifacts.foldersGetByTask': ['artifacts'],
+  'artifacts.linksByTask': ['artifacts'],
+  'reports.listForTask': ['reports'],
+  'findings.listForTask': ['findings']
+}
+
+/** What of a LINKED task (`linkedTaskIdsOf`) an artifact-links list shows: its entries
+ *  and its row (the task's title names them). */
+const LINKED_KINDS: readonly TaskChangeKind[] = ['artifacts', 'row']
+
+const pathOf = (queryKey: readonly unknown[]): string | null =>
+  Array.isArray(queryKey[0]) ? (queryKey[0] as string[]).join('.') : null
 
 /** The task a per-task query belongs to, or null for any other query. */
 export function taskIdOfScopedQuery(queryKey: readonly unknown[]): string | null {
@@ -74,18 +99,25 @@ const hiddenTaskIds = new Set<string>()
 const staleWhileHidden = new Set<string>()
 
 /**
- * Refresh the per-task queries of `taskIds` (null = every task). Visible tasks
- * refetch now; hidden ones are marked stale and refetch on reveal.
+ * Refresh the per-task queries of `taskIds` (null = every task) that show `kinds` of
+ * them (null or absent = every kind). Visible tasks refetch now; hidden ones are marked
+ * stale and refetch on reveal.
  */
 export function refreshTaskScopedQueries(
   queryClient: QueryClient,
-  taskIds: readonly string[] | null
+  taskIds: readonly string[] | null,
+  kinds?: readonly TaskChangeKind[] | null
 ): Promise<void> {
   const wanted = taskIds ? new Set(taskIds) : null
+  const changed = kinds && taskIds ? new Set(kinds) : null
+  const shows = (shown: readonly TaskChangeKind[] | undefined): boolean =>
+    changed === null || !shown || shown.some((k) => changed.has(k))
   const matches = (q: Query): string | null => {
     const id = taskIdOfScopedQuery(q.queryKey)
     if (id === null) return null
-    if (wanted === null || wanted.has(id)) return id
+    const path = pathOf(q.queryKey) ?? ''
+    if (wanted === null || wanted.has(id)) return shows(TASK_SCOPED_KINDS[path]) ? id : null
+    if (!shows(LINKED_KINDS)) return null
     return linkedTaskIdsOf(q).some((other) => wanted.has(other)) ? id : null
   }
   let anyHidden = false
@@ -167,18 +199,31 @@ export function useTaskScopedQueriesFreshOnReveal(
  * queries and an artifact created outside the app (CLI, REST, an agent) never showed
  * in that window's open Artifacts panel until Reload.
  *
- * Every event refreshes every per-task query in this renderer: a task window holds
- * one task's few queries, and without the board it cannot tell whether an event's
- * task is a child of its own (whose sub-task list would change).
+ * An event that may have changed a task's row refreshes every per-task query in this
+ * renderer: a task window holds one task's few queries, and without the board it
+ * cannot tell whether an event's task is a child of its own (whose sub-task list would
+ * change). One that says only other things of its tasks changed (`kinds` without
+ * `row`: an artifact, a report) refreshes those tasks' queries showing that.
  */
 export function useTaskScopedQueriesFreshOnTasksChanged(): void {
   const trpc = useTRPC()
   const queryClient = useQueryClient()
-  const onChanged = useStableCallback(() => {
+  const onChanged = useStableCallback((event: TasksChangedEvent | undefined) => {
+    const kinds = event?.kinds
+    const taskIds = event?.taskIds ?? null
+    if (kinds && taskIds && !kinds.includes('row') && (event?.parts ?? []).length === 0) {
+      void refreshTaskScopedQueries(queryClient, taskIds, kinds)
+      return
+    }
     void refreshTaskScopedQueries(queryClient, null)
   })
-  useSubscription(trpc.notify.onTasksChanged.subscriptionOptions(undefined, { onData: onChanged }))
+  useSubscription(
+    trpc.notify.onTasksChanged.subscriptionOptions(TASK_WINDOW_INPUT, { onData: onChanged })
+  )
 }
+
+/** This window reads an event's `kinds` (an older hub ignores the ask). */
+const TASK_WINDOW_INPUT = { changeKinds: true } as const
 
 /** Test seam. */
 export function __resetTaskScopedQueriesForTest(): void {

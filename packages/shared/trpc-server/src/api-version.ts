@@ -190,7 +190,13 @@ export const HUB_FEATURES = [
   /** `settings.getMany`: several settings in one read, each as `settings.get` answers
    *  it. A client merges the single-key reads of one tick into it; an older hub gets
    *  them one by one, as before. */
-  'settings-get-many'
+  'settings-get-many',
+  /** `notify.onTasksChanged({ changeKinds: true })` events say what of the named tasks
+   *  changed (`TasksChangedEvent.kinds`: row, tags, artifacts, reports, findings,
+   *  controls), and every report and control write names its task — a client refetches
+   *  only what changed and needs no poll for reports. An older hub sends no kinds:
+   *  everything of the named tasks is refetched, and reports are polled, as before. */
+  'task-change-kinds'
 ] as const
 export type HubFeature = (typeof HUB_FEATURES)[number]
 

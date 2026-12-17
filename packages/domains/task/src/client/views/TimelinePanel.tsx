@@ -523,6 +523,8 @@ export function TimelinePanel({ panelId, instance }: LayoutPanelProps): React.JS
     input: lanesInput,
     feature: 'agent-timeline',
     read: (client) => client.timeline.lanes.query(lanesInput),
+    // Lanes are agent state history, stamped on the task's row.
+    refreshOn: ['row'],
     keepPrevious: true
   })
   const tasks = (query.data ?? []) as TimelineTask[]

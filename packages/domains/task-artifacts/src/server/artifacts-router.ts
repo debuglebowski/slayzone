@@ -498,7 +498,8 @@ export const artifactsRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       const result = await store(ctx.dataRoot).moveArtifacts(ctx.db, input)
-      signalTasksChanged([input.sourceTaskId, input.destTaskId])
+      // The source task's row loses a moved active artifact (`active_artifact_id`).
+      signalTasksChanged([input.sourceTaskId, input.destTaskId], ['artifacts', 'row'])
       return result
     }),
   // --- Links: another task's entries shown in this task's artifacts (links.ts) ---

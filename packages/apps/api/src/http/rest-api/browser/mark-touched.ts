@@ -65,5 +65,5 @@ export async function markTabAgentTouched(
     .prepare('UPDATE tasks SET browser_tabs = ? WHERE id = ?')
     .run(JSON.stringify(state), taskId)
   // Only this task's `browser_tabs` column changed.
-  notifyRenderer({ taskIds: [taskId] })
+  notifyRenderer({ taskIds: [taskId], kinds: ['row'] })
 }

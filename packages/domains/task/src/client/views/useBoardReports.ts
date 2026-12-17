@@ -22,12 +22,15 @@ export function useBoardReports(want: { digest: boolean; controls: boolean }): B
     name: 'reports.digest',
     feature: 'task-reports',
     read: (client) => client.reports.digest.query(),
+    // A task's headline and todos come from its reports (a deleted task is unnamed).
+    refreshOn: ['reports'],
     enabled: want.digest
   })
   const controls = useAcrossHubs({
     name: 'controls.list',
     feature: 'task-reports',
     read: (client) => client.controls.list.query(),
+    refreshOn: ['controls'],
     enabled: want.controls
   })
   const byTask = digest.data ? new Map(digest.data.map((d) => [d.taskId, d])) : NO_DIGEST

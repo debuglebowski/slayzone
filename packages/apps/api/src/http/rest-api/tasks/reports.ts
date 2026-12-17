@@ -85,7 +85,7 @@ export function registerTaskReportRoutes(app: Express, deps: RestApiDeps): void 
         parsed.data,
         authorOf(body, req.get(CALLER_HEADER) ?? undefined)
       )
-      deps.notifyRenderer({ taskIds: [taskId] })
+      deps.notifyRenderer({ taskIds: [taskId], kinds: ['reports'] })
       // `delivered` stays for older CLIs, which print it for an answer.
       res.json({ ok: true, data: { report, delivered: false, deliveryError: null } })
     } catch (err) {

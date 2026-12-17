@@ -2700,7 +2700,7 @@ export function composeServer(opts: {
 
   // The app's side of agent reports (`reports.add`, a note): refresh the board after a write.
   setReportsRouterDeps({
-    changed: (taskId) => notifyRenderer({ taskIds: [taskId] })
+    changed: (taskId) => notifyRenderer({ taskIds: [taskId], kinds: ['reports'] })
   })
   // Task findings' Let agent decide: the findings go to the task's agent the same way.
   // The user asked for the agent, so a cold one is started.
@@ -2728,7 +2728,8 @@ export function composeServer(opts: {
   setFindingsRouterDeps({
     deliver: (taskId, text) =>
       sendToTaskAgent(restDeps, taskId, text, { startIfCold: true }).then(() => undefined),
-    changed: (taskId) => notifyRenderer({ taskIds: [taskId] }),
+    // A findings action may also write the task's row (a worktree, a PR link).
+    changed: (taskId) => notifyRenderer({ taskIds: [taskId], kinds: ['findings', 'row'] }),
     gitOp: (taskId, op, input) =>
       executeGitOp(
         op,
@@ -2740,7 +2741,9 @@ export function composeServer(opts: {
       createTaskWorktreeOp(restDeps.db, taskId, { existingBranch })
   })
   // Who controls which task (orchestrators): a change refreshes those tasks.
-  setControlsRouterDeps({ changed: (taskIds) => notifyRenderer({ taskIds }) })
+  setControlsRouterDeps({
+    changed: (taskIds) => notifyRenderer({ taskIds, kinds: ['controls'] })
+  })
 
   // Open the host event stream + prime the browser snapshot cache. Done last so
   // the local emitters (set via setAppDeps above) exist before frames arrive.

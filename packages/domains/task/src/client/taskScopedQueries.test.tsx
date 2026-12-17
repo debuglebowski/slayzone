@@ -66,6 +66,64 @@ describe('taskScopedQueries', () => {
     unsub()
   })
 
+  it('refetches only the queries showing what changed (`kinds`): 1 read, not 8', async () => {
+    const qc = new QueryClient()
+    const all = [
+      observe(qc, key('task.get', { id: 'a' })),
+      observe(qc, key('tags.getForTask', { taskId: 'a' })),
+      observe(qc, key('task.getSubTasks', { parentId: 'a' })),
+      observe(qc, key('artifacts.getByTask', { taskId: 'a' })),
+      observe(qc, key('artifacts.foldersGetByTask', { taskId: 'a' })),
+      observe(qc, key('artifacts.linksByTask', { taskId: 'a' })),
+      observe(qc, key('reports.listForTask', { taskId: 'a' })),
+      observe(qc, key('findings.listForTask', { taskId: 'a' }))
+    ]
+    await settle()
+    const calls = (): number[] => all.map((o) => o.fn.mock.calls.length)
+    const reset = (): void => all.forEach((o) => o.fn.mockClear())
+    reset()
+    await refreshTaskScopedQueries(qc, ['a'], ['reports'])
+    expect(calls()).toEqual([0, 0, 0, 0, 0, 0, 1, 0])
+    reset()
+    await refreshTaskScopedQueries(qc, ['a'], ['row'])
+    expect(calls()).toEqual([1, 0, 1, 0, 0, 0, 0, 0])
+    reset()
+    await refreshTaskScopedQueries(qc, ['a'], ['artifacts', 'findings'])
+    expect(calls()).toEqual([0, 0, 0, 1, 1, 1, 0, 1])
+    reset()
+    await refreshTaskScopedQueries(qc, ['a'], ['tags'])
+    expect(calls()).toEqual([0, 1, 0, 0, 0, 0, 0, 0])
+    reset()
+    // Unknown kinds (an older hub, a writer that cannot say): every one, as before.
+    await refreshTaskScopedQueries(qc, ['a'], null)
+    expect(calls()).toEqual([1, 1, 1, 1, 1, 1, 1, 1])
+    reset()
+    await refreshTaskScopedQueries(qc, ['a'])
+    expect(calls()).toEqual([1, 1, 1, 1, 1, 1, 1, 1])
+    for (const o of all) o.unsub()
+  })
+
+  it("refreshes a linked list on its source task's row change (titles), not its reports", async () => {
+    const qc = new QueryClient()
+    const fn = vi.fn(async () => ({
+      links: [{ source_task_id: 'src' }],
+      artifacts: [],
+      folders: []
+    }))
+    const obs = new QueryObserver(qc, {
+      queryKey: key('artifacts.linksByTask', { taskId: 'child' }),
+      queryFn: fn
+    })
+    const unsub = obs.subscribe(() => undefined)
+    await settle()
+    fn.mockClear()
+    await refreshTaskScopedQueries(qc, ['src'], ['reports'])
+    expect(fn).not.toHaveBeenCalled()
+    await refreshTaskScopedQueries(qc, ['src'], ['row'])
+    expect(fn).toHaveBeenCalledTimes(1)
+    unsub()
+  })
+
   it('refetches only the named tasks', async () => {
     const qc = new QueryClient()
     const a = observe(qc, key('tags.getForTask', { taskId: 'a' }))
@@ -201,5 +259,37 @@ describe('useTaskScopedQueriesFreshOnTasksChanged', () => {
     expect(other.fn, 'only per-task queries').not.toHaveBeenCalled()
     artifacts.unsub()
     other.unsub()
+  })
+
+  it('an event naming only off-row kinds refreshes just those queries of its tasks', async () => {
+    let emit: ((data: unknown) => void) | null = null
+    let input: unknown = null
+    const trpc = createTrpcTest({
+      subscriptions: {
+        'notify.onTasksChanged': (i, e) => {
+          input = i
+          emit = e
+          return () => {
+            emit = null
+          }
+        }
+      }
+    })
+    const row = observe(trpc.queryClient, key('task.get', { id: 't1' }))
+    const artifacts = observe(trpc.queryClient, key('artifacts.getByTask', { taskId: 't1' }))
+    render(<Listener />, { wrapper: trpc.wrapper })
+    await settle()
+    expect(input).toEqual({ changeKinds: true })
+    row.fn.mockClear()
+    artifacts.fn.mockClear()
+    await act(async () => emit?.({ taskIds: ['t1'], kinds: ['artifacts'] }))
+    await settle()
+    expect(artifacts.fn).toHaveBeenCalledTimes(1)
+    expect(row.fn).not.toHaveBeenCalled()
+    await act(async () => emit?.({ taskIds: ['other'], kinds: ['reports'] }))
+    await settle()
+    expect(artifacts.fn).toHaveBeenCalledTimes(1)
+    row.unsub()
+    artifacts.unsub()
   })
 })

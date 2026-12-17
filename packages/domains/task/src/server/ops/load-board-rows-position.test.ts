@@ -53,6 +53,8 @@ test('create announces a scoped change naming only the new task', async () => {
   const s = await setup()
   const t = (await s.create('new'))!
   expect(s.changes.length).toBe(1)
-  expect(JSON.stringify(s.changes[0])).toBe(JSON.stringify({ taskIds: [t.id] }))
+  expect(JSON.stringify(s.changes[0])).toBe(
+    JSON.stringify({ taskIds: [t.id], kinds: ['row', 'tags'] })
+  )
   s.h.cleanup()
 })

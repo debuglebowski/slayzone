@@ -153,7 +153,7 @@ export function registerTaskBlockersRoutes(app: Express, deps: RestApiDeps): voi
       }
 
       // The blocked task's row and every blocker that gained or lost it.
-      deps.notifyRenderer({ taskIds: changed })
+      deps.notifyRenderer({ taskIds: changed, kinds: ['row'] })
       const blockers = await db.all(BLOCKERS_SQL, [taskId])
       res.json({ ok: true, data: blockers })
     } catch (err) {
@@ -196,7 +196,7 @@ export function registerTaskBlockersRoutes(app: Express, deps: RestApiDeps): voi
       // Its last block gone: it asks for you again (`block-attention.ts`).
       await settleBlockAttention(db, taskId, wasBlocked)
       // The blocked task's row and every blocker it had.
-      deps.notifyRenderer({ taskIds: [...new Set([taskId, ...before])] })
+      deps.notifyRenderer({ taskIds: [...new Set([taskId, ...before])], kinds: ['row'] })
       const blockers = await db.all(BLOCKERS_SQL, [taskId])
       res.json({ ok: true, data: blockers })
     } catch (err) {

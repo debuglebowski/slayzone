@@ -94,10 +94,8 @@ setWorktreesRouterDeps({
 
 // Task writes outside the task domain (a task's tags, its artifacts) signal on the
 // notify bus the task ops' own `onMutation` uses, naming the tasks they touched.
-const onTasksChanged = (taskIds: readonly string[]): void => emitTasksChanged({ taskIds })
-
 setTagsRouterDeps({
-  onTasksChanged,
+  onTasksChanged: (taskIds) => emitTasksChanged({ taskIds, kinds: ['tags'] }),
   onTagsChanged: () => emitTasksChanged({ taskIds: [], parts: ['tags'] })
 })
 
@@ -111,7 +109,9 @@ setMainAgentDeps({
   }
 })
 
-setArtifactsRouterDeps({ onTasksChanged })
+setArtifactsRouterDeps({
+  onTasksChanged: (taskIds, kinds = ['artifacts']) => emitTasksChanged({ taskIds, kinds })
+})
 
 // The `app.*` routers that moved out of api read `AppDeps` (built from their types)
 // through these seams. Each getter reads the registry on every call: unset, it throws

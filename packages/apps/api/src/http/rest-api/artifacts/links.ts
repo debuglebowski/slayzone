@@ -91,7 +91,7 @@ export function registerArtifactLinkRoutes(app: Express, deps: RestApiDeps): voi
         folderIds.push(f.row.id)
       }
       const result = await linkArtifactEntries(db, task.id, { artifactIds, folderIds })
-      if (result.linked > 0) deps.notifyRenderer({ taskIds: [task.id] })
+      if (result.linked > 0) deps.notifyRenderer({ taskIds: [task.id], kinds: ['artifacts'] })
       res.json({ ok: true, data: { ...result, taskId: task.id, taskTitle: task.title } })
     } catch (err) {
       if (err instanceof ArtifactLinkRefusedError) {
@@ -135,7 +135,7 @@ export function registerArtifactLinkRoutes(app: Express, deps: RestApiDeps): voi
         linkIds.push(matches[0].id)
       }
       const result = await unlinkArtifactEntries(db, task.id, { linkIds })
-      if (result.unlinked > 0) deps.notifyRenderer({ taskIds: [task.id] })
+      if (result.unlinked > 0) deps.notifyRenderer({ taskIds: [task.id], kinds: ['artifacts'] })
       res.json({ ok: true, data: { ...result, taskId: task.id, taskTitle: task.title } })
     } catch (err) {
       if (respondFrameTooLarge(res, err)) return

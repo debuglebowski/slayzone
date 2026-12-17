@@ -56,7 +56,7 @@ describe('storeRelayedReports', () => {
         deps
       )
     ).toBe(2)
-    expect(notified).toEqual([{ taskIds: [taskId] }])
+    expect(notified).toEqual([{ taskIds: [taskId], kinds: ['reports'] }])
     expect(rows()).toEqual([
       {
         type: 'todo',

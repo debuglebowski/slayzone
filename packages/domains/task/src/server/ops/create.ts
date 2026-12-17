@@ -276,7 +276,7 @@ export async function createTaskOp(
     // Scoped: the create wrote only this task's rows (its board row, main tab,
     // history), and the renderer places a new row via `loadBoardRows`' successor
     // ids — no whole-board reload per create.
-    onMutation?.({ taskIds: [id] })
+    onMutation?.({ taskIds: [id], kinds: ['row', 'tags'] })
   }
   return task
 }

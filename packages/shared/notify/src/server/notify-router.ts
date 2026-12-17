@@ -1,6 +1,11 @@
 import { observable } from '@trpc/server/observable'
 import { router, publicProcedure } from '@slayzone/trpc-server'
-import type { BoardPart, TasksChange, TasksChangedEvent } from '@slayzone/task-contracts'
+import type {
+  BoardPart,
+  TaskChangeKind,
+  TasksChange,
+  TasksChangedEvent
+} from '@slayzone/task-contracts'
 import { currentSecurityContext } from '@slayzone/platform/security-log'
 import { getBoardJournal, getNotifyEvents, type SettingsChange } from './notify-events'
 import { createNotifyCoalescer } from './notify-coalescer'
@@ -31,15 +36,25 @@ export interface TasksChangedInput {
    * (`task.loadBoardChanges`). An older hub ignores it and sends none.
    */
   revisions?: true
+  /**
+   * This subscriber reads `TasksChangedEvent.kinds` (what of the named tasks changed),
+   * to refetch only the queries that show it. An older hub ignores it and sends none.
+   */
+  changeKinds?: true
 }
 
 function parseTasksChangedInput(raw: unknown): TasksChangedInput | undefined {
   if (raw === undefined || raw === null) return undefined
   if (typeof raw !== 'object') throw new Error('notify.onTasksChanged: input must be an object')
-  const { boardParts, revisions } = raw as { boardParts?: unknown; revisions?: unknown }
+  const { boardParts, revisions, changeKinds } = raw as {
+    boardParts?: unknown
+    revisions?: unknown
+    changeKinds?: unknown
+  }
   return {
     ...(boardParts === true ? { boardParts: true as const } : {}),
-    ...(revisions === true ? { revisions: true as const } : {})
+    ...(revisions === true ? { revisions: true as const } : {}),
+    ...(changeKinds === true ? { changeKinds: true as const } : {})
   }
 }
 
@@ -47,6 +62,7 @@ export const notifyRouter = router({
   onTasksChanged: publicProcedure.input(parseTasksChangedInput).subscription(({ input }) =>
     observable<TasksChangedEvent>((emit) => {
       const readsParts = input?.boardParts === true
+      const readsKinds = input?.changeKinds === true
       const journal = input?.revisions === true ? getBoardJournal() : null
       // Per coalescer bucket (acting user): the revision of the oldest change waiting in
       // it. A delivery names the revision every change up to which this subscriber has
@@ -60,15 +76,21 @@ export const notifyRouter = router({
         return { revision: Number.isFinite(oldest) ? oldest - 1 : journal.revision }
       }
       const coalescer = createNotifyCoalescer<TasksChange>(
-        (taskIds, parts, bucket) => {
+        (taskIds, parts, bucket, kinds) => {
           const rev = revisionAfter(bucket)
-          if (parts.length === 0) emit.next({ taskIds, ...rev })
-          else if (readsParts) emit.next({ taskIds, parts: parts as BoardPart[], ...rev })
+          // Kinds only for named rows (an unknown scope refreshes everything anyway).
+          const named =
+            readsKinds && kinds && taskIds && taskIds.length > 0
+              ? { kinds: kinds as TaskChangeKind[] }
+              : {}
+          if (parts.length === 0) emit.next({ taskIds, ...named, ...rev })
+          else if (readsParts) emit.next({ taskIds, parts: parts as BoardPart[], ...named, ...rev })
           else emit.next({ taskIds: null, ...rev })
         },
         (change) => change?.taskIds,
         undefined,
-        (change) => change?.parts
+        (change) => change?.parts,
+        (change) => change?.kinds
       )
       const handler = (change?: TasksChange): void => {
         // The journal heard this change first (`setNotifyEvents`): its revision is it.

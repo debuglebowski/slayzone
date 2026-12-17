@@ -1,4 +1,5 @@
 import type { SlayzoneDb } from '@slayzone/platform'
+import type { TaskChangeKind } from '@slayzone/task-contracts'
 import type { TerminalState } from '@slayzone/terminal-contracts'
 import {
   agentStateSessionParts,
@@ -36,7 +37,7 @@ export interface AgentStateHistoryDeps {
   db: SlayzoneDb
   onGlobalStateChange: (cb: StateListener) => () => void
   /** A task's row changed (its agent state time): refresh it. */
-  notifyRenderer: (change: { taskIds: string[] }) => void
+  notifyRenderer: (change: { taskIds: string[]; kinds?: TaskChangeKind[] }) => void
   /** Failures, for Diagnostics. */
   record?: (event: { event: string; taskId?: string; message: string }) => void
   now?: () => number
@@ -75,7 +76,7 @@ export function wireAgentStateHistory(deps: AgentStateHistoryDeps): AgentStateHi
       }
     )
     // The task's row changed (its time): refresh it.
-    if (stamped) deps.notifyRenderer({ taskIds: [taskId] })
+    if (stamped) deps.notifyRenderer({ taskIds: [taskId], kinds: ['row'] })
   })
 
   const prune = (): Promise<void> =>

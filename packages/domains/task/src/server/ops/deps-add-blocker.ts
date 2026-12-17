@@ -16,5 +16,5 @@ export async function addBlockerOp(
 ): Promise<void> {
   const changed = await writeBlockerLinks(db, taskId, [{ blockerTaskId, state }], 'add')
   // The blocked task's row (its blocked flag) and the blocker's dependents changed.
-  deps.onMutation?.({ taskIds: changed })
+  deps.onMutation?.({ taskIds: changed, kinds: ['row'] })
 }

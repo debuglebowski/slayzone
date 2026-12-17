@@ -109,7 +109,7 @@ describe('hub conversation healer: a forwarder', () => {
     }
     expect(await heal()).toEqual({ id: 'SIB', healed: true })
     expect(state.diagnostics).toEqual([expect.objectContaining({ event: 'conv_id.heal' })])
-    expect(state.notified).toEqual([{ taskIds: ['t1'] }])
+    expect(state.notified).toEqual([{ taskIds: ['t1'], kinds: ['row'] }])
   })
 
   test('fresh is passed through', async () => {

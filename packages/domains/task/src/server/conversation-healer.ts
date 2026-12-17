@@ -70,7 +70,7 @@ export function registerConversationHealer(
         })
       }
       // The repoint lives in this task's ledger → only its board row changes.
-      if (result.healed) notifyRenderer({ taskIds: [taskId] })
+      if (result.healed) notifyRenderer({ taskIds: [taskId], kinds: ['row'] })
       return {
         id: result.id,
         healed: result.healed,

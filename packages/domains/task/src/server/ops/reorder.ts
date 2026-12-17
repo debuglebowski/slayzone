@@ -40,7 +40,7 @@ export async function reorderTasksOp(
     const row = before.get(id)
     return row !== undefined && row.order !== index
   })
-  if (moved.length > 0) deps.onMutation?.({ taskIds: [...new Set(moved)] })
+  if (moved.length > 0) deps.onMutation?.({ taskIds: [...new Set(moved)], kinds: ['row'] })
 }
 
 /**
@@ -66,5 +66,5 @@ export async function reorderPinnedTasksOp(
     const row = before.get(id)
     return row !== undefined && (row.pinned !== 1 || row.order !== index)
   })
-  if (moved.length > 0) deps.onMutation?.({ taskIds: [...new Set(moved)] })
+  if (moved.length > 0) deps.onMutation?.({ taskIds: [...new Set(moved)], kinds: ['row'] })
 }

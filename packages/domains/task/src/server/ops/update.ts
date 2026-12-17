@@ -52,7 +52,7 @@ export async function updateTaskOp(
     emitAssigneeChangedIfAny(result.previousTask, result.nextTask)
     // `updateTask` writes only this task's row, so the renderer can patch just
     // this row instead of reloading the board.
-    onMutation?.({ taskIds: [data.id] })
+    onMutation?.({ taskIds: [data.id], kinds: ['row'] })
   }
   return result.nextTask
 }

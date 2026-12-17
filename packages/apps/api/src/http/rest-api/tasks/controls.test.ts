@@ -45,7 +45,7 @@ describe('/api/tasks/:id/controller', () => {
   test('a chain: orchestrator → #184 → patch (prefixes resolve)', async () => {
     expect((await put(sub, orch.slice(0, 8))).body.data.controllerId).toBe(orch)
     expect((await put(leaf, sub)).status).toBe(200)
-    expect(notified.at(-1)).toEqual({ taskIds: [leaf] })
+    expect(notified.at(-1)).toEqual({ taskIds: [leaf], kinds: ['controls'] })
     const got = await rest.request<Ok<{ controllerId: string; controls: string[] }>>(
       'GET',
       `/api/tasks/${sub}/controller`

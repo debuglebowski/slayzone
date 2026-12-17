@@ -17,7 +17,7 @@ describe('notify.onTasksChanged', () => {
   })
   afterEach(() => vi.useRealTimers())
 
-  async function listen(input?: { boardParts: true; revisions?: true }) {
+  async function listen(input?: { boardParts: true; revisions?: true; changeKinds?: true }) {
     const caller = notifyRouter.createCaller({} as never)
     const got: TasksChangedEvent[] = []
     const obs = (await caller.onTasksChanged(input)) as unknown as Obs
@@ -95,5 +95,26 @@ describe('notify.onTasksChanged', () => {
     const before = journal.revision
     ev.emit('tasks-changed', { taskIds: ['a'] })
     expect(journal.revision).toBe(before + 1)
+  })
+
+  it('names the change kinds to a subscriber that asked (`changeKinds`)', async () => {
+    const l = await listen({ boardParts: true, changeKinds: true })
+    ev.emit('tasks-changed', { taskIds: ['a'], kinds: ['artifacts'] })
+    expect(l.got).toEqual([{ taskIds: ['a'], kinds: ['artifacts'] }])
+    l.stop()
+  })
+
+  it('sends a change without kinds as such (any kind) to a subscriber that asked', async () => {
+    const l = await listen({ boardParts: true, changeKinds: true })
+    ev.emit('tasks-changed', { taskIds: ['a'] })
+    expect(l.got).toEqual([{ taskIds: ['a'] }])
+    l.stop()
+  })
+
+  it('names no kinds to a subscriber that did not ask (older client)', async () => {
+    const l = await listen({ boardParts: true })
+    ev.emit('tasks-changed', { taskIds: ['a'], kinds: ['reports'] })
+    expect(l.got).toEqual([{ taskIds: ['a'] }])
+    l.stop()
   })
 })

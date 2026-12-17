@@ -69,7 +69,7 @@ export async function updateManyTasksOp(
     emitAssigneeChangedIfAny(r.previous, r.next)
   }
   const updated = results.flatMap((r) => (r.next ? [r.id] : []))
-  if (updated.length > 0) onMutation?.({ taskIds: updated })
+  if (updated.length > 0) onMutation?.({ taskIds: updated, kinds: ['row'] })
 
   return results.flatMap((r) => (r.next ? [r.next] : []))
 }

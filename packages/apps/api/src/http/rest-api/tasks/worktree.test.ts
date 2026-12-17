@@ -98,7 +98,7 @@ describe('POST /api/tasks/:id/worktree', () => {
     expect(created).toEqual([
       ['/tmp/alpha', '/tmp/alpha-workspaces/test-bogus-pr', undefined, 'test/bogus-pr']
     ])
-    expect(notified).toEqual([{ taskIds: [taskId] }])
+    expect(notified).toEqual([{ taskIds: [taskId], kinds: ['row'] }])
   })
 })
 

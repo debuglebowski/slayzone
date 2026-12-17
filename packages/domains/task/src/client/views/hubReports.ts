@@ -36,6 +36,8 @@ export function useHubReports(want: { recent: boolean }): HubReports {
     input: RECENT,
     feature: 'task-reports',
     read: (client) => client.reports.recent.query(RECENT),
+    // Reports, and the task title and controller each carries.
+    refreshOn: ['reports', 'controls', 'row'],
     enabled: want.recent
   })
   return {

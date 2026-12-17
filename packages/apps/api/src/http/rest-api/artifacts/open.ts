@@ -17,7 +17,7 @@ export function registerOpenArtifactRoute(app: Express, deps: RestApiDeps): void
     const fromChatAgent =
       (req.body as { fromChatAgent?: unknown } | undefined)?.fromChatAgent === true
     const payload = fromChatAgent ? { taskId, artifactId, fromChatAgent } : { taskId, artifactId }
-    deps.notifyRenderer({ taskIds: [taskId] })
+    deps.notifyRenderer({ taskIds: [taskId], kinds: ['artifacts'] })
     deps.menu?.emit('open-artifact', payload)
     deps.legacyBroadcast?.('app:open-artifact', payload) // slice 5: drop legacy send
     res.json({ ok: true })

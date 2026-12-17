@@ -20,6 +20,7 @@ import {
   decodeBoard,
   type BoardPart,
   type Task,
+  type TaskChangeKind,
   type TasksChangedEvent
 } from '@slayzone/task-contracts'
 import {
@@ -100,9 +101,22 @@ async function loadBoardParts(
   }
 }
 
-/** `notify.onTasksChanged` input: this client reads `parts` and tracks the board
- *  revision each event brings it up to (see `TasksChangedEvent`). */
-const boardPartsInput = { boardParts: true, revisions: true } as const
+/** `notify.onTasksChanged` input: this client reads `parts` and `kinds`, and tracks the
+ *  board revision each event brings it up to (see `TasksChangedEvent`). */
+const boardPartsInput = { boardParts: true, revisions: true, changeKinds: true } as const
+
+/**
+ * The named tasks whose board row an event may have changed: all of them, unless the
+ * event says only things off the card changed (`kinds` without `row` or `tags`: an
+ * artifact, a report, a finding, a controller) — then no row is read again.
+ */
+function boardRowIdsOf(
+  taskIds: string[],
+  kinds: readonly TaskChangeKind[] | null | undefined
+): string[] {
+  if (!kinds) return taskIds
+  return kinds.includes('row') || kinds.includes('tags') ? taskIds : []
+}
 
 /** What a board-patch step of a `tasks-changed` event names. */
 type BoardChange = { taskIds: string[]; parts: BoardPart[] }
@@ -764,7 +778,7 @@ export function useTasksData(): UseTasksDataReturn {
         if (ok) boardRevisions.current.landed(hub.id, delta)
         reportBoardDelta(client, 'extra', delta)
         if (delta.taskIds.length > 0 || delta.parts.length > 0) {
-          acrossHubsTasksChanged()
+          acrossHubsTasksChanged({ hubId: hub.id, taskIds: delta.taskIds, kinds: null })
           void refreshTaskScopedQueries(qc, delta.parts.length > 0 ? null : delta.taskIds)
         }
       }
@@ -780,23 +794,27 @@ export function useTasksData(): UseTasksDataReturn {
       try {
         const sub = client.notify.onTasksChanged.subscribe(boardPartsInput, {
           onData: (event: TasksChangedEvent | undefined) => {
-            acrossHubsTasksChanged()
             const taskIds = event?.taskIds ?? null
             const parts = event?.parts ?? []
+            // What of the named tasks changed (an older hub says nothing: anything).
+            const kinds = event?.kinds ?? null
+            acrossHubsTasksChanged({ hubId: hub.id, taskIds, kinds })
             if (taskIds === null) loadHub(hub.id, client, qc, 'unscoped-event')
             else {
+              const rowIds = boardRowIdsOf(taskIds, kinds)
               queue(async () => {
                 const ok =
-                  taskIds.length === 0 && parts.length === 0
+                  rowIds.length === 0 && parts.length === 0
                     ? true
-                    : await patchHub(hub.id, client, qc, { taskIds, parts })
+                    : await patchHub(hub.id, client, qc, { taskIds: rowIds, parts })
                 if (ok) boardRevisions.current.advance(hub.id, event?.revision)
               })
             }
             // That hub's task tabs read their per-task queries from its own
-            // QueryClient — refresh them there (scoped, hidden tabs deferred). A
-            // changed list (tags, projects) can show in any of them.
-            void refreshTaskScopedQueries(qc, parts.length > 0 ? null : taskIds)
+            // QueryClient — refresh them there (scoped, hidden tabs deferred), only
+            // those showing what changed. A changed list (tags, projects) can show in
+            // any of them.
+            void refreshTaskScopedQueries(qc, parts.length > 0 ? null : taskIds, kinds)
           }
         })
         unsubs.push(() => sub.unsubscribe())
@@ -951,7 +969,11 @@ export function useTasksData(): UseTasksDataReturn {
   // rows were read after that holds them as no pending edit (`patchMirrorTasks`).
   const serverRowsAtRef = useRef(new WeakMap<Task, number>())
   const patchBoardFor = useStableCallback(
-    async (taskIds: string[], given?: { rows: BoardRows; startedAt: number }): Promise<boolean> => {
+    async (
+      taskIds: string[],
+      given?: { rows: BoardRows; startedAt: number },
+      kinds?: readonly TaskChangeKind[] | null
+    ): Promise<boolean> => {
       const boardFilter = trpc.task.loadBoardData.queryFilter()
       const boardKey = trpc.task.loadBoardData.queryKey(CARD_BOARD_INPUT)
       const before = queryClient.getQueryData<BoardData>(boardKey)
@@ -960,10 +982,11 @@ export function useTasksData(): UseTasksDataReturn {
         return queryClient.invalidateQueries(boardFilter)
       }
       const refreshTabs = (after: readonly Task[]): Promise<void> =>
-        refreshTaskScopedQueries(queryClient, [
-          ...taskIds,
-          ...parentIdsOf(taskIds, before?.tasks, after)
-        ])
+        refreshTaskScopedQueries(
+          queryClient,
+          [...taskIds, ...parentIdsOf(taskIds, before?.tasks, after)],
+          kinds
+        )
       // A delta's rows come along (the hub capped them); an event's are read here.
       const tooMany = !given && taskIds.length > MAX_PATCH_ROWS
       if (!before || tooMany || queryClient.isFetching(boardFilter) > 0) {
@@ -1080,10 +1103,12 @@ export function useTasksData(): UseTasksDataReturn {
     void refreshTaskScopedQueries(queryClient, null)
   })
   const handleTasksChanged = useStableCallback((event: TasksChangedEvent | undefined) => {
-    // Views' reads across hubs (questions, reports, links): an agent may have reported.
-    acrossHubsTasksChanged()
     // Hubs that predate the payload send nothing: unknown scope.
     const taskIds = event?.taskIds ?? null
+    // What of the named tasks changed; an older hub says nothing (anything may have).
+    const kinds = event?.kinds ?? null
+    // Views' reads across hubs (questions, reports, links): an agent may have reported.
+    acrossHubsTasksChanged({ hubId: defaultHubId, taskIds, kinds })
     if (!taskIds) {
       reloadEverything('unscoped-event')
       return
@@ -1095,7 +1120,12 @@ export function useTasksData(): UseTasksDataReturn {
     boardPatchChainRef.current = boardPatchChainRef.current
       .then(async () => {
         const listsOk = parts.length > 0 ? await patchBoardPartsFor(parts) : true
-        const rowsOk = taskIds.length > 0 ? await patchBoardFor(taskIds) : true
+        // Only rows the event may have changed are read again; the tabs' queries
+        // showing what changed refresh either way.
+        const rowIds = boardRowIdsOf(taskIds, kinds)
+        if (rowIds.length === 0 && taskIds.length > 0)
+          await refreshTaskScopedQueries(queryClient, taskIds, kinds)
+        const rowsOk = rowIds.length > 0 ? await patchBoardFor(rowIds, undefined, kinds) : true
         if (listsOk && rowsOk) boardRevisions.current.advance(defaultHubId, revision)
       })
       .catch(() => undefined)
@@ -1122,7 +1152,8 @@ export function useTasksData(): UseTasksDataReturn {
         : true
     if (listsOk && rowsOk) boardRevisions.current.landed(defaultHubId, delta)
     reportBoardDelta(trpcClient, 'default', delta)
-    if (delta.taskIds.length > 0 || delta.parts.length > 0) acrossHubsTasksChanged()
+    if (delta.taskIds.length > 0 || delta.parts.length > 0)
+      acrossHubsTasksChanged({ hubId: defaultHubId, taskIds: delta.taskIds, kinds: null })
   })
   useSubscription(
     trpc.notify.onTasksChanged.subscriptionOptions(boardPartsInput, {

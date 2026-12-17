@@ -174,7 +174,7 @@ export function registerArtifactsCrudRoutes(app: Express, deps: RestApiDeps): vo
         res.status(500).json({ ok: false, error: 'Failed to create artifact' })
         return
       }
-      deps.notifyRenderer({ taskIds: [artifact.task_id] })
+      deps.notifyRenderer({ taskIds: [artifact.task_id], kinds: ['artifacts'] })
       res.json({ ok: true, data: artifact })
     } catch (err) {
       if (respondFrameTooLarge(res, err)) return
@@ -234,7 +234,7 @@ export function registerArtifactsCrudRoutes(app: Express, deps: RestApiDeps): vo
         res.status(404).json({ ok: false, error: `Artifact not found: ${req.params.id}` })
         return
       }
-      deps.notifyRenderer({ taskIds: [artifact.task_id] })
+      deps.notifyRenderer({ taskIds: [artifact.task_id], kinds: ['artifacts'] })
       // Echo the RAW row, not the parsed `TaskArtifact`. `slay tasks artifacts
       // update --json` printed its own `SELECT *` verbatim, and `parseArtifact`
       // drops any column it does not model (today: the vestigial pre-render_mode
@@ -273,7 +273,7 @@ export function registerArtifactsCrudRoutes(app: Express, deps: RestApiDeps): vo
         res.status(404).json({ ok: false, error: `Artifact not found: ${req.params.id}` })
         return
       }
-      deps.notifyRenderer(actual ? { taskIds: [actual.task_id] } : undefined)
+      deps.notifyRenderer(actual ? { taskIds: [actual.task_id], kinds: ['artifacts'] } : undefined)
       res.json({
         ok: true,
         data: { id: resolved.row.id, title: actual?.title ?? resolved.row.title }
@@ -442,7 +442,11 @@ export function registerArtifactsCrudRoutes(app: Express, deps: RestApiDeps): vo
         destTaskId: dest.row.id,
         destFolderId
       })
-      deps.notifyRenderer({ taskIds: [...new Set([sourceTaskId, dest.row.id])] })
+      // The source task's row loses a moved active artifact (`active_artifact_id`).
+      deps.notifyRenderer({
+        taskIds: [...new Set([sourceTaskId, dest.row.id])],
+        kinds: ['artifacts', 'row']
+      })
       res.json({
         ok: true,
         data: { ...result, destTaskId: dest.row.id, destTaskTitle: dest.row.title }
@@ -485,7 +489,7 @@ export function registerArtifactsCrudRoutes(app: Express, deps: RestApiDeps): vo
         res.status(500).json({ ok: false, error: 'Failed to create folder' })
         return
       }
-      deps.notifyRenderer({ taskIds: [task.row.id] })
+      deps.notifyRenderer({ taskIds: [task.row.id], kinds: ['artifacts'] })
       res.json({ ok: true, data: folder })
     } catch (err) {
       if (respondFrameTooLarge(res, err)) return
@@ -507,7 +511,9 @@ export function registerArtifactsCrudRoutes(app: Express, deps: RestApiDeps): vo
         res.status(404).json({ ok: false, error: `Folder not found: ${req.params.id}` })
         return
       }
-      deps.notifyRenderer(folderTask ? { taskIds: [folderTask.task_id] } : undefined)
+      deps.notifyRenderer(
+        folderTask ? { taskIds: [folderTask.task_id], kinds: ['artifacts'] } : undefined
+      )
       res.json({ ok: true, data: { id: folder.id, name: folder.name } })
     } catch (err) {
       if (respondFrameTooLarge(res, err)) return
@@ -555,7 +561,7 @@ export function registerArtifactsCrudRoutes(app: Express, deps: RestApiDeps): vo
         res.status(404).json({ ok: false, error: `Folder not found: ${req.params.id}` })
         return
       }
-      deps.notifyRenderer({ taskIds: [updated.task_id] })
+      deps.notifyRenderer({ taskIds: [updated.task_id], kinds: ['artifacts'] })
       // `parentName` (null for "root") echoed so the CLI can print `-> <name>`.
       res.json({ ok: true, data: { ...updated, parentName } })
     } catch (err) {

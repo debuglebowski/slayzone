@@ -81,7 +81,7 @@ describe('/api/tasks/:id/findings', () => {
     })
     expect(res.status).toBe(200)
     expect(res.body.data.ids).toEqual([first.id])
-    expect(notified).toContainEqual({ taskIds: [taskId] })
+    expect(notified).toContainEqual({ taskIds: [taskId], kinds: ['findings'] })
     expect((await list()).body.data.map((f) => f.id)).not.toContain(first.id)
     expect((await list(true)).body.data.find((f) => f.id === first.id)?.state).toBe('dismissed')
   })

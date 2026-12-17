@@ -33,6 +33,6 @@ export async function storeRelayedFindings(
   const p = payload as { taskId?: unknown; findings?: unknown } | null
   if (!p || typeof p.taskId !== 'string' || !Array.isArray(p.findings)) return 0
   const added = await recordFindings(deps.db, p.taskId, p.findings)
-  if (added > 0) deps.notifyRenderer({ taskIds: [p.taskId] })
+  if (added > 0) deps.notifyRenderer({ taskIds: [p.taskId], kinds: ['findings'] })
   return added
 }

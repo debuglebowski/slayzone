@@ -138,4 +138,66 @@ describe('createNotifyCoalescer', () => {
       ])
     })
   })
+
+  describe('change kinds (what of the named tasks changed)', () => {
+    type KindsChange = { taskIds: readonly string[]; kinds?: readonly string[] }
+    function setupKinds() {
+      const delivered: { ids: string[] | null; kinds: string[] | null }[] = []
+      const c = createNotifyCoalescer<KindsChange>(
+        (ids, _parts, _bucket, kinds) =>
+          delivered.push({
+            ids: ids === null ? null : [...ids].sort(),
+            kinds: kinds === null ? null : [...kinds].sort()
+          }),
+        (change) => change?.taskIds,
+        200,
+        undefined,
+        (change) => change?.kinds
+      )
+      return { c, delivered }
+    }
+
+    it('delivers a lone signal with its kinds', () => {
+      const { c, delivered } = setupKinds()
+      c.push({ taskIds: ['a'], kinds: ['artifacts'] })
+      expect(delivered).toEqual([{ ids: ['a'], kinds: ['artifacts'] }])
+    })
+
+    it('merges the kinds of a burst (union)', () => {
+      const { c, delivered } = setupKinds()
+      c.push({ taskIds: ['a'], kinds: ['row'] })
+      c.push({ taskIds: ['b'], kinds: ['reports'] })
+      c.push({ taskIds: ['c'], kinds: ['row', 'findings'] })
+      vi.advanceTimersByTime(200)
+      expect(delivered[1]).toEqual({ ids: ['b', 'c'], kinds: ['findings', 'reports', 'row'] })
+    })
+
+    it('a signal naming ids but no kinds makes the merged kinds unknown (null)', () => {
+      const { c, delivered } = setupKinds()
+      c.push({ taskIds: ['a'] })
+      expect(delivered).toEqual([{ ids: ['a'], kinds: null }])
+      c.push({ taskIds: ['b'], kinds: ['row'] })
+      c.push({ taskIds: ['c'] })
+      vi.advanceTimersByTime(200)
+      expect(delivered[1]).toEqual({ ids: ['b', 'c'], kinds: null })
+    })
+
+    it('a signal naming no task leaves the kinds alone', () => {
+      const { c, delivered } = setupKinds()
+      c.push({ taskIds: ['a'], kinds: ['row'] })
+      c.push({ taskIds: ['b'], kinds: ['tags'] })
+      c.push({ taskIds: [] })
+      vi.advanceTimersByTime(200)
+      expect(delivered[1]).toEqual({ ids: ['b'], kinds: ['tags'] })
+    })
+
+    it('unknown scope has unknown kinds', () => {
+      const { c, delivered } = setupKinds()
+      c.push({ taskIds: ['a'], kinds: ['row'] })
+      c.push({ taskIds: ['b'], kinds: ['row'] })
+      c.push()
+      vi.advanceTimersByTime(200)
+      expect(delivered[1]).toEqual({ ids: null, kinds: null })
+    })
+  })
 })

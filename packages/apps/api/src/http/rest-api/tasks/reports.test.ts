@@ -72,7 +72,7 @@ describe('/api/tasks/:id/reports', () => {
       report: { type: 'note', author: { type: 'agent', id: 'claude-code' } },
       delivered: false
     })
-    expect(notified.at(-1)).toEqual({ taskIds: [taskId] })
+    expect(notified.at(-1)).toEqual({ taskIds: [taskId], kinds: ['reports'] })
     const list = await rest.request<Ok<Data>>('GET', path)
     expect(list.body.data.headline?.text).toBe('Root cause found')
     expect(list.body.data).not.toHaveProperty('asks')

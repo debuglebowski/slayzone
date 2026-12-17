@@ -60,7 +60,7 @@ export function registerTaskControlRoutes(app: Express, deps: RestApiDeps): void
         controllerId = controller.row.id
       }
       const link = await setController(deps.db, task.row.id, controllerId)
-      deps.notifyRenderer({ taskIds: [task.row.id] })
+      deps.notifyRenderer({ taskIds: [task.row.id], kinds: ['controls'] })
       res.json({ ok: true, data: { controllerId: link?.controllerId ?? null } })
     } catch (err) {
       if (err instanceof ControlError) {
