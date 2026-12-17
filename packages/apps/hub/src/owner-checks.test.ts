@@ -81,8 +81,12 @@ function inputAt(at: string, id: string): unknown {
   return build(segs)
 }
 
-/** Deep-merge plain objects (for a case's id plus its `needsOne` companions). */
+/** Deep-merge plain objects (for a case's id plus its `needsOne` companions). Arrays
+ *  merge element by element, so a companion inside an array (`grants[].target.taskId`)
+ *  lands in the same element as the id under test. */
 function merge(a: unknown, b: unknown): unknown {
+  if (Array.isArray(a) && Array.isArray(b))
+    return Array.from({ length: Math.max(a.length, b.length) }, (_, i) => merge(a[i], b[i]))
   if (Array.isArray(b) || Array.isArray(a)) return b ?? a
   if (a && b && typeof a === 'object' && typeof b === 'object') {
     const out: Record<string, unknown> = { ...(a as Record<string, unknown>) }
