@@ -46,7 +46,7 @@ import { currentSecurityContext, securityEvent } from '@slayzone/platform/securi
 import {
   computerOwnerOf,
   computerServes,
-  mayUseComputer,
+  createComputerUseCache,
   resource,
   type OwnedResource
 } from '@slayzone/api'
@@ -154,12 +154,14 @@ function auditRefusal(computerId: string, work: OwnedResource | null): void {
 
 export function createComputerPlacement(deps: ComputerPlacementDeps): ComputerPlacement {
   const { db, requireLogin } = deps
+  /** "Is it the caller's computer?", asked per keystroke: a yes reused (computer-access). */
+  const mayUseComputer = createComputerUseCache(db)
 
   /** May this computer do `work` (a resource), or the caller's own request (null)? */
   const serves = (computerId: string, work: OwnedResource | null): Promise<boolean> =>
     work
       ? computerServes(db, true, computerId, work)
-      : mayUseComputer(db, { authRequired: true, principal: callerPrincipal() }, computerId)
+      : mayUseComputer({ authRequired: true, principal: callerPrincipal() }, computerId)
 
   /**
    * Throw unless this computer may do `work` — and, for a request a user made, unless
@@ -183,7 +185,7 @@ export function createComputerPlacement(deps: ComputerPlacementDeps): ComputerPl
     const caller = callerPrincipal()
     return (
       caller === null ||
-      (await mayUseComputer(db, { authRequired: true, principal: caller }, computerId))
+      (await mayUseComputer({ authRequired: true, principal: caller }, computerId))
     )
   }
 

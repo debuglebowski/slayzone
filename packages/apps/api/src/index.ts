@@ -160,8 +160,10 @@ export type { HookOrigin } from './http/rest-api/agent-hook'
 export {
   computerOwnerOf,
   computerServes,
+  createComputerUseCache,
   filterManagedComputers,
   mayManageComputer,
   mayUseComputer,
-  type ComputerManagerRequest
+  type ComputerManagerRequest,
+  type ComputerUseCache
 } from './computer-access'

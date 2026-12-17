@@ -34,48 +34,60 @@ export interface ComputerManagerRequest extends AccessRequest {
   readonly role?: PrincipalRole | null
 }
 
-/**
- * How long a "yes, it is theirs" is reused. A change of owner drops it at once
- * ({@link computerOwnershipGeneration}); this only bounds a change made some other way.
- */
-export const OWNED_COMPUTER_TTL_MS = 60_000
-const OWNED_COMPUTER_CACHE_MAX = 10_000
-
-/** `userId\0computerId` → when a yes was decided, under {@link ownedGeneration}. */
-const ownedComputers = new Map<string, number>()
-let ownedGeneration = computerOwnershipGeneration()
-
-/**
- * Whether the request may use this computer: bind work to it, browse it. Owner only.
- *
- * Asked before every hub → computer request (each keystroke of a terminal), so a yes
- * is reused per user and computer until its ownership changes or the TTL passes. A no
- * is never reused: a computer enrolled or claimed a moment ago works at once.
- */
-export async function mayUseComputer(
+/** Whether the request may use this computer: bind work to it, browse it. Owner only. */
+export function mayUseComputer(
   db: SlayzoneDb,
   req: AccessRequest,
   computerId: string
 ): Promise<boolean> {
-  if (!req.authRequired) return true
-  if (!req.principal) return false
-  const generation = computerOwnershipGeneration()
-  if (generation !== ownedGeneration) {
-    ownedComputers.clear()
-    ownedGeneration = generation
+  return canAccess(db, req, resource('computer', computerId))
+}
+
+/**
+ * How long the keystroke cache reuses a "yes, it is theirs". A change of owner drops
+ * it at once ({@link computerOwnershipGeneration}); this only bounds a change made
+ * some other way.
+ */
+export const OWNED_COMPUTER_TTL_MS = 60_000
+const OWNED_COMPUTER_CACHE_MAX = 10_000
+
+/** {@link mayUseComputer} for one database, reusing a yes: see {@link createComputerUseCache}. */
+export type ComputerUseCache = (req: AccessRequest, computerId: string) => Promise<boolean>
+
+/**
+ * {@link mayUseComputer} for the hub → computer path, asked before every request
+ * there (each keystroke of a terminal). Bound to ONE database and owned by its caller
+ * (the hub's computer placement), never module state: an answer can only come from
+ * the database it was read from. A yes is reused per user and computer until its
+ * ownership changes or the TTL passes; a no is never reused (a computer enrolled or
+ * claimed a moment ago works at once). Management and every other decision read the
+ * owner fresh ({@link mayManageComputer}, {@link mayUseComputer}).
+ */
+export function createComputerUseCache(db: SlayzoneDb): ComputerUseCache {
+  /** `userId\0computerId` → when a yes was decided, under `seenGeneration`. */
+  const owned = new Map<string, number>()
+  let seenGeneration = computerOwnershipGeneration()
+  return async (req, computerId) => {
+    if (!req.authRequired) return true
+    if (!req.principal) return false
+    const generation = computerOwnershipGeneration()
+    if (generation !== seenGeneration) {
+      owned.clear()
+      seenGeneration = generation
+    }
+    const key = `${req.principal.userId}\u0000${computerId}`
+    const at = owned.get(key)
+    if (at !== undefined && Date.now() - at < OWNED_COMPUTER_TTL_MS) return true
+    const allowed = await mayUseComputer(db, req, computerId)
+    // Not over a change made while this was asked.
+    if (allowed && computerOwnershipGeneration() === generation) {
+      if (owned.size >= OWNED_COMPUTER_CACHE_MAX) owned.clear()
+      owned.set(key, Date.now())
+    } else if (!allowed) {
+      owned.delete(key)
+    }
+    return allowed
   }
-  const key = `${req.principal.userId}\u0000${computerId}`
-  const at = ownedComputers.get(key)
-  if (at !== undefined && Date.now() - at < OWNED_COMPUTER_TTL_MS) return true
-  const allowed = await canAccess(db, req, resource('computer', computerId))
-  // Not over a change made while this was asked.
-  if (allowed && computerOwnershipGeneration() === generation) {
-    if (ownedComputers.size >= OWNED_COMPUTER_CACHE_MAX) ownedComputers.clear()
-    ownedComputers.set(key, Date.now())
-  } else if (!allowed) {
-    ownedComputers.delete(key)
-  }
-  return allowed
 }
 
 /**
