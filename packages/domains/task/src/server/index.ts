@@ -14,6 +14,17 @@ export {
 // `task.*` tRPC router + the host-injected deps it calls. Composed by `@slayzone/api`;
 // the deps are injected by the composition roots (hub, Electron main).
 export { taskRouter } from './task-router'
+export {
+  openTaskPage,
+  setTaskPageReads,
+  type OpenTaskPageInput,
+  type PtyAttachSnapshot,
+  type TaskPage,
+  type TaskPageMain,
+  type TaskPageReads,
+  type TaskOpenDetails,
+  type PageSection
+} from './task-page'
 export { reportsRouter, setReportsRouterDeps } from './reports-router'
 export {
   agentMessageRouter,

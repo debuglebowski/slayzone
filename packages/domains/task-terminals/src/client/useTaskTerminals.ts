@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { hubFeatureOrThrow, useHubReopen, useSubscription } from '@slayzone/transport/client'
 import { toast } from '@slayzone/ui'
 import { useTRPC, useTRPCClient } from './trpc'
@@ -7,6 +7,10 @@ import type { TerminalTab, TerminalGroup } from '../shared/types'
 import type { AgentId } from '@slayzone/terminal-contracts'
 import { usePty } from '@slayzone/terminal'
 import { isModeSwitchExit } from './mode-switch'
+import { taskTabsQuery } from './useTerminalGroupsApi'
+
+/** Read the task's tab list through its shared cache entry; `fresh` skips a recent answer. */
+type ReadTabs = (fresh: boolean) => Promise<TerminalTab[]>
 
 /**
  * A task's tabs, opened read-only — including while the task is migrating: the main
@@ -16,10 +20,12 @@ import { isModeSwitchExit } from './mode-switch'
  */
 async function loadTaskTabs(
   client: ReturnType<typeof useTRPCClient>,
+  readTabs: ReadTabs,
   taskId: string,
-  defaultMode: AgentId
+  defaultMode: AgentId,
+  fresh: boolean
 ): Promise<TerminalTab[]> {
-  const tabs = await client.taskTerminals.list.query({ taskId })
+  const tabs = await readTabs(fresh)
   const main = tabs.find((tab) => tab.isMain)
   if (main && main.mode === defaultMode) return tabs
   const ensured = await client.taskTerminals.ensureMain.mutate({ taskId, mode: defaultMode }).then(
@@ -29,7 +35,7 @@ async function loadTaskTabs(
       return false
     }
   )
-  return ensured ? client.taskTerminals.list.query({ taskId }) : tabs
+  return ensured ? readTabs(true) : tabs
 }
 
 /**
@@ -98,6 +104,7 @@ export function useTaskTerminals(
 ): UseTaskTerminalsResult {
   const trpc = useTRPC()
   const trpcClient = useTRPCClient()
+  const queryClient = useQueryClient()
   const [tabs, setTabs] = useState<TerminalTab[]>([])
   const [loadState, setLoadState] = useState<TabsLoadState>('loading')
   const [loadGeneration, setLoadGeneration] = useState(0)
@@ -121,11 +128,22 @@ export function useTaskTerminals(
 
   const groups = useMemo(() => computeGroups(tabs), [tabs])
 
-  // Load tabs on mount, and again on `reload`. A load for a previous task, mode or
-  // client never lands.
+  // One cache entry with the layout's rows (`taskTabsQuery`): a read either already
+  // started or answered within its staleTime is shared, not sent again.
+  const readTabs = useCallback<ReadTabs>(
+    (fresh) =>
+      queryClient.fetchQuery({
+        ...taskTabsQuery(trpc, trpcClient, taskId),
+        ...(fresh ? { staleTime: 0 } : {})
+      }),
+    [queryClient, trpc, trpcClient, taskId]
+  )
+
+  // Load tabs on mount, and again on `reload` (always a fresh read). A load for a
+  // previous task, mode or client never lands.
   useEffect(() => {
     let current = true
-    loadTaskTabs(trpcClient, taskId, defaultMode)
+    loadTaskTabs(trpcClient, readTabs, taskId, defaultMode, loadGeneration > 0)
       .then((loadedTabs) => {
         if (!current) return
         setTabs(loadedTabs)
@@ -147,7 +165,7 @@ export function useTaskTerminals(
     return () => {
       current = false
     }
-  }, [taskId, defaultMode, trpcClient, loadGeneration])
+  }, [taskId, defaultMode, trpcClient, readTabs, loadGeneration])
 
   // The hub's socket reopened: a failed load can succeed now, and after a drop the
   // `onChanged` pushes sent while it was down never arrived. A hidden tab only notes
@@ -172,7 +190,7 @@ export function useTaskTerminals(
       onData: async ({ taskId: changedTaskId, focusTabId }) => {
         if (changedTaskId !== taskId) return
         try {
-          const loadedTabs = await trpcClient.taskTerminals.list.query({ taskId })
+          const loadedTabs = await readTabs(true)
           setTabs(loadedTabs)
           if (focusTabId) {
             const target = loadedTabs.find((t) => t.id === focusTabId)

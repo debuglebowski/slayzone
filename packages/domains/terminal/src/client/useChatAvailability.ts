@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { useStableCallback, useSubscription } from '@slayzone/transport/client'
+import { primedQuery, useStableCallback, useSubscription } from '@slayzone/transport/client'
 import type { ChatAvailability } from '@slayzone/terminal-contracts'
-import { useTRPC } from './trpc'
+import { useTRPC, useTRPCClient } from './trpc'
 
 type Stamp = {
   tabId: string
@@ -74,6 +74,7 @@ export function useChatAvailability(opts: {
   onReady: () => void
 }) {
   const trpc = useTRPC()
+  const client = useTRPCClient()
   const previous = useRef<Stamp | null>(null),
     refreshing = useRef<Refresh | null>(null),
     completedHistory = useRef<string | null>(null),
@@ -82,7 +83,13 @@ export function useChatAvailability(opts: {
     handledReplay = useRef<ReplaySignal | null>(null)
   const [replaySignal, setReplaySignal] = useState<ReplaySignal | null>(null)
   const { data, error, isFetching, refetch } = useQuery({
-    ...trpc.chat.availability.queryOptions({ tabId: opts.tabId }),
+    // The first read: the page open's answer when one is under way (task/client/taskPage.ts).
+    ...primedQuery(
+      client,
+      'chat.availability',
+      { tabId: opts.tabId },
+      trpc.chat.availability.queryOptions({ tabId: opts.tabId })
+    ),
     enabled: opts.active,
     retry: false,
     refetchInterval: (query) => (query.state.data?.state === 'ready' ? 15_000 : 2_000)

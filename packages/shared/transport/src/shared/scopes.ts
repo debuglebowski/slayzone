@@ -856,6 +856,7 @@ export const SCOPE_POLICY: Record<string, ProcedureScope> = {
   'pty.warmSetProjectTabCounts': 'never',
   'pty.write': 'agent',
   'settings.get': 'read',
+  'settings.getMany': 'read',
   'settings.getAll': 'read',
   'settings.effective': 'read',
   'settings.projectOverrides': 'read',
@@ -909,6 +910,9 @@ export const SCOPE_POLICY: Record<string, ProcedureScope> = {
   'task.deleteMany': 'tasks',
   'task.get': 'tasks',
   'task.openDetails': 'tasks',
+  // Each section is read through its own procedure, so its own scope decides it
+  // (task-page.ts): without `agent`, the page comes without the agent's terminal.
+  'task.openPage': 'tasks',
   'task.paths': 'tasks',
   'task.getAll': 'tasks',
   'task.getAllBlockedTaskIds': 'tasks',

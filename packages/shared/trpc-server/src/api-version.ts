@@ -182,7 +182,15 @@ export const HUB_FEATURES = [
   /** `pty.write` takes `order: { stream, seq }`: the hub applies one stream's writes in
    *  seq order whatever its checks take (terminal `pty-write-order.ts`), so a client may
    *  have several keys in flight. An older hub has none: one write at a time, as before. */
-  'pty-write-order'
+  'pty-write-order',
+  /** `task.openPage`: a task page's data, tabs, settings and main agent's live state in
+   *  one request (task/server/task-page.ts). An older hub: the page reads them one by
+   *  one, as before. */
+  'task-open-page',
+  /** `settings.getMany`: several settings in one read, each as `settings.get` answers
+   *  it. A client merges the single-key reads of one tick into it; an older hub gets
+   *  them one by one, as before. */
+  'settings-get-many'
 ] as const
 export type HubFeature = (typeof HUB_FEATURES)[number]
 

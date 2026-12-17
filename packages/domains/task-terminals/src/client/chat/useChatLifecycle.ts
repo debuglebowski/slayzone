@@ -2,7 +2,7 @@ import { recordClientEvent } from '@slayzone/diagnostics/client'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { readSettingForTask } from '../effective-setting'
 import { useTRPCClient } from '../trpc'
-import { hubAllows } from '@slayzone/transport/client'
+import { hubAllows, readPrimedOr } from '@slayzone/transport/client'
 import { toast } from '@slayzone/ui'
 import type { ChatTimelineState } from '@slayzone/terminal/client'
 import {
@@ -70,7 +70,11 @@ function computerCanStartNow(
   tabId: string
 ): Promise<boolean> {
   return Promise.resolve()
-    .then(() => trpcClient.chat.availability.query({ tabId }))
+    .then(() =>
+      readPrimedOr(trpcClient, 'chat.availability', { tabId }, () =>
+        trpcClient.chat.availability.query({ tabId })
+      )
+    )
     .then(
       (status) => chatComputerCanStart(status.state),
       () => true

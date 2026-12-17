@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-// Pins useAgents' load lifecycle: one modes fetch per mount and per tRPC
-// client, `loading` held true until that fetch settles, and a refetch after each
-// mutation.
-import { useEffect } from 'react'
+// Pins useAgents: ONE agents list per hub, shared by every component that shows it
+// (a task page, its terminal pane, settings), read again after this window's own
+// edits and when it goes stale.
+import type React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, renderHook } from '@testing-library/react'
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 type Mode = { id: string; label: string }
 
@@ -16,142 +17,99 @@ function deferred<T>(): { promise: Promise<T>; resolve: (v: T) => void } {
   return { promise, resolve }
 }
 
-function makeClient(): { client: unknown; agentsList: ReturnType<typeof vi.fn> } {
-  const agentsList = vi.fn()
-  return { client: { pty: { agentsList: { query: agentsList } } }, agentsList }
-}
-
-let currentClient: unknown
+const agentsList = vi.fn<() => Promise<Mode[]>>()
 const mutateAsync = vi.fn()
+const client = { pty: { agentsList: { query: () => agentsList() } } }
+const KEY = [['pty', 'agentsList'], { type: 'query' }]
+const trpc = new Proxy(
+  {
+    pty: new Proxy(
+      {
+        agentsList: {
+          queryOptions: (_input: unknown, opts: object) => ({
+            ...opts,
+            queryKey: KEY,
+            queryFn: () => client.pty.agentsList.query()
+          }),
+          queryKey: () => KEY
+        }
+      },
+      {
+        get: (target, name: string) =>
+          (target as Record<string, unknown>)[name] ?? { mutationOptions: () => ({}) }
+      }
+    )
+  },
+  { get: (target, name: string) => (target as Record<string, unknown>)[name] }
+)
 
-// The domain's typed view (`./trpc`) re-types the transport client: serve
-// it the transport mock below.
 vi.mock('./trpc', async () => await import('@slayzone/transport/client'))
 vi.mock('@slayzone/transport/client', () => ({
-  useTRPC: () =>
-    new Proxy({}, { get: () => new Proxy({}, { get: () => ({ mutationOptions: () => ({}) }) }) }),
-  useTRPCClient: () => currentClient
+  useTRPC: () => trpc,
+  useTRPCClient: () => client
 }))
-vi.mock('@tanstack/react-query', () => ({
+vi.mock('@tanstack/react-query', async () => ({
+  ...(await vi.importActual<object>('@tanstack/react-query')),
   useMutation: () => ({ mutateAsync })
 }))
 
 const { useAgents } = await import('./useAgents')
 
+let queryClient: QueryClient
+const wrapper = ({ children }: { children: React.ReactNode }) => (
+  <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+)
+
 beforeEach(() => {
+  queryClient = new QueryClient()
+  agentsList.mockReset()
   mutateAsync.mockReset()
 })
 afterEach(cleanup)
 
 describe('useAgents', () => {
-  it('loads the modes once on mount, loading until the fetch settles', async () => {
-    const a = makeClient()
+  it('loads the list, loading until the read settles', async () => {
     const list = deferred<Mode[]>()
-    a.agentsList.mockReturnValue(list.promise)
-    currentClient = a.client
-    const { result } = renderHook(() => useAgents())
+    agentsList.mockReturnValue(list.promise)
+    const { result } = renderHook(() => useAgents(), { wrapper })
     expect(result.current.loading).toBe(true)
     expect(result.current.modes).toEqual([])
-    expect(a.agentsList).toHaveBeenCalledTimes(1)
     await act(async () => list.resolve([{ id: 'claude-code', label: 'Claude' }]))
-    expect(result.current.loading).toBe(false)
+    await waitFor(() => expect(result.current.loading).toBe(false))
     expect(result.current.modes).toEqual([{ id: 'claude-code', label: 'Claude' }])
-    expect(a.agentsList).toHaveBeenCalledTimes(1)
   })
 
-  it('StrictMode replays the mount effect: two fetches, as before', async () => {
-    const a = makeClient()
-    a.agentsList.mockResolvedValue([])
-    currentClient = a.client
-    const { result } = renderHook(() => useAgents(), { reactStrictMode: true })
+  it('every component showing the list shares one read', async () => {
+    agentsList.mockResolvedValue([{ id: 'a', label: 'A' }])
+    const page = renderHook(() => useAgents(), { wrapper })
+    const pane = renderHook(() => useAgents(), { wrapper })
+    await waitFor(() => expect(pane.result.current.modes).toEqual([{ id: 'a', label: 'A' }]))
+    page.rerender()
+    pane.rerender()
     await act(async () => {})
-    expect(a.agentsList).toHaveBeenCalledTimes(2)
-    expect(result.current.loading).toBe(false)
+    expect(agentsList).toHaveBeenCalledTimes(1)
   })
 
-  it('a new tRPC client refetches once through it, loading until it settles', async () => {
-    const a = makeClient()
-    a.agentsList.mockResolvedValue([{ id: 'a', label: 'A' }])
-    currentClient = a.client
-    const { result, rerender } = renderHook(() => useAgents())
-    await act(async () => {})
-    expect(result.current.loading).toBe(false)
-
-    const b = makeClient()
-    const list = deferred<Mode[]>()
-    b.agentsList.mockReturnValue(list.promise)
-    currentClient = b.client
-    rerender()
-    await act(async () => {})
-    expect(b.agentsList).toHaveBeenCalledTimes(1)
-    expect(a.agentsList).toHaveBeenCalledTimes(1)
-    expect(result.current.loading).toBe(true)
-    expect(result.current.modes).toEqual([{ id: 'a', label: 'A' }])
-
-    await act(async () => list.resolve([{ id: 'b', label: 'B' }]))
-    expect(result.current.loading).toBe(false)
-    expect(result.current.modes).toEqual([{ id: 'b', label: 'B' }])
-    expect(b.agentsList).toHaveBeenCalledTimes(1)
-  })
-
-  // Flagged change (lint pass 2): `loading` turns true in the same commit that first
-  // renders the new client, not one commit later. Nothing reads `loading` today.
-  it('a new tRPC client commits loading=true right away', async () => {
-    const a = makeClient()
-    a.agentsList.mockResolvedValue([])
-    currentClient = a.client
-    const committed: boolean[] = []
-    const { rerender } = renderHook(() => {
-      const r = useAgents()
-      useEffect(() => {
-        committed.push(r.loading)
-      })
-      return r
-    })
-    await act(async () => {})
-    const b = makeClient()
-    b.agentsList.mockResolvedValue([])
-    currentClient = b.client
-    committed.length = 0
-    rerender()
-    await act(async () => {})
-    expect(committed).toEqual([true, false])
-  })
-
-  it('re-renders with the same client do not refetch', async () => {
-    const a = makeClient()
-    a.agentsList.mockResolvedValue([])
-    currentClient = a.client
-    const { rerender } = renderHook(() => useAgents())
-    await act(async () => {})
-    rerender()
-    rerender()
-    await act(async () => {})
-    expect(a.agentsList).toHaveBeenCalledTimes(1)
-  })
-
-  it('a mutation refetches the list, loading while it runs', async () => {
-    const a = makeClient()
-    a.agentsList.mockResolvedValue([])
-    currentClient = a.client
-    const { result } = renderHook(() => useAgents())
-    await act(async () => {})
+  it('an edit reads the list again, loading while it runs', async () => {
+    agentsList.mockResolvedValue([])
+    const { result } = renderHook(() => useAgents(), { wrapper })
+    await waitFor(() => expect(result.current.loading).toBe(false))
 
     mutateAsync.mockResolvedValue({ id: 'new', label: 'New' })
     const list = deferred<Mode[]>()
-    a.agentsList.mockReturnValue(list.promise)
+    agentsList.mockReturnValue(list.promise)
     let created: Promise<unknown> | undefined
     await act(async () => {
       created = result.current.createMode({ id: 'new' } as never)
     })
-    expect(result.current.loading).toBe(true)
+    await waitFor(() => expect(result.current.loading).toBe(true))
     await act(async () => {
       list.resolve([{ id: 'new', label: 'New' }])
       await created
     })
     expect(await created).toEqual({ id: 'new', label: 'New' })
-    expect(result.current.loading).toBe(false)
+    await waitFor(() => expect(result.current.loading).toBe(false))
     expect(result.current.modes).toEqual([{ id: 'new', label: 'New' }])
-    expect(a.agentsList).toHaveBeenCalledTimes(2)
+    expect(agentsList).toHaveBeenCalledTimes(2)
   })
 })

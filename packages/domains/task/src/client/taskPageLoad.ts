@@ -1,21 +1,24 @@
 import { useCallback } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { useHubId } from '@slayzone/transport/client'
+import { primedQuery, useHubId } from '@slayzone/transport/client'
 import { isFullTaskRow } from '@slayzone/task-contracts'
 import { taskDetailCache } from './taskDetailCache'
-import { useTRPC } from './trpc'
+import { useTRPC, useTRPCClient, type TaskTrpcClient } from './trpc'
 
 type TaskTrpc = ReturnType<typeof useTRPC>
 
 /**
  * The task's full row as the page waits for it (`WithFullRow` in
- * TaskDetailDataLoader) — one definition, so a load and the page's read share
- * the cache entry.
+ * TaskDetailDataLoader, and the terminal-first pane) — one definition, so a load and
+ * the page's read share the cache entry. An open's `task.openPage` answers it when
+ * one is under way (taskPage.ts); else `task.get`.
  */
-export function taskFullRowQuery(trpc: TaskTrpc, taskId: string) {
-  return trpc.task.get.queryOptions(
+export function taskFullRowQuery(trpc: TaskTrpc, client: TaskTrpcClient, taskId: string) {
+  return primedQuery(
+    client,
+    'task.get',
     { id: taskId },
-    { staleTime: Infinity, refetchOnWindowFocus: false }
+    trpc.task.get.queryOptions({ id: taskId }, { staleTime: Infinity, refetchOnWindowFocus: false })
   )
 }
 
@@ -35,6 +38,7 @@ export function taskFullRowQuery(trpc: TaskTrpc, taskId: string) {
 export function useTaskPageLoad(): (taskId: string) => Promise<void> {
   const hubId = useHubId() ?? undefined
   const trpc = useTRPC()
+  const client = useTRPCClient()
   const queryClient = useQueryClient()
   return useCallback(
     async (taskId: string) => {
@@ -42,9 +46,9 @@ export function useTaskPageLoad(): (taskId: string) => Promise<void> {
       const data = taskDetailCache.peek('taskDetail', taskId, hubId)
       if (data?.task && !isFullTaskRow(data.task)) {
         // prefetchQuery never throws.
-        await queryClient.prefetchQuery(taskFullRowQuery(trpc, taskId))
+        await queryClient.prefetchQuery(taskFullRowQuery(trpc, client, taskId))
       }
     },
-    [hubId, trpc, queryClient]
+    [hubId, trpc, client, queryClient]
   )
 }

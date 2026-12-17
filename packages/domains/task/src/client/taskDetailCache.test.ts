@@ -81,6 +81,8 @@ const remoteHubClientMock = {
 // The domain's typed view (`./trpc`) re-exports the runtime; point it at this mock.
 vi.mock('./trpc', async () => await import('@slayzone/transport/client'))
 vi.mock('@slayzone/transport/client', () => ({
+  // No open primed anything here: every read goes to the hub.
+  readPrimedOr: (_c: object, _p: string, _i: unknown, read: () => Promise<unknown>) => read(),
   hubHasFeature: vi.fn(async () => false),
   getTrpcClient: () => trpcClientMock,
   getHubClient: (id: string) =>

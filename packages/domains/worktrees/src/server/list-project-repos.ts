@@ -13,7 +13,7 @@
  */
 
 import type { WorkspaceFsAdapters } from '@slayzone/file-editor/server'
-import path from 'path'
+import { childReposOf } from '../shared/child-repos'
 import type { RepoEntry, ListProjectReposOpts } from '../shared/types'
 
 /**
@@ -97,13 +97,7 @@ export async function detectChildRepos(
   computerId: string | null,
   projectPath: string
 ): Promise<{ name: string; path: string }[]> {
-  const repos = await listProjectRepos(fs, computerId, projectPath)
-  // A project that IS a repo has no child repos — multi-repo mode is off.
-  if (repos.some((r) => r.kind === 'project-root')) return []
-  return repos
-    .filter((r) => r.kind === 'child-repo')
-    .map((r) => ({ name: path.basename(r.path), path: r.path }))
-    .sort((a, b) => a.name.localeCompare(b.name))
+  return childReposOf(await listProjectRepos(fs, computerId, projectPath))
 }
 
 /** Re-flag isTaskBound on cached entries without re-walking the filesystem. */

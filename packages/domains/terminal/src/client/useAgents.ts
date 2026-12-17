@@ -1,43 +1,38 @@
-import { useState, useEffect, useCallback } from 'react'
-import { useMutation } from '@tanstack/react-query'
+import { useCallback } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTRPC, useTRPCClient } from './trpc'
-import { useDepsChanged, useStableCallback } from '@slayzone/ui'
+import { useStableCallback } from '@slayzone/ui'
 import type {
   AgentDefinition,
   CreateAgentDefinitionInput,
   UpdateAgentDefinitionInput
 } from '@slayzone/terminal-contracts'
 
+const NO_MODES: AgentDefinition[] = []
+
+/**
+ * The hub's agent definitions: ONE list per hub, shared by every component that
+ * shows it (a task page, its terminal pane, settings). Read again after this
+ * window's own edits, and when stale (30s): agent edits are rare, and none of the
+ * pty events this window receives names one.
+ */
 export function useAgents() {
   const trpc = useTRPC()
   const trpcClient = useTRPCClient()
-  const [modes, setModes] = useState<AgentDefinition[]>([])
-  const [loading, setLoading] = useState(true)
+  const queryClient = useQueryClient()
+  const query = useQuery(trpc.pty.agentsList.queryOptions(undefined, { staleTime: 30_000 }))
+  const modes = query.data ?? NO_MODES
+  const loading = query.isFetching || query.isPending
 
-  // Imperative refetch into local state (preserves the previous explicit
-  // refresh()-after-mutation flow). This hook owns the `modes` state directly
-  // rather than reading a useQuery, so mutations re-run refresh() explicitly.
-  // `load` is the fetch alone; whoever starts one marks `loading` first.
-  const load = useCallback(async () => {
-    try {
-      const list = await trpcClient.pty.agentsList.query()
-      setModes(list)
-    } finally {
-      setLoading(false)
-    }
-  }, [trpcClient])
-
-  const refresh = useCallback(async () => {
-    setLoading(true)
-    await load()
-  }, [load])
-
-  // A new client reloads the list: `loading` is set while rendering (it starts
-  // true for the mount's load), the fetch starts after commit.
-  if (useDepsChanged([trpcClient])) setLoading(true)
-  useEffect(() => {
-    void load()
-  }, [load])
+  // After an edit: read the list again (every component showing it follows).
+  const refresh = useCallback(
+    () =>
+      queryClient.invalidateQueries(
+        { queryKey: trpc.pty.agentsList.queryKey() },
+        { throwOnError: false }
+      ),
+    [queryClient, trpc]
+  )
 
   const createMutation = useMutation(trpc.pty.agentsCreate.mutationOptions())
   const updateMutation = useMutation(trpc.pty.agentsUpdate.mutationOptions())

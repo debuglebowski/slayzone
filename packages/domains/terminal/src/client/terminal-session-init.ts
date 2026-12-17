@@ -50,6 +50,7 @@ import { acquireInitSlot } from './terminal-init-scheduler'
 import { touchTerminalMru } from './terminal-mru'
 import { isMainThreadSettled, overlapsLongTask } from './main-thread-jank'
 import { attachPty } from './pty-attach'
+import { noteScrollbackRestored } from './restored-scrollback'
 import { createInputGate } from './input-gate'
 import { takeEarlyInput } from './early-input'
 import type { TerminalProps } from './Terminal.types'
@@ -134,6 +135,8 @@ export interface TerminalInitContext {
   setSearchAddon: Dispatch<SetStateAction<SearchAddon | null>>
   /** The session exists but its computer is offline: no scrollback to restore yet. */
   markComputerOffline: () => void
+  /** Write the session's output past what was restored (seq > lastRenderedSeq). */
+  catchUp: () => void
 }
 
 /**
@@ -190,7 +193,8 @@ export async function initTerminalSession(
     setPtyState,
     setIsResuming,
     setSearchAddon,
-    markComputerOffline
+    markComputerOffline,
+    catchUp
   } = ctx
   const {
     fontSize: terminalFontSize,
@@ -499,6 +503,8 @@ export async function initTerminalSession(
         if (cached.lastRenderedSeq !== undefined) {
           lastRenderedSeqRef.current = cached.lastRenderedSeq
         }
+        // Its scrollback is in the cached xterm, not read here: the page reads it itself.
+        noteScrollbackRestored(sessionId, null)
 
         // Re-attach key handler (old closure captured stale setSearchOpen)
         cached.terminal.attachCustomKeyEventHandler(handleTerminalKeyEvent)
@@ -761,8 +767,18 @@ export async function initTerminalSession(
         }
         lastRenderedSeqRef.current = result.currentSeq
       }
+      // For the page's dev-server URL (restored-scrollback.ts); offline = not read.
+      noteScrollbackRestored(
+        sessionId,
+        attached.unavailable ? null : (result?.chunks.map((c) => c.data).join('') ?? '')
+      )
+      // The page open's snapshot was read a moment before this mount: catch up on
+      // what the session wrote since (off the restore path, merged by seq).
+      if (attached.primed) catchUp()
       timeline.flush('restored')
     } else {
+      // A new session: nothing printed before it to find.
+      noteScrollbackRestored(sessionId, '')
       // Generate conversation ID for AI modes whose initialCommand uses {id}.
       // Providers without {id} (e.g. codex, gemini) generate their own session
       // IDs internally — storing a client UUID would be bogus.

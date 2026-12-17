@@ -43,6 +43,7 @@ import { getProject } from '@slayzone/projects/server'
 import { getTagsForTask, listProjectTags } from '@slayzone/tags/server'
 import { overlayWorkspace, overlayWorkspaces } from './workspace-overlay'
 import { findTaskMentions } from './mentions'
+import { openTaskPage, openTaskPageInput, taskPageReads } from './task-page'
 
 /** The acting user: tasks they read carry their own workspace (T-100). */
 const me = (ctx: Pick<TrpcContext, 'principal'>): string | null => ctx.principal?.userId ?? null
@@ -246,6 +247,13 @@ export const taskRouter = router({
       parentTask: parent ? related[children.length] : null
     }
   }),
+
+  /** Everything opening the task's page reads, in one request: `openDetails`, the
+   * terminal tabs, the asked-for effective settings and the main agent's live state,
+   * each read through its own procedure and gates (see task-page.ts). */
+  openPage: publicProcedure
+    .input(openTaskPageInput)
+    .query(({ ctx, input }) => openTaskPage(taskPageReads(ctx), input)),
 
   // A task's worktree path and custom folder live on its computer (§9 Phase 7d):
   // read there, never from the hub. A task whose computer is away answers `offline`.

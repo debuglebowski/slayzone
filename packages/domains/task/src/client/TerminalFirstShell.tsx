@@ -16,7 +16,8 @@ import {
   type TerminalFirstEntry
 } from './terminal-first'
 import { taskDetailCache } from './taskDetailCache'
-import { useTRPC } from './trpc'
+import { useTRPC, useTRPCClient } from './trpc'
+import { taskFullRowQuery } from './taskPageLoad'
 
 export { markTerminalFirst } from './terminal-first'
 
@@ -52,12 +53,11 @@ function TerminalFirstShell({ entry }: { entry: TerminalFirstEntry }): React.JSX
   // must not suspend, so it shows the shell until then.
   const full = isFullTaskRow(entry.task)
   const trpc = useTRPC()
-  const { data } = useQuery(
-    trpc.task.get.queryOptions(
-      { id: entry.task.id },
-      { enabled: !full, staleTime: Infinity, refetchOnWindowFocus: false }
-    )
-  )
+  const client = useTRPCClient()
+  const { data } = useQuery({
+    ...taskFullRowQuery(trpc, client, entry.task.id),
+    enabled: !full
+  })
   if (full) return <TerminalFirstTerminal entry={entry} task={entry.task} />
   if (!data) return <TaskShell task={entry.task} project={entry.project} />
   return <TerminalFirstTerminal entry={entry} task={{ ...entry.task, ...(data as Task) }} />

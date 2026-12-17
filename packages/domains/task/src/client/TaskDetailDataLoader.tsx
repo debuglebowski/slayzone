@@ -8,7 +8,7 @@ import { taskDetailCache, type TaskDetailData } from './taskDetailCache'
 import { taskFullRowQuery } from './taskPageLoad'
 import { TaskShell } from './TaskShell'
 import { clearTerminalFirst } from './terminal-first'
-import { useTRPC } from './trpc'
+import { useTRPC, useTRPCClient } from './trpc'
 
 export type TaskDetailDataLoaderProps = Omit<TaskDetailPageProps, 'initialData'>
 
@@ -81,7 +81,8 @@ function WithFullRow({
   ...props
 }: TaskDetailDataLoaderProps & { data: TaskDetailData }): React.JSX.Element {
   const trpc = useTRPC()
-  const { data: full, error } = useQuery(taskFullRowQuery(trpc, props.taskId))
+  const client = useTRPCClient()
+  const { data: full, error } = useQuery(taskFullRowQuery(trpc, client, props.taskId))
   const initialData = useMemo(
     () => (full ? { ...data, task: { ...data.task, ...full } } : null),
     [data, full]

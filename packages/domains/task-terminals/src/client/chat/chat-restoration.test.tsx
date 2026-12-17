@@ -13,6 +13,7 @@ import {
 
 const readAvailability = vi.hoisted(() => vi.fn<(tabId: string) => Promise<ChatAvailability>>())
 vi.mock('../trpc', () => ({
+  useTRPCClient: () => ({}),
   useTRPC: () => ({
     chat: {
       availability: {

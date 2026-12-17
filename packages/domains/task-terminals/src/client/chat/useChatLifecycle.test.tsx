@@ -57,7 +57,12 @@ const m = vi.hoisted(() => {
 
 vi.mock('../trpc', () => ({ useTRPCClient: () => m.client }))
 vi.mock('@slayzone/ui', () => ({ toast: m.toast }))
-vi.mock('@slayzone/transport/client', () => ({ hubAllows: m.hubAllows }))
+vi.mock('@slayzone/transport/client', async () => ({
+  readPrimedOr: (
+    await vi.importActual<typeof import('@slayzone/transport/client')>('@slayzone/transport/client')
+  ).readPrimedOr,
+  hubAllows: m.hubAllows
+}))
 
 import { useChatLifecycle, type UseChatLifecycleOpts } from './useChatLifecycle'
 import { chatsLoadingCount } from './chat-loading'

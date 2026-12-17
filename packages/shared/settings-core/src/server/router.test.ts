@@ -324,3 +324,19 @@ test('settings router: theme procedures answer constants, with no host behind th
   // Still 'system': the hub stores nothing.
   expect(await caller.getThemeSource()).toBe('system')
 })
+
+// --- getMany: several keys in one read (a task page's opening reads) ---------
+test('settings router: getMany answers each key as get does, per user', async () => {
+  await callerA.set({ key: 'viewState', value: 'a-tabs' })
+  await caller.set({ key: 'default_agent_id', value: 'codex' })
+  const keys = ['viewState', 'default_agent_id', 'nonexistent', 'viewState']
+  const many = await callerA.getMany({ keys })
+  expect(many).toEqual({
+    viewState: await callerA.get({ key: 'viewState' }),
+    default_agent_id: await callerA.get({ key: 'default_agent_id' }),
+    nonexistent: null
+  })
+  expect((await caller.getMany({ keys: ['viewState'] })).viewState).toBe(
+    await caller.get({ key: 'viewState' })
+  )
+})

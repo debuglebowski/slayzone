@@ -24,6 +24,8 @@
     "./client/taskSessionsSource": "./src/client/agent-sessions-source.ts",
     "./client/taskDetailCache": "./src/client/taskDetailCache.ts",
     "./client/taskPageLoad": "./src/client/taskPageLoad.ts",
+    "./client/taskPage": "./src/client/taskPage.ts",
+    "./client/taskHoverPrefetch": "./src/client/taskHoverPrefetch.ts",
     "./client/unfocusStore": "./src/client/unfocus/unfocusStore.ts",
     "./client/taskReportDigest": "./src/client/views/useTaskReportDigest.ts",
     "./client/deleteTaskResult": "./src/client/deleteTaskResult.ts",

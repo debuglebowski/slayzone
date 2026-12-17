@@ -192,3 +192,12 @@ export {
   useReloadWhenHubDataReplaced,
   watchHubDataGeneration
 } from './hubDataGeneration'
+export {
+  PRIMED_READ_TTL_MS,
+  clearPrimedReads,
+  primeRead,
+  primedQuery,
+  primedRead,
+  readPrimedOr,
+  type PrimedAnswer
+} from './primedReads'

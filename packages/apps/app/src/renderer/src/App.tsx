@@ -85,6 +85,8 @@ import {
   prefetchTaskPath,
   useTaskPathChanges
 } from '@slayzone/task/client/useTaskPath'
+import { openTaskPageEarly, prefetchTaskPage } from '@slayzone/task/client/taskPage'
+import { setTaskHoverPrefetcher } from '@slayzone/task/client/taskHoverPrefetch'
 import { resolveIdRef } from '@slayzone/refs'
 import { useDialogStore } from '@slayzone/dialogs'
 import { useTrack } from '@slayzone/telemetry/client'
@@ -151,6 +153,7 @@ import {
 import { ReviewNotifier } from '@slayzone/worktrees/client/reviews'
 import { AppRefs } from './app-shell/AppRefs'
 import { useClosedTabsDropBrowsers } from './app-shell/useClosedTabsDropBrowsers'
+import { paneHydrator } from './app-shell/pane-hydration'
 import { KeptBrowserRelays } from '@slayzone/task-browser/client'
 import { TriageNotifier, useTriageAction, useTriageUndo } from '@slayzone/tasks/triage'
 import {
@@ -216,6 +219,14 @@ function authFailureText(connection: { provider: string; auth_error: string | nu
   return reason
     ? `${provider}: ${reason}`
     : `${provider} authentication expired — click to reconnect`
+}
+
+/** A task's page is up (its tab is open and rendered): opening it reads nothing new. */
+function isTaskPageShown(taskId: string): boolean {
+  return (
+    paneHydrator.isHydrated(taskId) &&
+    useTabStore.getState().tabs.some((tab) => tab.type === 'task' && tab.taskId === taskId)
+  )
 }
 
 function App(): React.JSX.Element {
@@ -736,8 +747,20 @@ function App(): React.JSX.Element {
         taskDetailCache.prime('taskDetail', [taskId, hubId], snapshot)
         void prefetchTaskPath(pathQueryClient, clientForTask(taskId), snapshot.task)
       }
+      // The page's own reads in one round trip (task.openPage) — unless its page is
+      // already up: it reads nothing new.
+      if (!isTaskPageShown(taskId)) openTaskPageEarly(clientForTask(taskId), taskId, snapshot?.task)
       fn(taskId)
     }
+  )
+
+  // A pointer resting on a task's card or row: its page, without anything live.
+  useEffect(
+    () =>
+      setTaskHoverPrefetcher((taskId) => {
+        if (!isTaskPageShown(taskId)) prefetchTaskPage(clientForTask(taskId), taskId)
+      }),
+    [clientForTask]
   )
 
   const openTask = useCallback(

@@ -1,4 +1,5 @@
 export * from './types'
+export { childReposOf } from './child-repos'
 export {
   DEFAULT_WORKTREE_BASE_PATH_TEMPLATE,
   resolveWorktreeBasePathTemplate,

@@ -545,6 +545,15 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
     catchUp: () => replayMissed().finally(() => setIsReplaying(false))
   })
 
+  // A restore from an older snapshot (the page open's): write what came after it.
+  const catchUpAfterRestore = useStableCallback(() => {
+    void replayMissed()
+      .catch((err: unknown) => {
+        if (isComputerOfflineError(err)) markComputerOffline()
+      })
+      .finally(() => setIsReplaying(false))
+  })
+
   const initTerminal = useCallback(
     (signal: AbortSignal) =>
       initTerminalSession(
@@ -594,7 +603,8 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
           setPtyState,
           setIsResuming,
           setSearchAddon,
-          markComputerOffline
+          markComputerOffline,
+          catchUp: catchUpAfterRestore
         },
         signal
       ),
@@ -607,7 +617,8 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
       clearBufferWithoutRestart,
       trpcClient,
       scheduleAtlasCorrection,
-      markComputerOffline
+      markComputerOffline,
+      catchUpAfterRestore
     ]
   )
 

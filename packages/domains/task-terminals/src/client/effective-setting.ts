@@ -1,3 +1,5 @@
+import { readPrimedOr } from '@slayzone/transport/client'
+
 /**
  * The value of a hub setting for one task's work: the task's project's own value,
  * else the hub's (`settings.effective`, plans/settings-by-scope.md). A hub older than
@@ -15,8 +17,10 @@ export async function readSettingForTask(
   key: string,
   taskId: string
 ): Promise<string | null> {
-  return client.settings.effective
-    .query({ key, taskId })
+  // An open's `task.openPage` answers it when one is under way (task/client/taskPage.ts).
+  return readPrimedOr(client, 'settings.effective', { key, taskId }, () =>
+    client.settings.effective.query({ key, taskId })
+  )
     .then((r) => r.value)
     .catch(() => client.settings.get.query({ key }))
 }

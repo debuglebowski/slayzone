@@ -14,6 +14,7 @@ vi.mock('@slayzone/transport/client', async () => ({
   useSubscription: () => {}
 }))
 vi.mock('./trpc', () => ({
+  useTRPCClient: () => ({}),
   useTRPC: () => ({
     chat: {
       availability: {

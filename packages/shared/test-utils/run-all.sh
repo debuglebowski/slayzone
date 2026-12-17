@@ -494,6 +494,21 @@ run_vitest_files 'snooze: dialog + header button' \
   packages/domains/task/src/client/layout/header/SnoozeButton.test.tsx
 run_harness packages/domains/task/src/client/taskKeysOwner.test.ts
 run_vitest_files 'task page load' packages/domains/task/src/client/taskPageLoad.test.tsx
+# Fast task open: one `task.openPage` round trip, its parts primed for the page's own
+# reads, and the duplicate reads it used to make (tab list, child repos, agents,
+# single-key settings, the dev-server buffer scan).
+run_harness packages/domains/task/src/server/task-page.test.ts
+run_harness packages/apps/api/src/routers/task-open-page.test.ts
+run_vitest_files 'fast task open: primed reads, hover prefetch, merged reads' \
+  packages/shared/transport/src/client/primedReads.test.ts \
+  packages/shared/transport/src/client/settingsGetManyLink.test.ts \
+  packages/domains/task/src/client/taskPage.test.ts \
+  packages/domains/task/src/client/taskPage.timing.test.ts \
+  packages/domains/task/src/client/taskHoverPrefetch.test.tsx \
+  packages/domains/task-terminals/src/client/effective-setting.test.ts \
+  packages/domains/terminal/src/client/pty-attach.test.ts \
+  packages/domains/terminal/src/client/restored-scrollback.test.ts \
+  packages/domains/worktrees/src/shared/child-repos.test.ts
 run_vitest_files 'spaces: condition builder' packages/domains/sidebar/src/spaces/ConditionBuilder.test.tsx
 run_harness packages/domains/task-contracts/src/needs-you-notice.test.ts
 run_harness packages/domains/tabs-state/src/triage-view.test.ts

@@ -93,7 +93,8 @@ import {
   type ControlsMounts,
   type TimelineMounts,
   type TemplateMounts,
-  type TaskMounts
+  type TaskMounts,
+  setTaskPageReads
 } from '@slayzone/task/server'
 import { artifactsRouter, type ArtifactsMounts } from '@slayzone/task-artifacts/server'
 import { taskTerminalsRouter, type TaskTerminalsMounts } from '@slayzone/task-terminals/server'
@@ -164,6 +165,23 @@ export const appRouter = router({
 })
 
 export type AppRouter = typeof appRouter
+
+// `task.openPage` reads each section through the procedure that owns it, with the
+// caller's own context, so every gate (scope, role, owner, move lock) decides each
+// section as if the client had called it (task-page.ts). A caller inside a procedure
+// on purpose: re-running those gates is the point.
+setTaskPageReads((ctx) => {
+  const call = appRouter.createCaller(ctx)
+  return {
+    details: (input) => call.task.openDetails(input),
+    tabs: (taskId) => call.taskTerminals.list({ taskId }),
+    effective: (key, taskId) => call.settings.effective({ key, taskId }),
+    attach: (sessionId) => call.pty.attach({ sessionId, afterSeq: -1 }),
+    exists: (sessionId) => call.pty.exists({ sessionId }),
+    state: (sessionId) => call.pty.getState({ sessionId }),
+    chatAvailability: (tabId) => call.chat.availability({ tabId })
+  }
+})
 
 // ---------------------------------------------------------------------------
 // Domain router slices. A domain's client is typed against the routers it mounts
