@@ -41,7 +41,7 @@ describe('SlayModeTip', () => {
       </TooltipProvider>
     )
     fireEvent.focus(screen.getByRole('button', { name: 'Open' }))
-    expect(tipText()).toBe(`Open the task in its tab (O or ${formatKeysForDisplay('mod+o')})`)
+    expect(tipText()).toBe(`Open the task in its tab (O or ${formatKeysForDisplay('mod+shift+o')})`)
   })
 
   it('follows a rebinding, and drops an unbound shortcut', () => {
