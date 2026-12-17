@@ -1,11 +1,13 @@
 import { test, expect, seed, resetApp, TEST_PROJECT_PATH } from '../fixtures/electron'
+import type { Page } from '@playwright/test'
 import {
   testInvoke,
   ensureBrowserPanelVisible,
   openTaskViaSearch,
   getActiveViewId,
   getViewState,
-  waitForLoadComplete
+  waitForLoadComplete,
+  urlInput
 } from '../fixtures/browser-view'
 import { getTestUrl } from '../fixtures/test-server'
 
@@ -172,5 +174,52 @@ test.describe('Browser view events (WebContentsView)', () => {
 
     expect(faviconHref).toContain('/favicon.ico')
     expect(faviconHref).toMatch(/^http:\/\/127\.0\.0\.1:\d+\//)
+  })
+
+  /** The active tab as the task saved it: the URL a new view of the tab opens at. */
+  const savedActiveTab = (page: Page) =>
+    page.evaluate(async (id) => {
+      const state = (await window.getTrpcVanillaClient().task.get.query({ id }))?.browser_tabs
+      return state?.tabs.find((t) => t.id === state.activeTabId) ?? null
+    }, taskId)
+
+  // Google Docs' contacts hovercard iframe changes its own URL in-page. Taken as the
+  // tab's URL, the tab reopened at the bare widget: a blank page, no way back.
+  test('in-page navigation inside an iframe leaves the tab URL alone', async ({ mainWindow }) => {
+    await ensureBrowserPanelVisible(mainWindow)
+    const viewId = await getActiveViewId(mainWindow, taskId)
+
+    await testInvoke(mainWindow, 'browser:navigate', viewId, await getTestUrl('/iframe-host'))
+    await waitForLoadComplete(mainWindow, viewId, '/iframe-host')
+
+    // The page retitles itself after its iframe's replaceState + hash change, so once
+    // the saved tab has that title, the iframe's navigations have reached the app too.
+    await expect
+      .poll(async () => (await savedActiveTab(mainWindow))?.title, { timeout: 10_000 })
+      .toBe('Iframe Host Synced')
+
+    const saved = await savedActiveTab(mainWindow)
+    expect(saved?.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/iframe-host$/)
+    await expect(urlInput(mainWindow)).toHaveValue(saved?.url ?? '')
+  })
+
+  test('in-page navigation of the page itself updates the tab URL', async ({ mainWindow }) => {
+    await ensureBrowserPanelVisible(mainWindow)
+    const viewId = await getActiveViewId(mainWindow, taskId)
+
+    await testInvoke(mainWindow, 'browser:navigate', viewId, await getTestUrl('/title-Example'))
+    await waitForLoadComplete(mainWindow, viewId, '/title-Example')
+
+    await testInvoke(
+      mainWindow,
+      'browser:execute-js',
+      viewId,
+      "history.pushState(null, '', '/title-Example?section=2'); location.hash = 'part'"
+    )
+
+    await expect
+      .poll(async () => (await savedActiveTab(mainWindow))?.url, { timeout: 10_000 })
+      .toMatch(/\/title-Example\?section=2#part$/)
+    await expect(urlInput(mainWindow)).toHaveValue(/\/title-Example\?section=2#part$/)
   })
 })

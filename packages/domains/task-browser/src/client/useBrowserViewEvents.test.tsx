@@ -184,3 +184,29 @@ describe('useBrowserViewEvents view changes', () => {
     expect(result.current.url).toBe('https://example.com/')
   })
 })
+
+describe('useBrowserViewEvents history-changed', () => {
+  // An iframe's in-page navigation: main reports the page's history, never the
+  // iframe's URL (that became the tab's saved URL — Google Docs' hovercard widget).
+  it('updates back/forward and keeps the page URL', () => {
+    const { result } = renderHook(() => useBrowserViewEvents('bv-1'))
+    feed(snapshot({ canGoBack: false, canGoForward: false }))
+
+    feed({ viewId: 'bv-1', type: 'history-changed', canGoBack: true, canGoForward: false })
+
+    expect(result.current.url).toBe('https://example.com/')
+    expect(result.current.title).toBe('Example')
+    expect(result.current.canGoBack).toBe(true)
+    expect(result.current.canGoForward).toBe(false)
+  })
+
+  it('leaves a load error in place', () => {
+    const { result } = renderHook(() => useBrowserViewEvents('bv-1'))
+    const error = { code: -105, description: 'ERR_NAME_NOT_RESOLVED', url: 'https://x.invalid/' }
+    feed(snapshot({ error }))
+
+    feed({ viewId: 'bv-1', type: 'history-changed', canGoBack: true, canGoForward: false })
+
+    expect(result.current.error).toEqual(error)
+  })
+})

@@ -46,6 +46,35 @@ function startServer(): Promise<{ host: string; port: number }> {
         )
         return
       }
+      // A page with a cross-site iframe (localhost vs 127.0.0.1, so its own process)
+      // that changes its own URL in-page, as Google Docs' contacts hovercard widget
+      // does. The page retitles itself once the iframe has: a sync point that reaches
+      // the app after the iframe's in-page navigations.
+      if (url.startsWith('/iframe-host')) {
+        const { port } = server.address() as AddressInfo
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+        res.end(
+          HTML(
+            'Iframe Host',
+            `<h1>Iframe Host</h1><script>addEventListener('message', (e) => {` +
+              `if (e.data === 'child-routed') document.title = 'Iframe Host Synced' })</script>` +
+              `<iframe src="http://localhost:${port}/iframe-child"></iframe>`
+          )
+        )
+        return
+      }
+      if (url.startsWith('/iframe-child')) {
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+        res.end(
+          HTML(
+            'Iframe Child',
+            `<p>Iframe Child</p><script>addEventListener('load', () => {` +
+              `history.replaceState(null, '', '/iframe-child?routed=1'); location.hash = 'card';` +
+              `parent.postMessage('child-routed', '*') })</script>`
+          )
+        )
+        return
+      }
       if (url.startsWith('/title-')) {
         const name = decodeURIComponent(url.slice('/title-'.length).split('?')[0])
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })

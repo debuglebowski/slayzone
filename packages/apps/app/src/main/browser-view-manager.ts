@@ -1729,13 +1729,24 @@ export class BrowserViewManager {
       }
     })
 
-    wc.on('did-navigate-in-page', (_e, url) => {
+    // Unlike did-navigate, this fires for in-page navigations in ANY frame. An
+    // iframe's pushState/hash change is not the view's URL: taken as it, a tab
+    // saved the iframe's URL and reopened there (Google Docs' contacts hovercard
+    // widget: a blank page, no history back to the document). It can still add a
+    // history entry, so for an iframe only back/forward are reported.
+    wc.on('did-navigate-in-page', (_e, url, isMainFrame) => {
+      const canGoBack = wc.navigationHistory.canGoBack()
+      const canGoForward = wc.navigationHistory.canGoForward()
+      if (!isMainFrame) {
+        send({ viewId, type: 'history-changed', canGoBack, canGoForward })
+        return
+      }
       send({
         viewId,
         type: 'did-navigate',
         url: slzFileUrlToFileUrl(url),
-        canGoBack: wc.navigationHistory.canGoBack(),
-        canGoForward: wc.navigationHistory.canGoForward()
+        canGoBack,
+        canGoForward
       })
     })
 

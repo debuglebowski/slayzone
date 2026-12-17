@@ -82,6 +82,15 @@ export function useBrowserViewEvents(viewId: string | null): BrowserViewState {
         }))
         break
 
+      // An iframe navigated in-page: the page's URL is unchanged, its history may not be.
+      case 'history-changed':
+        setState((prev) => ({
+          ...prev,
+          canGoBack: event.canGoBack as boolean,
+          canGoForward: event.canGoForward as boolean
+        }))
+        break
+
       case 'did-start-loading':
         setState((prev) => ({ ...prev, isLoading: true }))
         break
