@@ -634,6 +634,37 @@ test('computers.issueDirectLink passes the client transports; directRtcConnect r
   }
 })
 
+// A renewal keeps the grant (`direct.extend`); one call carries all of a client's leases.
+test('computers.extendDirectLinks: relays the grants with the caller; nothing extended without an issuer', async () => {
+  const grants = [
+    { grantId: 'g1', target: { kind: 'pty' as const, sessionId: 's1', taskId } },
+    { grantId: 'g2', target: { kind: 'chat' as const, tabId: 'tab-1', taskId } }
+  ]
+  // No issuer wired: nothing renews; the client issues anew, which says unsupported.
+  expect(await caller.extendDirectLinks({ grants })).toEqual([
+    { grantId: 'g1', extended: false, reason: 'unknown' },
+    { grantId: 'g2', extended: false, reason: 'unknown' }
+  ])
+  const seen: unknown[] = []
+  setComputersDeps({
+    ...fakeDeps,
+    extendDirectLinks: async (items, who) => {
+      seen.push({ items, who })
+      return items.map((i) => ({ grantId: i.grantId, extended: true, expiresInMs: 300_000 }))
+    }
+  })
+  try {
+    expect(await caller.extendDirectLinks({ grants })).toEqual([
+      { grantId: 'g1', extended: true, expiresInMs: 300_000 },
+      { grantId: 'g2', extended: true, expiresInMs: 300_000 }
+    ])
+    expect(seen).toEqual([{ items: grants, who: { userId: null, ip: null } }])
+    await expect(caller.extendDirectLinks({ grants: [] })).rejects.toThrow()
+  } finally {
+    setComputersDeps(fakeDeps)
+  }
+})
+
 // The hub drops a revoked computer's direct-link grants from the store's removal
 // listener (every path), and the router drops its live connection now.
 test('computers.revokeComputer: the store tells the hub, and the live connection drops', async () => {

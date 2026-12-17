@@ -546,6 +546,7 @@ export const SCOPE_POLICY: Record<string, ProcedureScope> = {
   'computers.discardFault': 'never',
   // Reaching a session/tab directly is the same access as attaching to it.
   'computers.directRtcConnect': 'agent',
+  'computers.extendDirectLinks': 'agent',
   'computers.faultedTasks': 'read',
   'computers.issueDirectLink': 'agent',
   'computers.list': 'read',

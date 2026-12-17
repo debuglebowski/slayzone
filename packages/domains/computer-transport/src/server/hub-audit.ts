@@ -381,6 +381,8 @@ export const HUB_CALL_AUDIT: Record<HubMethod, AuditRule | null> = {
   'direct.grant': null,
   'direct.revoke': null,
   'direct.reset': null,
+  // A renewal of a grant already audited at issue: a line each would restate it.
+  'direct.extend': null,
   // The hub writes `computer.direct_rtc_signal` itself (it knows the caller).
   'direct.rtcOffer': null
 }

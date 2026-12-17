@@ -7,7 +7,9 @@ import {
   type SecurityOutcome
 } from '@slayzone/platform/security-log'
 import {
+  DIRECT_EXTEND_MAX_GRANTS,
   DIRECT_RTC_MAX_SDP,
+  type DirectLinkExtendResult,
   type DirectLinkIssueResult,
   type DirectRtcConnectResult
 } from '../shared/direct-link'
@@ -170,6 +172,23 @@ async function requireFaultScope(
   if (computerId !== null) return requireManager(ctx, path, computerId)
   if (callerIsNotAdmin(ctx)) throw adminOnlyTrpcError(path)
 }
+
+/** A direct-link target: a computer target (task, optionally its computer) plus the
+ *  session or tab in it, owner-checked like every computer target (G2). */
+const directIssueTargetSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('pty'),
+    sessionId: z.string().min(1).max(200),
+    taskId: z.string().min(1).max(200),
+    computerId: z.string().min(1).max(200).optional()
+  }),
+  z.object({
+    kind: z.literal('chat'),
+    tabId: z.string().min(1).max(200),
+    taskId: z.string().min(1).max(200),
+    computerId: z.string().min(1).max(200).optional()
+  })
+])
 
 export const computersRouter = router({
   /**
@@ -389,20 +408,7 @@ export const computersRouter = router({
       z.object({
         // A computer target (task, optionally its computer) plus the session or tab
         // in it: owner-checked like every computer target (G2).
-        target: z.discriminatedUnion('kind', [
-          z.object({
-            kind: z.literal('pty'),
-            sessionId: z.string().min(1).max(200),
-            taskId: z.string().min(1).max(200),
-            computerId: z.string().min(1).max(200).optional()
-          }),
-          z.object({
-            kind: z.literal('chat'),
-            tabId: z.string().min(1).max(200),
-            taskId: z.string().min(1).max(200),
-            computerId: z.string().min(1).max(200).optional()
-          })
-        ]),
+        target: directIssueTargetSchema,
         // What the client can use. Absent (an older client): WebSocket only.
         transports: z
           .array(z.enum(['ws', 'webrtc']))
@@ -418,6 +424,36 @@ export const computersRouter = router({
         { userId: ctx.principal?.userId ?? null, ip: currentSecurityContext()?.ip ?? null },
         input.transports ? { transports: input.transports } : {}
       )
+    }),
+
+  /**
+   * Renew direct-link grants the caller holds (docs/direct-link.md): the same grants
+   * live on, re-gated, with one frame per computer. Each target is owner-checked like
+   * `issueDirectLink`'s. One result per grant, in order; not extended means "issue a
+   * new one", never an error.
+   */
+  extendDirectLinks: publicProcedure
+    .input(
+      z.object({
+        grants: z
+          .array(z.object({ grantId: z.string().min(1).max(200), target: directIssueTargetSchema }))
+          .min(1)
+          .max(DIRECT_EXTEND_MAX_GRANTS)
+      })
+    )
+    .mutation(async ({ ctx, input }): Promise<DirectLinkExtendResult[]> => {
+      const extend = getComputersDepsOrNull()?.extendDirectLinks
+      if (!extend) {
+        return input.grants.map((g) => ({
+          grantId: g.grantId,
+          extended: false as const,
+          reason: 'unknown' as const
+        }))
+      }
+      return extend(input.grants, {
+        userId: ctx.principal?.userId ?? null,
+        ip: currentSecurityContext()?.ip ?? null
+      })
     }),
 
   /**

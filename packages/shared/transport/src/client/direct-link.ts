@@ -17,7 +17,10 @@
  * cleared when the computer reconnects to the hub.
  *
  * **Leases renew through the hub** at half their lifetime, so every renewal re-runs
- * the hub's gates. A lease is lost, and its holder goes back to the relay and may
+ * the hub's gates. Where the hub can (`direct-link-extend`), a renewal keeps the grant:
+ * ONE `extendDirectLinks` call renews every lease on the socket (they then fall due
+ * together), and a lease it does not extend is renewed the old way, by a new grant
+ * authorized on the socket. A lease is lost, and its holder goes back to the relay and may
  * acquire again, when:
  *  - the socket closes (a local computer restart also moves its port);
  *  - a renewal is refused;
@@ -29,6 +32,8 @@ import { createTRPCClient, createWSClient, wsLink, type TRPCClient } from '@trpc
 import { hubUrlFromAddr } from '@slayzone/platform/hub-addr'
 import { wireClientTransformer } from '@slayzone/trpc-server/wire'
 import type { DirectIssueTarget, DirectRouter } from '../direct/router'
+import { hubHasFeature } from './hubCapabilities'
+import type { RuntimeClient } from './runtime'
 import {
   type DirectRtcConnectAnswer,
   type DirectRtcConnectOptions,
@@ -92,6 +97,28 @@ export type DirectIssueResult =
 
 type Issued = Extract<DirectIssueResult, { available: true }>
 
+/** One grant to renew (`computers.extendDirectLinks`, structurally). */
+export interface DirectExtendItem {
+  grantId: string
+  target: DirectIssueTarget
+}
+
+/** The hub's answer per grant (`@slayzone/computers` `DirectLinkExtendResult`, structurally). */
+export type DirectExtendResult =
+  | { grantId: string; extended: true; expiresInMs: number }
+  | { grantId: string; extended: false; reason: string }
+
+/** The hub cannot extend (it predates `direct-link-extend`): renew by a new grant. */
+export class DirectExtendUnsupportedError extends Error {
+  constructor() {
+    super('this hub cannot extend direct-link grants')
+    this.name = 'DirectExtendUnsupportedError'
+  }
+}
+
+/** Most grants one extend call carries (the hub's `DIRECT_EXTEND_MAX_GRANTS`). */
+const EXTEND_BATCH = 100
+
 /** Which transport an answer asks for, and what a socket for it is keyed by. */
 function socketAddressOf(issued: Issued): string {
   return issued.transport === 'webrtc' ? 'webrtc' : issued.address
@@ -123,6 +150,12 @@ export type DirectLeaseLostReason =
 
 export interface DirectLinkManagerOptions {
   issue(target: DirectIssueTarget): Promise<DirectIssueResult>
+  /**
+   * Renew live grants in one call, keeping them (no new token). Absent: every renewal
+   * is a new grant per lease; throwing ({@link DirectExtendUnsupportedError} from an
+   * older hub): this round's are.
+   */
+  extend?: (grants: DirectExtendItem[]) => Promise<DirectExtendResult[]>
   /**
    * Is the computer's listener at `address` worth a socket now? Default: a plain
    * HTTP `fetch` of its health path with a deadline (mobile, node). The desktop asks
@@ -277,6 +310,8 @@ interface LeaseState {
   grantId: string
   socket: Socket
   renew: ReturnType<typeof setTimeout> | null
+  /** A renewal for it is in flight (by extend or by a new grant). */
+  renewing: boolean
   lostListeners: Set<(reason: DirectLeaseLostReason) => void>
   done: boolean
 }
@@ -357,34 +392,83 @@ export function createDirectLinkManager(options: DirectLinkManagerOptions): Dire
   }
 
   function scheduleRenewal(lease: LeaseState, expiresInMs: number): void {
+    if (lease.renew) clearTimeout(lease.renew)
     lease.renew = setTimeout(
       () => {
         lease.renew = null
-        void renew(lease)
+        void renewDue(lease)
       },
       Math.max(1_000, Math.floor(expiresInMs / 2))
     )
   }
 
-  async function renew(lease: LeaseState): Promise<void> {
-    if (lease.done) return
-    const next = await options.issue(lease.target).catch(() => null)
-    if (lease.done) return
-    if (
-      !next ||
-      !next.available ||
-      next.computerId !== lease.socket.computerId ||
-      socketAddressOf(next) !== lease.socket.address
-    ) {
-      lose(lease, 'renewal-refused')
+  /**
+   * A lease fell due. With extend: renew it AND every other lease on its socket in one
+   * call (early is harmless; they fall due together from then on). Else, or for a
+   * lease not extended: a new grant.
+   */
+  async function renewDue(lease: LeaseState): Promise<void> {
+    if (lease.done || lease.renewing) return
+    const extend = options.extend
+    if (!extend) {
+      await renew(lease)
       return
     }
+    const batch = [...lease.socket.leases].filter((l) => !l.done && !l.renewing)
+    for (const l of batch) {
+      l.renewing = true
+      if (l.renew) clearTimeout(l.renew)
+      l.renew = null
+    }
+    const answers = new Map<string, DirectExtendResult>()
     try {
-      await lease.socket.connection.client.authorize.mutate({ token: next.token })
-      lease.grantId = next.grantId
-      scheduleRenewal(lease, next.expiresInMs)
+      for (let i = 0; i < batch.length; i += EXTEND_BATCH) {
+        const chunk = batch.slice(i, i + EXTEND_BATCH)
+        for (const r of await extend(
+          chunk.map((l) => ({ grantId: l.grantId, target: l.target }))
+        )) {
+          answers.set(r.grantId, r)
+        }
+      }
     } catch {
-      lose(lease, 'renewal-refused')
+      // Unsupported (an older hub) or failed: each lease renews by a new grant, which
+      // re-runs every gate and loses the lease when refused. Asked again next time: a
+      // hub upgraded meanwhile (a fresh `hub.describe`) extends from then on.
+    }
+    for (const l of batch) {
+      l.renewing = false
+      if (l.done) continue
+      const answer = answers.get(l.grantId)
+      if (answer?.extended) scheduleRenewal(l, answer.expiresInMs)
+      else void renew(l)
+    }
+  }
+
+  /** Renew by a new grant, authorized on the lease's socket. */
+  async function renew(lease: LeaseState): Promise<void> {
+    if (lease.done || lease.renewing) return
+    lease.renewing = true
+    try {
+      const next = await options.issue(lease.target).catch(() => null)
+      if (lease.done) return
+      if (
+        !next ||
+        !next.available ||
+        next.computerId !== lease.socket.computerId ||
+        socketAddressOf(next) !== lease.socket.address
+      ) {
+        lose(lease, 'renewal-refused')
+        return
+      }
+      try {
+        await lease.socket.connection.client.authorize.mutate({ token: next.token })
+        lease.grantId = next.grantId
+        scheduleRenewal(lease, next.expiresInMs)
+      } catch {
+        lose(lease, 'renewal-refused')
+      }
+    } finally {
+      lease.renewing = false
     }
   }
 
@@ -521,6 +605,7 @@ export function createDirectLinkManager(options: DirectLinkManagerOptions): Dire
       grantId: issued.grantId,
       socket,
       renew: null,
+      renewing: false,
       lostListeners: new Set(),
       done: false
     }
@@ -620,6 +705,10 @@ export interface DirectLinkHubClient {
         transports?: Array<'ws' | 'webrtc'>
       }): Promise<DirectIssueResult>
     }
+    /** Absent from an older hub's router; used only when `hub.describe` names `direct-link-extend`. */
+    extendDirectLinks?: {
+      mutate(input: { grants: DirectExtendItem[] }): Promise<DirectExtendResult[]>
+    }
     /** Absent on an older hub: no WebRTC. */
     directRtcConnect?: {
       mutate(input: { grantId: string; sdp: string }): Promise<DirectRtcConnectAnswer>
@@ -632,6 +721,27 @@ export interface DirectLinkHubClient {
         }
       ): { unsubscribe(): void }
     }
+  }
+}
+
+/**
+ * A manager's `extend` for one hub: `computers.extendDirectLinks`, only once the hub
+ * says it has it (`hub.describe` `direct-link-extend`); otherwise it throws
+ * {@link DirectExtendUnsupportedError} and the manager renews by new grants, as before.
+ */
+export function hubDirectExtend(
+  client: DirectLinkHubClient
+): (grants: DirectExtendItem[]) => Promise<DirectExtendResult[]> {
+  return async (grants) => {
+    const extend = client.computers.extendDirectLinks
+    // The registry's client is the hub's runtime client, which serves `hub.describe`.
+    if (
+      !extend ||
+      !(await hubHasFeature(client as unknown as RuntimeClient, 'direct-link-extend'))
+    ) {
+      throw new DirectExtendUnsupportedError()
+    }
+    return extend.mutate({ grants })
   }
 }
 
@@ -692,6 +802,8 @@ export function directLinkManagerFor(
         target,
         transports: rtc ? ['ws', 'webrtc'] : ['ws']
       }),
+    // A renewal keeps the grant where the hub can (one call for every lease on a socket).
+    extend: hubDirectExtend(client),
     // The hub id lets the desktop's main process ask THIS hub whether it issued the
     // address before the renderer's CSP may name it (direct-link-gate.ts).
     probe: (address) => (installedProbe ? installedProbe(address, hubId) : Promise.resolve(false)),

@@ -2787,6 +2787,13 @@ export function composeServer(opts: {
       directLinkIssuer
         ? directLinkIssuer.issue(target, caller, options)
         : Promise.resolve({ available: false, reason: 'no-computer' }),
+    // Before the gateway is up there is no grant to renew: each is issued anew.
+    extendDirectLinks: (items, caller) =>
+      directLinkIssuer
+        ? directLinkIssuer.extend(items, caller)
+        : Promise.resolve(
+            items.map((i) => ({ grantId: i.grantId, extended: false, reason: 'unknown' }))
+          ),
     directRtcConnect: (grantId, sdp, caller) =>
       directLinkIssuer
         ? directLinkIssuer.rtcConnect(grantId, sdp, caller)

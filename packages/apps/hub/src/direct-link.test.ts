@@ -824,3 +824,289 @@ describe("direct-link issuer: IdP-role deadline, end to end with the computer's 
     expect(t.sent[0]!.params).not.toHaveProperty('notAfter')
   })
 })
+
+// A renewal used to be a whole new grant: resolve (DB), gates, a new token, a
+// `direct.grant` and an audit line, every 2.5 min per lease. `extend` keeps the grant,
+// re-checks what is not pushed (owner gate in tRPC, placement gate here), and sends
+// one frame per computer for all of a client's grants there.
+describe('direct-link extend', () => {
+  const extendable = [
+    {
+      computerId: 'c-local',
+      directAddress: '127.0.0.1:5001',
+      peerLoopback: true,
+      directExtend: true
+    },
+    { computerId: 'c-old', directAddress: '127.0.0.1:5002', peerLoopback: true }
+  ]
+  function extendSetup(over: Partial<DirectLinkIssuerDeps> = {}) {
+    let now = 1_000
+    const resolved: string[] = []
+    const ctx = setup(
+      {
+        now: () => now,
+        resolvePty: async (sessionId) => {
+          resolved.push(sessionId)
+          return {
+            computerId: sessionId.startsWith('old') ? 'c-old' : 'c-local',
+            direct: true,
+            taskId: 'task-1'
+          }
+        },
+        ...over
+      },
+      extendable
+    )
+    ctx.requests.length = 0
+    return { ...ctx, resolved, advance: (ms: number) => (now += ms) }
+  }
+  async function issued(
+    issuer: ReturnType<typeof setup>['issuer'],
+    sessionId: string,
+    caller = local
+  ) {
+    const out = await issuer.issue({ kind: 'pty', sessionId, taskId: 'task-1' }, caller)
+    if (!out.available) throw new Error('unreachable')
+    return out
+  }
+
+  it('extends every grant of one computer with one direct.extend: no token, no resolve, no audit line', async () => {
+    const ctx = extendSetup({
+      gateway: {
+        listUsableComputers: () => extendable,
+        request: async (computerId, method, params) => {
+          ctx.requests.push({ computerId, method, params: params as Record<string, unknown> })
+          if (method === HubToComputerMethods.directExtend)
+            return { extended: (params as { grantIds: string[] }).grantIds }
+          return { ok: true }
+        }
+      }
+    })
+    const a = await issued(ctx.issuer, 's1')
+    const b = await issued(ctx.issuer, 's2')
+    ctx.requests.length = 0
+    ctx.resolved.length = 0
+    ctx.gated.length = 0
+    lines = []
+    ctx.advance(DIRECT_GRANT_TTL_MS / 2)
+
+    const out = await ctx.issuer.extend(
+      [
+        { grantId: a.grantId, target: { kind: 'pty', sessionId: 's1', taskId: 'task-1' } },
+        { grantId: b.grantId, target: { kind: 'pty', sessionId: 's2', taskId: 'task-1' } }
+      ],
+      local
+    )
+    expect(out).toEqual([
+      { grantId: a.grantId, extended: true, expiresInMs: DIRECT_GRANT_TTL_MS },
+      { grantId: b.grantId, extended: true, expiresInMs: DIRECT_GRANT_TTL_MS }
+    ])
+    expect(ctx.requests).toEqual([
+      {
+        computerId: 'c-local',
+        method: HubToComputerMethods.directExtend,
+        params: { grantIds: [a.grantId, b.grantId], ttlMs: DIRECT_GRANT_TTL_MS }
+      }
+    ])
+    expect(ctx.resolved).toEqual([])
+    expect(ctx.gated).toEqual([
+      { computerId: 'c-local', work: { kind: 'session', id: 's1' } },
+      { computerId: 'c-local', work: { kind: 'session', id: 's2' } }
+    ])
+    expect(lines.filter((l) => String(l.event).startsWith('computer.direct'))).toEqual([])
+    // Still held past its first end.
+    ctx.advance(DIRECT_GRANT_TTL_MS / 2 + 1)
+    expect(ctx.issuer.heldGrantIds('c-local').sort()).toEqual([a.grantId, b.grantId].sort())
+  })
+
+  it('re-sends the same direct.grant (same id and hash) to a computer without direct.extend', async () => {
+    const ctx = extendSetup()
+    const a = await issued(ctx.issuer, 'old-1')
+    const first = ctx.requests.find((r) => r.method === HubToComputerMethods.directGrant)
+    ctx.requests.length = 0
+    const out = await ctx.issuer.extend(
+      [{ grantId: a.grantId, target: { kind: 'pty', sessionId: 'old-1', taskId: 'task-1' } }],
+      local
+    )
+    expect(out).toEqual([{ grantId: a.grantId, extended: true, expiresInMs: DIRECT_GRANT_TTL_MS }])
+    expect(ctx.requests).toEqual([
+      { computerId: 'c-old', method: HubToComputerMethods.directGrant, params: first?.params }
+    ])
+  })
+
+  it('refuses what it does not hold for this caller and target', async () => {
+    const ctx = extendSetup()
+    const a = await issued(ctx.issuer, 's1')
+    ctx.requests.length = 0
+    const out = await ctx.issuer.extend(
+      [
+        { grantId: 'never-issued', target: { kind: 'pty', sessionId: 's1', taskId: 'task-1' } },
+        // Another session, another task, another computer than the grant's.
+        { grantId: a.grantId, target: { kind: 'pty', sessionId: 's2', taskId: 'task-1' } },
+        { grantId: a.grantId, target: { kind: 'pty', sessionId: 's1', taskId: 'task-2' } },
+        {
+          grantId: a.grantId,
+          target: { kind: 'pty', sessionId: 's1', taskId: 'task-1', computerId: 'c-old' }
+        }
+      ],
+      local
+    )
+    expect(out.map((r) => r.extended)).toEqual([false, false, false, false])
+    expect(out.every((r) => !r.extended && r.reason === 'unknown')).toBe(true)
+    // Another user's grant.
+    const other = await ctx.issuer.extend(
+      [{ grantId: a.grantId, target: { kind: 'pty', sessionId: 's1', taskId: 'task-1' } }],
+      { userId: 'u2', ip: '127.0.0.1' }
+    )
+    expect(other).toEqual([{ grantId: a.grantId, extended: false, reason: 'unknown' }])
+    expect(ctx.requests).toEqual([])
+  })
+
+  it('refuses when the placement gate now refuses, and sends nothing', async () => {
+    let refuse = false
+    const ctx = extendSetup({
+      gate: async () => {
+        if (refuse) throw new Error('computer no longer yours')
+      }
+    })
+    const a = await issued(ctx.issuer, 's1')
+    ctx.requests.length = 0
+    refuse = true
+    const out = await ctx.issuer.extend(
+      [{ grantId: a.grantId, target: { kind: 'pty', sessionId: 's1', taskId: 'task-1' } }],
+      local
+    )
+    expect(out).toEqual([{ grantId: a.grantId, extended: false, reason: 'refused' }])
+    expect(ctx.requests).toEqual([])
+  })
+
+  it('a grant the computer no longer holds is not extended (the client issues anew)', async () => {
+    const ctx = extendSetup({
+      gateway: {
+        listUsableComputers: () => extendable,
+        request: async (computerId, method, params) => {
+          ctx.requests.push({ computerId, method, params: params as Record<string, unknown> })
+          return method === HubToComputerMethods.directExtend ? { extended: [] } : { ok: true }
+        }
+      }
+    })
+    const a = await issued(ctx.issuer, 's1')
+    const out = await ctx.issuer.extend(
+      [{ grantId: a.grantId, target: { kind: 'pty', sessionId: 's1', taskId: 'task-1' } }],
+      local
+    )
+    expect(out).toEqual([{ grantId: a.grantId, extended: false, reason: 'unknown' }])
+  })
+
+  it('a revocation while extending wins: not extended, and revoked again on the computer', async () => {
+    let release: (() => void) | undefined
+    const ctx = extendSetup({
+      gateway: {
+        listUsableComputers: () => extendable,
+        request: async (computerId, method, params) => {
+          ctx.requests.push({ computerId, method, params: params as Record<string, unknown> })
+          // The older computer re-registers on a re-sent grant: the dangerous case.
+          if (method === HubToComputerMethods.directGrant && release === undefined && ctx.armed)
+            await new Promise<void>((r) => (release = r))
+          return { ok: true, revoked: 1 }
+        }
+      }
+    }) as ReturnType<typeof extendSetup> & { armed?: boolean }
+    const a = await issued(ctx.issuer, 'old-1')
+    ctx.armed = true
+    ctx.requests.length = 0
+    const extending = ctx.issuer.extend(
+      [{ grantId: a.grantId, target: { kind: 'pty', sessionId: 'old-1', taskId: 'task-1' } }],
+      local
+    )
+    await new Promise((r) => setTimeout(r, 0))
+    await ctx.issuer.revoke({ by: 'task', taskId: 'task-1' }, 'task_closed')
+    release?.()
+    expect(await extending).toEqual([{ grantId: a.grantId, extended: false, reason: 'revoked' }])
+    expect(ctx.requests.at(-1)).toMatchObject({
+      method: HubToComputerMethods.directRevoke,
+      params: { by: 'grant', grantIds: [a.grantId] }
+    })
+    expect(ctx.issuer.heldGrantIds('c-old')).toEqual([])
+  })
+
+  it('carries the IdP deadline as notAfter, and refuses past it', async () => {
+    let deadline: number | null = null
+    const computers = [{ ...extendable[0]!, directNotAfter: true }]
+    let now = 1_000_000
+    const ctx = setup(
+      {
+        now: () => now,
+        accessDeadlineMs: () => deadline,
+        gateway: {
+          listUsableComputers: () => computers,
+          request: async (computerId, method, params) => {
+            ctx.requests.push({ computerId, method, params: params as Record<string, unknown> })
+            return method === HubToComputerMethods.directExtend
+              ? { extended: (params as { grantIds: string[] }).grantIds }
+              : { ok: true }
+          }
+        }
+      },
+      computers
+    )
+    const a = await issued(ctx.issuer, 't:t')
+    const target = { kind: 'pty', sessionId: 't:t', taskId: 'task-1' } as const
+    deadline = now + 60_000
+    ctx.requests.length = 0
+    expect(await ctx.issuer.extend([{ grantId: a.grantId, target }], local)).toEqual([
+      { grantId: a.grantId, extended: true, expiresInMs: 60_000 }
+    ])
+    expect(ctx.requests[0]?.params).toEqual({
+      grantIds: [a.grantId],
+      ttlMs: 60_000,
+      notAfter: deadline
+    })
+    // The evidence ended early (a role recheck): the held grant is not renewed.
+    now += 30_000
+    deadline = now
+    expect(await ctx.issuer.extend([{ grantId: a.grantId, target }], local)).toEqual([
+      { grantId: a.grantId, extended: false, reason: 'revoked' }
+    ])
+  })
+
+  it("end to end with the computer's grant store: the same token keeps working past its first TTL", async () => {
+    let wall = Date.parse('2026-11-09T12:00:00Z')
+    let mono = 0
+    const store = createDirectGrantStore({ now: () => mono, wallNow: () => wall })
+    for (const directExtend of [true, false]) {
+      const computers = [
+        { computerId: 'c-local', directAddress: '127.0.0.1:5001', peerLoopback: true, directExtend }
+      ]
+      const { issuer } = setup(
+        {
+          now: () => wall,
+          gateway: {
+            listUsableComputers: () => computers,
+            request: async (_c, method, params) => {
+              if (method === HubToComputerMethods.directGrant) {
+                store.grant('hub', params as DirectGrantParams)
+                return { ok: true }
+              }
+              const p = params as { grantIds: string[]; ttlMs: number }
+              return { extended: store.extend('hub', p.grantIds, p.ttlMs) }
+            }
+          }
+        },
+        computers
+      )
+      const out = await issuer.issue({ kind: 'pty', sessionId: 't:t', taskId: 'task-1' }, local)
+      if (!out.available) throw new Error('unreachable')
+      for (let i = 0; i < 3; i++) {
+        wall += DIRECT_GRANT_TTL_MS / 2
+        mono += DIRECT_GRANT_TTL_MS / 2
+        const [r] = await issuer.extend(
+          [{ grantId: out.grantId, target: { kind: 'pty', sessionId: 't:t', taskId: 'task-1' } }],
+          local
+        )
+        expect(r?.extended, String(directExtend)).toBe(true)
+      }
+      expect(store.authenticate(out.token)?.grantId, String(directExtend)).toBe(out.grantId)
+    }
+  })
+})

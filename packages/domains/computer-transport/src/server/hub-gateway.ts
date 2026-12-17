@@ -143,6 +143,8 @@ export interface ComputerDescriptor {
   /** Whether it enforces a direct grant's absolute `notAfter`, from this connection's
    *  frame. Absent = no. */
   directNotAfter?: boolean
+  /** Whether it answers `direct.extend`, from this connection's frame. Absent = no. */
+  directExtend?: boolean
   /** Whether it answers chat history in bounded pages, from this connection's frame. Absent = no. */
   chatHistoryPages?: boolean
   /** Whether it answers a task's prompt summaries in one request (FU5). Absent = no. */
@@ -992,6 +994,7 @@ export function createHubComputerGateway(options: HubComputerGatewayOptions): Hu
       peerLoopback: isLoopbackPeer(conn.ip),
       directRtc: parsed.data.directRtc === true,
       directNotAfter: parsed.data.directNotAfter === true,
+      directExtend: parsed.data.directExtend === true,
       chatHistoryPages: parsed.data.chatHistoryPages === true,
       promptSummariesAll: parsed.data.promptSummariesAll === true,
       chatTimelineRowSlices: parsed.data.chatTimelineRowSlices === true,
@@ -1170,6 +1173,7 @@ export function createHubComputerGateway(options: HubComputerGatewayOptions): Hu
       peerLoopback: isLoopbackPeer(conn.ip),
       directRtc: parsed.data.directRtc === true,
       directNotAfter: parsed.data.directNotAfter === true,
+      directExtend: parsed.data.directExtend === true,
       chatHistoryPages: parsed.data.chatHistoryPages === true,
       promptSummariesAll: parsed.data.promptSummariesAll === true,
       chatTimelineRowSlices: parsed.data.chatTimelineRowSlices === true,

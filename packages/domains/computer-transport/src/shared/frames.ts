@@ -373,7 +373,10 @@ export const enrollParamsSchema = z.object({
    * arrived. Absent = no: a hub that must bound a grant absolutely (IdP-role deadlines)
    * offers such a computer no direct link (the relay is always correct).
    */
-  directNotAfter: z.boolean().optional()
+  directNotAfter: z.boolean().optional(),
+  /** Whether it answers `direct.extend` (shared/direct.ts). Absent = no: renewals re-send
+   *  `direct.grant`. */
+  directExtend: z.boolean().optional()
 })
 export type EnrollParams = z.infer<typeof enrollParamsSchema>
 
@@ -469,7 +472,10 @@ export const helloParamsSchema = z.object({
    * arrived. Absent = no: a hub that must bound a grant absolutely (IdP-role deadlines)
    * offers such a computer no direct link (the relay is always correct).
    */
-  directNotAfter: z.boolean().optional()
+  directNotAfter: z.boolean().optional(),
+  /** Whether it answers `direct.extend` (shared/direct.ts). Absent = no: renewals re-send
+   *  `direct.grant`. */
+  directExtend: z.boolean().optional()
 })
 export type HelloParams = z.infer<typeof helloParamsSchema>
 
@@ -1124,6 +1130,8 @@ export const HubToComputerMethods = {
   directRevoke: 'direct.revoke',
   /** After every (re)connect: keep only the grants the hub still holds. */
   directReset: 'direct.reset',
+  /** Push back the end of live grants (a renewal: same grant, no new token). */
+  directExtend: 'direct.extend',
   /** Answer a client's WebRTC offer for a registered grant (remote computers). */
   directRtcOffer: 'direct.rtcOffer'
 } as const

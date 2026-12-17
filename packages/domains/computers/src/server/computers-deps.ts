@@ -1,4 +1,6 @@
 import type {
+  DirectLinkExtendItem,
+  DirectLinkExtendResult,
   DirectLinkIssueResult,
   DirectLinkTarget,
   DirectLinkTransport,
@@ -100,6 +102,15 @@ export type ComputersDeps = {
     caller: { userId: string | null; ip: string | null },
     options: { transports?: readonly DirectLinkTransport[] }
   ) => Promise<DirectLinkIssueResult>
+  /**
+   * Renew direct-link grants the caller holds (hub `direct-link.ts` extend): one result
+   * per item, in order. The router has already run the owner gate on every target.
+   * Absent: nothing renews, and clients issue anew.
+   */
+  extendDirectLinks?: (
+    items: readonly DirectLinkExtendItem[],
+    caller: { userId: string | null; ip: string | null }
+  ) => Promise<DirectLinkExtendResult[]>
   /**
    * Broker a client's WebRTC offer for a direct-link grant it holds (hub
    * `direct-link.ts` rtcConnect). Absent: this host brokers none.

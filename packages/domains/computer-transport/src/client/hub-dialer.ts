@@ -538,8 +538,10 @@ export class HubDialer {
       ...(this.opts.identity.hostId ? { hostId: this.opts.identity.hostId } : {}),
       directAddress: this.opts.identity.directAddress?.() ?? null,
       directRtc: this.opts.identity.directRtc?.() ?? false,
-      // The grant registry of this release enforces `notAfter` (apps/computer grants.ts).
+      // The grant registry of this release enforces `notAfter` (apps/computer grants.ts)
+      // and answers `direct.extend` (apps/computer direct/handlers.ts).
       directNotAfter: true,
+      directExtend: true,
       // A compatible connector can be newer than its busy retained session host.
       // Only that runtime's identity proves which chat requests it implements.
       chatHistoryPages: this.opts.identity.chatHistoryPages === true,
@@ -601,6 +603,7 @@ export class HubDialer {
             directAddress: this.opts.identity.directAddress?.() ?? null,
             directRtc: this.opts.identity.directRtc?.() ?? false,
             directNotAfter: true,
+            directExtend: true,
             chatHistoryPages: this.opts.identity.chatHistoryPages === true,
             promptSummariesAll: this.opts.identity.promptSummariesAll === true,
             chatTimelineRowSlices: this.opts.identity.chatTimelineRowSlices === true,

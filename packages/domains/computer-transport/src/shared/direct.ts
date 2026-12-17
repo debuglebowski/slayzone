@@ -31,7 +31,12 @@ export const DIRECT_LINK_PATH = '/direct/v1'
  */
 export const DIRECT_LINK_HEALTH_PATH = '/direct/v1/health'
 
-/** Grant lifetime. Clients renew at half of it through the hub (re-gated). */
+/**
+ * Grant lifetime. Clients renew at half of it through the hub (re-gated): by
+ * `direct.extend` of the same grant where hub and computer speak it, else by a new
+ * grant. Revocation is pushed, but a lost project role or computer placement is only
+ * noticed at a renewal, so this is also the longest such access outlives it.
+ */
 export const DIRECT_GRANT_TTL_MS = 5 * 60_000
 
 /** Upper bound the computer accepts for a grant's TTL, whatever the hub sends. */
@@ -107,6 +112,24 @@ export type DirectRevokeParams = z.infer<typeof directRevokeParamsSchema>
 
 export const directRevokeResultSchema = z.object({ revoked: z.number().int().nonnegative() })
 export type DirectRevokeResult = z.infer<typeof directRevokeResultSchema>
+
+/**
+ * `direct.extend` params: push back the end of grants this hub registered, to
+ * `min(receipt + ttlMs, notAfter)` — the renewal of a live grant, with no new token.
+ * Sent only to a computer that advertised `directExtend`; an older one gets the same
+ * `direct.grant` again (same id and hash), which replaces it.
+ */
+export const directExtendParamsSchema = z.object({
+  grantIds: z.array(idField).min(1).max(1000),
+  ttlMs: z.number().int().positive().max(DIRECT_GRANT_MAX_TTL_MS),
+  /** Absolute end (Unix ms), as in `direct.grant`; one past is refused. */
+  notAfter: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional()
+})
+export type DirectExtendParams = z.infer<typeof directExtendParamsSchema>
+
+/** The ids it extended: a grant it no longer holds (expired, revoked) is not revived. */
+export const directExtendResultSchema = z.object({ extended: z.array(idField).max(1000) })
+export type DirectExtendResult = z.infer<typeof directExtendResultSchema>
 
 /**
  * `direct.reset` params: sent once after every (re)connect. The computer keeps only

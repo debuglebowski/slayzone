@@ -87,6 +87,31 @@ export type DirectLinkIssueResult =
     }
   | { available: false; reason: DirectLinkUnavailableReason }
 
+/** One grant to renew (`computers.extendDirectLinks`): its id and the target it was issued for. */
+export interface DirectLinkExtendItem {
+  grantId: string
+  target: DirectLinkTarget
+}
+
+/**
+ * Why a grant was not extended; the client then asks for a new one
+ * (`computers.issueDirectLink`), which re-runs every gate and answers as before.
+ *
+ *  - `unknown`: this hub holds no such live grant for this caller and target (expired,
+ *    forgotten by a hub restart, no longer held by the computer).
+ *  - `unavailable`: its computer is not usable now, or did not answer.
+ *  - `refused`: the placement gate refuses it now.
+ *  - `revoked`: revoked meanwhile, or past the caller's role-evidence deadline.
+ */
+export type DirectLinkExtendRefusal = 'unknown' | 'unavailable' | 'refused' | 'revoked'
+
+export type DirectLinkExtendResult =
+  | { grantId: string; extended: true; expiresInMs: number }
+  | { grantId: string; extended: false; reason: DirectLinkExtendRefusal }
+
+/** Most grants one `computers.extendDirectLinks` call renews. */
+export const DIRECT_EXTEND_MAX_GRANTS = 100
+
 /** `computers.directRtcConnect`: the computer's SDP answer, or why there is none. */
 export type DirectRtcConnectResult =
   | { ok: true; sdp: string }

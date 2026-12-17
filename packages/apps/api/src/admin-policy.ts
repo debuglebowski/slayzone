@@ -450,6 +450,7 @@ export const TRPC_ADMIN_POLICY: Record<string, AccessClass> = {
   'computers.claim': 'admin',
   'computers.delete': 'user',
   'computers.discardFault': 'user',
+  'computers.extendDirectLinks': 'user',
   'computers.faultedTasks': 'user',
   'computers.directRtcConnect': 'user',
   'computers.issueDirectLink': 'user',

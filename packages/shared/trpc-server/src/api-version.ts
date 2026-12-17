@@ -174,7 +174,11 @@ export const HUB_FEATURES = [
   /** `GET /api/trpc-sockets/status?sid=`: whether the hub has one `/trpc` socket and how
    *  many frames it got on it (./socket-status). An app checks a slow call's socket with
    *  it; on an older hub it never closes a socket for a slow call. */
-  'trpc-socket-status'
+  'trpc-socket-status',
+  /** `computers.extendDirectLinks`: a direct-link renewal keeps the grant (one call per
+   *  client for all its leases, one `direct.extend` per computer). An older hub has none:
+   *  the client renews by a new grant per lease (`issueDirectLink`), as before. */
+  'direct-link-extend'
 ] as const
 export type HubFeature = (typeof HUB_FEATURES)[number]
 

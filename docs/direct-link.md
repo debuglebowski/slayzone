@@ -58,6 +58,21 @@ the chat's bootstrap first, checks the computer cannot make.
 - **Lifetime.** 5 minutes, counted on the computer's monotonic clock, so clock skew
   cannot stretch it. Clients renew at half the lifetime through the hub, and every
   renewal re-runs the gates.
+- **Renewal keeps the grant** (hub feature `direct-link-extend`). One
+  `computers.extendDirectLinks` call renews every lease on a client's socket (they
+  then fall due together). The tRPC owner gate checks each target, and the hub renews
+  only a live grant it issued to that caller for that target. It re-runs the placement
+  gate and the role-evidence deadline. It does not resolve the session or tab again:
+  a move is a pushed revocation (below). It then sends ONE `direct.extend { grantIds,
+  ttlMs, notAfter? }` per computer. A computer without `directExtend` (`enroll` /
+  `hello`) gets the same `direct.grant` again, same id and hash, which replaces it.
+  No new token, no `authorize`, no audit line. A grant not extended (unknown, gate
+  refused, revoked, computer gone) is renewed by a new grant, which answers exactly
+  as before. An older hub: every renewal is a new grant.
+- **Why 5 minutes stays.** Revocation is pushed for every move, close and account
+  change. A lost project role or computer placement is only noticed at a renewal, so
+  the lifetime bounds how long such access outlives it. Renewals are cheap now, so it
+  is not traded away.
 - **Absolute end (IdP-role mode).** A grant may also carry `notAfter` (wall-clock Unix ms):
   the computer ends it at `min(receipt + TTL, notAfter)` and refuses one that arrives at
   or after it, so delivery delay never extends it. The hub sends it only to computers
@@ -86,7 +101,8 @@ the chat's bootstrap first, checks the computer cannot make.
   holds. After a hub restart that list is empty, so every grant drops.
 - **Never logged.** Tokens and their hashes stay out of logs and audit lines. Each
   issue writes `computer.direct_grant`, and each revocation writes
-  `computer.direct_revoke` per computer. Flood refusals on the computer are
+  `computer.direct_revoke` per computer. An extension writes none: the grant's line
+  and its revocation or expiry bound it. Flood refusals on the computer are
   audited as `computer.rate_limit`.
 
 ## Addresses

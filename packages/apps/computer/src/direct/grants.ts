@@ -37,6 +37,11 @@ export type GrantDropReason = 'expired' | 'revoked' | 'reset'
 export interface DirectGrantStore {
   /** Register (or replace, by grant id) one grant from `hubKey`. Throws past the cap. */
   grant(hubKey: string, params: DirectGrantParams): void
+  /**
+   * Push back the end of `hubKey`'s live grants to `min(now + ttlMs, notAfter)`; returns
+   * the ids extended. Throws when `notAfter` is already past (nothing changes).
+   */
+  extend(hubKey: string, grantIds: readonly string[], ttlMs: number, notAfter?: number): string[]
   revoke(hubKey: string, params: DirectRevokeParams): number
   /** Keep only `keep` of `hubKey`'s grants; returns how many were dropped. */
   reset(hubKey: string, keep: readonly string[]): number
@@ -132,6 +137,13 @@ export function createDirectGrantStore(options: DirectGrantStoreOptions = {}): D
     sweepTimer.unref?.()
   }
 
+  /** What is left until an absolute end; throws when it is already past. */
+  function timeLeft(notAfter: number | undefined): number {
+    const left = notAfter === undefined ? Number.POSITIVE_INFINITY : notAfter - wallNow()
+    if (left <= 0) throw new Error('direct-link grant arrived after its absolute end')
+    return left
+  }
+
   function live(e: Entry | undefined): Entry | null {
     if (!e) return null
     if (e.expiresAt <= now()) {
@@ -147,9 +159,7 @@ export function createDirectGrantStore(options: DirectGrantStoreOptions = {}): D
       // An absolute end (`notAfter`, wall clock) bounds the grant however late it
       // arrived: what is left of it at receipt, on this store's monotonic clock. One that
       // is already past is refused, never registered.
-      const left =
-        params.notAfter === undefined ? Number.POSITIVE_INFINITY : params.notAfter - wallNow()
-      if (left <= 0) throw new Error('direct-link grant arrived after its absolute end')
+      const left = timeLeft(params.notAfter)
       const existing = byId.get(params.grantId)
       if (existing && existing.hubKey !== hubKey) {
         throw new Error('grant id already registered by another hub')
@@ -173,6 +183,19 @@ export function createDirectGrantStore(options: DirectGrantStoreOptions = {}): D
       byId.set(entry.grantId, entry)
       byHash.set(entry.tokenHash, entry)
       schedule()
+    },
+
+    extend(hubKey, grantIds, ttlMs, notAfter) {
+      const left = timeLeft(notAfter)
+      const out: string[] = []
+      for (const id of grantIds) {
+        const e = live(byId.get(id))
+        if (!e || e.hubKey !== hubKey) continue
+        e.expiresAt = now() + Math.min(ttlMs, left)
+        out.push(id)
+      }
+      schedule()
+      return out
     },
 
     revoke(hubKey, params) {

@@ -80,6 +80,22 @@ describe('direct.* hub methods on the computer', () => {
     expect(store.authenticate(TOKEN)).toBeNull()
   })
 
+  it('extends only the grants of the hub whose link asked (direct.extend)', async () => {
+    const { store, hubA, hubB } = setup()
+    await hubA.handle(HubToComputerMethods.directGrant, grantParams, ACTOR)
+    await expect(
+      hubB.handle(HubToComputerMethods.directExtend, { grantIds: ['g1'], ttlMs: 60_000 }, ACTOR)
+    ).resolves.toEqual({ extended: [] })
+    await expect(
+      hubA.handle(
+        HubToComputerMethods.directExtend,
+        { grantIds: ['g1', 'g2'], ttlMs: 60_000 },
+        ACTOR
+      )
+    ).resolves.toEqual({ extended: ['g1'] })
+    expect(store.get('g1')).not.toBeNull()
+  })
+
   it('refuses malformed params (a raw token where the hash goes)', async () => {
     const { hubA } = setup()
     await expect(

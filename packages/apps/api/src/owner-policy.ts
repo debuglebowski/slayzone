@@ -175,6 +175,18 @@ const isResource = (r: OwnedResource | null): r is OwnedResource => r !== null
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
 
+/** The session, tab or task a direct-link target reaches, by its `kind`. */
+const directTargetResource = (t: unknown): OwnedResource | null =>
+  !isRecord(t)
+    ? null
+    : t.kind === 'pty'
+      ? res('session', t.sessionId)
+      : t.kind === 'chat'
+        ? res('tab', t.tabId)
+        : t.kind === 'task'
+          ? res('taskRunner', t.taskId)
+          : null
+
 // ── output filters ────────────────────────────────────────────────────────────
 
 /** An array of rows, each naming its resource in `field`. A row with no value there
@@ -1123,21 +1135,34 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
   'computers.issueDirectLink': {
     ...checked(...TARGET, {
       pick: (raw) => {
-        const t = isRecord(raw) && isRecord(raw.target) ? raw.target : null
-        const r =
-          t?.kind === 'pty'
-            ? res('session', t.sessionId)
-            : t?.kind === 'chat'
-              ? res('tab', t.tabId)
-              : t?.kind === 'task'
-                ? res('taskRunner', t.taskId)
-                : null
+        const r = isRecord(raw) ? directTargetResource(raw.target) : null
         return r ? [r] : []
       },
       sample: { kind: 'session', input: (id) => ({ target: { kind: 'pty', sessionId: id } }) }
     }),
     // The task the resource lies in (the issuer refuses one outside it).
     needsOne: ['target.taskId']
+  },
+  // A renewal names each grant's target, checked exactly as at issue (the issuer
+  // renews only a grant it holds for that caller AND that target).
+  'computers.extendDirectLinks': {
+    ...checked(
+      taskRunner('grants[].target.taskId'),
+      projRunner('grants[].target.projectId'),
+      ref('computer')('grants[].target.computerId'),
+      {
+        pick: (raw) =>
+          (isRecord(raw) && Array.isArray(raw.grants) ? raw.grants : []).flatMap((g) => {
+            const r = isRecord(g) ? directTargetResource(g.target) : null
+            return r ? [r] : []
+          }),
+        sample: {
+          kind: 'session',
+          input: (id) => ({ grants: [{ grantId: 'g', target: { kind: 'pty', sessionId: id } }] })
+        }
+      }
+    ),
+    needsOne: ['grants[].target.taskId']
   },
   'computers.directRtcConnect': none(DIRECT_GRANT),
   'computers.rename': none(COMPUTER),

@@ -6,7 +6,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   createDirectLinkManager,
+  DirectExtendUnsupportedError,
   directLinkManagerFor,
+  hubDirectExtend,
   disposeDirectLinkManagers,
   setDirectLinkProbe,
   setDirectRtcPeerFactory,
@@ -368,6 +370,78 @@ describe('renewal', () => {
   })
 })
 
+describe('renewal by extend (a hub with direct-link-extend)', () => {
+  type ExtendCall = Array<{ grantId: string; target: unknown }>
+  function extendSetup(answer: (grants: ExtendCall) => unknown) {
+    const calls: ExtendCall[] = []
+    const ctx = setup({
+      extend: async (grants) => {
+        calls.push(grants)
+        return answer(grants) as never
+      }
+    })
+    return { ...ctx, calls }
+  }
+  const ok = (grants: ExtendCall) =>
+    grants.map((g) => ({ grantId: g.grantId, extended: true, expiresInMs: 10_000 }))
+
+  it('renews every lease on a socket in one call, keeps the grant, authorizes nothing new', async () => {
+    vi.useFakeTimers()
+    const { manager, issued, connections, calls, setIssue } = extendSetup(ok)
+    setIssue(() => available({ expiresInMs: 10_000 }))
+    await manager.acquire(pty('s1'))
+    await vi.advanceTimersByTimeAsync(1_000)
+    await manager.acquire(pty('s2'))
+    const authorizedBefore = connections[0]?.authorized.length
+    await vi.advanceTimersByTimeAsync(4_000) // s1's half-life: both renew together
+    expect(calls).toHaveLength(1)
+    expect(calls[0]?.map((g) => (g.target as { sessionId: string }).sessionId).sort()).toEqual([
+      's1',
+      's2'
+    ])
+    expect(issued).toHaveLength(2)
+    expect(connections[0]?.authorized.length).toBe(authorizedBefore)
+    // Aligned from now on: one call per half-life for both.
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(calls).toHaveLength(2)
+    expect(calls[1]).toHaveLength(2)
+  })
+
+  it('a lease the hub does not extend is renewed the old way (a new grant); a refused one is lost', async () => {
+    vi.useFakeTimers()
+    const { manager, issued, connections, calls, setIssue } = extendSetup((grants) =>
+      grants.map((g) => ({ grantId: g.grantId, extended: false, reason: 'unknown' }))
+    )
+    setIssue(() => available({ expiresInMs: 10_000, token: 'first' }))
+    const lease = await manager.acquire(pty())
+    const lost: string[] = []
+    lease?.onLost((r) => lost.push(r))
+    setIssue(() => available({ expiresInMs: 10_000, token: 'second' }))
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(calls).toHaveLength(1)
+    expect(issued).toHaveLength(2)
+    expect(connections[0]?.authorized).toEqual(['second'])
+    expect(lost).toEqual([])
+    setIssue(() => ({ available: false, reason: 'revoked' }))
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(lost).toEqual(['renewal-refused'])
+  })
+
+  it('an older hub (extend unsupported) keeps the per-lease renewal', async () => {
+    vi.useFakeTimers()
+    const { manager, issued, calls, setIssue } = extendSetup(() => {
+      throw new DirectExtendUnsupportedError()
+    })
+    setIssue(() => available({ expiresInMs: 10_000 }))
+    await manager.acquire(pty())
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(issued).toHaveLength(2)
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(issued).toHaveLength(3)
+    expect(calls).toHaveLength(2)
+  })
+})
+
 describe('per-hub registry', () => {
   afterEach(() => {
     disposeDirectLinkManagers()
@@ -402,6 +476,41 @@ describe('per-hub registry', () => {
     status({ computerId: 'c1', connected: false })
     status({ computerId: 'c1', connected: true })
     expect(told).toEqual(['c1'])
+  })
+
+  it('extends through the hub only when it says it can (hub.describe direct-link-extend)', async () => {
+    const make = (features: string[]) => {
+      const extended: unknown[] = []
+      const client = {
+        hub: { describe: { query: async () => ({ features }) } },
+        computers: {
+          issueDirectLink: { mutate: async () => available() },
+          extendDirectLinks: {
+            mutate: async (input: { grants: Array<{ grantId: string }> }) => {
+              extended.push(input)
+              return input.grants.map((g) => ({
+                grantId: g.grantId,
+                extended: true as const,
+                expiresInMs: 10_000
+              }))
+            }
+          },
+          onStatusChange: { subscribe: () => ({ unsubscribe: () => undefined }) }
+        }
+      }
+      return { client, extended }
+    }
+    const grants = [{ grantId: 'g1', target: pty() }]
+    const newer = make(['direct-link-extend'])
+    expect(await hubDirectExtend(newer.client)(grants)).toEqual([
+      { grantId: 'g1', extended: true, expiresInMs: 10_000 }
+    ])
+    expect(newer.extended).toEqual([{ grants }])
+    const older = make([])
+    await expect(hubDirectExtend(older.client)(grants)).rejects.toBeInstanceOf(
+      DirectExtendUnsupportedError
+    )
+    expect(older.extended).toEqual([])
   })
 
   it('probes through the installed probe, naming the hub that issued the address (the desktop asks its main process, which asks that hub)', async () => {

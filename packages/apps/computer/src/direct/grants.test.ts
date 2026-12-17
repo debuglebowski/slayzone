@@ -95,6 +95,36 @@ describe('direct grant store', () => {
     expect(store.size()).toBe(1)
   })
 
+  // A renewal (`direct.extend`): the same grant lives on, no new token, no drop.
+  it("extend pushes back the expiry of this hub's live grants only, and reports which", () => {
+    const { store, dropped } = setup()
+    grant(store, 1)
+    grant(store, 2)
+    grant(store, 3, {}, 'h2')
+    clock += 50_000
+    expect(store.extend('h1', ['g1', 'g3', 'nope'], 60_000)).toEqual(['g1'])
+    clock += 50_000 // past g1's first end, inside the extension
+    expect(store.authenticate(token(1))).toMatchObject({ grantId: 'g1' })
+    expect(store.authenticate(token(2))).toBeNull()
+    expect(store.authenticate(token(3))).toBeNull()
+    expect(dropped.flatMap((d) => d.grants.map((g) => g.grantId)).sort()).toEqual(['g2', 'g3'])
+    // An expired grant is not brought back.
+    expect(store.extend('h1', ['g2'], 60_000)).toEqual([])
+  })
+
+  it('extend never stretches past an absolute notAfter, and refuses one already past', () => {
+    const { store } = setup()
+    grant(store, 1)
+    expect(store.extend('h1', ['g1'], 300_000, wall + 70_000)).toEqual(['g1'])
+    clock += 69_999
+    expect(store.authenticate(token(1))).not.toBeNull()
+    clock += 1
+    expect(store.authenticate(token(1))).toBeNull()
+    grant(store, 2)
+    expect(() => store.extend('h1', ['g2'], 60_000, wall)).toThrow(/after its absolute end/)
+    expect(store.authenticate(token(2))).not.toBeNull()
+  })
+
   it('sweeps expired grants without being asked, so open streams close on time', () => {
     vi.useFakeTimers()
     const { store, dropped } = setup()

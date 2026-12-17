@@ -20,6 +20,12 @@
  * issuer remembers live grants per computer, so a reconnect can reset the computer to
  * exactly that set and a revocation can name them.
  *
+ * A renewal is `extend`: the same grant lives on (no token, no audit line, no resolve:
+ * a move of its session or tab is a pushed revocation). It re-runs the placement gate
+ * (the tRPC owner gate ran before it) and the role-evidence deadline, and sends ONE
+ * `direct.extend` per computer for all of the caller's grants there — or, to a
+ * computer that predates it, the same `direct.grant` again, which replaces it.
+ *
  * Unavailable is an answer, never an error: the client then uses the hub relay,
  * which is always correct.
  *
@@ -30,14 +36,19 @@ import type { ComputerWork } from '@slayzone/computer-transport/server'
 import {
   DIRECT_GRANT_TTL_MS,
   DIRECT_LINK_PROTOCOL,
+  type DirectExtendParams,
   type DirectGrantParams,
   type DirectResource,
   type DirectRevokeParams,
   type DirectRtcOfferParams,
+  directExtendResultSchema,
   directRtcAnswerSchema,
   HubToComputerMethods
 } from '@slayzone/computer-transport/shared'
 import type {
+  DirectLinkExtendItem,
+  DirectLinkExtendRefusal,
+  DirectLinkExtendResult,
   DirectLinkIssueResult,
   DirectLinkResource,
   DirectLinkTarget,
@@ -59,6 +70,8 @@ export interface DirectLinkGateway {
     directRtc?: boolean
     /** Whether it enforces a grant's absolute `notAfter` (absent: no). */
     directNotAfter?: boolean
+    /** Whether it answers `direct.extend` (absent: no; a renewal re-sends the grant). */
+    directExtend?: boolean
   }>
   request(computerId: string, method: string, params: unknown): Promise<unknown>
 }
@@ -117,6 +130,8 @@ export interface DirectLinkCaller {
 
 interface IssuedGrant {
   grantId: string
+  /** SHA-256 of its token: re-sent to a computer without `direct.extend`. Never logged. */
+  tokenHash: string
   computerId: string
   userId: string | null
   taskId: string
@@ -159,6 +174,15 @@ export interface DirectLinkIssuer {
     caller: DirectLinkCaller,
     options?: DirectLinkIssueOptions
   ): Promise<DirectLinkIssueResult>
+  /**
+   * Renew live grants this hub issued to this caller, each for the target it names
+   * (the tRPC owner gate checked those): one result per item, in order. Not extended
+   * means "issue a new one", never an error.
+   */
+  extend(
+    items: readonly DirectLinkExtendItem[],
+    caller: DirectLinkCaller
+  ): Promise<DirectLinkExtendResult[]>
   /**
    * Broker a client's WebRTC offer to the computer that holds its grant, as the
    * caller (the gateway's owner check applies), and return the computer's answer.
@@ -237,6 +261,32 @@ export function createDirectLinkIssuer(deps: DirectLinkIssuerDeps): DirectLinkIs
           case 'task':
             return g.resource.kind === 'task' && g.resource.taskId === which.target.taskId
         }
+    }
+  }
+
+  /** The work the placement gate checks for a grant (as at issue). */
+  function workOf(g: IssuedGrant): ComputerWork {
+    switch (g.resource.kind) {
+      case 'pty':
+        return { kind: 'session', id: g.resource.sessionId }
+      case 'task':
+        return { kind: 'task', id: g.resource.taskId }
+      case 'chat':
+        return { kind: 'task', id: g.taskId }
+    }
+  }
+
+  /** Whether a held grant is for exactly the target a renewal names. */
+  function sameTarget(g: IssuedGrant, t: DirectLinkTarget): boolean {
+    if (g.taskId !== t.taskId) return false
+    if (t.computerId !== undefined && t.computerId !== g.computerId) return false
+    switch (t.kind) {
+      case 'pty':
+        return g.resource.kind === 'pty' && g.resource.sessionId === t.sessionId
+      case 'chat':
+        return g.resource.kind === 'chat' && g.resource.tabId === t.tabId
+      case 'task':
+        return g.resource.kind === 'task' && g.resource.taskId === t.taskId
     }
   }
 
@@ -349,6 +399,7 @@ export function createDirectLinkIssuer(deps: DirectLinkIssuerDeps): DirectLinkIs
         prune()
         const held: IssuedGrant = {
           grantId: params.grantId,
+          tokenHash: params.tokenHash,
           computerId: computer.computerId,
           userId: caller.userId,
           taskId: located.taskId,
@@ -430,6 +481,155 @@ export function createDirectLinkIssuer(deps: DirectLinkIssuerDeps): DirectLinkIs
           expiresInMs: params.ttlMs,
           protocol: DIRECT_LINK_PROTOCOL
         }
+      } finally {
+        issuesInFlight.delete(inFlight)
+        pruneRevocations()
+      }
+    },
+
+    async extend(items, caller) {
+      // Revocations from now on are seen, as by an issue: a grant revoked while its
+      // renewal is on the wire is revoked again on the computer, never extended.
+      const inFlight = Symbol('extend')
+      const start = revocationSeq
+      issuesInFlight.set(inFlight, start)
+      try {
+        prune()
+        const results = new Map<string, DirectLinkExtendResult>()
+        const refuse = (grantId: string, reason: DirectLinkExtendRefusal): void => {
+          results.set(grantId, { grantId, extended: false, reason })
+        }
+        const usable = new Map(
+          deps.gateway.listUsableComputers().map((c) => [c.computerId, c] as const)
+        )
+        const gateOk = new Map<string, Promise<boolean>>()
+        const byComputer = new Map<string, IssuedGrant[]>()
+        for (const { grantId, target } of items) {
+          if (results.has(grantId)) continue
+          const g = grants.get(grantId)
+          if (!g || g.pending || g.userId !== caller.userId || !sameTarget(g, target)) {
+            refuse(grantId, 'unknown')
+            continue
+          }
+          if (!usable.has(g.computerId)) {
+            refuse(grantId, 'unavailable')
+            continue
+          }
+          const work = workOf(g)
+          const key = JSON.stringify([g.computerId, work])
+          let ok = gateOk.get(key)
+          if (!ok) {
+            ok = deps.gate
+              ? deps.gate(g.computerId, work).then(
+                  () => true,
+                  () => false
+                )
+              : Promise.resolve(true)
+            gateOk.set(key, ok)
+          }
+          if (!(await ok)) {
+            refuse(grantId, 'refused')
+            continue
+          }
+          // Held for this renewal: a duplicate id in the same call is answered once.
+          results.set(grantId, { grantId, extended: false, reason: 'unavailable' })
+          byComputer.set(g.computerId, [...(byComputer.get(g.computerId) ?? []), g])
+        }
+
+        await Promise.all(
+          [...byComputer].map(async ([computerId, held]) => {
+            const computer = usable.get(computerId)
+            if (!computer) return
+            let ttlMs = DIRECT_GRANT_TTL_MS
+            let notAfter: number | null = null
+            if (deps.accessDeadlineMs && caller.userId !== null) {
+              const deadline = deps.accessDeadlineMs(caller.userId)
+              if (deadline !== null) {
+                notAfter = Math.floor(deadline)
+                ttlMs = Math.min(ttlMs, notAfter - now())
+                if (computer.directNotAfter !== true || ttlMs <= 0) {
+                  for (const g of held) refuse(g.grantId, 'revoked')
+                  return
+                }
+              }
+            }
+            const pastDeadline = (): boolean => notAfter !== null && now() >= notAfter
+            const ends = { ttlMs, ...(notAfter !== null ? { notAfter } : {}) }
+            // As the caller, like the grant itself: the gateway's owner check applies.
+            let extended: Set<string>
+            if (computer.directExtend === true) {
+              const answer = await deps.gateway
+                .request(computerId, HubToComputerMethods.directExtend, {
+                  grantIds: held.map((g) => g.grantId),
+                  ...ends
+                } satisfies DirectExtendParams)
+                .then(
+                  (raw) => directExtendResultSchema.safeParse(raw),
+                  () => null
+                )
+              if (!answer?.success) return // each stays `unavailable`
+              extended = new Set(answer.data.extended)
+            } else {
+              const sent = await Promise.all(
+                held.map((g) =>
+                  deps.gateway
+                    .request(computerId, HubToComputerMethods.directGrant, {
+                      grantId: g.grantId,
+                      tokenHash: g.tokenHash,
+                      userId: g.userId,
+                      resource: g.resource,
+                      ...ends
+                    } satisfies DirectGrantParams)
+                    .then(
+                      () => g.grantId,
+                      () => null
+                    )
+                )
+              )
+              extended = new Set(sent.filter((id): id is string => id !== null))
+            }
+            const undo: string[] = []
+            for (const g of held) {
+              if (!extended.has(g.grantId)) {
+                // The computer no longer holds it (unless the request failed).
+                if (computer.directExtend === true) refuse(g.grantId, 'unknown')
+                continue
+              }
+              if (grants.get(g.grantId) !== g || revokedSince(start, g) || pastDeadline()) {
+                undo.push(g.grantId)
+                refuse(g.grantId, 'revoked')
+                continue
+              }
+              g.expiresAt = now() + ttlMs
+              results.set(g.grantId, { grantId: g.grantId, extended: true, expiresInMs: ttlMs })
+            }
+            if (undo.length > 0) {
+              for (const id of undo) grants.delete(id)
+              // Revoked while renewing: the computer may hold it again (a re-sent grant).
+              await asHub(() =>
+                deps.gateway.request(computerId, HubToComputerMethods.directRevoke, {
+                  by: 'grant',
+                  grantIds: undo
+                } satisfies DirectRevokeParams)
+              ).catch(() => undefined)
+              securityEvent({
+                event: 'computer.direct_revoke',
+                outcome: 'success',
+                targetKind: 'computer',
+                targetId: computerId,
+                detail: { reason: 'revoked_while_extending', grants: undo.length }
+              })
+            }
+          })
+        )
+        return items.map(
+          (i) =>
+            results.get(i.grantId) ?? {
+              grantId: i.grantId,
+              extended: false,
+              reason: 'unknown'
+            }
+        )
       } finally {
         issuesInFlight.delete(inFlight)
         pruneRevocations()
