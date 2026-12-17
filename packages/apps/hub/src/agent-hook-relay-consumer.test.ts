@@ -70,6 +70,8 @@ vi.mock('@slayzone/task/server', async () => {
     setMainAgentDeps: () => {},
     // api scopes task search to owned projects at load.
     setTaskSearchScope: () => {},
+    // api registers task.openPage's section reads at load (router.ts).
+    setTaskPageReads: () => {},
     artifactsDirOf: (dataDir: string) => `${dataDir}/artifacts`,
     // The hook owner check's access scope invalidates on it (access.ts).
     agentSessionsEvents: new (await import('node:events')).EventEmitter()

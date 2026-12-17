@@ -79,6 +79,8 @@ vi.mock('@slayzone/task/server', async () => {
     setMainAgentDeps: () => {},
     // api scopes task search to owned projects at load.
     setTaskSearchScope: () => {},
+    // api registers task.openPage's section reads at load (router.ts).
+    setTaskPageReads: () => {},
     recordConversation: vi.fn(),
     findPendingSpawn: vi.fn(async () => ({ expectedSessionId: null, usedResume: false })),
     findOwnedSpawnForConversation: vi.fn(async () => null),
