@@ -152,6 +152,8 @@ export {
   useTaskPagePlace,
   type TaskPagePlace
 } from './taskPagePlace'
+export { openTaskPageEarly, prefetchTaskPage } from './taskPage'
+export { setTaskHoverPrefetcher, useTaskHoverPrefetch } from './taskHoverPrefetch'
 export type { TaskPageEmbed } from './TaskDetailPage'
 export {
   TaskActionsMenuItems,

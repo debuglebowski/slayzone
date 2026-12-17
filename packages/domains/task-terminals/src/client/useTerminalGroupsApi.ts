@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useSubscription } from '@slayzone/transport/client'
+import { primedQuery, useSubscription } from '@slayzone/transport/client'
 import type { AgentId } from '@slayzone/terminal-contracts'
 import type { TerminalTab } from '../shared/types'
 import { beginModeSwitch } from './mode-switch'
@@ -33,20 +33,42 @@ export interface TerminalGroupsApi {
   setTabMode: (taskId: string, tabId: string, mode: AgentId) => Promise<AgentId | null>
 }
 
+/**
+ * A task's tab list — ONE cache entry for every reader on the page (the layout's
+ * rows, the terminal pane's tabs), so a page open or a change event reads it once.
+ * An open's `task.openPage` answers the first read (task/client/taskPage.ts).
+ */
+export function taskTabsQuery(
+  trpc: ReturnType<typeof useTRPC>,
+  client: ReturnType<typeof useTRPCClient>,
+  taskId: string
+) {
+  return primedQuery(
+    client,
+    'taskTerminals.list',
+    { taskId },
+    trpc.taskTerminals.list.queryOptions({ taskId }, { staleTime: 5_000 })
+  )
+}
+
 /** Tabs for a task's layout and its provider menus. */
 export function useTaskTerminalRows(taskId: string | null): readonly TerminalTab[] | undefined {
   const trpc = useTRPC()
+  const client = useTRPCClient()
   const queryClient = useQueryClient()
-  const options = trpc.taskTerminals.list.queryOptions(
-    { taskId: taskId ?? '' },
-    { enabled: taskId !== null, staleTime: 5_000 }
-  )
-  const { data } = useQuery(options)
+  const options = taskTabsQuery(trpc, client, taskId ?? '')
+  const { data } = useQuery({ ...options, enabled: taskId !== null })
   useSubscription(
     trpc.taskTerminals.onChanged.subscriptionOptions(undefined, {
       enabled: taskId !== null,
       onData: ({ taskId: changed }) => {
-        if (changed === taskId) void queryClient.invalidateQueries({ queryKey: options.queryKey })
+        // Never cancel a read already running for it (the terminal pane's, for the
+        // same event): join it.
+        if (changed === taskId)
+          void queryClient.invalidateQueries(
+            { queryKey: options.queryKey },
+            { cancelRefetch: false }
+          )
       }
     })
   )

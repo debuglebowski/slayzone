@@ -37,6 +37,7 @@ export {
 } from './PtyStateDot'
 export { usePtyStatus } from './usePtyStatus'
 export { isSessionKnownUnspawned, markSessionUnspawned } from './pty-attach'
+export { hasDirectPty } from './direct-pty'
 export { initQueuedCount, subscribeInitQueued } from './terminal-init-scheduler'
 export { traceSessionOpen } from './open-trace'
 export { startEarlyInputCapture } from './early-input'

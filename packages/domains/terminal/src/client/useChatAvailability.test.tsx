@@ -14,10 +14,11 @@ const hub = vi.hoisted(() => ({
 }))
 vi.mock('@slayzone/transport/client', async () => {
   const { useEffect } = await import('react')
-  const { useStableCallback } = await vi.importActual<typeof import('@slayzone/transport/client')>(
-    '@slayzone/transport/client'
-  )
+  const { primedQuery, useStableCallback } = await vi.importActual<
+    typeof import('@slayzone/transport/client')
+  >('@slayzone/transport/client')
   return {
+    primedQuery,
     useStableCallback,
     useSubscription: (opts: {
       tabId: string
@@ -35,6 +36,7 @@ vi.mock('@slayzone/transport/client', async () => {
   }
 })
 vi.mock('./trpc', () => ({
+  useTRPCClient: () => ({}),
   useTRPC: () => ({
     chat: {
       onReplayRequired: {

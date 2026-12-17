@@ -1,7 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { useTRPCClient } from '../trpc'
 import type { Task } from '@slayzone/task-contracts'
-import { DEV_SERVER_URL_PATTERN } from '@slayzone/terminal-contracts'
+import {
+  devServerUrlFromRestore,
+  lastDevServerUrl
+} from '@slayzone/terminal/client/restored-scrollback'
 
 export interface UseDevServerDetectionParams {
   task: Task | null
@@ -92,20 +95,30 @@ export function useDevServerDetection({
       }
     }
 
-    // Subscribe first, then check buffer (avoids race where URL emits between read and subscribe)
+    // Subscribe first, then look at what was printed before (avoids a URL emitted
+    // between the read and the subscribe). The main terminal's restore read the whole
+    // scrollback already (restored-scrollback.ts); read it here only when none did.
     const unsub = subscribeDevServer(sid, handleUrl)
+    let disposed = false
+    void devServerUrlFromRestore(sid)
+      .then(
+        (restored) =>
+          restored ??
+          trpcClient.pty.getBuffer
+            .query({ sessionId: sid })
+            .then((buf) => (buf ? { url: lastDevServerUrl(buf) } : null))
+      )
+      .then((found) => {
+        if (disposed || !found?.url || browserOpenRef.current) return
+        handleUrl(found.url)
+      })
+      // Unreadable (e.g. its computer offline): later URLs still arrive live.
+      .catch(() => undefined)
 
-    trpcClient.pty.getBuffer.query({ sessionId: sid }).then((buf) => {
-      if (!buf || browserOpenRef.current) return
-      DEV_SERVER_URL_PATTERN.lastIndex = 0
-      const match = buf.match(DEV_SERVER_URL_PATTERN)
-      if (match) {
-        const url = match[match.length - 1].replace('0.0.0.0', 'localhost')
-        handleUrl(url)
-      }
-    })
-
-    return unsub
+    return () => {
+      disposed = true
+      unsub()
+    }
   }, [taskId, subscribeDevServer, getMainSessionId, trpcClient])
 
   return {

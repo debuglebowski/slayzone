@@ -8,7 +8,8 @@ import {
 } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { LoaderCircle } from 'lucide-react'
-import { useTRPC } from '../trpc'
+import { primedQuery } from '@slayzone/transport/client'
+import { useTRPC, useTRPCClient } from '../trpc'
 import { useNow, useStableCallback } from '@slayzone/ui'
 import { ChatWaitCard, type ChatWait } from './ChatWaitCard'
 import { chatRestorationQueueFor, type ChatRestorationTicket } from './chat-restoration-queue'
@@ -124,8 +125,15 @@ export function ChatRestorationBoundary({
 /** The chat's availability, re-read every 2s while it waits on its computer. */
 function useChatAvailability(tabId: string) {
   const trpc = useTRPC()
+  const client = useTRPCClient()
   return useQuery({
-    ...trpc.chat.availability.queryOptions({ tabId }),
+    // The first read: the page open's answer when one is under way (task/client/taskPage.ts).
+    ...primedQuery(
+      client,
+      'chat.availability',
+      { tabId },
+      trpc.chat.availability.queryOptions({ tabId })
+    ),
     enabled: Boolean(tabId),
     retry: false,
     refetchOnWindowFocus: false,

@@ -66,6 +66,11 @@ export function directPtyFor(sessionId: string): DirectPtyClient | null {
   return directFor(sessionId)?.client ?? null
 }
 
+/** Whether the session's scrollback and output come over the direct link now. */
+export function hasDirectPty(sessionId: string): boolean {
+  return directFor(sessionId) !== undefined
+}
+
 /** What went direct since load (diagnostics, e2e): chunks received, writes sent. */
 const stats = { chunks: 0, writes: 0 }
 

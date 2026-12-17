@@ -21,7 +21,7 @@ import {
   PriorityIcon
 } from '@slayzone/ui'
 import { AlertCircle, Check, GitMerge, Link2 } from 'lucide-react'
-import { SnoozeMark } from '@slayzone/task/client'
+import { SnoozeMark, useTaskHoverPrefetch } from '@slayzone/task/client'
 import { SessionBackgroundMarker, useSessionState } from '@slayzone/terminal'
 import { useIsTaskViewOnly } from '@slayzone/projects/client'
 import { AssigneeBadge } from './AssigneeBadge'
@@ -143,6 +143,7 @@ function ListRowContent({
   // A view's Tasks panel adds Project, Asks, Latest note, Progress, Orchestrator.
   const extrasCtx = useCardExtras()
   const extras = cardExtrasOf(extrasCtx, task)
+  const hover = useTaskHoverPrefetch(task.id)
   const today = todayISO()
   const isOverdue =
     task.due_date && task.due_date < today && !isTerminalStatus(task.status, columns)
@@ -155,6 +156,8 @@ function ListRowContent({
         isTerminalStatus(task.status, columns) && 'opacity-60'
       )}
       onClick={(e) => onClick?.(task, e)}
+      onPointerEnter={hover.onPointerEnter}
+      onPointerLeave={hover.onPointerLeave}
     >
       {/* Priority bar */}
       {(cp?.priority ?? true) && <PriorityBar priority={task.priority} />}

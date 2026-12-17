@@ -1,5 +1,5 @@
 import { createSuspenseCache } from '@slayzone/suspense'
-import { hubHasFeature } from '@slayzone/transport/client'
+import { hubHasFeature, readPrimedOr } from '@slayzone/transport/client'
 import { getTrpcClient, getHubClient, type TaskTrpcClient } from './trpc'
 import type { Task } from '@slayzone/task-contracts'
 import type { Tag } from '@slayzone/tags/shared'
@@ -111,7 +111,12 @@ async function fetchTaskDetailUncapped(
 ): Promise<TaskDetailData | null> {
   const trpc = (hubId ? getHubClient(hubId)?.client : null) ?? getTrpcClient()
   const details = await ((await hubHasFeature(trpc, 'task-open-details'))
-    ? taskOrNull(trpc.task.openDetails.query({ id: taskId }))
+    ? taskOrNull(
+        // An open's `task.openPage` (taskPage.ts) answers it when one is under way.
+        readPrimedOr(trpc, 'task.openDetails', { id: taskId }, () =>
+          trpc.task.openDetails.query({ id: taskId })
+        )
+      )
     : fetchLegacyTaskDetail(trpc, taskId))
   if (!details) return null
 

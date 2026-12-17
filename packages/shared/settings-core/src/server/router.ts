@@ -17,6 +17,9 @@ import {
 
 const themeInput = z.enum(['light', 'dark', 'system'])
 
+/** The most keys one `settings.getMany` reads. */
+export const SETTINGS_GET_MANY_MAX = 64
+
 /**
  * Per user (T-16): a request that carries a user (a hub that requires login) sees
  * the hub's shared keys plus its OWN copy of every per-user key (`viewState`,
@@ -45,6 +48,23 @@ export const settingsRouter = router({
   get: publicProcedure
     .input(z.object({ key: z.string() }))
     .query(async ({ ctx, input }) => (await settingsFor(ctx).get(input.key)) ?? null),
+
+  /**
+   * Several keys in one read, each answered exactly as `get` answers it (key → value,
+   * null when unset). A client merges the single-key reads it makes in the same tick
+   * into one (transport `settingsGetManyLink`, feature `settings-get-many`).
+   */
+  getMany: publicProcedure
+    .input(z.object({ keys: z.array(z.string()).max(SETTINGS_GET_MANY_MAX) }))
+    .query(async ({ ctx, input }) => {
+      const settings = settingsFor(ctx)
+      const keys = [...new Set(input.keys)]
+      const values = await Promise.all(keys.map(async (key) => (await settings.get(key)) ?? null))
+      return Object.fromEntries(keys.map((key, i) => [key, values[i]])) as Record<
+        string,
+        string | null
+      >
+    }),
 
   // Every write tells every window (`notify.onSettingsChanged`, scoped to the key),
   // so a second window — a secondary task window — picks up panel config, layout

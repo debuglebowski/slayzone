@@ -2,7 +2,7 @@ import { useState, useEffect, forwardRef, useRef, useImperativeHandle } from 're
 import { readSettingForTask } from './effective-setting'
 import { Play, Moon } from 'lucide-react'
 import { useMutation } from '@tanstack/react-query'
-import { useSubscription } from '@slayzone/transport/client'
+import { readPrimedOr, useSubscription } from '@slayzone/transport/client'
 import { useTRPC, useTRPCClient } from './trpc'
 import {
   Terminal,
@@ -184,7 +184,10 @@ export const TerminalStarter = forwardRef<TerminalHandle, TerminalStarterProps>(
         }
       }
       void Promise.all([
-        trpcClient.pty.exists.query({ sessionId }),
+        // An open's `task.openPage` answers both when one is under way.
+        readPrimedOr(trpcClient, 'pty.exists', { sessionId }, () =>
+          trpcClient.pty.exists.query({ sessionId })
+        ),
         readSettingForTask(trpcClient, AGENT_STARTUP_SETTING, taskIdFromSessionId(sessionId))
       ]).then(([exists, rawMode]) => {
         if (cancelled) return

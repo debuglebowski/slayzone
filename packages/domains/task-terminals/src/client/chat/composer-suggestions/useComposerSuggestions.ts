@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { hubAllows, useSubscription } from '@slayzone/transport/client'
+import { hubAllows, primedQuery, useSubscription } from '@slayzone/transport/client'
 import {
   COMPOSER_SUGGESTIONS_SETTING,
   type ComposerSuggestion,
@@ -22,7 +22,15 @@ export function useComposerSuggestions(taskId: string): readonly ComposerSuggest
   const trpcClient = useTRPCClient()
   const queryClient = useQueryClient()
   const input = { key: COMPOSER_SUGGESTIONS_SETTING, taskId }
-  const { data } = useQuery(trpc.settings.effective.queryOptions(input, { retry: false }))
+  // The first read: the page open's answer when one is under way (task/client/taskPage.ts).
+  const { data } = useQuery(
+    primedQuery(
+      trpcClient,
+      'settings.effective',
+      input,
+      trpc.settings.effective.queryOptions(input, { retry: false })
+    )
+  )
 
   // A web session may not subscribe — the hub refuses it — so ask first.
   const [eventsAllowed, setEventsAllowed] = useState(false)

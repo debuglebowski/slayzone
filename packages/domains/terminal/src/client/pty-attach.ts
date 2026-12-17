@@ -1,3 +1,4 @@
+import { readPrimedOr } from '@slayzone/transport/client'
 import { attachDirectPty, raceDirectRead } from '@slayzone/transport/direct-client'
 import { directPtyFor, noteDirectPtyFailure } from './direct-pty'
 import type { TerminalState } from '@slayzone/terminal-contracts'
@@ -16,6 +17,11 @@ export interface PtyAttachResult {
   size?: { cols: number; rows: number } | null
   /** The session exists, but its computer (which holds the scrollback) is offline. */
   unavailable?: 'computer-offline'
+  /**
+   * Taken from the page open's snapshot (`task.openPage`), read a moment before the
+   * terminal mounted: output since then is caught up after it is written.
+   */
+  primed?: true
 }
 
 /** The slice of the tRPC client this helper calls. */
@@ -101,6 +107,23 @@ export async function attachPty(
   afterSeq: number
 ): Promise<PtyAttachResult> {
   if (consumeUnspawned(sessionId)) return { exists: false, state: null, buffer: null }
+  // A first attach (whole buffer) the page open already answered (task/client/taskPage.ts).
+  if (afterSeq === -1) {
+    let primed = true
+    const attached = await readPrimedOr(client, 'pty.attach', { sessionId, afterSeq }, () => {
+      primed = false
+      return attachLive(client, sessionId, afterSeq)
+    })
+    return primed ? { ...attached, primed: true } : attached
+  }
+  return attachLive(client, sessionId, afterSeq)
+}
+
+function attachLive(
+  client: PtyAttachClient,
+  sessionId: string,
+  afterSeq: number
+): Promise<PtyAttachResult> {
   // The session's computer reachable directly (docs/direct-link.md): its buffer from
   // there, and the state — a hub record — from the hub, in parallel.
   const direct = directPtyFor(sessionId)

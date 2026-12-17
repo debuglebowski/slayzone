@@ -174,7 +174,15 @@ export const HUB_FEATURES = [
   /** `GET /api/trpc-sockets/status?sid=`: whether the hub has one `/trpc` socket and how
    *  many frames it got on it (./socket-status). An app checks a slow call's socket with
    *  it; on an older hub it never closes a socket for a slow call. */
-  'trpc-socket-status'
+  'trpc-socket-status',
+  /** `task.openPage`: a task page's data, tabs, settings and main agent's live state in
+   *  one request (task/server/task-page.ts). An older hub: the page reads them one by
+   *  one, as before. */
+  'task-open-page',
+  /** `settings.getMany`: several settings in one read, each as `settings.get` answers
+   *  it. A client merges the single-key reads of one tick into it; an older hub gets
+   *  them one by one, as before. */
+  'settings-get-many'
 ] as const
 export type HubFeature = (typeof HUB_FEATURES)[number]
 

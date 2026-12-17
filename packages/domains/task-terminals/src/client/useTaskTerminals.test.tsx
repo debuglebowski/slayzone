@@ -15,6 +15,26 @@ const mutations: Record<string, ReturnType<typeof vi.fn>> = {
   kill: vi.fn(),
   remove: vi.fn()
 }
+const trpc = {
+  taskTerminals: {
+    list: {
+      queryOptions: (input: { taskId: string }, opts: object) => ({
+        ...opts,
+        queryKey: [['taskTerminals', 'list'], { input, type: 'query' }],
+        queryFn: () => client.taskTerminals.list.query(input)
+      })
+    },
+    create: { mutationOptions: () => ({ __k: 'create' }) },
+    split: { mutationOptions: () => ({ __k: 'split' }) },
+    delete: { mutationOptions: () => ({ __k: 'delete' }) },
+    moveToGroup: { mutationOptions: () => ({ __k: 'moveToGroup' }) },
+    update: { mutationOptions: () => ({ __k: 'update' }) },
+    onChanged: { subscriptionOptions: (_input: unknown, opts: unknown) => opts }
+  },
+  pty: { kill: { mutationOptions: () => ({ __k: 'kill' }) } },
+  chat: { remove: { mutationOptions: () => ({ __k: 'remove' }) } }
+}
+
 const client = {
   taskTerminals: {
     ensureMain: { mutate: vi.fn().mockResolvedValue(undefined) },
@@ -25,19 +45,9 @@ const client = {
 // The domain's typed view (`./trpc`) re-types the transport client: serve
 // it the transport mock below.
 vi.mock('./trpc', async () => await import('@slayzone/transport/client'))
-vi.mock('@slayzone/transport/client', () => ({
-  useTRPC: () => ({
-    taskTerminals: {
-      create: { mutationOptions: () => ({ __k: 'create' }) },
-      split: { mutationOptions: () => ({ __k: 'split' }) },
-      delete: { mutationOptions: () => ({ __k: 'delete' }) },
-      moveToGroup: { mutationOptions: () => ({ __k: 'moveToGroup' }) },
-      update: { mutationOptions: () => ({ __k: 'update' }) },
-      onChanged: { subscriptionOptions: (_input: unknown, opts: unknown) => opts }
-    },
-    pty: { kill: { mutationOptions: () => ({ __k: 'kill' }) } },
-    chat: { remove: { mutationOptions: () => ({ __k: 'remove' }) } }
-  }),
+vi.mock('@slayzone/transport/client', async () => ({
+  ...(await vi.importActual<object>('@slayzone/transport/client')),
+  useTRPC: () => trpc,
   useTRPCClient: () => client,
   useSubscription: (opts: { onData: OnChanged }) => {
     onChanged = opts.onData
@@ -47,14 +57,19 @@ vi.mock('@slayzone/transport/client', () => ({
   }
 }))
 
-vi.mock('@tanstack/react-query', () => ({
-  useMutation: (opts: { __k: string }) => ({ mutateAsync: mutations[opts.__k] ?? vi.fn() })
+let queryClient: QueryClient
+vi.mock('@tanstack/react-query', async () => ({
+  ...(await vi.importActual<object>('@tanstack/react-query')),
+  useMutation: (opts: { __k: string }) => ({ mutateAsync: mutations[opts.__k] ?? vi.fn() }),
+  useQueryClient: () => queryClient
 }))
 
 vi.mock('@slayzone/terminal', () => ({
   usePty: () => ({ subscribeExit: () => () => {} })
 }))
 
+import { QueryClient } from '@tanstack/react-query'
+import { clearPrimedReads, primeRead } from '@slayzone/transport/client'
 import { useTaskTerminals } from './useTaskTerminals'
 
 const tab = (id: string, groupId: string, isMain = false, position = 0): TerminalTab => ({
@@ -79,6 +94,8 @@ async function setup(initial: TerminalTab[]) {
 }
 
 beforeEach(() => {
+  queryClient = new QueryClient()
+  clearPrimedReads(client)
   onChanged = null
   reopen = null
   listQuery = vi.fn(() => Promise.resolve(listResult))
@@ -170,6 +187,34 @@ describe('useTaskTerminals active group', () => {
     const { result } = renderHook(() => useTaskTerminals(TASK, 'terminal'))
     act(() => result.current.setActiveGroupId('nowhere'))
     expect(result.current.activeGroupId).toBe('nowhere')
+  })
+})
+
+describe('useTaskTerminals reads', () => {
+  it("takes the open's primed tab list instead of reading it", async () => {
+    primeRead(client, 'taskTerminals.list', { taskId: TASK }, { value: [MAIN] })
+    listResult = []
+    const { result } = renderHook(() => useTaskTerminals(TASK, 'terminal'))
+    await waitFor(() => expect(result.current.tabs).toEqual([MAIN]))
+    expect(listQuery).not.toHaveBeenCalled()
+  })
+
+  it('a change event reads the list once, shared with the rows query', async () => {
+    const { result } = await setup([MAIN])
+    const calls = listQuery.mock.calls.length
+    listResult = [MAIN, tab('x', 'gx', false, 1)]
+    // Another reader of the same key (the layout's rows) already refetching.
+    const other = queryClient.fetchQuery({
+      queryKey: [['taskTerminals', 'list'], { input: { taskId: TASK }, type: 'query' }],
+      queryFn: () => listQuery(),
+      staleTime: 0
+    })
+    await act(async () => {
+      await onChanged!({ taskId: TASK })
+    })
+    await other
+    expect(result.current.tabs).toHaveLength(2)
+    expect(listQuery.mock.calls.length).toBe(calls + 1)
   })
 })
 

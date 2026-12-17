@@ -487,6 +487,18 @@ const settingKey = (at: string): CustomRef => ({
   sample: { kind: 'project', input: (id) => ({ key: `ai_providers:${id}`, value: '[]' }) }
 })
 
+/** `settings.getMany`: each key's project, as {@link settingKey} picks one. */
+const settingKeys = (at: string): CustomRef => ({
+  pick: (raw) => {
+    const keys = isRecord(raw) && Array.isArray(raw[at]) ? raw[at] : []
+    return keys.flatMap((key) => {
+      const r = res('project', typeof key === 'string' ? settingProjectId(key) : null)
+      return r ? [r] : []
+    })
+  },
+  sample: { kind: 'project', input: (id) => ({ keys: [`ai_providers:${id}`] }) }
+})
+
 /**
  * `taskMoves.import`: the project the tasks arrive in decides. A project move brings
  * its project, new here (the import refuses an id that exists), so it names nothing
@@ -1586,6 +1598,9 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
 
   // ── settings (T-16 keyed them per user) ──
   'settings.get': checked(settingKey('key')),
+  // Every key as `settings.get` checks one: a refusal refuses the read (the client
+  // then reads the keys one by one).
+  'settings.getMany': checked(settingKeys('keys')),
   'settings.set': checked(settingKey('key')),
   'settings.getAll': listed(settingsMap),
   // Project overrides of hub settings: a project's own values, so its access applies.
@@ -1643,6 +1658,9 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
   'task.getDeleted': then(checked(project('projectId')), taskRows),
   'task.get': checked(task('id')),
   'task.openDetails': then(checked(task('id')), taskOpenDetails),
+  // Every section is read through its own procedure with the caller's context, so its
+  // own entry here filters it (task-page.ts); the details are `task.openDetails`'.
+  'task.openPage': checked(task('id')),
   'task.paths': checked(taskRunner('taskIds[]')),
   'task.testRecordPendingSpawn': checked(taskRunner('taskId')),
   'task.create': checked(project('projectId'), task('parentId'), template('templateId')),

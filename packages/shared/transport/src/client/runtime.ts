@@ -15,6 +15,7 @@ import { compactBytesLink } from './compactBytesLink'
 import { type ConnectionStateSource, connectDeadlineLink } from './connectDeadlineLink'
 import { createHubAuthHold, type HubAuthHold } from './hubAuthHold'
 import {
+  hubHasFeature,
   hubReadsCompactBytes,
   knownApiIncompatibility,
   knownToLackFeature,
@@ -31,6 +32,7 @@ import { createAwakeTimeouts } from '@slayzone/platform/suspend-clock'
 import { HUB_SOCKET_CLOSE } from './socketCloseCodes'
 import { createSocketLiveness } from './socketLiveness'
 import { getHubSocketProbe, socketIdOf } from './socketStatus'
+import { settingsGetManyLink } from './settingsGetManyLink'
 import { shareSubscriptionsLink } from './shareSubscriptionsLink'
 
 /**
@@ -238,6 +240,13 @@ export function createTrpcWsClient(opts: CreateTrpcClientOpts) {
       // Nothing but `hub.describe` to a hub known to be API-incompatible, and a missing
       // procedure on an older hub reads "update the hub" (hubCompatLink.ts).
       hubCompatLink({ incompatibility: () => (self ? knownApiIncompatibility(self) : null) }),
+      // The `settings.get` reads of one tick as one `settings.getMany`, on a hub that
+      // serves it (settingsGetManyLink.ts). After the caller's links: a device key
+      // answered on this device never reaches it.
+      settingsGetManyLink({
+        hubHasGetMany: () =>
+          self ? hubHasFeature(self, 'settings-get-many') : Promise.resolve(false)
+      }),
       // Bytes in an input go as base64 to a hub that reads it (see compactBytesLink).
       // Before the deadline link: its `hub.describe` question is itself guarded.
       compactBytesLink({

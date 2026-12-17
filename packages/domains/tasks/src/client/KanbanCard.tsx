@@ -7,7 +7,7 @@ import type { Tag } from '@slayzone/tags/shared'
 import { TagSelector } from '@slayzone/tags/client'
 import type { ColumnConfig } from '@slayzone/projects-contracts'
 import { isCompletedStatus, isTerminalStatus } from '@slayzone/projects-contracts'
-import { SnoozeMark, TaskProgressPopover } from '@slayzone/task/client'
+import { SnoozeMark, TaskProgressPopover, useTaskHoverPrefetch } from '@slayzone/task/client'
 import {
   Card,
   CardContent,
@@ -69,6 +69,7 @@ export function KanbanCard({
   onTaskTagsChange
 }: KanbanCardProps): React.JSX.Element {
   const needsAttention = useTaskNeedsAttention(task.id)
+  const hover = useTaskHoverPrefetch(task.id)
   // A view's Tasks panel adds Project, Asks, Latest note, Progress, Orchestrator.
   const extrasCtx = useCardExtras()
   const extras = cardExtrasOf(extrasCtx, task)
@@ -128,6 +129,8 @@ export function KanbanCard({
         )}
         data-task-id={task.id}
         onClick={(e) => onClick?.(e)}
+        onPointerEnter={hover.onPointerEnter}
+        onPointerLeave={hover.onPointerLeave}
       >
         <CardContent
           className={cn(
