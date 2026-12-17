@@ -198,7 +198,7 @@ packageExtensionsChecksum: sha256-yucxjBCEEEleMRdCSterOmma5oliL1xHpkU1vW5QBT0=
 
 patchedDependencies:
   '@radix-ui/react-menu@2.2.1': 0d843dd4e468b20e6ce826e5090298cc344be58699a21084871c34d9fadf728a
-  '@trpc/client@11.29.0': 902adec0187f96ccb67f588a0a1db7ea973a6f57420ab94cfb713993b45d0f12
+  '@trpc/client@11.29.0': ff7ec91454cbd36aed94f0bbae81f0814a2b9839bd24c65a6af71321b274ac61
   app-builder-lib@26.18.0: fb86da384173fd3c2d15f34e7e3adca11814c3a886b214eb5f1a0c29017970d5
   electron-chrome-extensions@4.10.0: d95fdbfe902780315a1ff555ecc8f4c5fbee9a47169408fdead6932b53534b55
   node-pty@1.1.0: ebcebb34d72b871cafe3c1cd596b64453dc68fcd368e7e0e2adabac7221dcee3
@@ -636,6 +636,9 @@ importers:
       '@slayzone/transport':
         specifier: workspace:*
         version: link:../../shared/transport
+      '@slayzone/trpc-server':
+        specifier: workspace:*
+        version: link:../../shared/trpc-server
       '@slayzone/types':
         specifier: workspace:*
         version: link:../../shared/types
@@ -939,7 +942,7 @@ importers:
         version: link:../../shared/trpc-server
       '@trpc/client':
         specifier: ^11.29.0
-        version: 11.29.0(patch_hash=902adec0187f96ccb67f588a0a1db7ea973a6f57420ab94cfb713993b45d0f12)(@trpc/server@11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261202.1))(typescript@7.1.0-dev.20261202.1)
+        version: 11.29.0(patch_hash=ff7ec91454cbd36aed94f0bbae81f0814a2b9839bd24c65a6af71321b274ac61)(@trpc/server@11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261202.1))(typescript@7.1.0-dev.20261202.1)
       '@types/node':
         specifier: ^24.19.2
         version: 24.19.2
@@ -1059,7 +1062,7 @@ importers:
         version: link:../../domains/worktrees
       '@trpc/client':
         specifier: ^11.29.0
-        version: 11.29.0(patch_hash=902adec0187f96ccb67f588a0a1db7ea973a6f57420ab94cfb713993b45d0f12)(@trpc/server@11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261202.1))(typescript@7.1.0-dev.20261202.1)
+        version: 11.29.0(patch_hash=ff7ec91454cbd36aed94f0bbae81f0814a2b9839bd24c65a6af71321b274ac61)(@trpc/server@11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261202.1))(typescript@7.1.0-dev.20261202.1)
       '@trpc/server':
         specifier: ^11.29.0
         version: 11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261202.1)
@@ -1433,7 +1436,7 @@ importers:
         version: link:../../domains/worktrees
       '@trpc/client':
         specifier: ^11.29.0
-        version: 11.29.0(patch_hash=902adec0187f96ccb67f588a0a1db7ea973a6f57420ab94cfb713993b45d0f12)(@trpc/server@11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261202.1))(typescript@7.1.0-dev.20261202.1)
+        version: 11.29.0(patch_hash=ff7ec91454cbd36aed94f0bbae81f0814a2b9839bd24c65a6af71321b274ac61)(@trpc/server@11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261202.1))(typescript@7.1.0-dev.20261202.1)
       '@trpc/server':
         specifier: ^11.29.0
         version: 11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261202.1)
@@ -1485,7 +1488,7 @@ importers:
         version: link:../../shared/types
       '@trpc/client':
         specifier: ^11.29.0
-        version: 11.29.0(patch_hash=902adec0187f96ccb67f588a0a1db7ea973a6f57420ab94cfb713993b45d0f12)(@trpc/server@11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261202.1))(typescript@7.1.0-dev.20261202.1)
+        version: 11.29.0(patch_hash=ff7ec91454cbd36aed94f0bbae81f0814a2b9839bd24c65a6af71321b274ac61)(@trpc/server@11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261202.1))(typescript@7.1.0-dev.20261202.1)
       '@trpc/server':
         specifier: ^11.29.0
         version: 11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261202.1)
@@ -4332,13 +4335,13 @@ importers:
         version: 5.108.0(@types/react@19.3.0)(react@19.3.1)
       '@trpc/client':
         specifier: ^11.29.0
-        version: 11.29.0(patch_hash=902adec0187f96ccb67f588a0a1db7ea973a6f57420ab94cfb713993b45d0f12)(@trpc/server@11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261202.1))(typescript@7.1.0-dev.20261202.1)
+        version: 11.29.0(patch_hash=ff7ec91454cbd36aed94f0bbae81f0814a2b9839bd24c65a6af71321b274ac61)(@trpc/server@11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261202.1))(typescript@7.1.0-dev.20261202.1)
       '@trpc/server':
         specifier: ^11.29.0
         version: 11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261202.1)
       '@trpc/tanstack-react-query':
         specifier: ^11.29.0
-        version: 11.29.0(@tanstack/react-query@5.108.0(@types/react@19.3.0)(react@19.3.1))(@trpc/client@11.29.0(patch_hash=902adec0187f96ccb67f588a0a1db7ea973a6f57420ab94cfb713993b45d0f12)(@trpc/server@11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261202.1))(typescript@7.1.0-dev.20261202.1))(@trpc/server@11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261202.1))(react@19.3.1)(typescript@7.1.0-dev.20261202.1)
+        version: 11.29.0(@tanstack/react-query@5.108.0(@types/react@19.3.0)(react@19.3.1))(@trpc/client@11.29.0(patch_hash=ff7ec91454cbd36aed94f0bbae81f0814a2b9839bd24c65a6af71321b274ac61)(@trpc/server@11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261202.1))(typescript@7.1.0-dev.20261202.1))(@trpc/server@11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261202.1))(react@19.3.1)(typescript@7.1.0-dev.20261202.1)
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -20567,7 +20570,7 @@ snapshots:
       '@types/react': 19.3.0
       '@types/react-dom': 19.3.0(@types/react@19.3.0)
 
-  '@trpc/client@11.29.0(patch_hash=902adec0187f96ccb67f588a0a1db7ea973a6f57420ab94cfb713993b45d0f12)(@trpc/server@11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261202.1))(typescript@7.1.0-dev.20261202.1)':
+  '@trpc/client@11.29.0(patch_hash=ff7ec91454cbd36aed94f0bbae81f0814a2b9839bd24c65a6af71321b274ac61)(@trpc/server@11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261202.1))(typescript@7.1.0-dev.20261202.1)':
     dependencies:
       '@trpc/server': 11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261202.1)
       typescript: 7.1.0-dev.20261202.1
@@ -20579,10 +20582,10 @@ snapshots:
       '@types/express': 5.0.6
       '@types/ws': 8.18.2
 
-  '@trpc/tanstack-react-query@11.29.0(@tanstack/react-query@5.108.0(@types/react@19.3.0)(react@19.3.1))(@trpc/client@11.29.0(patch_hash=902adec0187f96ccb67f588a0a1db7ea973a6f57420ab94cfb713993b45d0f12)(@trpc/server@11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261202.1))(typescript@7.1.0-dev.20261202.1))(@trpc/server@11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261202.1))(react@19.3.1)(typescript@7.1.0-dev.20261202.1)':
+  '@trpc/tanstack-react-query@11.29.0(@tanstack/react-query@5.108.0(@types/react@19.3.0)(react@19.3.1))(@trpc/client@11.29.0(patch_hash=ff7ec91454cbd36aed94f0bbae81f0814a2b9839bd24c65a6af71321b274ac61)(@trpc/server@11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261202.1))(typescript@7.1.0-dev.20261202.1))(@trpc/server@11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261202.1))(react@19.3.1)(typescript@7.1.0-dev.20261202.1)':
     dependencies:
       '@tanstack/react-query': 5.108.0(@types/react@19.3.0)(react@19.3.1)
-      '@trpc/client': 11.29.0(patch_hash=902adec0187f96ccb67f588a0a1db7ea973a6f57420ab94cfb713993b45d0f12)(@trpc/server@11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261202.1))(typescript@7.1.0-dev.20261202.1)
+      '@trpc/client': 11.29.0(patch_hash=ff7ec91454cbd36aed94f0bbae81f0814a2b9839bd24c65a6af71321b274ac61)(@trpc/server@11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261202.1))(typescript@7.1.0-dev.20261202.1)
       '@trpc/server': 11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261202.1)
       react: 19.3.1
       typescript: 7.1.0-dev.20261202.1

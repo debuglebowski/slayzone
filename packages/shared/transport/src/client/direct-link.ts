@@ -27,7 +27,7 @@
  */
 import { createTRPCClient, createWSClient, wsLink, type TRPCClient } from '@trpc/client'
 import { hubUrlFromAddr } from '@slayzone/platform/hub-addr'
-import { wireSuperjson } from '@slayzone/trpc-server/wire'
+import { wireClientTransformer } from '@slayzone/trpc-server/wire'
 import type { DirectIssueTarget, DirectRouter } from '../direct/router'
 import {
   type DirectRtcConnectAnswer,
@@ -250,7 +250,7 @@ export function openDirectConnection(opts: {
   })
   return {
     client: createTRPCClient<DirectRouter>({
-      links: [wsLink({ client: wsClient, transformer: wireSuperjson })]
+      links: [wsLink({ client: wsClient, transformer: wireClientTransformer })]
     }),
     onClose: (cb) => {
       if (closed) cb()

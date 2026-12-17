@@ -13,6 +13,8 @@ import {
   HubScope,
   electronBootstrap,
   setHubConnectProbe,
+  setHubSocketProbe,
+  setHostWakeBridge,
   setHubConnectAbortListener,
   subscribeHubSocketCloses,
   getHubConnectTraces,
@@ -102,6 +104,12 @@ function withWindowId(serverUrl: string, windowId: number | null | undefined): s
 // federated hub was delaying the default hub's handshake on reload by ~2.4s.
 // Main-side probes don't touch that counter. See transport connectPacing.ts.
 setHubConnectProbe(async (url) => (await electronBootstrap.probeServerHealth(url)).ok)
+// A call slow on a hub socket: main asks that hub whether it got this socket's PING
+// (transport socketLiveness.ts), so a socket still busy with a big frame is kept.
+setHubSocketProbe((request) => electronBootstrap.probeSocketStatus(request))
+// The host's own wake events decide when hub sockets are checked after a sleep; a
+// throttled hidden window's late timers then never pass for one (hostResume.ts).
+setHostWakeBridge(electronBootstrap.hostWakeBridge())
 // A hub socket stuck in its handshake and given up (transport connectHandshake.ts) is
 // recorded: "the hub was up but the app could not reach it" leaves this trail.
 setHubConnectAbortListener(({ url, reason, waitedMs }) =>

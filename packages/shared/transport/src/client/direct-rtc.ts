@@ -20,7 +20,7 @@
  * @module transport/client/direct-rtc
  */
 import { createTRPCClient, createWSClient, wsLink } from '@trpc/client'
-import { wireSuperjson } from '@slayzone/trpc-server/wire'
+import { wireClientTransformer } from '@slayzone/trpc-server/wire'
 import type { DirectRouter } from '../direct/router'
 import {
   channelWebSocket,
@@ -160,7 +160,7 @@ function channelConnection(
   })
   return {
     client: createTRPCClient<DirectRouter>({
-      links: [wsLink({ client: wsClient, transformer: wireSuperjson })]
+      links: [wsLink({ client: wsClient, transformer: wireClientTransformer })]
     }),
     onClose: (cb) => {
       if (closed) cb()

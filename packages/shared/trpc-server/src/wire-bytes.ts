@@ -138,6 +138,23 @@ wireSuperjson.registerCustom<CompactBytes, string>(
   COMPACT_BYTES_TRANSFORMER
 )
 
+/**
+ * The transformer a client puts on its links. Input as `wireSuperjson`. Output
+ * revived IN PLACE: the frame was just parsed for this one call and nothing else
+ * holds it, so superjson's default deep copy of every response (all of it, also
+ * when there is nothing to revive) is pure garbage on a hot socket.
+ */
+export const wireClientTransformer = {
+  input: wireSuperjson,
+  output: {
+    serialize: (value: unknown) => wireSuperjson.serialize(value),
+    deserialize: (payload: unknown) =>
+      wireSuperjson.deserialize(payload as Parameters<SuperJSON['deserialize']>[0], {
+        inPlace: true
+      })
+  }
+}
+
 const isBytes = (v: unknown): v is Uint8Array =>
   v instanceof Uint8Array && Object.getPrototypeOf(v) === Uint8Array.prototype
 

@@ -49,6 +49,7 @@
  */
 
 import type { ConnectTrace } from './connectTrace'
+import { HUB_SOCKET_CLOSE } from './socketCloseCodes'
 
 /** Resolves true when a socket to `wsUrl` is worth attempting now. */
 export type HubConnectProbe = (wsUrl: string) => Promise<boolean>
@@ -73,6 +74,34 @@ export function exponentialBackoff(attemptIndex: number): number {
   return attemptIndex === 0 ? 0 : Math.min(1000 * 2 ** attemptIndex, 30_000)
 }
 
+/**
+ * The wait before the loop's attempt at `step`: full jitter, rand(0, the default
+ * backoff). Many windows (and many apps against one hub) dropped by the same hub
+ * restart then spread their reconnects instead of arriving in waves. Step 0 stays
+ * 0: one blip after a stable socket recovers at once.
+ */
+export function jitteredBackoff(step: number, random: () => number): number {
+  return Math.floor(random() * exponentialBackoff(step))
+}
+
+/**
+ * A socket that opened but closed before this counts as a failed attempt, so a hub
+ * that accepts sockets and drops them again is retried on a growing backoff instead
+ * of at 0ms each time. The count clears once a socket stays up this long.
+ */
+export const STABLE_SOCKET_MS = 30_000
+
+/**
+ * Closes that say nothing about the hub: the app moved to a new socket or was done
+ * (replaced, disposed), or a sleep killed the socket (wake check — the reconnect
+ * right after a wake must stay immediate).
+ */
+const CLOSES_NOT_THE_HUBS_FAULT: ReadonlySet<number> = new Set([
+  HUB_SOCKET_CLOSE.replaced.code,
+  HUB_SOCKET_CLOSE.disposed.code,
+  HUB_SOCKET_CLOSE.wake.code
+])
+
 /** An out-of-schedule attempt the probe declined — no socket was created. */
 export class HubConnectDeferredError extends Error {
   constructor(url: string) {
@@ -93,8 +122,12 @@ export interface ConnectPacer {
   /** Pass as createWSClient `retryDelayMs`. */
   retryDelayMs: (attemptIndex: number) => number
   onOpen: () => void
-  /** Wire to both onClose and onError. */
-  onCloseOrError: () => void
+  /**
+   * Wire to both onClose (with the close code) and onError. A socket that opened
+   * and closed within `STABLE_SOCKET_MS` counts as a failure, unless the close says
+   * nothing about the hub (`CLOSES_NOT_THE_HUBS_FAULT`).
+   */
+  onCloseOrError: (code?: number) => void
   /**
    * The probe just said the hub is up while a socket sat in its handshake, and that
    * socket was given up (connectHandshake.ts). The retry should not wait: the loop's
@@ -111,7 +144,8 @@ export interface ConnectPacer {
    * restarts its schedule from the first step: its count measured an outage the
    * sleep may well have ended (a closed lid's dark wakes have no DNS), and a loop at
    * the 30s cap would otherwise sit out up to 30s after the network returned. The
-   * runtime also wakes the loop's current wait. Nothing changes while connected.
+   * runtime also wakes the loop's current wait. Nothing else changes while
+   * connected; the count of short-lived sockets clears either way.
    */
   noteHostResumed: () => void
 }
@@ -123,9 +157,12 @@ export function createConnectPacer(
     probe?: () => HubConnectProbe | null
     /** Where each attempt's decision is recorded (connectTrace.ts). */
     trace?: ConnectTrace
+    /** [0, 1) for the backoff's jitter. */
+    random?: () => number
   } = {}
 ): ConnectPacer {
   const now = deps.now ?? Date.now
+  const random = deps.random ?? (() => Math.random())
   const trace = deps.trace
   const getProbe = deps.probe ?? (() => installedProbe)
   /** The last attempt ended without the socket ever opening. */
@@ -142,6 +179,10 @@ export function createConnectPacer(
   let scheduleBase = 0
   /** `noteHostResumed`: the loop's next delay restarts the schedule. */
   let restartSchedule = false
+  /** When the current socket opened; null once its close was judged. */
+  let openedAt: number | null = null
+  /** Sockets in a row that opened and closed again before `STABLE_SOCKET_MS`. */
+  let shortLived = 0
 
   return {
     retryDelayMs: (attemptIndex) => {
@@ -151,8 +192,8 @@ export function createConnectPacer(
         // follows the attempt made at the wake: it is the schedule's first wait.
         if (attemptIndex > 0) scheduleBase = attemptIndex - 1
       }
-      const step = Math.max(0, attemptIndex - scheduleBase)
-      const delay = retryNow ? 0 : exponentialBackoff(step)
+      const step = Math.max(0, attemptIndex - scheduleBase) + shortLived
+      const delay = retryNow ? 0 : jitteredBackoff(step, random)
       retryNow = false
       nextScheduledAt = now() + delay
       return delay
@@ -188,12 +229,18 @@ export function createConnectPacer(
     },
     onOpen: () => {
       opened = true
+      openedAt = now()
       failing = false
       scheduleBase = 0
       restartSchedule = false
     },
-    onCloseOrError: () => {
+    onCloseOrError: (code) => {
       if (!opened) failing = true
+      if (openedAt === null) return
+      const lived = now() - openedAt
+      openedAt = null
+      if (lived >= STABLE_SOCKET_MS) shortLived = 0
+      else if (code === undefined || !CLOSES_NOT_THE_HUBS_FAULT.has(code)) shortLived++
     },
     noteHubAnswered: () => {
       retryNow = true
@@ -203,6 +250,7 @@ export function createConnectPacer(
       retryNow = true
     },
     noteHostResumed: () => {
+      shortLived = 0
       if (opened) return
       restartSchedule = true
     }

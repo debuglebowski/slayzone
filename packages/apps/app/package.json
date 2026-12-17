@@ -102,6 +102,7 @@
     "@slayzone/test-utils": "workspace:*",
     "@slayzone/theme-css": "workspace:*",
     "@slayzone/transport": "workspace:*",
+    "@slayzone/trpc-server": "workspace:*",
     "@slayzone/types": "workspace:*",
     "@slayzone/ui": "workspace:*",
     "@slayzone/usage-analytics": "workspace:*",

@@ -13,7 +13,8 @@ import {
   getAuthEvents,
   setHubDescribeDeps,
   setMcpConnectionsDeps,
-  setAuthGate
+  setAuthGate,
+  restPrincipalOf
 } from '@slayzone/api'
 import {
   beginTerminalShutdown,
@@ -126,6 +127,7 @@ import type { ServerHandle, StartServerConfig } from './index.js'
 import { withSecurityHeaders } from './security-headers.js'
 import { createWarmWindowSockets } from './warm-window-sockets.js'
 import { createTrpcSocketHeartbeat } from './trpc-socket-heartbeat.js'
+import { createTrpcSocketStatus } from './trpc-socket-status.js'
 import { createHubFloodGuard, refuseUpgrade } from './flood-limits.js'
 import { createHubCliRelay, relayOwnerAccount } from './cli-relay'
 
@@ -616,6 +618,12 @@ export async function startServer(cfg: StartServerConfig = {}): Promise<ServerHa
   // THIS process (it drives arbitrary JS eval in a real browser view, so it is the
   // last thing that should be reachable unauthenticated) rather than being piped
   // onward to an unauthenticated loopback listener on the desktop.
+  // What the hub says of one /trpc socket, for an app judging a silent one
+  // (trpc-socket-status.ts). Behind the bearer gate below; on a login hub only for the
+  // asking account's sockets.
+  const trpcSocketStatus = createTrpcSocketStatus<WebSocket>({
+    ownerOf: (socket) => composition.trpcConnections.userOf(socket)
+  })
   const dispatchRequest = (req: IncomingMessage, res: ServerResponse): void => {
     // One path, one route: a `.`/`..` segment would read as one route to the hub's own
     // checks and as another to better-auth (rest-auth.ts hasDotSegment).
@@ -720,6 +728,13 @@ export async function startServer(cfg: StartServerConfig = {}): Promise<ServerHa
     // Outside `/api`, so the gate let it through like the web shell: the page checks its
     // own session (a fresh Entra one, from the cookie) and the forms' Origin.
     if (devicePage?.(req, res)) return
+    if (
+      trpcSocketStatus.handle(req, res, {
+        authRequired: hubAuthRequired,
+        userId: restPrincipalOf(req)?.userId ?? null
+      })
+    )
+      return
     if (handleWebAssets(WEB_ROOT, req, res)) return
     mcpRest.app(req, res)
   }
@@ -916,6 +931,7 @@ export async function startServer(cfg: StartServerConfig = {}): Promise<ServerHa
   wss.on('connection', (socket: WebSocket, req: IncomingMessage) => {
     trpcSocketPeers.set(socket, { ip: clientAddress(req) })
     trpcHeartbeat.track(socket)
+    trpcSocketStatus.track(socket, req.url)
   })
 
   // PORT RESOLUTION. An explicit port (cfg / SLAYZONE_HUB_LISTEN_ADDRESS) binds verbatim

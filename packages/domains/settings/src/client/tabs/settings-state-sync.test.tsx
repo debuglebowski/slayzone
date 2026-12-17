@@ -63,6 +63,9 @@ vi.mock('@slayzone/transport/client', () => ({
   // Diagnostics → Hub connections: no hub socket closed in this test.
   hubSocketCloses: () => [],
   subscribeHubSocketCloses: () => () => undefined,
+  // Diagnostics → Hub calls: no hub called in this test.
+  hubCallStats: () => [],
+  resetHubCallStats: () => undefined,
   useHubRegistryStore: (select: (s: { hubs: [] }) => unknown) => select({ hubs: [] }),
   useTRPC: () => trpc,
   useTRPCClient: () => ({}),

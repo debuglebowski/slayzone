@@ -1,8 +1,213 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+index e2a6197506aebbcd5b7f42c269f70233e27f22f4..dfcad0a74b826feed6d6a8fa9af9c73c2055bc6b 100644
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -951,4 +951,5 @@ exports.splitLink = require_splitLink.splitLink;
+ exports.unstable_httpBatchStreamLink = unstable_httpBatchStreamLink;
+ exports.unstable_httpSubscriptionLink = unstable_httpSubscriptionLink;
+ exports.unstable_localLink = unstable_localLink;
++exports.sendPing = require_wsLink.sendPing;
+ exports.wsLink = require_wsLink.wsLink;
+diff --git a/dist/index.d.cts b/dist/index.d.cts
+index 6f45f870510c8af47c73ba88253be42365cecc47..b6d9912da566950c956e3f5727fbe660d928bce5 100644
+--- a/dist/index.d.cts
++++ b/dist/index.d.cts
+@@ -4,7 +4,7 @@ import { n as HTTPBatchLinkOptions, t as httpBatchLink } from "./httpBatchLink-D
+ import { HTTPLinkOptions, httpLink } from "./links/httpLink.cjs";
+ import { LoggerLinkOptions, loggerLink } from "./links/loggerLink.cjs";
+ import { splitLink } from "./links/splitLink.cjs";
+-import { a as WebSocketClientOptions, c as jsonEncoder, i as createWSClient, n as wsLink, o as UrlOptionsWithConnectionParams, r as TRPCWebSocketClient, s as Encoder, t as WebSocketLinkOptions } from "./wsLink-CBFXDQnx.cjs";
++import { d as sendPing, l as CloseLabel, a as WebSocketClientOptions, c as jsonEncoder, i as createWSClient, n as wsLink, o as UrlOptionsWithConnectionParams, r as TRPCWebSocketClient, s as Encoder, t as WebSocketLinkOptions } from "./wsLink-CBFXDQnx.cjs";
+ import { TransformerOptions } from "./unstable-internals.cjs";
+ import { t as HTTPLinkBaseOptions } from "./httpUtils-CxgZ3W-1.cjs";
+ import { AnyClientTypes, AnyProcedure, AnyRouter, ErrorHandlerOptions, EventSourceLike, InferrableClientTypes, ProcedureType, RouterRecord, TypeError, inferAsyncIterableYield, inferClientTypes, inferProcedureErrorShape, inferProcedureInput, inferRouterContext, inferTransformedProcedureOutput } from "@trpc/server/unstable-core-do-not-import";
+@@ -375,5 +375,5 @@ export declare const unstable_localLink: typeof localLink;
+  * future major release.
+  */
+ export declare const experimental_localLink: typeof localLink;
+-export { type CreateTRPCClientOptions, type Encoder, HTTPBatchLinkOptions, HTTPHeaders, HTTPLinkOptions, LoggerLinkOptions, Operation, OperationContext, OperationLink, OperationResultEnvelope, OperationResultObservable, OperationResultObserver, type SafeResult, TRPCClientError, TRPCClientErrorBase, TRPCClientErrorLike, TRPCClientRuntime, TRPCFetch, TRPCLink, type TRPCProcedureOptions, type TRPCTaggedPromise as TRPCPromise, type TRPCRequestOptions, type TRPCWebSocketClient, type WebSocketClientOptions, WebSocketLinkOptions, createTRPCClient as createTRPCProxyClient, createWSClient, httpBatchLink, httpLink, type inferRouterClient as inferRouterProxyClient, isFormData, isNonJsonSerializable, isOctetType, isTRPCClientError, jsonEncoder, loggerLink, splitLink, wsLink };
++export { type CloseLabel, sendPing, type CreateTRPCClientOptions, type Encoder, HTTPBatchLinkOptions, HTTPHeaders, HTTPLinkOptions, LoggerLinkOptions, Operation, OperationContext, OperationLink, OperationResultEnvelope, OperationResultObservable, OperationResultObserver, type SafeResult, TRPCClientError, TRPCClientErrorBase, TRPCClientErrorLike, TRPCClientRuntime, TRPCFetch, TRPCLink, type TRPCProcedureOptions, type TRPCTaggedPromise as TRPCPromise, type TRPCRequestOptions, type TRPCWebSocketClient, type WebSocketClientOptions, WebSocketLinkOptions, createTRPCClient as createTRPCProxyClient, createWSClient, httpBatchLink, httpLink, type inferRouterClient as inferRouterProxyClient, isFormData, isNonJsonSerializable, isOctetType, isTRPCClientError, jsonEncoder, loggerLink, splitLink, wsLink };
+ //# sourceMappingURL=index.d.cts.map
+\ No newline at end of file
+diff --git a/dist/index.d.mts b/dist/index.d.mts
+index cfda126ad25454413f879334da6774e4eb9e9ac9..7f570a77fd15e85b75b5da32eb3aa25638f379a9 100644
+--- a/dist/index.d.mts
++++ b/dist/index.d.mts
+@@ -4,7 +4,7 @@ import { n as HTTPBatchLinkOptions, t as httpBatchLink } from "./httpBatchLink-D
+ import { n as httpLink, t as HTTPLinkOptions } from "./httpLink-BjZdBzr6.mjs";
+ import { n as loggerLink, t as LoggerLinkOptions } from "./loggerLink-CBPx95zm.mjs";
+ import { t as splitLink } from "./splitLink-BtPz7lCB.mjs";
+-import { a as WebSocketClientOptions, c as jsonEncoder, i as createWSClient, n as wsLink, o as UrlOptionsWithConnectionParams, r as TRPCWebSocketClient, s as Encoder, t as WebSocketLinkOptions } from "./wsLink-DXfg9MiM.mjs";
++import { d as sendPing, l as CloseLabel, a as WebSocketClientOptions, c as jsonEncoder, i as createWSClient, n as wsLink, o as UrlOptionsWithConnectionParams, r as TRPCWebSocketClient, s as Encoder, t as WebSocketLinkOptions } from "./wsLink-DXfg9MiM.mjs";
+ import { n as TransformerOptions } from "./unstable-internals-CnrO49lh.mjs";
+ import { t as HTTPLinkBaseOptions } from "./httpUtils-gZ7bAQ6T.mjs";
+ import { Unsubscribable } from "@trpc/server/observable";
+@@ -385,5 +385,5 @@ export declare const unstable_localLink: typeof localLink;
+  * future major release.
+  */
+ export declare const experimental_localLink: typeof localLink;
+-export { type CreateTRPCClientOptions, type Encoder, HTTPBatchLinkOptions, HTTPHeaders, HTTPLinkOptions, LoggerLinkOptions, Operation, OperationContext, OperationLink, OperationResultEnvelope, OperationResultObservable, OperationResultObserver, type SafeResult, TRPCClientError, TRPCClientErrorBase, TRPCClientErrorLike, TRPCClientRuntime, TRPCFetch, TRPCLink, type TRPCProcedureOptions, type TRPCTaggedPromise as TRPCPromise, type TRPCRequestOptions, type TRPCWebSocketClient, type WebSocketClientOptions, WebSocketLinkOptions, createTRPCClient as createTRPCProxyClient, createWSClient, httpBatchLink, httpLink, type inferRouterClient as inferRouterProxyClient, isTRPCClientError, jsonEncoder, loggerLink, splitLink, wsLink };
++export { type CloseLabel, sendPing, type CreateTRPCClientOptions, type Encoder, HTTPBatchLinkOptions, HTTPHeaders, HTTPLinkOptions, LoggerLinkOptions, Operation, OperationContext, OperationLink, OperationResultEnvelope, OperationResultObservable, OperationResultObserver, type SafeResult, TRPCClientError, TRPCClientErrorBase, TRPCClientErrorLike, TRPCClientRuntime, TRPCFetch, TRPCLink, type TRPCProcedureOptions, type TRPCTaggedPromise as TRPCPromise, type TRPCRequestOptions, type TRPCWebSocketClient, type WebSocketClientOptions, WebSocketLinkOptions, createTRPCClient as createTRPCProxyClient, createWSClient, httpBatchLink, httpLink, type inferRouterClient as inferRouterProxyClient, isTRPCClientError, jsonEncoder, loggerLink, splitLink, wsLink };
+ //# sourceMappingURL=index.d.mts.map
+\ No newline at end of file
+diff --git a/dist/index.mjs b/dist/index.mjs
+index e270f8a9e2b3c0aef62a123cd472d7fb4500dfc4..500c2c100a8663eda0508b42d135b52d4ede181a 100644
+--- a/dist/index.mjs
++++ b/dist/index.mjs
+@@ -5,7 +5,7 @@ import { c as allAbortSignals, d as throwIfAborted, f as getFetch, l as raceAbor
+ import { n as dataLoader, t as httpBatchLink } from "./httpBatchLink-BkVNtNND.mjs";
+ import { i as isOctetType, n as isFormData, r as isNonJsonSerializable, t as httpLink } from "./httpLink-B4UwXApa.mjs";
+ import { loggerLink } from "./links/loggerLink.mjs";
+-import { i as jsonEncoder, n as createWSClient, r as resultOf, t as wsLink } from "./wsLink-BiIe_j6D.mjs";
++import { i as jsonEncoder, n as createWSClient, r as resultOf, s as sendPing, t as wsLink } from "./wsLink-BiIe_j6D.mjs";
+ import { getTransformer } from "./unstable-internals.mjs";
+ import { behaviorSubject, observable, observableToAsyncIterable, observableToPromise, share } from "@trpc/server/observable";
+ import { callProcedure, createFlatProxy, createRecursiveProxy, isAbortError, isAsyncIterable, isObject, iteratorResource, jsonlStreamConsumer, makeResource, resolvePathSeparator, retryableRpcCodes, run, sseStreamConsumer } from "@trpc/server/unstable-core-do-not-import";
+@@ -922,6 +922,6 @@ async function safe(promise) {
+ 		return [void 0, cause];
+ 	}
+ }
+-export { TRPCClientError, TRPCUntypedClient, clientCallTypeToProcedureType, createTRPCClient, createTRPCClient as createTRPCProxyClient, createTRPCClientProxy, createTRPCUntypedClient, createWSClient, experimental_localLink, getFetch, getUntypedClient, httpBatchLink, httpBatchStreamLink, httpLink, httpSubscriptionLink, isFormData, isNonJsonSerializable, isOctetType, isTRPCClientError, jsonEncoder, localLink, loggerLink, retryLink, safe, splitLink, unstable_httpBatchStreamLink, unstable_httpSubscriptionLink, unstable_localLink, wsLink };
++export { TRPCClientError, TRPCUntypedClient, clientCallTypeToProcedureType, createTRPCClient, createTRPCClient as createTRPCProxyClient, createTRPCClientProxy, createTRPCUntypedClient, createWSClient, experimental_localLink, getFetch, getUntypedClient, httpBatchLink, httpBatchStreamLink, httpLink, httpSubscriptionLink, isFormData, isNonJsonSerializable, isOctetType, isTRPCClientError, jsonEncoder, localLink, loggerLink, retryLink, safe, sendPing, splitLink, unstable_httpBatchStreamLink, unstable_httpSubscriptionLink, unstable_localLink, wsLink };
+ 
+ //# sourceMappingURL=index.mjs.map
+\ No newline at end of file
 diff --git a/dist/wsLink-BiIe_j6D.mjs b/dist/wsLink-BiIe_j6D.mjs
-index 0b717a323f3d525bbb3d702eb19c0e0a5d8fc1fb..95f67c51f0781271549cbc27e1ef6a51c1ad218a 100644
+index 0b717a323f3d525bbb3d702eb19c0e0a5d8fc1fb..241c4e72bd0c3f151594ccbb9301f0329d871ba6 100644
 --- a/dist/wsLink-BiIe_j6D.mjs
 +++ b/dist/wsLink-BiIe_j6D.mjs
-@@ -504,17 +504,25 @@ var WsClient = class {
+@@ -358,34 +358,72 @@ function sendPing(ws, onPong) {
+ * @param ws - The WebSocket instance to manage.
+ * @param options - Configuration options for ping-pong intervals and timeouts.
+ */
+-function setupPingInterval(ws, { intervalMs, pongTimeoutMs }) {
+-	let pingTimeout;
+-	let pongTimeout;
++/**
++* slayzone patch: close `ws` with `label` ({ code, reason }), or plainly without one.
++*/
++function closeLabelled(ws, label) {
++	if (label && label.code !== void 0) ws.close(label.code, label.reason);
++	else ws.close();
++}
++/**
++* slayzone patch: how much later than due a pong deadline may fire before it counts as
++* this process having stalled (a frozen renderer, a throttled hidden window) rather than
++* the peer having gone quiet. Such a deadline is given one more window.
++*/
++const LATE_DEADLINE_MS = 1e3;
++function setupPingInterval(ws, { intervalMs, pongTimeoutMs, timers, closeCode, closeReason }) {
++	// slayzone patch: ANY message clears the pong deadline — a PONG queued behind a large
++	// frame arrives after it, and the frame itself is the sign of life. The deadline runs on
++	// `timers.set` when given (awake time; a late ping is harmless, so the interval stays on
++	// `setTimeout`), is never left armed behind a newer one, is re-armed once when it fires
++	// late, and the close carries a code.
++	const plainSet = (fn, ms) => {
++		const handle = setTimeout(fn, ms);
++		return () => clearTimeout(handle);
++	};
++	const setDeadline = timers ? (fn, ms) => timers.set(fn, ms) : plainSet;
++	let cancelPing = null;
++	let cancelPong = null;
++	function clearPing() {
++		if (cancelPing) cancelPing();
++		cancelPing = null;
++	}
++	function clearPong() {
++		if (cancelPong) cancelPong();
++		cancelPong = null;
++	}
++	function armPong(rearmed) {
++		clearPong();
++		const dueAt = Date.now() + pongTimeoutMs;
++		cancelPong = setDeadline(() => {
++			cancelPong = null;
++			if (!rearmed && Date.now() - dueAt > LATE_DEADLINE_MS) {
++				armPong(true);
++				return;
++			}
++			closeLabelled(ws, {
++				code: closeCode,
++				reason: closeReason
++			});
++		}, pongTimeoutMs);
++	}
+ 	function start() {
+-		pingTimeout = setTimeout(() => {
++		clearPing();
++		cancelPing = plainSet(() => {
++			cancelPing = null;
++			if (ws.readyState !== 1) return;
+ 			sendPing(ws, null);
+-			pongTimeout = setTimeout(() => {
+-				ws.close();
+-			}, pongTimeoutMs);
++			armPong(false);
+ 		}, intervalMs);
+ 	}
+-	function reset() {
+-		clearTimeout(pingTimeout);
+-		start();
+-	}
+-	function pong() {
+-		clearTimeout(pongTimeout);
+-		reset();
+-	}
+ 	ws.addEventListener("open", start);
+-	ws.addEventListener("message", ({ data }) => {
+-		clearTimeout(pingTimeout);
++	ws.addEventListener("message", () => {
++		clearPong();
+ 		start();
+-		if (data === "PONG") pong();
+ 	});
+ 	ws.addEventListener("close", () => {
+-		clearTimeout(pingTimeout);
+-		clearTimeout(pongTimeout);
++		clearPing();
++		clearPong();
+ 	});
+ }
+ /**
+@@ -402,6 +440,9 @@ var WsConnection = class WsConnection {
+ 		_defineProperty(this, "encoder", void 0);
+ 		_defineProperty(this, "wsObservable", behaviorSubject(null));
+ 		_defineProperty(this, "openPromise", null);
++		// slayzone patch: a socket was constructed (the url resolved). An attempt whose url
++		// was refused (the app's reachability probe said down) made none.
++		_defineProperty(this, "socketCreated", false);
+ 		this.WebSocketPonyfill = (_opts$WebSocketPonyfi = opts.WebSocketPonyfill) !== null && _opts$WebSocketPonyfi !== void 0 ? _opts$WebSocketPonyfi : WebSocket;
+ 		if (!this.WebSocketPonyfill) throw new Error("No WebSocket implementation found - you probably don't want to use this on the server, but if you do you need to pass a `WebSocket`-ponyfill");
+ 		this.urlOptions = opts.urlOptions;
+@@ -429,7 +470,10 @@ var WsConnection = class WsConnection {
+ 	async open() {
+ 		if (this.openPromise) return this.openPromise;
+ 		this.id = ++WsConnection.connectCount;
+-		const wsPromise = prepareUrl(this.urlOptions).then((url) => new this.WebSocketPonyfill(url));
++		const wsPromise = prepareUrl(this.urlOptions).then((url) => {
++			this.socketCreated = true;
++			return new this.WebSocketPonyfill(url);
++		});
+ 		this.openPromise = wsPromise.then(async (ws) => {
+ 			this.ws = ws;
+ 			ws.binaryType = "arraybuffer";
+@@ -453,12 +497,12 @@ var WsConnection = class WsConnection {
+ 	* Closes the WebSocket connection gracefully.
+ 	* Waits for any ongoing open operation to complete before closing.
+ 	*/
+-	async close() {
++	async close(label) {
+ 		try {
+ 			await this.openPromise;
+ 		} finally {
+-			var _this$ws;
+-			(_this$ws = this.ws) === null || _this$ws === void 0 || _this$ws.close();
++			// slayzone patch: labelled with why (see `closeCodes`).
++			if (this.ws) closeLabelled(this.ws, label);
+ 		}
+ 	}
+ };
+@@ -504,18 +548,33 @@ var WsClient = class {
  		_defineProperty(this, "lazyMode", void 0);
  		_defineProperty(this, "encoder", void 0);
  		_defineProperty(this, "reconnecting", null);
@@ -17,6 +222,12 @@ index 0b717a323f3d525bbb3d702eb19c0e0a5d8fc1fb..95f67c51f0781271549cbc27e1ef6a51
  		_defineProperty(this, "connectionRejected", false);
 +		// slayzone patch: the socket `onActive` last announced.
 +		_defineProperty(this, "announcedWs", null);
++		// slayzone patch: `{ code, reason }` per close this client makes (see `closeCodes`).
++		_defineProperty(this, "closeCodes", void 0);
++		// slayzone patch: why the next hand-off replaces the active socket (`reconnectNow`).
++		_defineProperty(this, "replaceReason", null);
++		// slayzone patch: why each replaced socket was replaced, for its close.
++		_defineProperty(this, "replacedReasons", /* @__PURE__ */ new WeakMap());
  		_defineProperty(this, "started", /* @__PURE__ */ new WeakSet());
  		this.encoder = (_opts$experimental_en = opts.experimental_encoder) !== null && _opts$experimental_en !== void 0 ? _opts$experimental_en : jsonEncoder;
  		this.callbacks = {
@@ -27,9 +238,11 @@ index 0b717a323f3d525bbb3d702eb19c0e0a5d8fc1fb..95f67c51f0781271549cbc27e1ef6a51
 +			// slayzone patch: see `announceActive()`.
 +			onActive: opts.onActive
  		};
++		this.closeCodes = opts.closeCodes ?? {};
  		const lazyOptions = _objectSpread2(_objectSpread2({}, lazyDefaults), opts.lazy);
  		this.inactivityTimeout = new ResettableTimeout(() => {
-@@ -554,7 +562,13 @@ var WsClient = class {
+ 			if (this.requestManager.hasOutgoingRequests() || this.requestManager.hasPendingRequests()) {
+@@ -554,7 +613,13 @@ var WsClient = class {
  	*/
  	async open() {
  		this.allowReconnect = true;
@@ -44,7 +257,7 @@ index 0b717a323f3d525bbb3d702eb19c0e0a5d8fc1fb..95f67c51f0781271549cbc27e1ef6a51
  		this.connectionAttemptIndex = 0;
  		if (this.connectionState.get().state === "idle") callUserCallback(() => this.connectionState.next({
  			type: "state",
-@@ -563,6 +577,7 @@ var WsClient = class {
+@@ -563,12 +628,13 @@ var WsClient = class {
  		}));
  		try {
  			await this.activeConnection.open();
@@ -52,32 +265,63 @@ index 0b717a323f3d525bbb3d702eb19c0e0a5d8fc1fb..95f67c51f0781271549cbc27e1ef6a51
  		} catch (error) {
  			this.reconnect(new TRPCWebSocketClosedError({
  				message: "Initialization error",
-@@ -673,9 +688,10 @@ var WsClient = class {
+ 				cause: error
+ 			}));
+-			await this.activeConnection.close().catch(() => null);
++			await this.activeConnection.close(this.closeCodes.openFailed).catch(() => null);
+ 			return this.reconnecting;
+ 		}
+ 	}
+@@ -587,8 +653,8 @@ var WsClient = class {
+ 		else if (request.state === "outgoing") callUserCallback(() => request.callbacks.error(TRPCClientError.from(new TRPCWebSocketClosedError({ message: "Closed before connection was established" }))));
+ 		else requestsToAwait.push(request.end);
+ 		await Promise.all(requestsToAwait).catch(() => null);
+-		(_this$nextConnection = this.nextConnection) === null || _this$nextConnection === void 0 || (_this$nextConnection = _this$nextConnection.ws) === null || _this$nextConnection === void 0 || _this$nextConnection.close();
+-		await this.activeConnection.close().catch(() => null);
++		(_this$nextConnection = this.nextConnection) === null || _this$nextConnection === void 0 || (_this$nextConnection = _this$nextConnection.ws) === null || _this$nextConnection === void 0 || closeLabelled(_this$nextConnection, this.closeCodes.disposed);
++		await this.activeConnection.close(this.closeCodes.disposed).catch(() => null);
+ 		callUserCallback(() => this.connectionState.next({
+ 			type: "state",
+ 			state: "idle",
+@@ -673,9 +739,12 @@ var WsClient = class {
  			}));
  		}
  		if (this.reconnecting) return;
 -		const tryReconnect = async (attemptIndex) => {
-+		const tryReconnect = async (attemptIndex, dueAt = Date.now() + this.reconnectRetryDelay(attemptIndex)) => {
-+			// slayzone patch: the backoff sleep is wakeable (see `waitForReconnect`).
-+			const woken = await this.waitForReconnect(dueAt);
++		const tryReconnect = async (attemptIndex, dueAt = Date.now() + this.reconnectRetryDelay(attemptIndex), operationUsed = false) => {
++			// slayzone patch: the backoff sleep is wakeable (see `waitForReconnect`); an
++			// operation may wake it once per step (`operationUsed`).
++			const woken = await this.waitForReconnect(dueAt, operationUsed);
++			let socketCreated = false;
  			try {
 -				await sleep(this.reconnectRetryDelay(attemptIndex));
  				if (this.allowReconnect) {
  					const next = this.createConnection();
  					this.nextConnection = next;
-@@ -695,9 +711,11 @@ var WsClient = class {
+@@ -683,7 +752,8 @@ var WsClient = class {
+ 						await next.open();
+ 						if (!next.isOpen()) throw new Error("WebSocket closed before it was ready");
+ 					} catch (error) {
+-						await next.close().catch(() => null);
++						socketCreated = next.socketCreated;
++						await next.close(this.closeCodes.openFailed).catch(() => null);
+ 						throw error;
+ 					} finally {
+ 						this.nextConnection = null;
+@@ -695,9 +765,11 @@ var WsClient = class {
  						this.connectionAttemptIndex = attemptIndex;
  						this.replacementError = null;
  						this.handOff(previous.ws);
+-					} else await next.close();
 +						this.announceActive();
- 					} else await next.close();
++					} else await next.close(this.closeCodes.disposed);
  				}
  				this.reconnecting = null;
 +				this.reconnectUrgent = false;
  			} catch (error) {
  				const closedError = new TRPCWebSocketClosedError({
  					message: "Initialization error",
-@@ -709,7 +727,11 @@ var WsClient = class {
+@@ -709,7 +781,13 @@ var WsClient = class {
  					state: "connecting",
  					error: TRPCClientError.from(closedError)
  				}));
@@ -85,12 +329,14 @@ index 0b717a323f3d525bbb3d702eb19c0e0a5d8fc1fb..95f67c51f0781271549cbc27e1ef6a51
 +				// slayzone patch: a failed attempt an operation woke early was an extra one.
 +				// It keeps the loop's schedule, so the attempt still due at `dueAt` is made
 +				// (and, with its delay unchanged, the pacer still knows when).
-+				if (woken === "operation" && this.allowReconnect && Date.now() < dueAt) await tryReconnect(attemptIndex, dueAt);
++				// The step's one operation wake is spent once it made a socket: more queued calls
++				// wait for the step's own attempt. One refused before any socket spent nothing.
++				if (woken === "operation" && this.allowReconnect && Date.now() < dueAt) await tryReconnect(attemptIndex, dueAt, operationUsed || socketCreated);
 +				else await tryReconnect(attemptIndex + 1);
  			}
  		};
  		this.reconnecting = tryReconnect(this.connectionRejected ? this.connectionAttemptIndex + 1 : 0);
-@@ -721,6 +743,63 @@ var WsClient = class {
+@@ -721,7 +799,70 @@ var WsClient = class {
  	* until the new socket confirms it with `started`; see `confirmMove()`.
  	* Closes the previous socket once nothing is left on it.
  	*/
@@ -111,7 +357,8 @@ index 0b717a323f3d525bbb3d702eb19c0e0a5d8fc1fb..95f67c51f0781271549cbc27e1ef6a51
 +	* (`connectionParams` included, read afresh), then every request moves to it.
 +	* For a changed credential: `connectionParams` is sent once per socket.
 +	*/
-+	reconnectNow() {
++	reconnectNow(reason) {
++		this.replaceReason = reason ?? null;
 +		this.reconnect(null);
 +		this.wakeReconnect();
 +	}
@@ -136,25 +383,46 @@ index 0b717a323f3d525bbb3d702eb19c0e0a5d8fc1fb..95f67c51f0781271549cbc27e1ef6a51
 +	* out, "urgent" when `wakeReconnect()` ended it, and "operation" when an operation
 +	* that needs the socket did (see `open()`).
 +	*/
-+	waitForReconnect(dueAt) {
++	waitForReconnect(dueAt, operationUsed = false) {
 +		if (this.reconnectUrgent) {
 +			this.reconnectUrgent = false;
 +			return Promise.resolve("urgent");
 +		}
 +		return new Promise((resolve) => {
-+			const done = (reason) => {
++			const wake = (reason) => {
++				// slayzone patch: one call-triggered attempt per backoff step.
++				if (reason === "operation" && operationUsed) return;
 +				clearTimeout(timer);
-+				if (this.reconnectWake === done) this.reconnectWake = null;
++				if (this.reconnectWake === wake) this.reconnectWake = null;
 +				resolve(reason);
 +			};
-+			const timer = setTimeout(() => done("timer"), Math.max(0, dueAt - Date.now()));
-+			this.reconnectWake = done;
++			const timer = setTimeout(() => wake("timer"), Math.max(0, dueAt - Date.now()));
++			this.reconnectWake = wake;
 +		});
 +	}
  	handOff(previous) {
++		// slayzone patch: the reason its close will carry (`closeIfDrained`).
++		if (previous) this.replacedReasons.set(previous, this.replaceReason);
++		this.replaceReason = null;
  		if (this.connectionState.get().state !== "pending" && this.activeConnection.isOpen()) callUserCallback(() => this.connectionState.next({
  			type: "state",
-@@ -853,7 +932,10 @@ var WsClient = class {
+ 			state: "pending",
+@@ -775,7 +916,13 @@ var WsClient = class {
+ 	closeIfDrained(ws) {
+ 		if (!ws || ws === this.activeConnection.ws) return;
+ 		if (this.hasRequestsOn(ws)) return;
+-		ws.close();
++		// slayzone patch: labelled — replaced, and why when known.
++		const label = this.closeCodes.replaced;
++		const why = this.replacedReasons.get(ws);
++		closeLabelled(ws, label && why ? {
++			code: label.code,
++			reason: `${label.reason}: ${why}`
++		} : label);
+ 	}
+ 	/**
+ 	* Stops a subscription on the socket it was sent on, if that's still open.
+@@ -853,7 +1000,10 @@ var WsClient = class {
  				this.requestManager.requeue(message, ++this.lastRequestId);
  				this.flushOutgoing(message, callbacks);
  			}
@@ -166,11 +434,173 @@ index 0b717a323f3d525bbb3d702eb19c0e0a5d8fc1fb..95f67c51f0781271549cbc27e1ef6a51
  		};
  		ws.addEventListener("open", () => {
  			run(async () => {
+@@ -867,7 +1017,7 @@ var WsClient = class {
+ 					error: null
+ 				}));
+ 			}).catch((error) => {
+-				ws.close(3e3);
++				closeLabelled(ws, this.closeCodes.openFailed ?? { code: 3e3 });
+ 				handleCloseOrError(error);
+ 			});
+ 		});
+@@ -947,7 +1097,11 @@ var WsClient = class {
+ 		}
+ 	}
+ 	handleIncomingRequest(message) {
+-		if (message.method === "reconnect") this.reconnect(null);
++		if (message.method === "reconnect") {
++			// slayzone patch: named in the replaced socket's close.
++			this.replaceReason = "hub asked";
++			this.reconnect(null);
++		}
+ 	}
+ 	/**
+ 	* Sends a message or batch of messages directly to the server.
+@@ -1041,6 +1195,6 @@ function wsLink(opts) {
+ 		};
+ 	};
+ }
+-export { jsonEncoder as i, createWSClient as n, resultOf as r, wsLink as t };
++export { jsonEncoder as i, createWSClient as n, resultOf as r, sendPing as s, wsLink as t };
+ 
+ //# sourceMappingURL=wsLink-BiIe_j6D.mjs.map
+\ No newline at end of file
 diff --git a/dist/wsLink-BriU1R12.cjs b/dist/wsLink-BriU1R12.cjs
-index c4eda3a529a7bb1b5b3afe1a7b8ee164165a1171..a865a7aef4b203ff0c4b562d4e1aa7f53a869276 100644
+index c4eda3a529a7bb1b5b3afe1a7b8ee164165a1171..e67f45518b11c870e1d884b82b1b84a99ed24677 100644
 --- a/dist/wsLink-BriU1R12.cjs
 +++ b/dist/wsLink-BriU1R12.cjs
-@@ -504,17 +504,25 @@ var WsClient = class {
+@@ -358,34 +358,72 @@ function sendPing(ws, onPong) {
+ * @param ws - The WebSocket instance to manage.
+ * @param options - Configuration options for ping-pong intervals and timeouts.
+ */
+-function setupPingInterval(ws, { intervalMs, pongTimeoutMs }) {
+-	let pingTimeout;
+-	let pongTimeout;
++/**
++* slayzone patch: close `ws` with `label` ({ code, reason }), or plainly without one.
++*/
++function closeLabelled(ws, label) {
++	if (label && label.code !== void 0) ws.close(label.code, label.reason);
++	else ws.close();
++}
++/**
++* slayzone patch: how much later than due a pong deadline may fire before it counts as
++* this process having stalled (a frozen renderer, a throttled hidden window) rather than
++* the peer having gone quiet. Such a deadline is given one more window.
++*/
++const LATE_DEADLINE_MS = 1e3;
++function setupPingInterval(ws, { intervalMs, pongTimeoutMs, timers, closeCode, closeReason }) {
++	// slayzone patch: ANY message clears the pong deadline — a PONG queued behind a large
++	// frame arrives after it, and the frame itself is the sign of life. The deadline runs on
++	// `timers.set` when given (awake time; a late ping is harmless, so the interval stays on
++	// `setTimeout`), is never left armed behind a newer one, is re-armed once when it fires
++	// late, and the close carries a code.
++	const plainSet = (fn, ms) => {
++		const handle = setTimeout(fn, ms);
++		return () => clearTimeout(handle);
++	};
++	const setDeadline = timers ? (fn, ms) => timers.set(fn, ms) : plainSet;
++	let cancelPing = null;
++	let cancelPong = null;
++	function clearPing() {
++		if (cancelPing) cancelPing();
++		cancelPing = null;
++	}
++	function clearPong() {
++		if (cancelPong) cancelPong();
++		cancelPong = null;
++	}
++	function armPong(rearmed) {
++		clearPong();
++		const dueAt = Date.now() + pongTimeoutMs;
++		cancelPong = setDeadline(() => {
++			cancelPong = null;
++			if (!rearmed && Date.now() - dueAt > LATE_DEADLINE_MS) {
++				armPong(true);
++				return;
++			}
++			closeLabelled(ws, {
++				code: closeCode,
++				reason: closeReason
++			});
++		}, pongTimeoutMs);
++	}
+ 	function start() {
+-		pingTimeout = setTimeout(() => {
++		clearPing();
++		cancelPing = plainSet(() => {
++			cancelPing = null;
++			if (ws.readyState !== 1) return;
+ 			sendPing(ws, null);
+-			pongTimeout = setTimeout(() => {
+-				ws.close();
+-			}, pongTimeoutMs);
++			armPong(false);
+ 		}, intervalMs);
+ 	}
+-	function reset() {
+-		clearTimeout(pingTimeout);
+-		start();
+-	}
+-	function pong() {
+-		clearTimeout(pongTimeout);
+-		reset();
+-	}
+ 	ws.addEventListener("open", start);
+-	ws.addEventListener("message", ({ data }) => {
+-		clearTimeout(pingTimeout);
++	ws.addEventListener("message", () => {
++		clearPong();
+ 		start();
+-		if (data === "PONG") pong();
+ 	});
+ 	ws.addEventListener("close", () => {
+-		clearTimeout(pingTimeout);
+-		clearTimeout(pongTimeout);
++		clearPing();
++		clearPong();
+ 	});
+ }
+ /**
+@@ -402,6 +440,9 @@ var WsConnection = class WsConnection {
+ 		require_objectSpread2._defineProperty(this, "encoder", void 0);
+ 		require_objectSpread2._defineProperty(this, "wsObservable", (0, _trpc_server_observable.behaviorSubject)(null));
+ 		require_objectSpread2._defineProperty(this, "openPromise", null);
++		// slayzone patch: a socket was constructed (the url resolved). An attempt whose url
++		// was refused (the app's reachability probe said down) made none.
++		require_objectSpread2._defineProperty(this, "socketCreated", false);
+ 		this.WebSocketPonyfill = (_opts$WebSocketPonyfi = opts.WebSocketPonyfill) !== null && _opts$WebSocketPonyfi !== void 0 ? _opts$WebSocketPonyfi : WebSocket;
+ 		if (!this.WebSocketPonyfill) throw new Error("No WebSocket implementation found - you probably don't want to use this on the server, but if you do you need to pass a `WebSocket`-ponyfill");
+ 		this.urlOptions = opts.urlOptions;
+@@ -429,7 +470,10 @@ var WsConnection = class WsConnection {
+ 	async open() {
+ 		if (this.openPromise) return this.openPromise;
+ 		this.id = ++WsConnection.connectCount;
+-		const wsPromise = prepareUrl(this.urlOptions).then((url) => new this.WebSocketPonyfill(url));
++		const wsPromise = prepareUrl(this.urlOptions).then((url) => {
++			this.socketCreated = true;
++			return new this.WebSocketPonyfill(url);
++		});
+ 		this.openPromise = wsPromise.then(async (ws) => {
+ 			this.ws = ws;
+ 			ws.binaryType = "arraybuffer";
+@@ -453,12 +497,12 @@ var WsConnection = class WsConnection {
+ 	* Closes the WebSocket connection gracefully.
+ 	* Waits for any ongoing open operation to complete before closing.
+ 	*/
+-	async close() {
++	async close(label) {
+ 		try {
+ 			await this.openPromise;
+ 		} finally {
+-			var _this$ws;
+-			(_this$ws = this.ws) === null || _this$ws === void 0 || _this$ws.close();
++			// slayzone patch: labelled with why (see `closeCodes`).
++			if (this.ws) closeLabelled(this.ws, label);
+ 		}
+ 	}
+ };
+@@ -504,18 +548,33 @@ var WsClient = class {
  		require_objectSpread2._defineProperty(this, "lazyMode", void 0);
  		require_objectSpread2._defineProperty(this, "encoder", void 0);
  		require_objectSpread2._defineProperty(this, "reconnecting", null);
@@ -185,6 +615,12 @@ index c4eda3a529a7bb1b5b3afe1a7b8ee164165a1171..a865a7aef4b203ff0c4b562d4e1aa7f5
  		require_objectSpread2._defineProperty(this, "connectionRejected", false);
 +		// slayzone patch: the socket `onActive` last announced.
 +		require_objectSpread2._defineProperty(this, "announcedWs", null);
++		// slayzone patch: `{ code, reason }` per close this client makes (see `closeCodes`).
++		require_objectSpread2._defineProperty(this, "closeCodes", void 0);
++		// slayzone patch: why the next hand-off replaces the active socket (`reconnectNow`).
++		require_objectSpread2._defineProperty(this, "replaceReason", null);
++		// slayzone patch: why each replaced socket was replaced, for its close.
++		require_objectSpread2._defineProperty(this, "replacedReasons", /* @__PURE__ */ new WeakMap());
  		require_objectSpread2._defineProperty(this, "started", /* @__PURE__ */ new WeakSet());
  		this.encoder = (_opts$experimental_en = opts.experimental_encoder) !== null && _opts$experimental_en !== void 0 ? _opts$experimental_en : jsonEncoder;
  		this.callbacks = {
@@ -195,9 +631,11 @@ index c4eda3a529a7bb1b5b3afe1a7b8ee164165a1171..a865a7aef4b203ff0c4b562d4e1aa7f5
 +			// slayzone patch: see `announceActive()`.
 +			onActive: opts.onActive
  		};
++		this.closeCodes = opts.closeCodes ?? {};
  		const lazyOptions = require_objectSpread2._objectSpread2(require_objectSpread2._objectSpread2({}, lazyDefaults), opts.lazy);
  		this.inactivityTimeout = new ResettableTimeout(() => {
-@@ -554,7 +562,13 @@ var WsClient = class {
+ 			if (this.requestManager.hasOutgoingRequests() || this.requestManager.hasPendingRequests()) {
+@@ -554,7 +613,13 @@ var WsClient = class {
  	*/
  	async open() {
  		this.allowReconnect = true;
@@ -212,7 +650,7 @@ index c4eda3a529a7bb1b5b3afe1a7b8ee164165a1171..a865a7aef4b203ff0c4b562d4e1aa7f5
  		this.connectionAttemptIndex = 0;
  		if (this.connectionState.get().state === "idle") callUserCallback(() => this.connectionState.next({
  			type: "state",
-@@ -563,6 +577,7 @@ var WsClient = class {
+@@ -563,12 +628,13 @@ var WsClient = class {
  		}));
  		try {
  			await this.activeConnection.open();
@@ -220,32 +658,63 @@ index c4eda3a529a7bb1b5b3afe1a7b8ee164165a1171..a865a7aef4b203ff0c4b562d4e1aa7f5
  		} catch (error) {
  			this.reconnect(new TRPCWebSocketClosedError({
  				message: "Initialization error",
-@@ -673,9 +688,10 @@ var WsClient = class {
+ 				cause: error
+ 			}));
+-			await this.activeConnection.close().catch(() => null);
++			await this.activeConnection.close(this.closeCodes.openFailed).catch(() => null);
+ 			return this.reconnecting;
+ 		}
+ 	}
+@@ -587,8 +653,8 @@ var WsClient = class {
+ 		else if (request.state === "outgoing") callUserCallback(() => request.callbacks.error(require_TRPCClientError.TRPCClientError.from(new TRPCWebSocketClosedError({ message: "Closed before connection was established" }))));
+ 		else requestsToAwait.push(request.end);
+ 		await Promise.all(requestsToAwait).catch(() => null);
+-		(_this$nextConnection = this.nextConnection) === null || _this$nextConnection === void 0 || (_this$nextConnection = _this$nextConnection.ws) === null || _this$nextConnection === void 0 || _this$nextConnection.close();
+-		await this.activeConnection.close().catch(() => null);
++		(_this$nextConnection = this.nextConnection) === null || _this$nextConnection === void 0 || (_this$nextConnection = _this$nextConnection.ws) === null || _this$nextConnection === void 0 || closeLabelled(_this$nextConnection, this.closeCodes.disposed);
++		await this.activeConnection.close(this.closeCodes.disposed).catch(() => null);
+ 		callUserCallback(() => this.connectionState.next({
+ 			type: "state",
+ 			state: "idle",
+@@ -673,9 +739,12 @@ var WsClient = class {
  			}));
  		}
  		if (this.reconnecting) return;
 -		const tryReconnect = async (attemptIndex) => {
-+		const tryReconnect = async (attemptIndex, dueAt = Date.now() + this.reconnectRetryDelay(attemptIndex)) => {
-+			// slayzone patch: the backoff sleep is wakeable (see `waitForReconnect`).
-+			const woken = await this.waitForReconnect(dueAt);
++		const tryReconnect = async (attemptIndex, dueAt = Date.now() + this.reconnectRetryDelay(attemptIndex), operationUsed = false) => {
++			// slayzone patch: the backoff sleep is wakeable (see `waitForReconnect`); an
++			// operation may wake it once per step (`operationUsed`).
++			const woken = await this.waitForReconnect(dueAt, operationUsed);
++			let socketCreated = false;
  			try {
 -				await (0, _trpc_server_unstable_core_do_not_import.sleep)(this.reconnectRetryDelay(attemptIndex));
  				if (this.allowReconnect) {
  					const next = this.createConnection();
  					this.nextConnection = next;
-@@ -695,9 +711,11 @@ var WsClient = class {
+@@ -683,7 +752,8 @@ var WsClient = class {
+ 						await next.open();
+ 						if (!next.isOpen()) throw new Error("WebSocket closed before it was ready");
+ 					} catch (error) {
+-						await next.close().catch(() => null);
++						socketCreated = next.socketCreated;
++						await next.close(this.closeCodes.openFailed).catch(() => null);
+ 						throw error;
+ 					} finally {
+ 						this.nextConnection = null;
+@@ -695,9 +765,11 @@ var WsClient = class {
  						this.connectionAttemptIndex = attemptIndex;
  						this.replacementError = null;
  						this.handOff(previous.ws);
+-					} else await next.close();
 +						this.announceActive();
- 					} else await next.close();
++					} else await next.close(this.closeCodes.disposed);
  				}
  				this.reconnecting = null;
 +				this.reconnectUrgent = false;
  			} catch (error) {
  				const closedError = new TRPCWebSocketClosedError({
  					message: "Initialization error",
-@@ -709,7 +727,11 @@ var WsClient = class {
+@@ -709,7 +781,13 @@ var WsClient = class {
  					state: "connecting",
  					error: require_TRPCClientError.TRPCClientError.from(closedError)
  				}));
@@ -253,12 +722,14 @@ index c4eda3a529a7bb1b5b3afe1a7b8ee164165a1171..a865a7aef4b203ff0c4b562d4e1aa7f5
 +				// slayzone patch: a failed attempt an operation woke early was an extra one.
 +				// It keeps the loop's schedule, so the attempt still due at `dueAt` is made
 +				// (and, with its delay unchanged, the pacer still knows when).
-+				if (woken === "operation" && this.allowReconnect && Date.now() < dueAt) await tryReconnect(attemptIndex, dueAt);
++				// The step's one operation wake is spent once it made a socket: more queued calls
++				// wait for the step's own attempt. One refused before any socket spent nothing.
++				if (woken === "operation" && this.allowReconnect && Date.now() < dueAt) await tryReconnect(attemptIndex, dueAt, operationUsed || socketCreated);
 +				else await tryReconnect(attemptIndex + 1);
  			}
  		};
  		this.reconnecting = tryReconnect(this.connectionRejected ? this.connectionAttemptIndex + 1 : 0);
-@@ -721,6 +743,63 @@ var WsClient = class {
+@@ -721,7 +799,70 @@ var WsClient = class {
  	* until the new socket confirms it with `started`; see `confirmMove()`.
  	* Closes the previous socket once nothing is left on it.
  	*/
@@ -279,7 +750,8 @@ index c4eda3a529a7bb1b5b3afe1a7b8ee164165a1171..a865a7aef4b203ff0c4b562d4e1aa7f5
 +	* (`connectionParams` included, read afresh), then every request moves to it.
 +	* For a changed credential: `connectionParams` is sent once per socket.
 +	*/
-+	reconnectNow() {
++	reconnectNow(reason) {
++		this.replaceReason = reason ?? null;
 +		this.reconnect(null);
 +		this.wakeReconnect();
 +	}
@@ -304,25 +776,46 @@ index c4eda3a529a7bb1b5b3afe1a7b8ee164165a1171..a865a7aef4b203ff0c4b562d4e1aa7f5
 +	* out, "urgent" when `wakeReconnect()` ended it, and "operation" when an operation
 +	* that needs the socket did (see `open()`).
 +	*/
-+	waitForReconnect(dueAt) {
++	waitForReconnect(dueAt, operationUsed = false) {
 +		if (this.reconnectUrgent) {
 +			this.reconnectUrgent = false;
 +			return Promise.resolve("urgent");
 +		}
 +		return new Promise((resolve) => {
-+			const done = (reason) => {
++			const wake = (reason) => {
++				// slayzone patch: one call-triggered attempt per backoff step.
++				if (reason === "operation" && operationUsed) return;
 +				clearTimeout(timer);
-+				if (this.reconnectWake === done) this.reconnectWake = null;
++				if (this.reconnectWake === wake) this.reconnectWake = null;
 +				resolve(reason);
 +			};
-+			const timer = setTimeout(() => done("timer"), Math.max(0, dueAt - Date.now()));
-+			this.reconnectWake = done;
++			const timer = setTimeout(() => wake("timer"), Math.max(0, dueAt - Date.now()));
++			this.reconnectWake = wake;
 +		});
 +	}
  	handOff(previous) {
++		// slayzone patch: the reason its close will carry (`closeIfDrained`).
++		if (previous) this.replacedReasons.set(previous, this.replaceReason);
++		this.replaceReason = null;
  		if (this.connectionState.get().state !== "pending" && this.activeConnection.isOpen()) callUserCallback(() => this.connectionState.next({
  			type: "state",
-@@ -853,7 +932,10 @@ var WsClient = class {
+ 			state: "pending",
+@@ -775,7 +916,13 @@ var WsClient = class {
+ 	closeIfDrained(ws) {
+ 		if (!ws || ws === this.activeConnection.ws) return;
+ 		if (this.hasRequestsOn(ws)) return;
+-		ws.close();
++		// slayzone patch: labelled — replaced, and why when known.
++		const label = this.closeCodes.replaced;
++		const why = this.replacedReasons.get(ws);
++		closeLabelled(ws, label && why ? {
++			code: label.code,
++			reason: `${label.reason}: ${why}`
++		} : label);
+ 	}
+ 	/**
+ 	* Stops a subscription on the socket it was sent on, if that's still open.
+@@ -853,7 +1000,10 @@ var WsClient = class {
  				this.requestManager.requeue(message, ++this.lastRequestId);
  				this.flushOutgoing(message, callbacks);
  			}
@@ -334,11 +827,64 @@ index c4eda3a529a7bb1b5b3afe1a7b8ee164165a1171..a865a7aef4b203ff0c4b562d4e1aa7f5
  		};
  		ws.addEventListener("open", () => {
  			(0, _trpc_server_unstable_core_do_not_import.run)(async () => {
+@@ -867,7 +1017,7 @@ var WsClient = class {
+ 					error: null
+ 				}));
+ 			}).catch((error) => {
+-				ws.close(3e3);
++				closeLabelled(ws, this.closeCodes.openFailed ?? { code: 3e3 });
+ 				handleCloseOrError(error);
+ 			});
+ 		});
+@@ -947,7 +1097,11 @@ var WsClient = class {
+ 		}
+ 	}
+ 	handleIncomingRequest(message) {
+-		if (message.method === "reconnect") this.reconnect(null);
++		if (message.method === "reconnect") {
++			// slayzone patch: named in the replaced socket's close.
++			this.replaceReason = "hub asked";
++			this.reconnect(null);
++		}
+ 	}
+ 	/**
+ 	* Sends a message or batch of messages directly to the server.
+@@ -1059,6 +1213,12 @@ Object.defineProperty(exports, "resultOf", {
+ 		return resultOf;
+ 	}
+ });
++Object.defineProperty(exports, "sendPing", {
++	enumerable: true,
++	get: function() {
++		return sendPing;
++	}
++});
+ Object.defineProperty(exports, "wsLink", {
+ 	enumerable: true,
+ 	get: function() {
 diff --git a/dist/wsLink-CBFXDQnx.d.cts b/dist/wsLink-CBFXDQnx.d.cts
-index f04b4b60661413425565d66e27ea4c74c7e659f0..fe6b678bbc49ba25f89bbe1d313f2987c480f001 100644
+index f04b4b60661413425565d66e27ea4c74c7e659f0..a6b9e0e0c80f18e606e7def176a27350e99ec378 100644
 --- a/dist/wsLink-CBFXDQnx.d.cts
 +++ b/dist/wsLink-CBFXDQnx.d.cts
-@@ -45,6 +45,13 @@ interface WebSocketClientOptions extends UrlOptionsWithConnectionParams {
+@@ -31,6 +31,17 @@ interface UrlOptionsWithConnectionParams {
+  *
+  * @see https://trpc.io/docs/client/links/wsLink#wslink--createwsclient-options
+  */
++/** slayzone patch: a close code (4000–4999 for an app's own) and its reason. */
++interface CloseLabel {
++  code: number;
++  reason?: string;
++}
++/**
++ * slayzone patch: send "PING" on `ws` and call `onPong`, if given, once its "PONG"
++ * arrives. PONGs are paired with PINGs in order, so every PING on a socket the client
++ * owns must go through this.
++ */
++declare function sendPing(ws: WebSocket, onPong: (() => void) | null): void;
+ interface WebSocketClientOptions extends UrlOptionsWithConnectionParams {
+   /**
+    * The `WebSocket` class to use, for runtimes that don't have one.
+@@ -45,6 +56,13 @@ interface WebSocketClientOptions extends UrlOptionsWithConnectionParams {
     * Triggered when a WebSocket connection is established
     */
    onOpen?: () => void;
@@ -352,7 +898,37 @@ index f04b4b60661413425565d66e27ea4c74c7e659f0..fe6b678bbc49ba25f89bbe1d313f2987
    /**
     * Triggered when a WebSocket connection encounters an error
     */
-@@ -137,6 +144,13 @@ declare class WsClient {
+@@ -88,6 +106,29 @@ interface WebSocketClientOptions extends UrlOptionsWithConnectionParams {
+      * @default 1_000
+      */
+     pongTimeoutMs?: number;
++    /**
++     * slayzone patch: the timers the pong deadline runs on, e.g. ones counted in awake
++     * time. `set` returns a cancel function. Default: `setTimeout`.
++     */
++    timers?: {
++      set: (fn: () => void, ms: number) => () => void;
++    };
++    /** slayzone patch: the close code when no answer came (default: none). */
++    closeCode?: number;
++    /** slayzone patch: the close reason when no answer came. */
++    closeReason?: string;
++  };
++  /**
++   * slayzone patch: the code and reason of each close this client makes itself. Each
++   * defaults to a plain `close()` (the open failure: code 3000, as upstream).
++   */
++  closeCodes?: {
++    /** A socket replaced by a newer one and drained; the reason gets `: <why>` appended when known. */
++    replaced?: CloseLabel;
++    /** The client was closed. */
++    disposed?: CloseLabel;
++    /** A socket that failed while opening, or an attempt abandoned after it opened. */
++    openFailed?: CloseLabel;
+   };
+   /**
+    * Encodes and decodes messages on the wire, for example as a binary format.
+@@ -137,6 +178,13 @@ declare class WsClient {
     * Ensures all outgoing and pending requests are properly finalized.
     */
    close(): Promise<void>;
@@ -362,15 +938,41 @@ index f04b4b60661413425565d66e27ea4c74c7e659f0..fe6b678bbc49ba25f89bbe1d313f2987
 +   * SlayZone patch: open a new socket now (as the server's `reconnect` message does); the
 +   * current one serves until it is open, `connectionParams` read afresh.
 +   */
-+  reconnectNow(): void;
++  reconnectNow(reason?: string): void;
    /**
     * Method to request the server.
     * Handles data transformation, batching of requests, and subscription lifecycle.
+@@ -292,5 +340,5 @@ type WebSocketLinkOptions<TRouter extends AnyRouter> = {
+  * @see https://trpc.io/docs/client/links/wsLink
+  */
+ declare function wsLink<TRouter extends AnyRouter>(opts: WebSocketLinkOptions<TRouter>): TRPCLink<TRouter>;
+-export { WebSocketClientOptions as a, jsonEncoder as c, createWSClient as i, wsLink as n, UrlOptionsWithConnectionParams as o, TRPCWebSocketClient as r, Encoder as s, WebSocketLinkOptions as t };
++export { sendPing as d, CloseLabel as l, WebSocketClientOptions as a, jsonEncoder as c, createWSClient as i, wsLink as n, UrlOptionsWithConnectionParams as o, TRPCWebSocketClient as r, Encoder as s, WebSocketLinkOptions as t };
+ //# sourceMappingURL=wsLink-CBFXDQnx.d.cts.map
+\ No newline at end of file
 diff --git a/dist/wsLink-DXfg9MiM.d.mts b/dist/wsLink-DXfg9MiM.d.mts
-index 1c32a8005cce070580fec7d1c7b3c4b7df9ea1d4..503e1237704374cd19cee47cef658f626f43968a 100644
+index 1c32a8005cce070580fec7d1c7b3c4b7df9ea1d4..6ba74dcbac1aa14933dbd4851e0142ab27a7f7d9 100644
 --- a/dist/wsLink-DXfg9MiM.d.mts
 +++ b/dist/wsLink-DXfg9MiM.d.mts
-@@ -45,6 +45,13 @@ interface WebSocketClientOptions extends UrlOptionsWithConnectionParams {
+@@ -31,6 +31,17 @@ interface UrlOptionsWithConnectionParams {
+  *
+  * @see https://trpc.io/docs/client/links/wsLink#wslink--createwsclient-options
+  */
++/** slayzone patch: a close code (4000–4999 for an app's own) and its reason. */
++interface CloseLabel {
++  code: number;
++  reason?: string;
++}
++/**
++ * slayzone patch: send "PING" on `ws` and call `onPong`, if given, once its "PONG"
++ * arrives. PONGs are paired with PINGs in order, so every PING on a socket the client
++ * owns must go through this.
++ */
++declare function sendPing(ws: WebSocket, onPong: (() => void) | null): void;
+ interface WebSocketClientOptions extends UrlOptionsWithConnectionParams {
+   /**
+    * The `WebSocket` class to use, for runtimes that don't have one.
+@@ -45,6 +56,13 @@ interface WebSocketClientOptions extends UrlOptionsWithConnectionParams {
     * Triggered when a WebSocket connection is established
     */
    onOpen?: () => void;
@@ -384,7 +986,37 @@ index 1c32a8005cce070580fec7d1c7b3c4b7df9ea1d4..503e1237704374cd19cee47cef658f62
    /**
     * Triggered when a WebSocket connection encounters an error
     */
-@@ -137,6 +144,13 @@ declare class WsClient {
+@@ -88,6 +106,29 @@ interface WebSocketClientOptions extends UrlOptionsWithConnectionParams {
+      * @default 1_000
+      */
+     pongTimeoutMs?: number;
++    /**
++     * slayzone patch: the timers the pong deadline runs on, e.g. ones counted in awake
++     * time. `set` returns a cancel function. Default: `setTimeout`.
++     */
++    timers?: {
++      set: (fn: () => void, ms: number) => () => void;
++    };
++    /** slayzone patch: the close code when no answer came (default: none). */
++    closeCode?: number;
++    /** slayzone patch: the close reason when no answer came. */
++    closeReason?: string;
++  };
++  /**
++   * slayzone patch: the code and reason of each close this client makes itself. Each
++   * defaults to a plain `close()` (the open failure: code 3000, as upstream).
++   */
++  closeCodes?: {
++    /** A socket replaced by a newer one and drained; the reason gets `: <why>` appended when known. */
++    replaced?: CloseLabel;
++    /** The client was closed. */
++    disposed?: CloseLabel;
++    /** A socket that failed while opening, or an attempt abandoned after it opened. */
++    openFailed?: CloseLabel;
+   };
+   /**
+    * Encodes and decodes messages on the wire, for example as a binary format.
+@@ -137,6 +178,13 @@ declare class WsClient {
     * Ensures all outgoing and pending requests are properly finalized.
     */
    close(): Promise<void>;
@@ -394,7 +1026,15 @@ index 1c32a8005cce070580fec7d1c7b3c4b7df9ea1d4..503e1237704374cd19cee47cef658f62
 +   * SlayZone patch: open a new socket now (as the server's `reconnect` message does); the
 +   * current one serves until it is open, `connectionParams` read afresh.
 +   */
-+  reconnectNow(): void;
++  reconnectNow(reason?: string): void;
    /**
     * Method to request the server.
     * Handles data transformation, batching of requests, and subscription lifecycle.
+@@ -292,5 +340,5 @@ type WebSocketLinkOptions<TRouter extends AnyRouter> = {
+  * @see https://trpc.io/docs/client/links/wsLink
+  */
+ declare function wsLink<TRouter extends AnyRouter>(opts: WebSocketLinkOptions<TRouter>): TRPCLink<TRouter>;
+-export { WebSocketClientOptions as a, jsonEncoder as c, createWSClient as i, wsLink as n, UrlOptionsWithConnectionParams as o, TRPCWebSocketClient as r, Encoder as s, WebSocketLinkOptions as t };
++export { sendPing as d, CloseLabel as l, WebSocketClientOptions as a, jsonEncoder as c, createWSClient as i, wsLink as n, UrlOptionsWithConnectionParams as o, TRPCWebSocketClient as r, Encoder as s, WebSocketLinkOptions as t };
+ //# sourceMappingURL=wsLink-DXfg9MiM.d.mts.map
+\ No newline at end of file

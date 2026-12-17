@@ -1,3 +1,5 @@
+import { isSyntheticClose } from './socketCloseCodes'
+
 /**
  * Every hub socket that opened and then closed in this window, for the Diagnostics
  * tab: which hub, the close code and reason, how long the socket lived, and who ended
@@ -20,11 +22,20 @@ export interface HubSocketClose {
   closedAt: number
   durationMs: number
   /**
-   * `app`: this app closed it — replaced by a newer socket, idle, no answer after a
-   * wake, a missed keepalive pong. `remote`: the hub closed it, or the network lost it
+   * `app`: this app closed it — see `appCode`/`appReason` for which close site. `remote`: the hub closed it, or the network lost it
    * (`1006`).
    */
   closedBy: 'app' | 'remote'
+  /**
+   * The code this app closed it with (`socketCloseCodes.ts`), null when it did not close
+   * it. `code` is what the browser reported, which after a close to a silent peer is
+   * `1006` or the stand-in's.
+   */
+  appCode: number | null
+  /** The reason this app closed it with; '' when none. */
+  appReason: string
+  /** No close was ever confirmed: the event is this app's stand-in (`socketLiveness.ts`). */
+  synthetic: boolean
 }
 
 /** How many closes the log keeps (oldest dropped first). */
@@ -41,10 +52,16 @@ export function watchHubSocketClose(
 ): void {
   const openedAt = now()
   let closedByApp = false
+  let appCode: number | null = null
+  let appReason = ''
   let logged = false
   const nativeClose = ws.close.bind(ws)
   ws.close = (code?: number, reason?: string) => {
-    closedByApp = true
+    if (!closedByApp) {
+      closedByApp = true
+      appCode = typeof code === 'number' ? code : null
+      appReason = typeof reason === 'string' ? reason : ''
+    }
     nativeClose(code, reason)
   }
   ws.addEventListener('close', (event) => {
@@ -63,7 +80,10 @@ export function watchHubSocketClose(
       openedAt,
       closedAt,
       durationMs: closedAt - openedAt,
-      closedBy: closedByApp ? 'app' : 'remote'
+      closedBy: closedByApp ? 'app' : 'remote',
+      appCode,
+      appReason,
+      synthetic: isSyntheticClose(event)
     }
     log.push(close)
     if (log.length > HUB_SOCKET_CLOSE_LOG_SIZE)

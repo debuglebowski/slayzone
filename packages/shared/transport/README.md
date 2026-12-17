@@ -22,17 +22,33 @@ The tRPC client: links, the boot singleton, multi-hub federation (`FederationPro
   The `@trpc/client` pnpm patch makes the retry loop's backoff sleep wakeable.
   `wakeReconnect()` brings the loop's own next attempt forward. An operation that
   needs the socket while the loop sleeps makes one extra (probed) attempt now instead
-  of waiting out the backoff (up to 30s); if it fails, the loop's schedule is
-  unchanged, so the pacer's scheduled, unprobed attempt still happens. Since 11.29 tRPC itself keeps the
+  of waiting out the backoff (up to 30s), at most one per backoff step; if it fails,
+  the loop's schedule is unchanged, so the pacer's scheduled, unprobed attempt still
+  happens. Each wait is full jitter, rand(0, min(30s, 1s·2^step)); a socket that
+  opened but closed within 30s (not replaced, disposed or closed by a wake check)
+  counts as a failed attempt, so a hub that drops sockets is not retried at 0ms. Since 11.29 tRPC itself keeps the
   current socket serving until its replacement opens, ignores superseded sockets and
   moves each subscription once. Recheck both module formats with
   `src/client/wsReconnect.test.ts` when updating tRPC; installs must apply the patch.
-- `socketLiveness.ts` shares a PING across calls still waiting after 200 ms.
-  Any incoming frame clears the check. After another 200 ms of silence, desktop
-  checks `/health` independently. If it answers first, the client replaces the
-  silent socket immediately. Otherwise it allows up to 3 s for a busy hub
-  (800 ms for clients without a health probe). `connectDeadlineLink.ts` retries
-  affected queries once. Mutations never replay and tRPC manages subscriptions.
+- `socketLiveness.ts` sends one paired PING (`sendPing`) for calls still waiting
+  after 200 ms. Any incoming frame clears the check. Otherwise desktop asks the hub
+  about THAT socket (`GET /api/trpc-sockets/status?sid=`, through main with the
+  hub's bearer; `socketStatus.ts`): each socket carries a random `sid` and counts
+  the frames it sent, so "the hub received the PING" means the socket works and its
+  PONG is only queued behind a big frame. Only a socket the hub no longer knows, or
+  whose PING never arrived with nothing left to send, is closed (4101) and its
+  queries retried once (`connectDeadlineLink.ts`). Against a hub without the
+  `trpc-socket-status` feature, or with no probe (web shell, mobile), a slow call
+  never closes a socket: the keepalive and the wake check cover it. Mutations never
+  replay and tRPC manages subscriptions.
+- Wakes (`hostResume.ts`): desktop takes Electron `powerMonitor` resume/unlock via
+  IPC and checks each socket (same per-socket verdict; older hub: 3 s of silence).
+  Without host wake events a ticker freeze counts past 10 s visible, 75 s hidden.
+  The network returning only nudges a waiting reconnect loop.
+- Every close this client makes has its own code and reason (`socketCloseCodes.ts`,
+  4100–4106), shown in Settings → Diagnostics → Hub connections.
+- `hubCallStats.ts`: per hub and procedure, calls, errors, p50/p95 latency and
+  received frame sizes (Settings → Diagnostics → Hub calls).
 - Desktop-host procedures (`menu.*` and the host `app.*` routers listed in
   `src/shared/host-paths.ts`) run in the Electron host, reached only through the local
   hub's bridge. Every other hub's client forwards them to the local hub

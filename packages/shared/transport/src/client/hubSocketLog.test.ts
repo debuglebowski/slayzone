@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { HUB_SOCKET_CLOSE, syntheticCloseEvent } from './socketCloseCodes'
 import {
   _resetHubSocketCloses,
   HUB_SOCKET_CLOSE_LOG_SIZE,
@@ -8,7 +9,10 @@ import {
 } from './hubSocketLog'
 
 class FakeSocket extends EventTarget {
+  /** A dead peer: closing it never fires `close`. */
+  silentPeer = false
   close(code?: number, reason?: string) {
+    if (this.silentPeer) return
     this.dispatchEvent(
       Object.assign(new Event('close'), {
         code: code ?? 1005,
@@ -46,7 +50,10 @@ describe('hub socket close log', () => {
         openedAt: 1_000,
         closedAt: 6_000,
         durationMs: 5_000,
-        closedBy: 'remote'
+        closedBy: 'remote',
+        appCode: null,
+        appReason: '',
+        synthetic: false
       }
     ])
   })
@@ -74,5 +81,33 @@ describe('hub socket close log', () => {
     const log = hubSocketCloses()
     expect(log).toHaveLength(HUB_SOCKET_CLOSE_LOG_SIZE)
     expect(log.at(-1)?.code).toBe(4000 + HUB_SOCKET_CLOSE_LOG_SIZE + 4)
+  })
+
+  it('records the code and reason this app closed with, whatever the browser later reports', () => {
+    const ws = new FakeSocket()
+    watchHubSocketClose(ws as unknown as WebSocket, { hubId: 'h', url: 'u' })
+    // The hub echoes nothing (a dead peer): the browser's event later says 1006.
+    ws.silentPeer = true
+    ws.close(HUB_SOCKET_CLOSE.keepalive.code, HUB_SOCKET_CLOSE.keepalive.reason)
+    ws.hubCloses(1006, '', false)
+    expect(hubSocketCloses()[0]).toMatchObject({
+      code: 1006,
+      closedBy: 'app',
+      appCode: 4100,
+      appReason: HUB_SOCKET_CLOSE.keepalive.reason,
+      synthetic: false
+    })
+  })
+
+  it('marks a close the browser never confirmed (a stand-in event) as synthetic', () => {
+    const ws = new FakeSocket()
+    watchHubSocketClose(ws as unknown as WebSocket, { hubId: 'h', url: 'u' })
+    ws.dispatchEvent(syntheticCloseEvent(HUB_SOCKET_CLOSE.wake.code, 'peer never acknowledged'))
+    expect(hubSocketCloses()[0]).toMatchObject({
+      code: 4102,
+      reason: 'peer never acknowledged',
+      wasClean: false,
+      synthetic: true
+    })
   })
 })

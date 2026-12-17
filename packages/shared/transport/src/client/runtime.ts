@@ -9,19 +9,28 @@ import {
 } from '@trpc/client'
 import type { AnyTRPCRouter } from '@trpc/server'
 import { behaviorSubject } from '@trpc/server/observable'
-import { wireSuperjson } from '@slayzone/trpc-server/wire'
+import { wireClientTransformer } from '@slayzone/trpc-server/wire'
 import { AUTH_CLOSE_PARAM } from '@slayzone/trpc-server/connection-auth'
 import { compactBytesLink } from './compactBytesLink'
 import { type ConnectionStateSource, connectDeadlineLink } from './connectDeadlineLink'
 import { createHubAuthHold, type HubAuthHold } from './hubAuthHold'
-import { hubReadsCompactBytes, knownApiIncompatibility, rememberDescribe } from './hubCapabilities'
+import {
+  hubReadsCompactBytes,
+  knownApiIncompatibility,
+  knownToLackFeature,
+  rememberDescribe
+} from './hubCapabilities'
 import { hubCompatLink } from './hubCompatLink'
 import { createConnectPacer, getHubConnectProbe } from './connectPacing'
+import { callStatsLink, countingEncoder, hubCallStatsFor } from './hubCallStats'
 import { createWatchedWebSocket, type HandshakeTiming } from './connectHandshake'
 import { connectTraceFor } from './connectTrace'
 import { type HostResumeSource, watchHostResume } from './hostResume'
 import { watchHubSocketClose } from './hubSocketLog'
+import { createAwakeTimeouts } from '@slayzone/platform/suspend-clock'
+import { HUB_SOCKET_CLOSE } from './socketCloseCodes'
 import { createSocketLiveness } from './socketLiveness'
+import { getHubSocketProbe, socketIdOf } from './socketStatus'
 import { shareSubscriptionsLink } from './shareSubscriptionsLink'
 
 /**
@@ -106,6 +115,9 @@ export const HUB_KEEPALIVE = { intervalMs: 15_000, pongTimeoutMs: 10_000 }
  */
 export const HUB_WAKE_CHECK_MS = 3_000
 
+/** The keepalive's timers, counted in awake time (one ticker while any is pending). */
+const keepAliveTimers = createAwakeTimeouts()
+
 // Vanilla (non-React) client — used by the provider boot and by e2e via
 // window.getTrpcVanillaClient(). Shape: client.<router>.<proc>.query/mutate(input).
 export function createTrpcWsClient(opts: CreateTrpcClientOpts) {
@@ -113,9 +125,22 @@ export function createTrpcWsClient(opts: CreateTrpcClientOpts) {
   // installed probe it only reproduces @trpc/client's own defaults.
   const trace = connectTraceFor(opts.url)
   const pacer = createConnectPacer(opts.url, { trace })
-  // Check open sockets on wake and on slow calls, without waiting on the browser's
-  // closing handshake (see socketLiveness.ts).
-  const liveness = createSocketLiveness({ checkHub: () => getHubConnectProbe()?.(opts.url) })
+  // Per-procedure calls, latency and response sizes (hubCallStats.ts, Diagnostics).
+  const callStats = hubCallStatsFor({ hubId: opts.hubId ?? null, url: opts.url })
+  // Check open sockets on wake and on slow calls, judged by what the hub says of each
+  // one, without waiting on the browser's closing handshake (see socketLiveness.ts).
+  const liveness = createSocketLiveness({
+    askSocketStatus: (ws) => {
+      const sid = socketIdOf(ws)
+      const probe = getHubSocketProbe()
+      if (!sid || !probe) return undefined
+      // A socket not signed in (yet) is not the asking account's: the hub would not
+      // know it, and the hold keeps its calls back anyway.
+      if (hold && hold.state() !== 'open') return undefined
+      if (self && knownToLackFeature(self, 'trpc-socket-status')) return undefined
+      return probe({ wsUrl: opts.url, hubId: opts.hubId ?? null, sid })
+    }
+  })
   let closing = false
   // Every socket attempt is bounded: one stuck in its handshake is given up instead of
   // parking every operation on this hub (see connectHandshake.ts).
@@ -156,18 +181,35 @@ export function createTrpcWsClient(opts: CreateTrpcClientOpts) {
     // serves it refuses with CLIENT_TOO_OLD (`@slayzone/trpc-server/api-version`).
     url: async () => withClientApi(await pacer.url()),
     retryDelayMs: pacer.retryDelayMs,
+    // JSON frames as tRPC's default, each received one also counted (hubCallStats.ts).
+    experimental_encoder: countingEncoder(callStats),
     onOpen: pacer.onOpen,
     onActive: () => {
       // A token that changed while this socket connected: one more socket carries it.
-      if (hold && presentedToken !== readToken()) wsClient.reconnectNow()
+      if (hold && presentedToken !== readToken())
+        wsClient.reconnectNow('token changed while connecting')
       hold?.onActive()
     },
     onClose: (cause) => {
-      pacer.onCloseOrError()
+      pacer.onCloseOrError(cause?.code)
       hold?.onClose(cause?.code)
     },
-    onError: pacer.onCloseOrError,
-    keepAlive: { enabled: true, ...(opts.keepAlive ?? HUB_KEEPALIVE) },
+    onError: () => pacer.onCloseOrError(),
+    // Every close this client makes says why (socketCloseCodes.ts, Diagnostics).
+    closeCodes: {
+      replaced: HUB_SOCKET_CLOSE.replaced,
+      disposed: HUB_SOCKET_CLOSE.disposed,
+      openFailed: HUB_SOCKET_CLOSE.openFailed
+    },
+    keepAlive: {
+      enabled: true,
+      ...(opts.keepAlive ?? HUB_KEEPALIVE),
+      // Awake time: a renderer frozen or throttled (a hidden window) does not use up the
+      // pong window, and a deadline that fires late anyway gets one more.
+      timers: keepAliveTimers,
+      closeCode: HUB_SOCKET_CLOSE.keepalive.code,
+      closeReason: HUB_SOCKET_CLOSE.keepalive.reason
+    },
     ...(hold
       ? {
           connectionParams: async () => {
@@ -213,20 +255,23 @@ export function createTrpcWsClient(opts: CreateTrpcClientOpts) {
         hubUrl: opts.url
       }),
       shareSubscriptionsLink(), // one hub-side subscription per path + input
+      callStatsLink(callStats), // counts what reaches the hub (shared subscriptions once)
       // superjson plus the compact-bytes transformer: serializes an unmarked value
-      // byte-for-byte like plain superjson (`@slayzone/trpc-server/wire`).
-      wsLink({ client: wsClient, transformer: wireSuperjson })
+      // byte-for-byte like plain superjson; responses revived in place, no deep copy
+      // (`@slayzone/trpc-server/wire`).
+      wsLink({ client: wsClient, transformer: wireClientTransformer })
     ]
   })
   self = client
   if (hold) signInHolds.set(client, hold)
-  // A wake (or the network returning): check the open socket, and a reconnect loop
-  // under way tries now, on a restarted schedule. Without this nothing reacts until
-  // the keepalive's next ping or the loop's next tick (measured: 44s after a lid
-  // opened, see hostResume.test.ts).
-  const stopResumeWatch = (opts.hostResume ?? watchHostResume)(() => {
+  // A wake or the network returning: a reconnect loop under way tries now, on a
+  // restarted schedule. A wake also checks the open socket (the network returning
+  // says nothing about it). Without this nothing reacts until the keepalive's next
+  // ping or the loop's next tick (measured: 44s after a lid opened, see
+  // hostResume.test.ts).
+  const stopResumeWatch = (opts.hostResume ?? watchHostResume)((kind) => {
     pacer.noteHostResumed()
-    liveness.check(HUB_WAKE_CHECK_MS)
+    if (kind === 'wake') liveness.check(HUB_WAKE_CHECK_MS)
     wsClient.wakeReconnect()
   })
   const closeSocket = wsClient.close.bind(wsClient)
@@ -445,7 +490,7 @@ export function getOrCreateHubClient(opts: {
     token = next
     if (next) entry.token = next
     else delete entry.token
-    created.wsClient.reconnectNow()
+    created.wsClient.reconnectNow('token changed')
   })
   hubClients.set(opts.id, entry)
   hubClientsChanged()

@@ -9,7 +9,8 @@
     ".": "./src/index.ts",
     "./wire": "./src/wire-bytes.ts",
     "./api-version": "./src/api-version.ts",
-    "./connection-auth": "./src/connection-auth.ts"
+    "./connection-auth": "./src/connection-auth.ts",
+    "./socket-status": "./src/socket-status.ts"
   },
   "scripts": {
     "typecheck": "tsgo --noEmit"

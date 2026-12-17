@@ -165,7 +165,11 @@ export const HUB_FEATURES = [
    *  The app keeps those entries in its window when the hub predates them. */
   'slay-mode-history-edit-and-queue',
   /** task.openDetails reads hub-owned page data in one request. */
-  'task-open-details'
+  'task-open-details',
+  /** `GET /api/trpc-sockets/status?sid=`: whether the hub has one `/trpc` socket and how
+   *  many frames it got on it (./socket-status). An app checks a slow call's socket with
+   *  it; on an older hub it never closes a socket for a slow call. */
+  'trpc-socket-status'
 ] as const
 export type HubFeature = (typeof HUB_FEATURES)[number]
 

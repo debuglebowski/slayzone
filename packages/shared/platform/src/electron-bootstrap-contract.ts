@@ -77,6 +77,12 @@ export interface ElectronBootstrapApp {
    */
   onHubTokensChanged: (listener: (hubId: string) => void) => () => void
   /**
+   * The host woke (Electron `powerMonitor` resume / unlock-screen). Absent where the
+   * host has no such events: hub sockets then fall back to a ticker (transport
+   * `hostResume.ts`).
+   */
+  onHostWake?: (listener: () => void) => () => void
+  /**
    * Whether the bearer stored for a remote hub still signs in there: `expired` = the
    * hub refused it (sign in again), `unreachable` = no answer, `none` = no bearer.
    */
@@ -130,6 +136,20 @@ export interface ElectronBootstrapApp {
     /** How the hub signs people in (`/health` switches). Undefined on an older hub. */
     signIn?: { sso: boolean; password: boolean }
   }>
+  /**
+   * Ask a hub about one of this window's `/trpc` sockets (by its `sid`), for the
+   * slow-call and wake checks (transport `socketLiveness.ts`). Null when the hub cannot
+   * say (older hub, refusal, timeout). Shape: trpc-server `socket-status`.
+   */
+  probeSocketStatus: (request: {
+    hubId: string | null
+    wsUrl: string
+    sid: string
+  }) => Promise<
+    | { known: false }
+    | { known: true; received: number; heardAgoMs: number; bufferedBytes: number }
+    | null
+  >
   /**
    * Direct link (docs/direct-link.md): may this document open a socket to a
    * computer's listener at `address`, issued by hub `hubId`, now — confirmed by

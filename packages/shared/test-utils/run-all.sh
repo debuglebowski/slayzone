@@ -200,6 +200,8 @@ run_harness packages/apps/hub/src/trpc-connections.test.ts
 run_harness packages/apps/hub/src/trpc-auth-refusal.test.ts
 # /trpc heartbeat: pings, terminates a socket silent for the /computers window.
 run_harness packages/apps/hub/src/trpc-socket-heartbeat.test.ts
+run_harness packages/apps/hub/src/trpc-socket-status.test.ts
+run_harness packages/apps/hub/src/trpc-socket-status.server.test.ts
 # An open /trpc socket fenced by persisted IdP-role state changed by another runtime.
 run_harness packages/apps/hub/src/trpc-live-fence.test.ts
 # The IdP-role mode through native hub routes + the shared contract's acceptance suite.
@@ -1835,6 +1837,7 @@ run_vitest_files "vitest (jsdom client suites)" \
   packages/apps/app/src/main/direct-link-issued.test.ts \
   packages/apps/app/src/main/debugger-holders.test.ts \
   packages/apps/app/src/main/hub-tokens.test.ts \
+  packages/apps/app/src/main/hub-socket-status.test.ts \
   packages/apps/app/src/main/hub-credentials-key.test.ts \
   packages/apps/app/src/main/sidecar-failure-message.test.ts \
   packages/shared/transport/src/client/federation.test.tsx \
@@ -1874,6 +1877,9 @@ run_vitest_files "vitest (jsdom client suites)" \
   packages/shared/transport/src/client/hubIssues.test.ts \
   packages/shared/transport/src/client/hubAuthHold.test.ts \
   packages/shared/transport/src/client/hubSocketLog.test.ts \
+  packages/shared/transport/src/client/socketCloseCodes.test.ts \
+  packages/shared/transport/src/client/wsLinkPatch.test.ts \
+  packages/shared/transport/src/client/hubCallStats.test.ts \
   packages/shared/transport/src/client/computerConnect.test.tsx \
   packages/shared/transport/src/client/inProcessHub.test.tsx \
   packages/domains/tasks/src/client/useCompleteAndCloseTask.test.tsx \
@@ -1925,6 +1931,7 @@ run_vitest_files "vitest (jsdom client suites)" \
   packages/domains/settings/src/client/HubIssueBanners.test.tsx \
   packages/domains/settings/src/client/tabs/direct-link-status.test.ts \
   packages/domains/settings/src/client/tabs/hub-socket-closes.test.ts \
+  packages/domains/settings/src/client/tabs/hub-calls.test.ts \
   packages/domains/projects/src/client/ProjectLockScreen.test.tsx \
   packages/domains/projects/src/client/useProjectLockState.test.tsx \
   packages/domains/terminal/src/client/BackgroundJobsBanner.test.tsx \

@@ -629,6 +629,17 @@ export interface _LegacyElectronAPI {
       /** How the hub signs people in (`/health` switches). Undefined on an older hub. */
       signIn?: { sso: boolean; password: boolean }
     }>
+    /** Ask a hub about one of this window's `/trpc` sockets (by its `sid`). Null when the
+     *  hub cannot say (older hub, refusal, timeout). Shape: trpc-server `socket-status`. */
+    probeSocketStatus: (request: {
+      hubId: string | null
+      wsUrl: string
+      sid: string
+    }) => Promise<
+      | { known: false }
+      | { known: true; received: number; heardAgoMs: number; bufferedBytes: number }
+      | null
+    >
     getSidecarStatus: () => Promise<{
       health: 'starting' | 'ready' | 'restarting' | 'failed'
       port: number | null
