@@ -8,7 +8,7 @@
  * need the unloaded parts of the tree.
  */
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
 import { ChevronRight, File, Folder, Loader2 } from 'lucide-react'
 import {
   Button,

@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
+import { useQueryClient } from '@tanstack/react-query'
 import { primedQuery, useSubscription } from '@slayzone/transport/client'
 import type { AgentId } from '@slayzone/terminal-contracts'
 import type { TerminalTab } from '../shared/types'

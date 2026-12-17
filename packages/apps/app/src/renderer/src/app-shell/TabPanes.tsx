@@ -9,7 +9,7 @@ import {
   useSyncExternalStore,
   type ReactNode
 } from 'react'
-import { HubScope } from '@slayzone/transport/client'
+import { HubScope, PaneActiveProvider } from '@slayzone/transport/client'
 import type { Task } from '@slayzone/task-contracts'
 import type { Project } from '@slayzone/projects-contracts'
 import { useTabStore, type Tab } from '@slayzone/tabs-state'
@@ -471,46 +471,49 @@ function TaskPaneBody({
     />
   )
   // A load that timed out (hub too busy) retries itself instead of parking the tab
-  // on a dead-end error screen.
+  // on a dead-end error screen. Off screen, the page's queries rest (no focus
+  // refetch, no poll) until it shows again (`PaneActiveProvider`).
   return (
-    <ErrorBoundary
-      autoRetry={isTaskDetailTimeoutError}
-      onReset={() => taskDetailCache.invalidate('taskDetail', taskId, hubId)}
-    >
-      <Suspense fallback={fallback}>
-        {!holdsPage ? (
-          <TaskPageElsewhere where={pagePlace.elsewhere} take={pagePlace.take} />
-        ) : hydrated && !holdForTerminal ? (
-          <div className={explodeMode ? 'absolute inset-0' : 'h-full'}>
-            <TaskDetailDataLoader
-              taskId={taskId}
-              task={task}
-              project={project}
-              showProjectName={showProjectName}
-              isActive={onScreen}
-              hasShortcutFocus={explodeMode ? isExplodeFocused : isViewActive}
-              compact={explodeMode}
-              zenMode={zenMode}
-              onBack={onBack}
-              onTaskUpdated={onTaskUpdated}
-              onArchiveTask={onArchiveTask}
-              onDeleteTask={onDeleteTask}
-              onSetTaskPinned={onSetTaskPinned}
-              onNavigateToTask={onNavigateToTask}
-              onConvertTask={onConvertTask}
-              onCloseTab={onCloseTab}
-              settingsRevision={settingsRevision}
-              terminalFocusRequestId={terminalFocusRequestId}
-              onTerminalFocusRequestHandled={onTerminalFocusRequestHandled}
-              isSidePanelResizing={isSidePanelResizing}
-            />
-            {isViewActive && !explodeMode ? <ActiveDetailMark /> : null}
-          </div>
-        ) : (
-          fallback
-        )}
-      </Suspense>
-    </ErrorBoundary>
+    <PaneActiveProvider active={onScreen}>
+      <ErrorBoundary
+        autoRetry={isTaskDetailTimeoutError}
+        onReset={() => taskDetailCache.invalidate('taskDetail', taskId, hubId)}
+      >
+        <Suspense fallback={fallback}>
+          {!holdsPage ? (
+            <TaskPageElsewhere where={pagePlace.elsewhere} take={pagePlace.take} />
+          ) : hydrated && !holdForTerminal ? (
+            <div className={explodeMode ? 'absolute inset-0' : 'h-full'}>
+              <TaskDetailDataLoader
+                taskId={taskId}
+                task={task}
+                project={project}
+                showProjectName={showProjectName}
+                isActive={onScreen}
+                hasShortcutFocus={explodeMode ? isExplodeFocused : isViewActive}
+                compact={explodeMode}
+                zenMode={zenMode}
+                onBack={onBack}
+                onTaskUpdated={onTaskUpdated}
+                onArchiveTask={onArchiveTask}
+                onDeleteTask={onDeleteTask}
+                onSetTaskPinned={onSetTaskPinned}
+                onNavigateToTask={onNavigateToTask}
+                onConvertTask={onConvertTask}
+                onCloseTab={onCloseTab}
+                settingsRevision={settingsRevision}
+                terminalFocusRequestId={terminalFocusRequestId}
+                onTerminalFocusRequestHandled={onTerminalFocusRequestHandled}
+                isSidePanelResizing={isSidePanelResizing}
+              />
+              {isViewActive && !explodeMode ? <ActiveDetailMark /> : null}
+            </div>
+          ) : (
+            fallback
+          )}
+        </Suspense>
+      </ErrorBoundary>
+    </PaneActiveProvider>
   )
 }
 

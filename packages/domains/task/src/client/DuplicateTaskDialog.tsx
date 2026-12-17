@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
+import { useMutation } from '@tanstack/react-query'
 import { HubScope, useHubId, useHubOwnershipStore } from '@slayzone/transport/client'
 import type { DuplicateTaskResult } from '@slayzone/task-contracts'
 import {

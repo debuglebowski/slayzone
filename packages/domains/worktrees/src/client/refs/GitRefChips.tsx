@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
 import { GitCommitHorizontal, GitPullRequest } from 'lucide-react'
 import { RefChip, useRefScope, type RefTarget } from '@slayzone/refs/client'
 import type { GhPullRequest } from '../../shared/types'

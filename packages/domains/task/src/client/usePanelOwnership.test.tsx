@@ -42,6 +42,11 @@ vi.mock('@slayzone/transport/client', () => ({
   }
 }))
 // This window is window 1.
+// The code reads the query hooks through the pane-aware wrappers: the same stubs.
+vi.mock('@slayzone/transport/client/pane-queries', async () => {
+  const stubbed = await import('@tanstack/react-query')
+  return { useQuery: stubbed.useQuery }
+})
 vi.mock('@tanstack/react-query', () => ({ useQuery: () => ({ data: 1 }) }))
 
 const { usePanelOwnership } = await import('./usePanelOwnership')

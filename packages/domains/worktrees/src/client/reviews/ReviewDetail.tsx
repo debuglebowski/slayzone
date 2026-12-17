@@ -6,7 +6,7 @@
  *
  * @module worktrees/client/reviews/ReviewDetail
  */
-import { useQuery } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
 import {
   AlertTriangle,
   BellOff,

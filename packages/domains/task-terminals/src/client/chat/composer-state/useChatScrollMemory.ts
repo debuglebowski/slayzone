@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
+import { useQueryClient } from '@tanstack/react-query'
 import type { ChatScrollAnchor, ChatTabState } from '@slayzone/terminal-contracts'
 import { useTRPC, useTRPCClient } from '../../trpc'
 import type { CallbackRef } from '../useFollowBottom'

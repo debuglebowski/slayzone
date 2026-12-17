@@ -3,7 +3,8 @@
  * 13): may agent sessions change task layouts (`slay panels layout …`)? Default
  * yes. While off, the hub refuses their changes with 403 `layout_locked`.
  */
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { AGENT_MAY_CHANGE_LAYOUT_SETTING_KEY, agentMayChangeLayout } from '@slayzone/task-contracts'
 import { toast, useStableCallback } from '@slayzone/ui'
 import { useTRPC } from '../trpc'

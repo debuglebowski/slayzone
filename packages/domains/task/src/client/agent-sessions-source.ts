@@ -1,4 +1,5 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
+import { useQueryClient } from '@tanstack/react-query'
 import { useSubscription } from '@slayzone/transport/client'
 import { invalidateSoon } from './coalesced-invalidate'
 import { useTRPC } from './trpc'

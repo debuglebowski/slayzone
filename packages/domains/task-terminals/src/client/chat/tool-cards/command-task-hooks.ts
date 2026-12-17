@@ -6,7 +6,8 @@
  * @module task-terminals/chat/tool-cards/command-task-hooks
  */
 import { createContext, useContext } from 'react'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
+import { useMutation } from '@tanstack/react-query'
 import { toast } from '@slayzone/ui'
 import type { CommandTaskOutput } from '@slayzone/terminal-contracts'
 import { useTRPC } from '../../trpc'

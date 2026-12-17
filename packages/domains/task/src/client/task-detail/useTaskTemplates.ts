@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
 import { useTRPC } from '../trpc'
 import type { Task, TaskTemplate } from '@slayzone/task-contracts'
 

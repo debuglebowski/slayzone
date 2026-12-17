@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
+import { useQueryClient } from '@tanstack/react-query'
 import { useSubscription } from '@slayzone/transport/client'
 import { toast, useStableCallback } from '@slayzone/ui'
 import type { TimelineItem, TimelinePageSummary } from '@slayzone/terminal/client'

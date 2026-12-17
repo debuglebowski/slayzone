@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
+import { useQueryClient } from '@tanstack/react-query'
 import { useHubId } from '@slayzone/transport/client'
 import type { ChatAttachment, ChatDraft, ChatTabState } from '@slayzone/terminal-contracts'
 import { useTRPC, useTRPCClient } from '../../trpc'

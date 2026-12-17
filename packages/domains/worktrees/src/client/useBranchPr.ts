@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
 import { taskCheckoutPath, useTaskFolders } from './task-folders'
 import { useTRPC } from './trpc'
 import { useCatchUpOnReveal } from './useCatchUpOnReveal'

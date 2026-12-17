@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
+import { useQueryClient } from '@tanstack/react-query'
 import { Check, Loader2, X } from 'lucide-react'
 import { WorkspaceTargetProvider } from '@slayzone/file-editor/client/workspace-target'
 import type { TaskPrChipProps } from '@slayzone/task/client/TaskPanels'

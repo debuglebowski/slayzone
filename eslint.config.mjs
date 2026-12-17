@@ -97,6 +97,30 @@ export default defineConfig(
       ]
     }
   },
+  // Task-page packages read queries through the pane-aware hooks: a hidden task tab's
+  // queries then rest (no focus refetch, no poll) until it shows again
+  // (`@slayzone/transport/client/pane-queries`). Outside a tab pane they are TanStack's.
+  {
+    files: [
+      'packages/domains/task/src/client/**/*.{ts,tsx}',
+      'packages/domains/task-artifacts/src/client/**/*.{ts,tsx}',
+      'packages/domains/task-terminals/src/client/**/*.{ts,tsx}',
+      'packages/domains/task-browser/src/client/**/*.{ts,tsx}',
+      'packages/domains/worktrees/src/client/**/*.{ts,tsx}'
+    ],
+    ignores: ['**/*.test.ts', '**/*.test.tsx'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          name: '@tanstack/react-query',
+          importNames: ['useQuery', 'useQueries', 'useSuspenseQuery', 'useInfiniteQuery'],
+          message:
+            "Import it from '@slayzone/transport/client/pane-queries': a hidden task tab's queries rest until it shows again."
+        }
+      ]
+    }
+  },
   // Ban BLOCKING child-process calls in code the hub runs. The hub is one Node
   // event loop serving every connection: a synchronous spawn freezes all of them
   // until the child exits — computer heartbeats go unanswered, sockets drop,

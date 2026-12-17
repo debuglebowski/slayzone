@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
 import { TASK_CARD_OMITTED_FIELDS, type Task } from '@slayzone/task-contracts'
 import { useTRPC } from './trpc'
 

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
 import { ArrowLeft, Folder, Link2, SearchIcon } from 'lucide-react'
 import {
   Button,

@@ -1,10 +1,5 @@
-import {
-  keepPreviousData,
-  useMutation,
-  useQueries,
-  useQuery,
-  useQueryClient
-} from '@tanstack/react-query'
+import { useQueries, useQuery } from '@slayzone/transport/client/pane-queries'
+import { keepPreviousData, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast, useAppearance, useSetAppearanceSetting, useStableCallback } from '@slayzone/ui'
 import type { PrViewPrefs } from '@slayzone/ui'
 import { parseUnifiedDiff } from '@slayzone/diff-view'

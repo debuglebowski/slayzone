@@ -1,5 +1,5 @@
 import { Bot, Code2, Cpu, GitBranch, Globe, Package, Settings, type LucideIcon } from 'lucide-react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
 import type { ProcessInfo, ProcessStatus } from '@slayzone/processes/shared'
 import { isCompletedStatus, type Project } from '@slayzone/projects-contracts'
 import {

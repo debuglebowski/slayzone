@@ -1,5 +1,5 @@
 import { createElement } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
 import { RefChip, resolveIdRef, useRefScope, type RefRendererProps } from '@slayzone/refs/client'
 import type { TaskArtifact } from '@slayzone/task-contracts'
 import { hubFeatureOrThrow } from '@slayzone/transport/client'

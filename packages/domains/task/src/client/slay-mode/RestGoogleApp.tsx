@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useHubHasFeature } from '@slayzone/transport/client'
 import { GOOGLE_CLIENT_ID_RE } from '@slayzone/rest'
 import { Button, Input } from '@slayzone/ui'

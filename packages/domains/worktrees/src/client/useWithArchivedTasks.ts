@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
 import { hubHasFeature } from '@slayzone/transport/client'
 import type { Task } from '@slayzone/task-contracts'
 import { useTRPC, useUnscopedTRPCClient } from './trpc'

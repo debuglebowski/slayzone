@@ -1,4 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   parseSlayModeSettings,
   SLAY_MODE_SETTING_KEY,

@@ -8,7 +8,8 @@
  */
 import { useState } from 'react'
 import { ChevronDown } from 'lucide-react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
+import { useQueryClient } from '@tanstack/react-query'
 import { hubFeatureOrThrow } from '@slayzone/transport/client'
 import {
   DropdownMenu,

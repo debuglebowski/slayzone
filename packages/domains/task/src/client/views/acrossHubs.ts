@@ -1,11 +1,6 @@
 import { useEffect } from 'react'
-import {
-  hashKey,
-  keepPreviousData,
-  useQueries,
-  useQueryClient,
-  type QueryClient
-} from '@tanstack/react-query'
+import { useQueries } from '@slayzone/transport/client/pane-queries'
+import { hashKey, keepPreviousData, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { hubFeatureOrThrow, useFederationOrNull, useHubId } from '@slayzone/transport/client'
 import type { HubFeature } from '@slayzone/trpc-server/api-version'
 import type { TaskChangeKind } from '@slayzone/task-contracts'

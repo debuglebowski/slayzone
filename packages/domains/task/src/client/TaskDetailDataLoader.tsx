@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
 import { useHubId } from '@slayzone/transport/client'
 import { traceTaskDetails, type TaskOpenTiming } from '@slayzone/terminal/chat-open-timing'
 import { isFullTaskRow, mainAgentSessionId } from '@slayzone/task-contracts'

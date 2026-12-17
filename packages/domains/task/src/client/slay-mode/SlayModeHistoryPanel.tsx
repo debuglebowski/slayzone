@@ -1,6 +1,7 @@
 import { formatMonthDay, formatTime, formatWeekday } from '@slayzone/date-format'
 import { useState, type ReactNode } from 'react'
-import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query'
+import { useInfiniteQuery } from '@slayzone/transport/client/pane-queries'
+import { keepPreviousData } from '@tanstack/react-query'
 import {
   AlarmClock,
   AlarmClockOff,

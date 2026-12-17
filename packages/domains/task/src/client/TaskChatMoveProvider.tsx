@@ -1,4 +1,5 @@
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
+import { useMutation } from '@tanstack/react-query'
 import { computerName } from '@slayzone/computers/labels'
 import { ChatTaskMoveContext, type ChatTaskMove } from '@slayzone/task-terminals'
 import { useTRPC } from './trpc'

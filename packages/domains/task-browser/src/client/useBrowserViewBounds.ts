@@ -1,5 +1,5 @@
 import { useCallback, useRef, useEffect, useInsertionEffect, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
 import { getClientHost, useClientHostEvent } from '@slayzone/transport/client'
 import { callBrowserHost } from './browser-host'
 import { useStableCallback } from '@slayzone/ui'

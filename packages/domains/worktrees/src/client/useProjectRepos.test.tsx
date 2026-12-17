@@ -85,6 +85,34 @@ describe('useProjectRepos', () => {
     expect(renders).toBe(settledRenders)
   })
 
+  // The project's repo layout changes rarely (a child repo cloned by hand): an
+  // on-screen page re-reads it on focus at most once a minute, not every 5 s; a
+  // computer connecting, or `refresh`, still re-reads it at once.
+  it('a focus re-reads the list only once it is a minute old', async () => {
+    const { focusManager } = await import('@tanstack/react-query')
+    client.mount()
+    const start = Date.now()
+    const now = vi.spyOn(Date, 'now').mockReturnValue(start)
+    const hook = renderHook(() => useProjectRepos('/p', null, 'p1'), { wrapper })
+    await waitFor(() => expect(hook.result.current.settled).toBe(true))
+    const focus = () => {
+      focusManager.setFocused(false)
+      focusManager.setFocused(true)
+    }
+    now.mockReturnValue(start + 30_000)
+    focus()
+    await new Promise((r) => setTimeout(r, 10))
+    expect(fetched).toHaveLength(1)
+    now.mockReturnValue(start + 61_000)
+    focus()
+    await waitFor(() => expect(fetched).toHaveLength(2))
+    hook.result.current.refresh()
+    await waitFor(() => expect(fetched).toHaveLength(3))
+    now.mockRestore()
+    focusManager.setFocused(undefined)
+    client.unmount()
+  })
+
   it('no project: nothing to wait for', () => {
     const hook = renderHook(() => useProjectRepos(null, null, 'p1'), { wrapper })
     expect(hook.result.current.settled).toBe(true)

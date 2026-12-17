@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useHubIdForTask, useHubOwnershipStore } from '@slayzone/transport/client'
 import { useTRPC, useClientForTask } from './trpc'
 import type { DragEndEvent } from '@dnd-kit/core'

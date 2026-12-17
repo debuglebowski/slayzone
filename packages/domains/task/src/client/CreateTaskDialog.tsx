@@ -1,6 +1,7 @@
 import { formatDate, toLocalIsoDate } from '@slayzone/date-format'
 import { useEffect, useRef, useState } from 'react'
-import { useQuery, useMutation } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
+import { useMutation } from '@tanstack/react-query'
 import { useHubIdForProject, useHubOwnershipStore } from '@slayzone/transport/client'
 import { useTRPC, useClientForProject } from './trpc'
 import { toast } from '@slayzone/ui'

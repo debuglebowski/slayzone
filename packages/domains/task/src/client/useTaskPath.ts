@@ -11,7 +11,8 @@
  * @module task/client/useTaskPath
  */
 import { useMemo, useState } from 'react'
-import { useQueries, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useQueries, useQuery } from '@slayzone/transport/client/pane-queries'
+import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import type { Task, TaskPathState } from '@slayzone/task-contracts'
 import { TASK_PATHS_MAX } from '@slayzone/task-contracts'
 import { getClientForHub, getHubIdForTask, useSubscription } from '@slayzone/transport/client'

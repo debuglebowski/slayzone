@@ -6,7 +6,7 @@ import {
   useSyncExternalStore,
   type ReactNode
 } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
 import { LoaderCircle } from 'lucide-react'
 import { primedQuery } from '@slayzone/transport/client'
 import { useTRPC, useTRPCClient } from '../trpc'

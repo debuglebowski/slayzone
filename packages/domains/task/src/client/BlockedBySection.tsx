@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTRPC, useTRPCClient } from './trpc'
 import { setTasksBlocked, type BlockedChange } from './taskActions'
 import { Check, ListChecks, MessageSquare, SearchIcon, X } from 'lucide-react'

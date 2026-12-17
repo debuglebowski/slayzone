@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
 import { useArtifactUpload } from '@slayzone/editor/hooks'
 import { useHubId } from '@slayzone/transport/client'
 import { toArtifactFileUrl } from '@slayzone/platform/slz-file-url'

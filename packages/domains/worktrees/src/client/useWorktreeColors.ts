@@ -12,7 +12,7 @@
  * @module worktrees/client/useWorktreeColors
  */
 import { useMemo } from 'react'
-import { useQueries } from '@tanstack/react-query'
+import { useQueries } from '@slayzone/transport/client/pane-queries'
 import type { Task } from '@slayzone/task-contracts'
 import type { Project } from '@slayzone/projects-contracts'
 import { taskProjectRoot } from '@slayzone/projects-contracts/placements'

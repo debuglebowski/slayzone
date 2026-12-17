@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
 import { ChevronRight, FileDiff } from 'lucide-react'
 import { parseUnifiedDiff } from '@slayzone/diff-view'
 import type { WorkspaceFileDiff } from '@slayzone/terminal-contracts'

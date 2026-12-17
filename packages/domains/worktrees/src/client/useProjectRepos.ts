@@ -13,11 +13,15 @@
  * arrived later (a worktree task's, from its computer), fetching afresh — no list for
  * one more round trip, and the git panel jumped to the worktree and back meanwhile.
  *
+ * A focus re-reads it once it is a minute old (not every 5 s); a hidden task page
+ * never does (pane-queries).
+ *
  * NOT a viewing-state owner — that lives in the consumer (e.g. TaskDetailPage's
  * `gitViewRepoPath`). This hook is purely a data source.
  */
 import { useCallback, useMemo } from 'react'
-import { skipToken, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
+import { skipToken } from '@tanstack/react-query'
 import { useTRPC } from './trpc'
 import type { RepoEntry } from '@slayzone/worktrees/shared'
 
@@ -29,6 +33,8 @@ export interface UseProjectReposResult {
 }
 
 const NO_REPOS: RepoEntry[] = []
+/** How old the list may get before a focus or a page mounting reads it again. */
+const REPOS_STALE_MS = 60_000
 
 export function useProjectRepos(
   projectPath: string | null,
@@ -46,7 +52,11 @@ export function useProjectRepos(
     // `projectPath` is read only by hubs before 0.48 (a newer one resolves the folder
     // itself); the client's is the same computer's folder, so both agree.
     trpc.worktrees.listProjectRepos.queryOptions(
-      projectPath && scope ? { projectPath, ...scope } : skipToken
+      projectPath && scope ? { projectPath, ...scope } : skipToken,
+      // A project's repo layout changes rarely (a child repo cloned by hand): a focus
+      // re-reads it once it is a minute old. A computer connecting (`worktrees.*` in
+      // computer-connect-refetch) and `refresh` re-read it at once.
+      { staleTime: REPOS_STALE_MS }
     )
   )
 

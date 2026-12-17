@@ -8,6 +8,7 @@
   "exports": {
     "./client": "./src/client/index.ts",
     "./client/use-stable-callback": "./src/client/useStableCallback.ts",
+    "./client/pane-queries": "./src/client/paneQueries.tsx",
     "./scopes": "./src/shared/scopes.ts",
     "./subscription-sharing": "./src/shared/subscription-sharing.ts",
     "./host-paths": "./src/shared/host-paths.ts",

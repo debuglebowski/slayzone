@@ -1,6 +1,7 @@
 import { formatDateTime } from '@slayzone/date-format'
 import { createElement, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
+import { useQueryClient } from '@tanstack/react-query'
 import {
   ChevronDown,
   History,

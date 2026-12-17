@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
+import { useQueryClient } from '@tanstack/react-query'
 import { useTabStore } from '@slayzone/tabs-state'
 import { toast, useStableCallback } from '@slayzone/ui'
 import type {

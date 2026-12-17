@@ -1,4 +1,5 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
+import { useQueryClient } from '@tanstack/react-query'
 import { FileText } from 'lucide-react'
 import { hubFeatureOrThrow } from '@slayzone/transport/client'
 import {

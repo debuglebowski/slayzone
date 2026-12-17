@@ -5,7 +5,7 @@
  *
  * @module task/client/MentionedInCard
  */
-import { useQuery } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
 import { Ref, RefText } from '@slayzone/refs/client'
 import type { Task } from '@slayzone/task-contracts'
 import { hubFeatureOrThrow } from '@slayzone/transport/client'

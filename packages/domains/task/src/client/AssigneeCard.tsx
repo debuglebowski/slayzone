@@ -1,4 +1,5 @@
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
+import { useMutation } from '@tanstack/react-query'
 import type { Task } from '@slayzone/task-contracts'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, toast } from '@slayzone/ui'
 import { useDirectory, useSharingStatus } from '@slayzone/projects/client'

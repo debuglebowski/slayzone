@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
 import { CalendarClock, Coffee, Crosshair, RefreshCw, Settings, Swords } from 'lucide-react'
 import {
   intervalsOf,

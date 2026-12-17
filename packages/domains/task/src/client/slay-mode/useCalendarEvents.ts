@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
 import { classifyEvents, type ClassifiedEvent, type RestSettings } from '@slayzone/rest'
 import { useHubHasFeature } from '@slayzone/transport/client'
 import { useTRPC } from '../trpc'

@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { getClientHost, useHubHasFeature } from '@slayzone/transport/client'
 import { Button, Checkbox, useStableCallback } from '@slayzone/ui'
 import { useTRPC } from '../trpc'

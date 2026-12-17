@@ -24,7 +24,8 @@
  * @module worktrees/client/reviews/useReviewPrs
  */
 import { useEffect, useRef } from 'react'
-import { useQueries, useQueryClient } from '@tanstack/react-query'
+import { useQueries } from '@slayzone/transport/client/pane-queries'
+import { useQueryClient } from '@tanstack/react-query'
 import { useFederationOrNull } from '@slayzone/transport/client'
 import { canonicalPrUrl } from '@slayzone/task-contracts'
 import { useNow } from '@slayzone/ui'

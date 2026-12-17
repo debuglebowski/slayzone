@@ -1,4 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useFederationOrNull } from '@slayzone/transport/client'
 import { Button, toast } from '@slayzone/ui'
 import { useTRPC } from './trpc'

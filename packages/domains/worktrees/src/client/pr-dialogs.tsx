@@ -1,7 +1,8 @@
 import type React from 'react'
 import { useTaskFolders, worktreeOrProject } from './task-folders'
 import { useState } from 'react'
-import { useQuery, useMutation } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
+import { useMutation } from '@tanstack/react-query'
 import { useTRPC } from './trpc'
 import { GitPullRequest, Loader2 } from 'lucide-react'
 import {

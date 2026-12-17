@@ -1,4 +1,5 @@
-import { skipToken, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
+import { skipToken } from '@tanstack/react-query'
 import { childReposOf } from '../shared/child-repos'
 import { useTRPC } from './trpc'
 import type { DetectedRepo } from '@slayzone/projects-contracts'

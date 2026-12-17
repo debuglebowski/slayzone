@@ -39,6 +39,11 @@ vi.mock('../trpc', () => ({
     }
   })
 }))
+// The code reads the query hooks through the pane-aware wrappers: the same stubs.
+vi.mock('@slayzone/transport/client/pane-queries', async () => {
+  const stubbed = await import('@tanstack/react-query')
+  return { useQuery: stubbed.useQuery }
+})
 vi.mock('@tanstack/react-query', () => ({
   useQuery: () => ({ data: { enabled: false }, refetch: vi.fn() }),
   useMutation: (opts: { kind?: string }) => ({

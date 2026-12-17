@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
 import { mainAgentSessionId, isFullTaskRow, type Task } from '@slayzone/task-contracts'
 import { Skeleton } from '@slayzone/ui'
 import { Terminal } from '@slayzone/terminal/client/LazyTerminal'

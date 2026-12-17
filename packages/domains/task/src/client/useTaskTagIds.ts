@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
 import { useTRPC } from './trpc'
 import type { Tag } from '@slayzone/tags/shared'
 

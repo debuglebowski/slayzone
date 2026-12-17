@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
 import type { CliCommandDetails, CliCommandList } from '@slayzone/terminal-contracts'
 import { useTRPC } from '../trpc'
 

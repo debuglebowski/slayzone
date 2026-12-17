@@ -1,6 +1,7 @@
 import { useState, useMemo, useRef, useCallback } from 'react'
 import { useTaskWorktreePaths } from '@slayzone/task/client/useTaskPath'
-import { useQuery, useMutation } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
+import { useMutation } from '@tanstack/react-query'
 import { useTRPC } from './trpc'
 import { ExternalLink, GitPullRequest, GitMerge, CircleDot, CircleX } from 'lucide-react'
 import { cn, PulseGrid } from '@slayzone/ui'

@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { BrowserHostClient } from './browser-host'
 import { getBrowserHost } from './browser-host'
 import { RotateCw, Plus, Puzzle, Trash2, TriangleAlert, Download } from 'lucide-react'

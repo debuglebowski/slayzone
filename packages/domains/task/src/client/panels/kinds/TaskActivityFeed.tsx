@@ -1,5 +1,5 @@
 import { formatTime, formatWeekdayDate } from '@slayzone/date-format'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
 import { isToday, isYesterday, parseISO } from 'date-fns'
 import { CircleCheck, CircleDashed, CircleDot } from 'lucide-react'
 import {

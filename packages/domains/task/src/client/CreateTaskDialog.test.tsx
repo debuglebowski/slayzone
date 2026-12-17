@@ -63,6 +63,11 @@ vi.mock('@slayzone/transport/client', () => ({
   useHubOwnershipStore: { getState: () => ({ noteTaskHub }) }
 }))
 
+// The code reads the query hooks through the pane-aware wrappers: the same stubs.
+vi.mock('@slayzone/transport/client/pane-queries', async () => {
+  const stubbed = await import('@tanstack/react-query')
+  return { useQuery: stubbed.useQuery }
+})
 vi.mock('@tanstack/react-query', () => ({
   useQuery: (opts: { __data?: unknown }) => ({ data: opts?.__data ?? [], isSuccess: true }),
   useMutation: (opts: { mutationFn: (input: unknown) => Promise<unknown> }) => ({

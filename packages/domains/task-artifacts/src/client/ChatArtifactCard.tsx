@@ -6,7 +6,7 @@ import {
   type ComponentType,
   type ReactNode
 } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
 import {
   PanelRight,
   ChevronsDownUp,

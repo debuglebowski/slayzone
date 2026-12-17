@@ -176,10 +176,18 @@ export {
   useResubscribeOnComputerConnect
 } from './computerConnect'
 export { useStableCallback } from './useStableCallback'
-// Re-export useQuery so consumers (e.g. the Chromium fork) share the exact
-// react-query instance the provider uses — avoids a duplicate module with its
-// own QueryClient context.
-export { useQuery } from '@tanstack/react-query'
+// TanStack's query hooks, resting while their pane is off screen (paneQueries.tsx);
+// exactly TanStack's outside a pane. Also so consumers (e.g. the Chromium fork) share
+// the exact react-query instance the provider uses — avoids a duplicate module with
+// its own QueryClient context.
+export {
+  PaneActiveProvider,
+  useInfiniteQuery,
+  usePaneActive,
+  useQueries,
+  useQuery,
+  useSuspenseQuery
+} from './paneQueries'
 export {
   deviceSettingsLink,
   readDeviceSetting,

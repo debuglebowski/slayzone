@@ -1,4 +1,5 @@
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
+import { useMutation } from '@tanstack/react-query'
 import { useTRPC } from '../trpc'
 import type { BrowserTaskSource } from '@slayzone/task-browser'
 

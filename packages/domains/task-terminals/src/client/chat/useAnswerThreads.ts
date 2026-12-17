@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
 import { useHubId, useSubscription } from '@slayzone/transport/client'
 import { toast, useStableCallback } from '@slayzone/ui'
 import { useTRPC, useTRPCClient } from '../trpc'

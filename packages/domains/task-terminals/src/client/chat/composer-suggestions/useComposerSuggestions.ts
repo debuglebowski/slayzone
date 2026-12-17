@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
+import { useQueryClient } from '@tanstack/react-query'
 import { hubAllows, primedQuery, useSubscription } from '@slayzone/transport/client'
 import {
   COMPOSER_SUGGESTIONS_SETTING,

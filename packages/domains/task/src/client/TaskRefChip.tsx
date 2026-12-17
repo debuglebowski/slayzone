@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
 import { isCompletedStatus, type Project } from '@slayzone/projects-contracts'
 import { RefChip, RefDot, resolveIdRef, type RefDotTone } from '@slayzone/refs/client'
 import {
