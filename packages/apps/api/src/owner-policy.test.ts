@@ -394,7 +394,8 @@ test('Trash checks project ownership before listing deleted tasks', async () => 
 test('task.openDetails filters related rows of an individually shared task', async () => {
   const filter = TRPC_OWNER_POLICY['task.openDetails']!.output!
   const scope = {
-    allows: async ({ id }: { id: string }) => id === 'visible-child'
+    allows: async ({ id }: { id: string }) => id === 'visible-child',
+    prime: async () => undefined
   } as unknown as Parameters<typeof filter>[1]
   const assignedTag = { id: 'assigned', project_id: 'hidden-project' }
   const task = { id: 'shared-task' }

@@ -73,7 +73,7 @@
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { createHash } from 'node:crypto'
-import type { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync, StatementSync } from 'node:sqlite'
 import {
   type AuditEvent,
   buildAuditEvent,
@@ -172,6 +172,29 @@ export function idpModeFenceOk(auth: object): boolean {
 
 const activationReads = new WeakMap<DatabaseSync, { get(): unknown }>()
 
+/** Statements this module runs per operation, prepared once per database. */
+const preparedReads = new WeakMap<DatabaseSync, Map<string, StatementSync>>()
+
+/**
+ * `sql` prepared on `db`, once: the liveness check runs on the hub's main thread for
+ * every operation and every subscription output of an open socket, and compiling its
+ * reads each time is wasted work there. A statement reads the current rows on every
+ * run (SQLite re-prepares one by itself after a schema change).
+ */
+function preparedRead(db: DatabaseSync, sql: string): StatementSync {
+  let byDb = preparedReads.get(db)
+  if (!byDb) {
+    byDb = new Map()
+    preparedReads.set(db, byDb)
+  }
+  let stmt = byDb.get(sql)
+  if (!stmt) {
+    stmt = db.prepare(sql)
+    byDb.set(sql, stmt)
+  }
+  return stmt
+}
+
 /**
  * What an open socket captured when it was authorized, and must still match on every
  * operation (verify.ts `idpSessionLiveNow`): the credential it presented, the role its
@@ -193,15 +216,15 @@ export interface SessionBinding {
 /** The persisted half of a binding every runtime checks: account enabled, same role, and
  *  the better-auth session (if any) still present and unexpired. */
 function bindingHolds(db: DatabaseSync, userId: string, binding: SessionBinding): boolean {
-  const user = db.prepare('SELECT role, disabledAt FROM "user" WHERE id = ?').get(userId) as
+  const user = preparedRead(db, 'SELECT role, disabledAt FROM "user" WHERE id = ?').get(userId) as
     | { role: unknown; disabledAt: unknown }
     | undefined
   if (!user || (user.disabledAt !== null && user.disabledAt !== undefined)) return false
   if (binding.role !== undefined && readRole(user.role) !== binding.role) return false
   if (binding.sessionId !== undefined) {
-    const row = db.prepare('SELECT expiresAt FROM session WHERE id = ?').get(binding.sessionId) as
-      | { expiresAt: unknown }
-      | undefined
+    const row = preparedRead(db, 'SELECT expiresAt FROM session WHERE id = ?').get(
+      binding.sessionId
+    ) as { expiresAt: unknown } | undefined
     if (!row || new Date(row.expiresAt as string | number).getTime() <= Date.now()) return false
   }
   return true
@@ -532,11 +555,10 @@ export function createIdpRoles(opts: {
   }
 
   const readUser = (userId: string): UserState | null => {
-    const row = db
-      .prepare(
-        'SELECT id, email, role, idpSubject, idpVerifiedAt, idpRevision, idpGrantedAt, idpDeniedAt FROM "user" WHERE id = ?'
-      )
-      .get(userId) as
+    const row = preparedRead(
+      db,
+      'SELECT id, email, role, idpSubject, idpVerifiedAt, idpRevision, idpGrantedAt, idpDeniedAt FROM "user" WHERE id = ?'
+    ).get(userId) as
       | {
           id: string
           email: string

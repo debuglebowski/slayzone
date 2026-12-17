@@ -24,7 +24,9 @@
  */
 import { TRPCError } from '@trpc/server'
 import { isObservable, observable, type Observable } from '@trpc/server/observable'
-import { getSlayzoneHomeDir } from '@slayzone/platform'
+import { getSlayzoneHomeDir, type SlayzoneDb } from '@slayzone/platform'
+import { recordDiagnosticEvent } from '@slayzone/diagnostics/server'
+import type { DiagnosticEvent } from '@slayzone/diagnostics/shared'
 import { securityEvent } from '@slayzone/platform/security-log'
 import { roleAtLeast } from '@slayzone/projects/server'
 import {
@@ -121,6 +123,68 @@ export interface OwnerCheck {
   readonly rule: OwnerRule
   readonly scope: AccessScope
   readonly userId: string
+  /** The procedure, for the slow-filter diagnostic. */
+  readonly path?: string
+  /** How many statements the scope has sent to the DB so far. */
+  readonly dbCalls?: () => number
+}
+
+/**
+ * The DB as a scope sees it, counting every statement sent to the SQLite worker (each
+ * one a message every other request waits behind). A counter, nothing else: the calls
+ * go through unchanged.
+ */
+export function meteredDb(db: SlayzoneDb): { db: SlayzoneDb; calls: () => number } {
+  let calls = 0
+  const metered: SlayzoneDb = {
+    get: (sql, params) => (calls++, db.get(sql, params)),
+    all: (sql, params) => (calls++, db.all(sql, params)),
+    run: (sql, params) => (calls++, db.run(sql, params)),
+    exec: (sql) => (calls++, db.exec(sql)),
+    batchTxn: (ops) => (calls++, db.batchTxn(ops)),
+    namedTxn: (name, params) => (calls++, db.namedTxn(name, params)),
+    backup: (dest) => db.backup(dest),
+    prepare: (sql) => db.prepare(sql),
+    close: () => db.close()
+  }
+  return { db: metered, calls: () => calls }
+}
+
+/** An output filter slower than this leaves a diagnostic ({@link slowOwnerFilterEvent}). */
+export const SLOW_OWNER_FILTER_MS = 100
+
+/** How many rows a result holds: a list's length, or a record's lists and maps added up. */
+function rowsIn(data: unknown): number {
+  if (Array.isArray(data)) return data.length
+  if (typeof data !== 'object' || data === null) return 0
+  let n = 0
+  for (const v of Object.values(data)) {
+    if (Array.isArray(v)) n = Math.max(n, v.length)
+    else if (typeof v === 'object' && v !== null) n = Math.max(n, Object.keys(v).length)
+  }
+  return n
+}
+
+/**
+ * The diagnostic for an output filter that took `ms` (null: fast enough, nothing to
+ * say). Its rows (the largest list in the result), the DB statements it sent, the time.
+ */
+export function slowOwnerFilterEvent(
+  path: string,
+  data: unknown,
+  dbCalls: number,
+  ms: number
+):
+  | (DiagnosticEvent & { payload: { path: string; rows: number; dbCalls: number; ms: number } })
+  | null {
+  if (ms < SLOW_OWNER_FILTER_MS) return null
+  return {
+    level: 'warn',
+    source: 'server',
+    event: 'owner_gate.slow_output_filter',
+    message: path,
+    payload: { path, rows: rowsIn(data), dbCalls, ms: Math.round(ms) }
+  }
 }
 
 /**
@@ -140,8 +204,9 @@ export async function checkOwnership(opts: {
   // The auth gate has already refused a call without a principal on this hub.
   const userId = opts.ctx.principal?.userId ?? ''
   const raw = rule.ids && rule.ids.length > 0 ? await opts.getRawInput() : undefined
+  const meter = meteredDb(opts.ctx.db)
   const scope = createAccessScope(
-    opts.ctx.db,
+    meter.db,
     // The computer the request names breaks a path tie between two owners (N4).
     { ...accessRequestOf(opts.ctx), computerId: requestComputerOf(raw) },
     opts.type === 'subscription' ? { ttlMs: STREAM_DECISION_TTL_MS } : {}
@@ -155,7 +220,7 @@ export async function checkOwnership(opts: {
       if (!roleAtLeast(role, need)) throw refuse(opts.path, 'insufficient_role', r)
     }
   }
-  return { rule, scope, userId }
+  return { rule, scope, userId, path: opts.path, dbCalls: meter.calls }
 }
 
 /**
@@ -169,7 +234,19 @@ export function needOf(rule: OwnerRule, type: 'query' | 'mutation' | 'subscripti
 
 /** After the handler: the result the caller may see. */
 export async function ownedResult(check: OwnerCheck, data: unknown): Promise<unknown> {
-  if (check.rule.output) return check.rule.output(data, check.scope)
+  if (check.rule.output) {
+    const started = performance.now()
+    const before = check.dbCalls?.() ?? 0
+    const out = await check.rule.output(data, check.scope)
+    const slow = slowOwnerFilterEvent(
+      check.path ?? '',
+      data,
+      (check.dbCalls?.() ?? 0) - before,
+      performance.now() - started
+    )
+    if (slow) recordDiagnosticEvent(slow)
+    return out
+  }
   if (check.rule.events) return filterStream(data, check.rule.events, check)
   return data
 }

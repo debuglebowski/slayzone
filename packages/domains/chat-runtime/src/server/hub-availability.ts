@@ -5,7 +5,11 @@ import {
   type ChatWaitProgress,
   chatUnavailableDetail
 } from '@slayzone/terminal-contracts'
-import { computerStanding, type ComputerStanding } from '@slayzone/computers/server'
+import {
+  computerStanding,
+  withLatestHeartbeat,
+  type ComputerStanding
+} from '@slayzone/computers/server'
 import type { ChatOwnershipStore } from './hub-ownership'
 import { legacyChatTables } from '@slayzone/platform/legacy-chat-tables'
 import { chatComputer } from './hub-chat-computer'
@@ -104,10 +108,13 @@ export function createChatAvailability(opts: {
       const held = holder
         ? await opts.db.get<{ name: string }>('SELECT name FROM computers WHERE id=?', [holder])
         : undefined
-      const last = await opts.db.get<{ last_seen_at: number | null; health_json: string | null }>(
-        'SELECT last_seen_at,health_json FROM computers WHERE id=?',
-        [computer.id]
-      )
+      const stored = await opts.db.get<{
+        last_seen_at: number | null
+        health_json: string | null
+        revoked_at: number | null
+      }>('SELECT last_seen_at,health_json,revoked_at FROM computers WHERE id=?', [computer.id])
+      // Its latest beat, which reaches the row only every few minutes (heartbeats.ts).
+      const last = stored ? withLatestHeartbeat(computer.id, stored) : undefined
       const health = parseComputerHealth(last?.health_json)
       return {
         state: 'offline',
