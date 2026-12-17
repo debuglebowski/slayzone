@@ -13,6 +13,7 @@ import {
   ptyWrite,
   startDirectPtyLink
 } from './direct-pty'
+import { hubHasFeature } from '@slayzone/transport/client'
 import { __resetPtyAttachForTest, attachPty } from './pty-attach'
 
 afterEach(() => {
@@ -499,5 +500,53 @@ describe('a session that starts after its terminal mounted', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(acquired.length).toBe(2)
     expect(directPtyFor('s1')).not.toBeNull()
+  })
+})
+
+describe('keystrokes through a hub that orders writes (`pty-write-order`)', () => {
+  function slowHub(features: string[]) {
+    const calls: Array<{ data: string; order?: { stream: string; seq: number } }> = []
+    const replies: Array<(v: boolean) => void> = []
+    const hub = {
+      hub: { describe: { query: async () => ({ features }) } },
+      pty: {
+        write: {
+          mutate: (input: { data: string; order?: { stream: string; seq: number } }) => {
+            calls.push({ data: input.data, ...(input.order ? { order: input.order } : {}) })
+            return new Promise<boolean>((resolve) => replies.push(resolve))
+          }
+        },
+        getBufferSince: { query: async () => null }
+      }
+    }
+    return { hub, calls, replies }
+  }
+
+  it('several keys go out before the first is answered, numbered in typing order', async () => {
+    const { hub, calls, replies } = slowHub(['pty-write-order'])
+    expect(await hubHasFeature(hub as never, 'pty-write-order')).toBe(true)
+    const typed = ['l', 's', '\r'].map((k) => ptyWrite(hub, 's9', k))
+    await Promise.resolve()
+    expect(calls.map((c) => [c.data, c.order?.seq])).toEqual([
+      ['l', 0],
+      ['s', 1],
+      ['\r', 2]
+    ])
+    for (const reply of replies) reply(true)
+    expect(await Promise.all(typed)).toEqual([true, true, true])
+  })
+
+  it('an older hub: one key at a time, unnumbered, as before', async () => {
+    const { hub, calls, replies } = slowHub([])
+    expect(await hubHasFeature(hub as never, 'pty-write-order')).toBe(false)
+    const first = ptyWrite(hub, 's8', 'a')
+    const second = ptyWrite(hub, 's8', 'b')
+    await Promise.resolve()
+    expect(calls).toEqual([{ data: 'a' }])
+    replies[0]?.(true)
+    await first
+    await vi.waitFor(() => expect(calls).toEqual([{ data: 'a' }, { data: 'b' }]))
+    replies[1]?.(true)
+    await second
   })
 })

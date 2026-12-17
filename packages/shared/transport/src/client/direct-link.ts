@@ -50,6 +50,7 @@ export {
 export {
   createOrderedPtyWriter,
   type OrderedPtyWriter,
+  type PtyWriteOrder,
   type PtyWritePath
 } from './direct-write-order'
 export {

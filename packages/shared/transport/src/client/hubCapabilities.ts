@@ -115,6 +115,16 @@ export function knownToLackFeature(client: object, feature: HubFeature): boolean
 }
 
 /**
+ * Does the last `hub.describe` answer from the hub behind `client` say it HAS
+ * `feature`? False while none has come. Synchronous, for a per-call choice that must
+ * fall back to the old behaviour until the hub is known to support the new one.
+ */
+export function knownToHaveFeature(client: object, feature: HubFeature): boolean {
+  const d = settledByClient.get(client)
+  return d !== undefined && describeHas(d, feature)
+}
+
+/**
  * Can this client and the hub behind `client` work together, as far as the last
  * `hub.describe` answer says? Null while none has come, and when they can.
  * Synchronous, for the link that keeps calls away from an incompatible hub.

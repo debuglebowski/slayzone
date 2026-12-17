@@ -71,6 +71,7 @@ export {
   withDirectDeadline,
   createOrderedPtyWriter,
   type OrderedPtyWriter,
+  type PtyWriteOrder,
   createDirectLinkManager,
   directLinkManagerFor,
   defaultDirectProbe,
@@ -152,7 +153,8 @@ export {
   hubPermitsPush,
   hubPermitsTelemetry,
   hubSupportsToolPreviews,
-  knownApiIncompatibility
+  knownApiIncompatibility,
+  knownToHaveFeature
 } from './hubCapabilities'
 export { useHubHasFeature } from './useHubHasFeature'
 export { incompatibilityMessage } from './hubCompatLink'

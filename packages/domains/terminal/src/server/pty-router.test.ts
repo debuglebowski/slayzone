@@ -122,6 +122,25 @@ describe('pty router', () => {
     expect(got).toEqual([1, 2, 3])
   })
 
+  test('numbered writes (pty-write-order) reach the session in seq order, whatever order they arrive in', async () => {
+    const written: string[] = []
+    const ops = { ptyWrite: (_sessionId: string, data: string) => (written.push(data), true) }
+    setPtyDeps({ ops, events } as unknown as PtyDeps)
+    try {
+      const caller = ptyRouter.createCaller(ctx)
+      const stream = 'stream-1'
+      const b = caller.write({ sessionId: 's', data: 'b', order: { stream, seq: 1 } })
+      const a = caller.write({ sessionId: 's', data: 'a', order: { stream, seq: 0 } })
+      expect(await Promise.all([a, b])).toEqual([true, true])
+      expect(written).toEqual(['a', 'b'])
+      // Unnumbered (an older app): applied as it comes, as before.
+      await caller.write({ sessionId: 's', data: 'c' })
+      expect(written).toEqual(['a', 'b', 'c'])
+    } finally {
+      setPtyDeps({ ops: {} as unknown as PtyDeps['ops'], events } as unknown as PtyDeps)
+    }
+  })
+
   test('onData with an EMPTY sessionIds array admits nothing (not treated as "no filter")', async () => {
     // `[]` and `undefined` must not collapse to the same behavior — an empty
     // array is an explicit "subscribe to nothing yet", e.g. before a web

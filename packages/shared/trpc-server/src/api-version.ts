@@ -174,7 +174,11 @@ export const HUB_FEATURES = [
   /** `GET /api/trpc-sockets/status?sid=`: whether the hub has one `/trpc` socket and how
    *  many frames it got on it (./socket-status). An app checks a slow call's socket with
    *  it; on an older hub it never closes a socket for a slow call. */
-  'trpc-socket-status'
+  'trpc-socket-status',
+  /** `pty.write` takes `order: { stream, seq }`: the hub applies one stream's writes in
+   *  seq order whatever its checks take (terminal `pty-write-order.ts`), so a client may
+   *  have several keys in flight. An older hub has none: one write at a time, as before. */
+  'pty-write-order'
 ] as const
 export type HubFeature = (typeof HUB_FEATURES)[number]
 
