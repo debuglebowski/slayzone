@@ -54,7 +54,7 @@ import {
 } from '@slayzone/projects/server'
 
 export type { AccessRole } from '@slayzone/projects/server'
-import { agentSessionsEvents } from '@slayzone/task/server'
+import { agentSessionsEvents, taskEvents } from '@slayzone/task/server'
 import { tabsEvents } from '@slayzone/task-terminals/server'
 
 /**
@@ -312,6 +312,50 @@ async function projectFacts(db: SlayzoneDb, projectId: string): Promise<SharedOw
 }
 
 /**
+ * How many ids one batched query takes. Each batch is one message to the SQLite
+ * worker; a bounded one keeps every other request's wait short.
+ */
+const BATCH_CHUNK = 500
+
+function chunks<T>(xs: readonly T[]): T[][] {
+  const out: T[][] = []
+  for (let i = 0; i < xs.length; i += BATCH_CHUNK) out.push(xs.slice(i, i + BATCH_CHUNK))
+  return out
+}
+
+/** {@link projectFacts} for many projects: two queries per {@link BATCH_CHUNK}. A
+ *  project that does not exist maps to null. */
+async function projectFactsMany(
+  db: SlayzoneDb,
+  projectIds: readonly string[]
+): Promise<Map<string, SharedOwnership | null>> {
+  const out = new Map<string, SharedOwnership | null>()
+  for (const chunk of chunks([...new Set(projectIds)])) {
+    const ids = JSON.stringify(chunk)
+    const projects = await db.all<OwnerRow & { id: string }>(
+      'SELECT id, owner_user_id FROM projects WHERE id IN (SELECT value FROM json_each(?))',
+      [ids]
+    )
+    const members = await db.all<AccessGrant & { project_id: string }>(
+      `SELECT project_id, user_id, role FROM project_members
+        WHERE project_id IN (SELECT value FROM json_each(?))`,
+      [ids]
+    )
+    const grants = new Map<string, AccessGrant[]>()
+    for (const m of members) {
+      const list = grants.get(m.project_id) ?? []
+      list.push({ user_id: m.user_id, role: m.role })
+      grants.set(m.project_id, list)
+    }
+    for (const id of chunk) out.set(id, null)
+    for (const p of projects) {
+      out.set(p.id, { owner_user_id: p.owner_user_id, grants: grants.get(p.id) ?? [] })
+    }
+  }
+  return out
+}
+
+/**
  * Whether `userId` is one of the project's people — its owner or a member. Sharing
  * never reaches past them: a task or artifact grant held by anyone else counts for
  * nothing (the sharing router refuses such a grant, removing a member deletes theirs,
@@ -358,6 +402,32 @@ const TASK_CHAIN_SQL = `
   FROM chain c JOIN tasks t ON t.id = c.id ORDER BY c.depth`
 
 /**
+ * {@link TASK_CHAIN_SQL} for many tasks at once (a JSON array of ids): the same walk
+ * and the same 64-level cap, each row tagged with the task it started from.
+ */
+const TASK_CHAINS_SQL = `
+  WITH RECURSIVE chain(start, id, depth) AS (
+    SELECT value, value, 0 FROM json_each(?)
+    UNION ALL
+    SELECT c.start, t.parent_id, c.depth + 1 FROM chain c JOIN tasks t ON t.id = c.id
+     WHERE t.parent_id IS NOT NULL AND c.depth < 64
+  )
+  SELECT c.start, t.id, t.project_id, t.visibility, t.created_by_user_id, t.assignee_user_id,
+    (SELECT json_group_array(json_object('user_id', g.user_id, 'role', g.role))
+       FROM task_grants g WHERE g.task_id = t.id) AS grants
+  FROM chain c JOIN tasks t ON t.id = c.id ORDER BY c.start, c.depth`
+
+/** One row of a task's chain ({@link TASK_CHAIN_SQL}). */
+interface ChainRow {
+  id: string
+  project_id: string
+  visibility: 'project' | 'private'
+  created_by_user_id: string | null
+  assignee_user_id: string | null
+  grants: string
+}
+
+/**
  * A task's sharing, decided by its ROOT task (subtasks inherit):
  *
  *   visibility 'project'  the project's owner manages and its members get their role;
@@ -373,16 +443,38 @@ const TASK_CHAIN_SQL = `
  * is how someone with edit hands a private task to a colleague (docs/sharing.md).
  */
 async function taskFacts(db: SlayzoneDb, taskId: string): Promise<TaskFacts | null> {
-  const chain = await db.all<{
-    id: string
-    project_id: string
-    visibility: 'project' | 'private'
-    created_by_user_id: string | null
-    assignee_user_id: string | null
-    grants: string
-  }>(TASK_CHAIN_SQL, [taskId])
+  const chain = await db.all<ChainRow>(TASK_CHAIN_SQL, [taskId])
   if (chain.length === 0) return null
-  const project = await projectFacts(db, chain[0].project_id)
+  return taskFactsFrom(chain, await projectFacts(db, chain[0].project_id))
+}
+
+/**
+ * The chains of many tasks (nearest first), keyed by the task they start from: one
+ * query per {@link BATCH_CHUNK}. A task that does not exist has no entry.
+ */
+async function taskChainsMany(
+  db: SlayzoneDb,
+  taskIds: readonly string[]
+): Promise<Map<string, ChainRow[]>> {
+  const out = new Map<string, ChainRow[]>()
+  for (const chunk of chunks([...new Set(taskIds)])) {
+    const rows = await db.all<ChainRow & { start: string }>(TASK_CHAINS_SQL, [
+      JSON.stringify(chunk)
+    ])
+    for (const { start, ...row } of rows) {
+      const chain = out.get(start) ?? []
+      chain.push(row)
+      out.set(start, chain)
+    }
+  }
+  return out
+}
+
+/** {@link taskFacts} from a task's chain (non-empty) and its project's facts. */
+function taskFactsFrom(
+  chain: readonly ChainRow[],
+  project: SharedOwnership | null
+): TaskFacts | null {
   if (!project) return null
   const root = chain[chain.length - 1]
   const taskGrants = projectPeopleOnly(project, [
@@ -1151,6 +1243,145 @@ export async function canAccess(
   return roleAtLeast(await roleOn(db, req, resource), need)
 }
 
+/** A resource's identity in a memo or a {@link rolesOn} result. */
+export const resourceKey = (r: OwnedResource): string => `${r.kind}\u0000${r.id}`
+
+/** Kinds {@link decisionsOn} decides in bulk, knowing what each decision rests on. */
+const BATCHED_KINDS: ReadonlySet<ResourceKind> = new Set<ResourceKind>([
+  'task',
+  'taskRunner',
+  'taskOwner',
+  'project',
+  'projectRunner'
+])
+
+/**
+ * Kinds whose decision reads no task row (a project's people, its columns' owners, a
+ * computer's owner): a change to a task's parent, project or visibility leaves them.
+ */
+const TASKLESS_KINDS: ReadonlySet<ResourceKind> = new Set<ResourceKind>([
+  'project',
+  'projectRunner',
+  'projectOwner',
+  'tag',
+  'template',
+  'testCategory',
+  'testLabel',
+  'automation',
+  'automationRun',
+  'aiConfigItem',
+  'projectGroup',
+  'computer'
+])
+
+/**
+ * A role, and what it was decided from. `tasks`: the task rows it read — a task's
+ * chain of parents, itself first (`[]`: none); absent when unknown (a kind decided one
+ * by one), so any task change may move it unless its kind is {@link TASKLESS_KINDS}.
+ */
+interface Decision {
+  readonly role: AccessRole | null
+  readonly tasks?: readonly string[]
+}
+
+const isTaskKind = (kind: ResourceKind): boolean =>
+  kind === 'task' || kind === 'taskRunner' || kind === 'taskOwner'
+
+/**
+ * A task kind's decision from its chain (absent: no such task) and its project's facts
+ * — {@link viaTask} / {@link taskOwnerOnly}'s rule. It rests on the chain's ids; a task
+ * that does not exist rests on its own id (it may appear).
+ */
+function taskDecision(
+  req: AccessRequest,
+  r: OwnedResource,
+  chain: readonly ChainRow[] | undefined,
+  project: SharedOwnership | null
+): Decision {
+  const facts = chain ? taskFactsFrom(chain, project) : null
+  const ownership =
+    r.kind === 'taskOwner'
+      ? facts
+        ? ownerOnly(facts.ownerUser)
+        : NONE
+      : sharedOf(facts?.shared ?? null)
+  return { role: decideRole(req, ownership), tasks: chain?.map((t) => t.id) ?? [r.id] }
+}
+
+/**
+ * {@link roleOn} for many resources, with what each rests on, keyed by {@link
+ * resourceKey}: tasks and projects (and their runner / owner kinds) in a few queries
+ * per {@link BATCH_CHUNK} — their chains, then their projects' facts, each project
+ * once — and every other kind one by one. Decides exactly as `roleOn` does (the same
+ * SQL walk, the same {@link taskFactsFrom}).
+ */
+async function decisionsOn(
+  db: SlayzoneDb,
+  req: AccessRequest,
+  resources: readonly OwnedResource[]
+): Promise<Map<string, Decision>> {
+  const out = new Map<string, Decision>()
+  if (!req.authRequired || !req.principal) {
+    const role = req.authRequired ? null : 'manage'
+    for (const r of resources) out.set(resourceKey(r), { role, tasks: [] })
+    return out
+  }
+  const taskIds: string[] = []
+  const projectIds: string[] = []
+  for (const r of resources) {
+    if (isTaskKind(r.kind)) taskIds.push(r.id)
+    else if (r.kind === 'project' || r.kind === 'projectRunner') projectIds.push(r.id)
+  }
+  const chains =
+    taskIds.length > 0 ? await taskChainsMany(db, taskIds) : new Map<string, ChainRow[]>()
+  const projects = await projectFactsMany(db, [
+    ...projectIds,
+    ...[...chains.values()].map((chain) => (chain[0] as ChainRow).project_id)
+  ])
+  for (const r of resources) {
+    const key = resourceKey(r)
+    if (out.has(key)) continue
+    if (isTaskKind(r.kind)) {
+      const chain = chains.get(r.id)
+      const project = chain ? (projects.get((chain[0] as ChainRow).project_id) ?? null) : null
+      out.set(key, taskDecision(req, r, chain, project))
+    } else if (r.kind === 'project' || r.kind === 'projectRunner') {
+      out.set(key, { role: decideRole(req, sharedOf(projects.get(r.id) ?? null)), tasks: [] })
+    } else {
+      out.set(key, { role: await roleOn(db, req, r) })
+    }
+  }
+  return out
+}
+
+/**
+ * One resource's {@link Decision}, with the queries {@link roleOn} makes (a task: its
+ * chain, then its project's facts): a single check costs what it always did.
+ */
+async function decisionOn(db: SlayzoneDb, req: AccessRequest, r: OwnedResource): Promise<Decision> {
+  if (!req.authRequired || !req.principal || !isTaskKind(r.kind)) {
+    const role = await roleOn(db, req, r)
+    return r.kind === 'project' || r.kind === 'projectRunner' || !req.authRequired || !req.principal
+      ? { role, tasks: [] }
+      : { role }
+  }
+  const chain = await db.all<ChainRow>(TASK_CHAIN_SQL, [r.id])
+  const project =
+    chain.length > 0 ? await projectFacts(db, (chain[0] as ChainRow).project_id) : null
+  return taskDecision(req, r, chain.length > 0 ? chain : undefined, project)
+}
+
+/** {@link decisionsOn}'s roles: {@link roleOn} for many resources, in bulk. */
+export async function rolesOn(
+  db: SlayzoneDb,
+  req: AccessRequest,
+  resources: readonly OwnedResource[]
+): Promise<Map<string, AccessRole | null>> {
+  const out = new Map<string, AccessRole | null>()
+  for (const [key, d] of await decisionsOn(db, req, resources)) out.set(key, d.role)
+  return out
+}
+
 // ── scopes: many decisions for one request or one live stream ─────────────────
 
 /**
@@ -1160,20 +1391,93 @@ export async function canAccess(
 let generation = 0
 
 /**
- * Something that changes who may see a resource happened: an agent session was
- * adopted by a task (`bindSessionToTask`), a tab appeared — and, with T-100, a share
- * was granted or revoked. Every live scope re-resolves on its next decision.
+ * Something that changes who may see a resource happened — a share granted or revoked,
+ * a member or an assignee changed (T-100), the hub's own roots moved. Every live scope
+ * re-resolves everything on its next decision.
  */
 export function invalidateAccessCache(): void {
   generation++
+}
+
+/**
+ * A change that moves only some decisions, kept in a short log each scope catches up
+ * on lazily (no scope registers anywhere; one that fell further behind than the log
+ * holds re-decides everything):
+ *
+ *   runtime  a task's tabs or agent sessions: every `tab` (a tab change names its
+ *            task, not always the tab) and the task's `session`s (`<taskId>:<tabId>`)
+ *   tasks    tasks' parent, project or visibility (`task:access-changed`): every
+ *            decision that read one of them — a task whose chain holds one, so their
+ *            subtasks too — and every decision of a kind that may read tasks unseen
+ */
+type AccessChange =
+  | {
+      readonly seq: number
+      readonly kind: 'runtime'
+      readonly taskId: string
+      readonly tabs: boolean
+    }
+  | { readonly seq: number; readonly kind: 'tasks'; readonly taskIds: ReadonlySet<string> }
+const CHANGE_LOG_SIZE = 1_024
+const changeLog: AccessChange[] = []
+let changeSeq = 0
+
+/** An {@link AccessChange} before the log numbers it. */
+type NewAccessChange = AccessChange extends infer C
+  ? C extends AccessChange
+    ? Omit<C, 'seq'>
+    : never
+  : never
+
+function logChange(change: NewAccessChange): void {
+  changeSeq++
+  changeLog.push({ ...change, seq: changeSeq } as AccessChange)
+  if (changeLog.length > CHANGE_LOG_SIZE) changeLog.shift()
+}
+
+function runtimeChanged(taskId: string | undefined, tabs: boolean): void {
+  if (!taskId) {
+    invalidateAccessCache()
+    return
+  }
+  logChange({ kind: 'runtime', taskId, tabs })
+}
+
+/**
+ * These tasks' parent, project or visibility changed (or a parent of theirs went
+ * away): every live decision resting on one of them — their subtasks' included — is
+ * made again on its next use.
+ */
+export function invalidateTaskAccess(taskIds: readonly string[]): void {
+  if (taskIds.length > 0) logChange({ kind: 'tasks', taskIds: new Set(taskIds) })
+}
+
+/** The changes after `since`, or null when the log no longer reaches back that far. */
+function changesSince(since: number): AccessChange[] | null {
+  if (since === changeSeq) return []
+  const oldest = changeLog[0]?.seq
+  if (oldest === undefined || oldest > since + 1) return null
+  return changeLog.filter((c) => c.seq > since)
+}
+
+/** Whether `change` may have moved the decision stored under `key`. */
+function movedBy(change: AccessChange, key: string, decision: Decision): boolean {
+  const kind = key.slice(0, key.indexOf('\u0000')) as ResourceKind
+  if (change.kind === 'runtime') {
+    if (change.tabs && kind === 'tab') return true
+    return kind === 'session' && key.startsWith(`session\u0000${change.taskId}:`)
+  }
+  if (decision.tasks) return decision.tasks.some((t) => change.taskIds.has(t))
+  return !TASKLESS_KINDS.has(kind)
 }
 
 let invalidationWired = false
 function wireInvalidation(): void {
   if (invalidationWired) return
   invalidationWired = true
-  agentSessionsEvents.on('agent-sessions:changed', invalidateAccessCache)
-  tabsEvents.on('tabs:changed', invalidateAccessCache)
+  agentSessionsEvents.on('agent-sessions:changed', (e) => runtimeChanged(e?.taskId, false))
+  tabsEvents.on('tabs:changed', (e) => runtimeChanged(e?.taskId, true))
+  taskEvents.on('task:access-changed', (e) => invalidateTaskAccess(e?.taskIds ?? []))
 }
 
 /**
@@ -1193,6 +1497,12 @@ export interface AccessScope {
   allows(resource: OwnedResource, need?: AccessRole): boolean | Promise<boolean>
   /** Every resource allowed at `need` (an empty list: true). */
   allowsAll(resources: readonly OwnedResource[], need?: AccessRole): Promise<boolean>
+  /**
+   * Decide many resources ahead, in bulk ({@link rolesOn}): tasks and projects not yet
+   * decided (or pending) are resolved in a few queries, so the checks that follow
+   * answer synchronously. Other kinds are left to be decided when asked.
+   */
+  prime(resources: readonly OwnedResource[]): Promise<void>
   /** The rows whose resource may be seen; a row mapped to null is dropped (ownerless). */
   filter<T>(rows: readonly T[], toResource: (row: T) => OwnedResource | null): Promise<T[]>
   /**
@@ -1217,6 +1527,8 @@ export interface AccessScopeOptions {
 
 const NEGATIVE_TTL_MS = 1_000
 
+type MemoEntry = Decision & { readonly at: number }
+
 export function createAccessScope(
   db: SlayzoneDb,
   req: AccessRequest,
@@ -1224,41 +1536,108 @@ export function createAccessScope(
 ): AccessScope {
   const enforcing = req.authRequired
   if (opts.ttlMs !== undefined) wireInvalidation()
-  const memo = new Map<string, { role: AccessRole | null; at: number }>()
+  const memo = new Map<string, MemoEntry>()
   const pending = new Map<string, Promise<AccessRole | null>>()
   let seen = generation
+  let seenSeq = changeSeq
 
-  const fresh = (entry: { role: AccessRole | null; at: number }): boolean => {
+  const fresh = (entry: MemoEntry): boolean => {
     if (opts.ttlMs === undefined) return true
     const ttl = entry.role !== null ? opts.ttlMs : Math.min(opts.ttlMs, NEGATIVE_TTL_MS)
     return Date.now() - entry.at < ttl
   }
 
-  const roleOf = (resource: OwnedResource): AccessRole | null | Promise<AccessRole | null> => {
-    if (!enforcing) return 'manage'
-    if (!req.principal) return null
+  /** Drop what changed since this scope last looked. */
+  const catchUp = (): void => {
     if (seen !== generation) {
       memo.clear()
       seen = generation
+      seenSeq = changeSeq
+      return
     }
-    const key = `${resource.kind}\u0000${resource.id}`
+    if (seenSeq === changeSeq) return
+    const changes = changesSince(seenSeq)
+    if (!changes) memo.clear()
+    else {
+      for (const [key, entry] of memo) {
+        if (changes.some((c) => movedBy(c, key, entry))) memo.delete(key)
+      }
+    }
+    seenSeq = changeSeq
+  }
+
+  /**
+   * Keep a decision made from what the database held at (`gen`, `seq`) — unless a
+   * change since then may have moved it: then it answers only the call that made it.
+   */
+  const remember = (key: string, decision: Decision, gen: number, seq: number): void => {
+    catchUp()
+    if (gen !== generation) return
+    const changes = changesSince(seq)
+    if (!changes || changes.some((c) => movedBy(c, key, decision))) return
+    memo.set(key, { ...decision, at: Date.now() })
+  }
+
+  /** Decide `resources` (keys not decided nor pending) together, remembering each. */
+  const decide = (todo: Map<string, OwnedResource>): Promise<Map<string, Decision>> => {
+    const gen = generation
+    const seq = changeSeq
+    const all = [...todo.values()]
+    const batch =
+      all.length === 1
+        ? decisionOn(db, req, all[0] as OwnedResource).then(
+            (d) => new Map<string, Decision>([[todo.keys().next().value as string, d]])
+          )
+        : decisionsOn(db, req, all)
+    for (const key of todo.keys()) {
+      const one = batch.then(
+        (decisions) => {
+          pending.delete(key)
+          const decision = decisions.get(key) ?? { role: null }
+          remember(key, decision, gen, seq)
+          return decision.role
+        },
+        (err: unknown) => {
+          pending.delete(key)
+          throw err
+        }
+      )
+      // Whoever awaits it sees a failure; one nobody awaited is not an unhandled one.
+      one.catch(() => undefined)
+      pending.set(key, one)
+    }
+    return batch
+  }
+
+  const prime = async (resources: readonly OwnedResource[]): Promise<void> => {
+    if (!enforcing || !req.principal) return
+    catchUp()
+    const todo = new Map<string, OwnedResource>()
+    for (const r of resources) {
+      if (!BATCHED_KINDS.has(r.kind)) continue
+      const key = resourceKey(r)
+      if (todo.has(key) || pending.has(key)) continue
+      const hit = memo.get(key)
+      if (hit && fresh(hit)) continue
+      todo.set(key, r)
+    }
+    if (todo.size === 0) return
+    await decide(todo)
+    // Each key's own continuation (in `decide`) has remembered it by now.
+    await Promise.all([...todo.keys()].map((key) => pending.get(key)))
+  }
+
+  const roleOf = (resource: OwnedResource): AccessRole | null | Promise<AccessRole | null> => {
+    if (!enforcing) return 'manage'
+    if (!req.principal) return null
+    catchUp()
+    const key = resourceKey(resource)
     const hit = memo.get(key)
     if (hit && fresh(hit)) return hit.role
     const inflight = pending.get(key)
     if (inflight) return inflight
-    const p = roleOn(db, req, resource).then(
-      (role) => {
-        memo.set(key, { role, at: Date.now() })
-        pending.delete(key)
-        return role
-      },
-      (err: unknown) => {
-        pending.delete(key)
-        throw err
-      }
-    )
-    pending.set(key, p)
-    return p
+    decide(new Map([[key, resource]])).catch(() => undefined)
+    return pending.get(key) as Promise<AccessRole | null>
   }
 
   const allows = (
@@ -1277,16 +1656,20 @@ export function createAccessScope(
     userId: req.principal?.userId ?? null,
     roleOf,
     allows,
+    prime,
     async allowsAll(resources, need) {
+      await prime(resources)
       for (const r of resources) if (!(await allows(r, need))) return false
       return true
     },
     async filter(rows, toResource) {
       if (!enforcing) return [...rows]
+      const resources = rows.map(toResource)
+      await prime(resources.filter((r): r is OwnedResource => r !== null))
       const out: (typeof rows)[number][] = []
-      for (const row of rows) {
-        const r = toResource(row)
-        if (r && (await allows(r))) out.push(row)
+      for (let i = 0; i < rows.length; i++) {
+        const r = resources[i]
+        if (r && (await allows(r))) out.push(rows[i] as (typeof rows)[number])
       }
       return out
     },

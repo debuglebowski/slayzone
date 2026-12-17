@@ -18,6 +18,13 @@ export interface TaskEventMap {
    * nobody).
    */
   'task:assignee-changed': TaskEventBase & { from: string | null; to: string | null }
+  /**
+   * Who may see these tasks may have changed: their parent, project or visibility
+   * moved, or a task they hung under went away (access.ts decides a task by its chain
+   * of parents and its project). Their subtasks are covered: each subtask's decision
+   * depends on its ancestors. Emitted right after the write, before its other events.
+   */
+  'task:access-changed': { taskIds: readonly string[] }
   'task:deleted': TaskEventBase
   'task:restored': TaskEventBase
   'task:tag-changed': TaskEventBase & { tagId?: string | null }
@@ -68,6 +75,31 @@ export const taskEvents = new TypedEmitter<TaskEventMap>()
  * the affected task's session list.
  */
 export const agentSessionsEvents = new TypedEmitter<AgentSessionsEventMap>()
+
+/** Emit `task:access-changed` for `taskIds` (none: nothing). */
+export function emitTaskAccessChanged(taskIds: readonly string[]): void {
+  if (taskIds.length > 0) taskEvents.emit('task:access-changed', { taskIds: [...taskIds] })
+}
+
+/** Emit `task:access-changed` when `previous` → `next` moved what decides its access. */
+export function emitAccessChangedIfAny(
+  previous:
+    | { parent_id?: string | null; project_id?: string; visibility?: string | null }
+    | null
+    | undefined,
+  next:
+    | { id: string; parent_id?: string | null; project_id?: string; visibility?: string | null }
+    | null
+    | undefined
+): void {
+  if (!previous || !next) return
+  if (
+    (previous.parent_id ?? null) !== (next.parent_id ?? null) ||
+    previous.project_id !== next.project_id ||
+    (previous.visibility ?? null) !== (next.visibility ?? null)
+  )
+    emitTaskAccessChanged([next.id])
+}
 
 /** Emit `task:assignee-changed` when `previous` → `next` changed the assigned hub user. */
 export function emitAssigneeChangedIfAny(

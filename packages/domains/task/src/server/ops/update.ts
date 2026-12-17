@@ -1,6 +1,6 @@
 import type { SlayzoneDb } from '@slayzone/platform'
 import type { Task, UpdateTaskInput } from '@slayzone/task-contracts'
-import { emitAssigneeChangedIfAny, taskEvents } from '../events.js'
+import { emitAccessChangedIfAny, emitAssigneeChangedIfAny, taskEvents } from '../events.js'
 import { parseTask, updateTask, type OpDeps } from './shared.js'
 import { applyProjectChange, hasUpdateFields } from './move-to-project.js'
 
@@ -32,6 +32,8 @@ export async function updateTaskOp(
   const result = { previousTask, nextTask }
 
   if (result.nextTask) {
+    // First: whoever may no longer see it must not hear of it from the events below.
+    emitAccessChangedIfAny(result.previousTask, result.nextTask)
     // The row before and after, so listeners (integration push) can tell what changed.
     ipcMain?.emit('db:tasks:update:done', null, data.id, {
       oldStatus: result.previousTask?.status,

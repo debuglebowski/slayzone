@@ -20,6 +20,7 @@ function scopeWith(roles: Record<string, AccessRole>): AccessScope {
     userId: 'u1',
     roleOf,
     allows: () => true,
+    prime: async () => undefined,
     allowsAll: async () => true,
     filter: async (rows) => [...rows],
     accessibleProjectIds: async () => Object.keys(roles),

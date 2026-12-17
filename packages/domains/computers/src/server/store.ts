@@ -8,6 +8,7 @@ import {
   ComputerStateError,
   computerReplacesItselfError
 } from './computer-state-errors'
+import { withLatestHeartbeat } from './heartbeats'
 
 /**
  * Computer store: CRUD over the v149 computer tables (`computers`,
@@ -422,20 +423,24 @@ export async function computerStanding(db: SlayzoneDb, id: string): Promise<Comp
   return { kind: 'removed', id, reason: 'missing' }
 }
 
+/** A computer row, with its latest heartbeat ({@link withLatestHeartbeat}). */
 export async function getComputer(db: SlayzoneDb, id: string): Promise<ComputerRecord | null> {
-  return (await db.get<ComputerRecord>(`SELECT * FROM computers WHERE id = ?`, [id])) ?? null
+  const row = await db.get<ComputerRecord>(`SELECT * FROM computers WHERE id = ?`, [id])
+  return row ? withLatestHeartbeat(row.id, row) : null
 }
 
-/** Active computers by default; `includeRevoked` returns the full ledger. */
+/** Active computers by default; `includeRevoked` returns the full ledger. Each with
+ *  its latest heartbeat ({@link withLatestHeartbeat}). */
 export async function listComputers(
   db: SlayzoneDb,
   opts: { includeRevoked?: boolean } = {}
 ): Promise<ComputerRecord[]> {
-  return db.all<ComputerRecord>(
+  const rows = await db.all<ComputerRecord>(
     opts.includeRevoked
       ? `SELECT * FROM computers ORDER BY created_at ASC, id ASC`
       : `SELECT * FROM computers WHERE revoked_at IS NULL ORDER BY created_at ASC, id ASC`
   )
+  return rows.map((row) => withLatestHeartbeat(row.id, row))
 }
 
 /** Refresh the running release on authenticated reconnect without re-enrollment. */

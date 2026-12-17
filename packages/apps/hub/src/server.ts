@@ -1,6 +1,6 @@
 import { createComputerUpgradeStatusHandler } from './computer-upgrade-status'
 import { authorizeComputerCredential } from './computer-auth'
-import { saveComputerUpgradeStatus } from '@slayzone/computers/server'
+import { flushComputerHeartbeats, saveComputerUpgradeStatus } from '@slayzone/computers/server'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import { type WebSocket, WebSocketServer } from 'ws'
@@ -1149,6 +1149,13 @@ export async function startServer(cfg: StartServerConfig = {}): Promise<ServerHa
       const closed = new Promise<void>((r) => httpServer.close(() => r()))
       httpServer.closeAllConnections()
       await closed
+      // The gateway is closed: each computer's last heartbeat goes to its row while
+      // the database is still open (heartbeats.ts keeps them in memory between writes).
+      try {
+        await flushComputerHeartbeats()
+      } catch {
+        /* the next boot's first heartbeat writes it */
+      }
       if (ownsDb) {
         try {
           await db.close()

@@ -217,6 +217,7 @@ import {
   startMainAgent,
   restoreRunningChatAgents,
   agentRestoreProgress,
+  emitTaskAccessChanged,
   type TaskRuntimeAdapters
 } from '@slayzone/task/server'
 import { PR_MERGE_MARKS_DONE_SETTING, type TasksChange } from '@slayzone/task-contracts'
@@ -440,7 +441,11 @@ import { resolveAllowedWebOrigins } from './ws-origin.js'
 
 import { createHubUsersCapability, createJoinTokenAccountLookup } from './hub-users.js'
 import { createAdminContentErasure } from '@slayzone/content-erasure/admin'
-import { configureContentErasure, startErasureRetries } from '@slayzone/content-erasure/server'
+import {
+  configureContentErasure,
+  onTaskErased,
+  startErasureRetries
+} from '@slayzone/content-erasure/server'
 import {
   compactDiagnosticContent,
   eraseDiagnosticContent,
@@ -465,7 +470,9 @@ import {
   getComputer,
   personalWorkspaceUser,
   recordedProjectRoot,
+  createHeartbeatPersister,
   setComputerBindingChangedListener,
+  setComputerHeartbeats,
   setComputerRemovedListener
 } from '@slayzone/computers/server'
 import { createComputerAuthAdapters } from './computer-auth.js'
@@ -2355,6 +2362,8 @@ export function composeServer(opts: {
     }
   })
   setHubAdminDeps({ dataRoot, users: hubUsers, erasure: adminErasure })
+  // An erased task's surviving subtasks hang under another parent now (access.ts).
+  onTaskErased(db, (taskId) => emitTaskAccessChanged([taskId]))
   configureContentErasure(db, {
     cleanupAdditionalStores: async (target) => {
       if (!opts.diagnostics) return
@@ -2929,15 +2938,14 @@ export function composeServer(opts: {
       flushTaskPaths: (taskId, computerId) =>
         computerDataHandoff.flushTask(taskId, computerId, [TASK_PATH_KIND])
     })
+    // Each beat in memory; the row only on connect, every few minutes, and on leaving
+    // (heartbeats.ts) — readers of the row see the latest beat through the store.
+    const heartbeats = createHeartbeatPersister({ db })
+    setComputerHeartbeats(heartbeats)
     const computerGateway = createHubComputerGateway({
       onComputerHealth: (computerId, health, receivedAt) => {
         warmPoolReports.record(computerId, health)
-        void db
-          .run(
-            'UPDATE computers SET health_json=?, last_seen_at=? WHERE id=? AND revoked_at IS NULL AND (last_seen_at IS NULL OR last_seen_at<=?)',
-            [JSON.stringify(health), receivedAt, computerId, receivedAt]
-          )
-          .catch(() => console.error('[computer-health] could not save heartbeat'))
+        heartbeats.record(computerId, health, receivedAt)
       },
       // Chats live on computers, which sweep them: memory reclamation (`pressure`)
       // and the user's idle-close setting (`idle`, the window from `chatIdlePolicy`).
@@ -3286,6 +3294,10 @@ export function composeServer(opts: {
       gitWatchComputerGone(computerId)
     )
     computerGateway.events.on('computer-lost', ({ computerId }) => gitWatchComputerGone(computerId))
+    computerGateway.events.on('computer-disconnected', ({ computerId }) =>
+      heartbeats.flush(computerId)
+    )
+    computerGateway.events.on('computer-lost', ({ computerId }) => heartbeats.flush(computerId))
     // The test panel's scan reads the project's files: on the project's computer,
     // under the project's path scope (§9 Phase 7b).
     setTestScanRouting({

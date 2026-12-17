@@ -162,6 +162,8 @@ export const SCOPED_IN_HANDLER: OutputFilter = async (data) => data
 const res = (kind: ResourceKind, id: unknown): OwnedResource | null =>
   typeof id === 'string' && id ? { kind, id } : null
 
+const isResource = (r: OwnedResource | null): r is OwnedResource => r !== null
+
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
 
@@ -174,6 +176,13 @@ const rows =
   (field: string, kind: ResourceKind, keepNull = false): OutputFilter =>
   async (data, scope) => {
     if (!Array.isArray(data)) return data
+    // Decided in bulk first (a board's tasks: a few queries, not three per row).
+    await scope.prime(
+      data.flatMap((row) => {
+        const r = isRecord(row) ? res(kind, row[field]) : null
+        return r ? [r] : []
+      })
+    )
     const out: unknown[] = []
     for (const row of data) {
       const id = isRecord(row) ? row[field] : undefined
@@ -314,6 +323,7 @@ const keyed =
   (kind: ResourceKind): OutputFilter =>
   async (data, scope) => {
     if (!isRecord(data)) return data
+    await scope.prime(Object.keys(data).flatMap((k) => res(kind, k) ?? []))
     const out: Record<string, unknown> = {}
     for (const [k, v] of Object.entries(data)) {
       const r = res(kind, k)
@@ -415,6 +425,9 @@ const taskOpenDetails = filterFields({
  *  refuse the patch and reload its (filtered) board instead. */
 const successors: OutputFilter = async (data, scope) => {
   if (!isRecord(data)) return data
+  await scope.prime(
+    Object.entries(data).flatMap(([k, v]) => [res('task', k), res('task', v)].filter(isResource))
+  )
   const out: Record<string, string | null> = {}
   for (const [k, v] of Object.entries(data)) {
     const row = res('task', k)

@@ -1,4 +1,12 @@
 export {
+  createHeartbeatPersister,
+  flushComputerHeartbeats,
+  setComputerHeartbeats,
+  withLatestHeartbeat,
+  DEFAULT_PERSIST_EVERY_MS,
+  type HeartbeatPersister
+} from './heartbeats'
+export {
   acceptComputerGeneration,
   saveComputerUpgradeStatus,
   getComputerUpgradeStatuses,

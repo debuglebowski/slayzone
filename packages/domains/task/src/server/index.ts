@@ -4,7 +4,7 @@
 // TaskRuntimeAdapters (no Electron `app`/IPC), so the whole op set is exported here.
 // The Electron host injects its runtime adapters at boot via configureTaskRuntimeAdapters.
 
-export { taskEvents, agentSessionsEvents } from './events'
+export { taskEvents, agentSessionsEvents, emitTaskAccessChanged } from './events'
 export type { TaskEventMap, AgentSessionsEventMap } from './events'
 export {
   agentSessionsRouter,

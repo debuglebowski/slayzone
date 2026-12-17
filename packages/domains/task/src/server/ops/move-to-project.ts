@@ -22,7 +22,7 @@ import {
   sessionFollowsFolderChange
 } from '@slayzone/terminal-contracts'
 import { buildTaskProjectChangedEvents, buildTaskUpdatedEvents } from '../history.js'
-import { emitAssigneeChangedIfAny, taskEvents } from '../events.js'
+import { emitAssigneeChangedIfAny, emitTaskAccessChanged, taskEvents } from '../events.js'
 import { resetConversation } from './task-conversations.js'
 import { moveSessionsToTaskComputer, taskMoveSessionsOrNull } from './task-move-sessions.js'
 import {
@@ -387,6 +387,8 @@ export async function moveTasksToProject(
     detachIds: plan.detached.map((t) => t.id),
     events
   })
+  // Another project (and, detached, another parent): decided anew before any event.
+  emitTaskAccessChanged([...plan.moves.map((m) => m.before.id), ...plan.detached.map((t) => t.id)])
 
   const runtime = getRuntimeAdapters()
   const keepRequested = new Set(options.keepSessionTabIds ?? [])

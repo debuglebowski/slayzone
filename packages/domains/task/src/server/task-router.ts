@@ -922,9 +922,13 @@ export const taskRouter = router({
     observable<{ taskId: string; projectId: string }>((emit) => {
       const handler = (e: { taskId: string; projectId: string }): void =>
         emit.next({ taskId: e.taskId, projectId: e.projectId })
-      // Row changes (each names its project); not `task:paths-changed` (onPathsChanged)
-      // nor `task:layout-changed` (onLayoutChanged; its write emits `task:updated`).
-      const events: Exclude<keyof TaskEventMap, 'task:paths-changed' | 'task:layout-changed'>[] = [
+      // Row changes (each names its project); not `task:paths-changed` (onPathsChanged),
+      // `task:layout-changed` (onLayoutChanged; its write emits `task:updated`) nor
+      // `task:access-changed` (the owner gate's, emitted along with a row change).
+      const events: Exclude<
+        keyof TaskEventMap,
+        'task:paths-changed' | 'task:layout-changed' | 'task:access-changed'
+      >[] = [
         'task:created',
         'task:archived',
         'task:unarchived',

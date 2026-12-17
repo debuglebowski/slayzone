@@ -19,6 +19,7 @@ const scopeOf = (allowed: string[]): AccessScope => {
     userId: 'user-a',
     roleOf: (r) => (ok(r) ? 'manage' : null),
     allows: ok,
+    prime: async () => undefined,
     allowsAll: async (rs) => rs.every(ok),
     filter: async (rows, to) =>
       rows.filter((row) => {

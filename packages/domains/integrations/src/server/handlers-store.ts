@@ -86,7 +86,7 @@ import {
 } from '@slayzone/workflow'
 import { onTaskReachedTerminal } from '@slayzone/terminal/hub'
 import { attachPlacement, parseProject } from '@slayzone/projects/server'
-import { createImportedTaskOp } from '@slayzone/task/server'
+import { createImportedTaskOp, emitTaskAccessChanged } from '@slayzone/task/server'
 import { getAdapter, getRegisteredProviders, normalizeGithubIssue } from './adapters'
 import type { NormalizedIssue, ProviderAdapter } from './adapters'
 // Loads the TxnRegistry augmentation that types this file's `db.namedTxn` calls.
@@ -487,6 +487,10 @@ async function upsertTaskFromIssue(
   const descHtml = issue.description ? markdownToHtml(issue.description) : null
 
   if (byLink) {
+    const before = await db.get<{ project_id: string }>(
+      'SELECT project_id FROM tasks WHERE id = ?',
+      [byLink.task_id]
+    )
     await db
       .prepare(`
       UPDATE tasks
@@ -503,6 +507,8 @@ async function upsertTaskFromIssue(
         issue.updatedAt,
         byLink.task_id
       )
+    // Moved to another project: who may see it changed (access.ts).
+    if (before && before.project_id !== localProjectId) emitTaskAccessChanged([byLink.task_id])
     return { outcome: 'updated', taskId: byLink.task_id }
   }
 

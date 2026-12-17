@@ -1,6 +1,6 @@
 import type { SlayzoneDb } from '@slayzone/platform'
 import type { Task, UpdateTaskInput } from '@slayzone/task-contracts'
-import { emitAssigneeChangedIfAny, taskEvents } from '../events.js'
+import { emitAccessChangedIfAny, emitAssigneeChangedIfAny, taskEvents } from '../events.js'
 import { parseTask, updateTask, validateTaskUpdate, type OpDeps } from './shared.js'
 import { applyProjectChange, hasUpdateFields } from './move-to-project.js'
 
@@ -49,6 +49,8 @@ export async function updateManyTasksOp(
     results.push({ id, previous: previousTask, next: nextTask })
   }
 
+  // First: whoever may no longer see a task must not hear of it from the events below.
+  for (const r of results) emitAccessChangedIfAny(r.previous, r.next)
   for (const r of results) {
     if (!r.next) continue
     ipcMain?.emit('db:tasks:update:done', null, r.id, {

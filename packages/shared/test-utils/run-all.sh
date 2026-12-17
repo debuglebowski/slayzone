@@ -321,10 +321,16 @@ run_harness packages/apps/hub/src/session-retention-boot.test.ts
 # Owner checks (T-17): the one access function over a real DB, then two users on a real
 # hub with login (ids, lists, live streams, admin) and the desktop's hub with login off.
 run_harness packages/apps/api/src/access.test.ts
+# T5: tasks and projects decided in bulk, exactly as one by one; a tab change re-decides
+# only tabs and that task's sessions; the board cut's DB cost + slow-filter diagnostic.
+run_harness packages/apps/api/src/access-batch.test.ts
+run_harness packages/apps/api/src/access-invalidation.test.ts
+run_harness packages/apps/api/src/owner-gate-cost.test.ts
 run_harness packages/apps/api/src/move-lock.test.ts
 run_harness packages/apps/api/src/task-file-confinement.test.ts
 run_harness packages/apps/hub/src/owner-checks.test.ts
 run_harness packages/apps/hub/src/owner-checks-login-off.test.ts
+run_harness packages/apps/hub/src/access-revocation-live.test.ts
 # Sharing (T-100): members, roles, private tasks and grants for four users on a real
 # hub with login; a shared computer-held artifact moving to the hub.
 run_harness packages/apps/hub/src/sharing.test.ts
