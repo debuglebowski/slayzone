@@ -25,8 +25,10 @@ import {
   type DirectLease,
   type DirectLinkManager,
   type OrderedPtyWriter,
+  type PtyWriteOrder,
   type PtyWritePath
 } from '@slayzone/transport/direct-client'
+import { hubHasFeature, knownToHaveFeature } from '@slayzone/transport/client'
 import { toast } from '@slayzone/ui'
 import { isTerminalReportsOnly } from '../shared/terminal-reports'
 import { taskIdFromSessionId } from './session-id'
@@ -179,7 +181,12 @@ export function startDirectPtyLink(opts: DirectPtyLinkOptions): () => void {
 interface HubPtyWrite {
   pty: {
     write: {
-      mutate(input: { sessionId: string; data: string; writeId?: string }): Promise<boolean>
+      mutate(input: {
+        sessionId: string
+        data: string
+        writeId?: string
+        order?: PtyWriteOrder
+      }): Promise<boolean>
     }
   }
 }
@@ -201,7 +208,9 @@ interface HubPtyBuffer {
  * may not have landed (refused, not taken, socket gone, no answer in time) goes to the hub with
  * the same id — the computer applies it once, so it is neither lost nor typed twice;
  * a transport failure also drops the lease. Keys reach the computer in the order
- * typed: one typed while any write is in flight waits for it.
+ * typed. Through a hub known to order writes itself (`pty-write-order`), several
+ * keys are in flight at once, each numbered; otherwise (an older hub, its answer
+ * not in yet, or the direct path) one typed while a write is in flight waits for it.
  */
 export function ptyWrite(hub: HubPtyWrite, sessionId: string, data: string): Promise<boolean> {
   let entry = writers.get(sessionId)
@@ -210,9 +219,12 @@ export function ptyWrite(hub: HubPtyWrite, sessionId: string, data: string): Pro
       hub,
       writer: createOrderedPtyWriter({
         isDirect: () => directFor(sessionId) !== undefined,
-        send: (path, chunk): Promise<boolean> => sendPtyWrite(e.hub, sessionId, chunk, path)
+        hubOrders: () => knownToHaveFeature(e.hub, 'pty-write-order'),
+        send: (path, chunk, order): Promise<boolean> =>
+          sendPtyWrite(e.hub, sessionId, chunk, path, order)
       })
     }
+    askHubFeatures(hub)
     writers.set(sessionId, e)
     entry = e
   }
@@ -229,12 +241,28 @@ export function ptyWrite(hub: HubPtyWrite, sessionId: string, data: string): Pro
  */
 const writers = new Map<string, { hub: HubPtyWrite; writer: OrderedPtyWriter }>()
 
-/** One write, starting on `path`; a direct one that may not have landed goes to the hub. */
+/**
+ * Make sure the hub's `hub.describe` answer is on its way, so `knownToHaveFeature`
+ * can turn true for later keys. The app's hub client is normally answered at
+ * socket open already; this covers any other. Never throws.
+ */
+function askHubFeatures(hub: HubPtyWrite): void {
+  if (asked.has(hub)) return
+  asked.add(hub)
+  hubHasFeature(hub as never, 'pty-write-order').catch(() => undefined)
+}
+const asked = new WeakSet<object>()
+
+/**
+ * One write, starting on `path`; a direct one that may not have landed goes to the hub.
+ * `order` (hub path only) lets the hub put writes sent without waiting back in order.
+ */
 async function sendPtyWrite(
   hub: HubPtyWrite,
   sessionId: string,
   data: string,
-  path: PtyWritePath
+  path: PtyWritePath,
+  order?: PtyWriteOrder
 ): Promise<boolean> {
   const writeId = newDirectWriteId()
   const direct = path === 'direct' ? directFor(sessionId) : undefined
@@ -253,7 +281,7 @@ async function sendPtyWrite(
       if (why === 'transport') direct.lost()
     }
   }
-  return hub.pty.write.mutate({ sessionId, data, writeId })
+  return hub.pty.write.mutate({ sessionId, data, writeId, ...(order ? { order } : {}) })
 }
 
 /**

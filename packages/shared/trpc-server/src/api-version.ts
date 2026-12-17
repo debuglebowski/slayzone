@@ -178,7 +178,11 @@ export const HUB_FEATURES = [
   /** `computers.extendDirectLinks`: a direct-link renewal keeps the grant (one call per
    *  client for all its leases, one `direct.extend` per computer). An older hub has none:
    *  the client renews by a new grant per lease (`issueDirectLink`), as before. */
-  'direct-link-extend'
+  'direct-link-extend',
+  /** `pty.write` takes `order: { stream, seq }`: the hub applies one stream's writes in
+   *  seq order whatever its checks take (terminal `pty-write-order.ts`), so a client may
+   *  have several keys in flight. An older hub has none: one write at a time, as before. */
+  'pty-write-order'
 ] as const
 export type HubFeature = (typeof HUB_FEATURES)[number]
 

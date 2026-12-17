@@ -12,6 +12,7 @@ import {
   hubPermitsPush,
   hubPermitsTelemetry,
   hubReadsCompactBytes,
+  knownToHaveFeature,
   rememberDescribe
 } from './hubCapabilities'
 import type { RuntimeClient } from './runtime'
@@ -176,5 +177,18 @@ describe('hubReadsCompactBytes', () => {
     expect(await hubReadsCompactBytes(client)).toBe(false)
     expect(await hubReadsCompactBytes(client)).toBe(true)
     expect(query).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('knownToHaveFeature', () => {
+  it('true only once the last answer names the feature; false before any answer and on an older hub', () => {
+    const client = {}
+    expect(knownToHaveFeature(client, 'pty-write-order')).toBe(false)
+    rememberDescribe(client, { features: ['compact-bytes'] })
+    expect(knownToHaveFeature(client, 'pty-write-order')).toBe(false)
+    rememberDescribe(client, { features: ['compact-bytes', 'pty-write-order'] })
+    expect(knownToHaveFeature(client, 'pty-write-order')).toBe(true)
+    rememberDescribe(client, {})
+    expect(knownToHaveFeature(client, 'pty-write-order')).toBe(false)
   })
 })

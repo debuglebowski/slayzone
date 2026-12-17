@@ -3,6 +3,7 @@ import { observable } from '@trpc/server/observable'
 import { getAuthGate, router, publicProcedure } from '@slayzone/trpc-server'
 import { recordDiagnosticEvent } from '@slayzone/diagnostics/server'
 import { getPtyDeps } from './pty-router-deps'
+import { createPtyWriteOrder } from './pty-write-order'
 import { TRPCError } from '@trpc/server'
 import { PtyOutputUnavailableError } from './runtime/pty-output-unavailable'
 import type {
@@ -99,6 +100,9 @@ function holdWhileBackedUp(
   }
 }
 
+/** Numbered writes, per client stream and session, in typing order (`pty-write-order`). */
+const ptyWriteOrder = createPtyWriteOrder()
+
 export const ptyRouter = router({
   // Agent definitions CRUD
   agentsList: publicProcedure.query(() => ops().agentsList()),
@@ -170,10 +174,21 @@ export const ptyRouter = router({
         sessionId: z.string(),
         data: z.string(),
         // A client's id for this write: applied once on any path (docs/direct-link.md).
-        writeId: z.string().min(1).max(100).optional()
+        writeId: z.string().min(1).max(100).optional(),
+        // Its place in the client's stream of writes to this session (`pty-write-order`):
+        // applied after the stream's earlier ones, whatever order the checks let them in.
+        order: z
+          .object({ stream: z.string().min(1).max(100), seq: z.number().int().nonnegative() })
+          .optional()
       })
     )
-    .mutation(({ input }) => ops().ptyWrite(input.sessionId, input.data, input.writeId)),
+    .mutation(({ input, ctx }) => {
+      const write = () => ops().ptyWrite(input.sessionId, input.data, input.writeId)
+      if (!input.order) return write()
+      // Per account too: one user's stream id never orders another's writes.
+      const key = `${ctx.principal?.userId ?? ''}\0${input.order.stream}\0${input.sessionId}`
+      return ptyWriteOrder.admit(key, input.order.seq, write)
+    }),
   submit: publicProcedure
     .input(z.object({ sessionId: z.string(), text: z.string() }))
     .mutation(({ input }) => ops().ptySubmit(input.sessionId, input.text)),

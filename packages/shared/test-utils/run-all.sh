@@ -1069,6 +1069,9 @@ run_harness packages/domains/automations/src/server/engine-switch.test.ts
 run_harness packages/domains/terminal/src/server/filter-buffer-data.test.ts
 run_harness packages/domains/terminal/src/server/stdin-input.test.ts
 run_harness packages/domains/terminal/src/server/pty-input.test.ts
+# Numbered keystrokes: hub reorder buffer + simulated-RTT latency (pty-write-order).
+run_harness packages/domains/terminal/src/server/pty-write-order.test.ts
+run_harness packages/domains/terminal/src/server/pty-write-latency.test.ts
 # Wave-3 remote-computer per-PTY env (loopback vs hub URL + scoped token).
 run_harness packages/domains/terminal/src/server/mcp-env.test.ts
 run_harness packages/domains/terminal/src/client/webgl-loader.test.ts
