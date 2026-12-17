@@ -16,9 +16,13 @@
  * The detail picks ids, paths and program names only — never `args` (an agent's
  * prompt rides there), `env`, `stdin`, `data` or file `content`.
  *
+ * A rule may mark some calls `aggregate` (read-only `gh`: a PR panel polls all day).
+ * Those are never dropped: the gateway counts them per user + computer and writes
+ * one line per window with the counts by command ({@link createReadAuditAggregator}).
+ *
  * @module computer/server/hub-audit
  */
-import type { SecurityEventName } from '@slayzone/platform/security-log'
+import type { SecurityEventInput, SecurityEventName } from '@slayzone/platform/security-log'
 import type { HubToComputerMethods } from '../shared/frames'
 
 type HubMethod = (typeof HubToComputerMethods)[keyof typeof HubToComputerMethods]
@@ -29,6 +33,8 @@ interface AuditRule {
   detail: (p: Params) => Record<string, unknown>
   /** Audited only when this holds (a method that carries reads and writes). */
   when?: (p: Params) => boolean
+  /** Counted into one line per user + computer per window instead of a line each. */
+  aggregate?: (p: Params) => boolean
 }
 
 /** The repo a `git.op` acts on: the first path field its input names. */
@@ -58,6 +64,124 @@ function ghSubcommand(args: unknown): string | null {
     words.push(a)
   }
   return words.length > 0 ? words.join(' ') : null
+}
+
+/** `gh <a> <b>` commands that only read (GitHub and local state alike). */
+const READ_ONLY_GH = new Set([
+  'auth status',
+  'pr view',
+  'pr list',
+  'pr status',
+  'pr checks',
+  'pr diff',
+  'issue view',
+  'issue list',
+  'issue status',
+  'repo view',
+  'repo list',
+  'run view',
+  'run list',
+  'release view',
+  'release list',
+  'label list',
+  'workflow view',
+  'workflow list',
+  'search repos',
+  'search issues',
+  'search prs',
+  'search code',
+  'search commits'
+])
+
+/** `gh api` flags that take a value, by every spelling gh accepts. */
+const GH_API_VALUE_FLAGS: Record<string, string> = {
+  '-X': 'method',
+  '--method': 'method',
+  '-f': 'raw-field',
+  '--raw-field': 'raw-field',
+  '-F': 'field',
+  '--field': 'field',
+  '-H': 'header',
+  '--header': 'header',
+  '--input': 'input',
+  '-q': 'jq',
+  '--jq': 'jq',
+  '-t': 'template',
+  '--template': 'template',
+  '--hostname': 'hostname',
+  '--cache': 'cache',
+  '-p': 'preview',
+  '--preview': 'preview'
+}
+const GH_API_BOOLEAN_FLAGS = new Set([
+  '--paginate',
+  '--slurp',
+  '-i',
+  '--include',
+  '--silent',
+  '--verbose'
+])
+
+/**
+ * Whether a `gh api` call only reads: GET (gh's default without fields), or a GraphQL
+ * query written inline with no mutation in it. Anything this parser does not know
+ * (an unknown flag, a body from a file, `--input`) is NOT a read.
+ */
+function isReadOnlyGhApi(rest: readonly string[]): boolean {
+  let method: string | null = null
+  let endpoint: string | null = null
+  const fields: Array<{ name: string; value: string; typed: boolean }> = []
+  for (let i = 0; i < rest.length; i++) {
+    const arg = rest[i] as string
+    if (!arg.startsWith('-')) {
+      if (endpoint !== null) return false
+      endpoint = arg
+      continue
+    }
+    if (GH_API_BOOLEAN_FLAGS.has(arg)) continue
+    let flag = arg
+    let value: string | undefined
+    const eq = arg.indexOf('=')
+    if (arg.startsWith('--') && eq > 0) {
+      flag = arg.slice(0, eq)
+      value = arg.slice(eq + 1)
+    } else if (!arg.startsWith('--') && arg.length > 2) {
+      flag = arg.slice(0, 2)
+      value = arg.slice(2)
+    }
+    const kind = GH_API_VALUE_FLAGS[flag]
+    if (!kind) return false
+    if (value === undefined) {
+      value = rest[++i]
+      if (value === undefined) return false
+    }
+    if (kind === 'input') return false
+    if (kind === 'method') method = value.toUpperCase()
+    if (kind === 'raw-field' || kind === 'field') {
+      const at = value.indexOf('=')
+      if (at <= 0) return false
+      fields.push({ name: value.slice(0, at), value: value.slice(at + 1), typed: kind === 'field' })
+    }
+  }
+  if (endpoint === null) return false
+  if (endpoint === 'graphql') {
+    if (method !== null && method !== 'POST') return false
+    const query = fields.find((f) => f.name === 'query')
+    // `-F query=@file` reads the document from a file: not inspectable here.
+    if (!query || (query.typed && query.value.startsWith('@'))) return false
+    return !/\b(mutation|subscription)\b/i.test(query.value)
+  }
+  // With fields and no method gh sends a POST.
+  return method === null ? fields.length === 0 : method === 'GET'
+}
+
+/** Whether a `gh` argv only reads: audited in aggregate, not a line per call. */
+export function isReadOnlyGh(args: unknown): boolean {
+  if (!Array.isArray(args) || !args.every((a) => typeof a === 'string')) return false
+  const argv = args as string[]
+  if (argv.length === 1 && argv[0] === '--version') return true
+  if (argv[0] === 'api') return isReadOnlyGhApi(argv.slice(1))
+  return argv.length >= 2 && READ_ONLY_GH.has(`${argv[0]} ${argv[1]}`)
 }
 
 const spawn: AuditRule['detail'] = (p) => ({
@@ -210,9 +334,18 @@ export const HUB_CALL_AUDIT: Record<HubMethod, AuditRule | null> = {
     when: (p) => p.mutates === true,
     detail: (p) => ({ op: p.op, repoPath: gitOpRepo(p.input) })
   },
-  'gh.exec': { event: 'computer.gh', detail: (p) => ({ subcommand: ghSubcommand(p.args) }) },
+  // A write is a line of its own; a read (the PR panel's polls) is counted per minute.
+  'gh.exec': {
+    event: 'computer.gh',
+    detail: (p) => ({ subcommand: ghSubcommand(p.args) }),
+    aggregate: (p) => isReadOnlyGh(p.args)
+  },
   // Account-level `gh api` (the review inbox's search): audited like any gh run.
-  'gh.account': { event: 'computer.gh', detail: (p) => ({ subcommand: ghSubcommand(p.args) }) },
+  'gh.account': {
+    event: 'computer.gh',
+    detail: (p) => ({ subcommand: ghSubcommand(p.args) }),
+    aggregate: (p) => isReadOnlyGh(p.args)
+  },
   // Read-only, like the fs reads.
   'claudeSession.read': null,
   'claudeSession.locate': null,
@@ -256,10 +389,91 @@ export const HUB_CALL_AUDIT: Record<HubMethod, AuditRule | null> = {
 export function auditedHubCall(
   method: string,
   params: unknown
-): { event: SecurityEventName; detail: Record<string, unknown> } | null {
+): { event: SecurityEventName; detail: Record<string, unknown>; aggregate?: true } | null {
   const rule = (HUB_CALL_AUDIT as Record<string, AuditRule | null | undefined>)[method]
   if (!rule) return null
   const p = params !== null && typeof params === 'object' ? (params as Params) : {}
   if (rule.when && !rule.when(p)) return null
-  return { event: rule.event, detail: { method, ...rule.detail(p) } }
+  return {
+    event: rule.event,
+    detail: { method, ...rule.detail(p) },
+    ...(rule.aggregate?.(p) ? { aggregate: true as const } : {})
+  }
+}
+
+/** Distinct commands one aggregate line names; the rest count as `other`. */
+const MAX_AGGREGATED_COMMANDS = 20
+
+export interface ReadAuditAggregator {
+  /** Count one successful read. Its line is written when its window ends. */
+  add(read: {
+    event: SecurityEventName
+    actor: string | null
+    ip: string | null
+    computerId: string
+    command: string | null
+  }): void
+  /** Write every pending window now (the gateway closing). */
+  flush(): void
+}
+
+/**
+ * Successful reads, one line per event + user + computer per window: `reads` (the
+ * total) and `commands` (counts by command). A window opens at its first read and
+ * is written when it ends, or at {@link ReadAuditAggregator.flush}.
+ */
+export function createReadAuditAggregator(options: {
+  windowMs: number
+  emit: (input: SecurityEventInput) => void
+}): ReadAuditAggregator {
+  interface Window {
+    event: SecurityEventName
+    actor: string | null
+    ip: string | null
+    computerId: string
+    reads: number
+    commands: Map<string, number>
+    timer: ReturnType<typeof setTimeout>
+  }
+  const windows = new Map<string, Window>()
+  const write = (key: string, w: Window): void => {
+    windows.delete(key)
+    clearTimeout(w.timer)
+    options.emit({
+      event: w.event,
+      outcome: 'success',
+      actor: w.actor,
+      ip: w.ip,
+      route: null,
+      targetKind: 'computer',
+      targetId: w.computerId,
+      detail: {
+        reads: w.reads,
+        commands: Object.fromEntries(w.commands),
+        windowSec: Math.round(options.windowMs / 1000)
+      }
+    })
+  }
+  return {
+    add(read) {
+      const key = JSON.stringify([read.event, read.actor, read.computerId])
+      let w = windows.get(key)
+      if (!w) {
+        const timer = setTimeout(() => {
+          const open = windows.get(key)
+          if (open) write(key, open)
+        }, options.windowMs)
+        timer.unref?.()
+        w = { ...read, reads: 0, commands: new Map(), timer }
+        windows.set(key, w)
+      }
+      w.reads++
+      let command = read.command ?? 'other'
+      if (!w.commands.has(command) && w.commands.size >= MAX_AGGREGATED_COMMANDS) command = 'other'
+      w.commands.set(command, (w.commands.get(command) ?? 0) + 1)
+    },
+    flush() {
+      for (const [key, w] of [...windows]) write(key, w)
+    }
+  }
 }

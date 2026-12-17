@@ -1118,6 +1118,91 @@ describe('audit (T-03)', () => {
     expect(JSON.stringify(audit)).not.toContain('key-revoked')
   })
 
+  // A PR panel polls `gh pr view` / `gh api graphql` all day: one line per read buried
+  // the log. Reads are counted per user + computer per window, one line with the
+  // counts; every write is still a line of its own, at once.
+  it('aggregates read-only gh calls per user and computer per window; writes stay one line each', async () => {
+    const audit = captureAudit()
+    const hub = await startHub({ readAuditWindowMs: 200 })
+    const dialer = makeDialer(hub.url, {
+      onHubRequest: (method) => {
+        if (method === 'gh.exec' || method === 'gh.account')
+          return { status: 0, stdout: '', stderr: '' }
+        throw new RpcError(ComputerTransportErrorCodes.unimplemented, `unimplemented: ${method}`)
+      }
+    })
+    dialer.start()
+    await dialer.events.once('connected')
+    audit.length = 0
+
+    const as = (actor: string, fn: () => Promise<unknown>) =>
+      runWithSecurityContext({ actor, ip: '198.51.100.9', route: 'trpc pr.view' }, fn)
+    await as('user-7', async () => {
+      await hub.gateway.request('computer-1', 'gh.exec', { args: ['pr', 'view', '1'], cwd: '/r' })
+      await hub.gateway.request('computer-1', 'gh.exec', { args: ['pr', 'view', '2'], cwd: '/r' })
+      await hub.gateway.request('computer-1', 'gh.account', {
+        args: ['api', 'graphql', '-f', 'query={ viewer { login } }']
+      })
+      await hub.gateway.request('computer-1', 'gh.exec', {
+        args: ['pr', 'merge', '1'],
+        cwd: '/r'
+      })
+    })
+    await as('user-8', () =>
+      hub.gateway.request('computer-1', 'gh.exec', { args: ['pr', 'list'], cwd: '/r' })
+    )
+
+    // The write is written at once; no read yet.
+    expect(byEvent(audit, 'computer.gh')).toEqual([
+      expect.objectContaining({
+        outcome: 'success',
+        actor: 'user-7',
+        detail: expect.objectContaining({ method: 'gh.exec', subcommand: 'pr merge' })
+      })
+    ])
+    await vi.waitFor(() => expect(byEvent(audit, 'computer.gh')).toHaveLength(3), {
+      timeout: 2_000
+    })
+    const reads = byEvent(audit, 'computer.gh').slice(1)
+    expect(reads).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          outcome: 'success',
+          actor: 'user-7',
+          targetKind: 'computer',
+          targetId: 'computer-1',
+          detail: expect.objectContaining({
+            reads: 3,
+            commands: { 'pr view': 2, 'api graphql': 1 }
+          })
+        }),
+        expect.objectContaining({
+          actor: 'user-8',
+          detail: expect.objectContaining({ reads: 1, commands: { 'pr list': 1 } })
+        })
+      ])
+    )
+  })
+
+  it('writes the pending read counts when the gateway closes', async () => {
+    const audit = captureAudit()
+    const hub = await startLoopbackHub({ readAuditWindowMs: 60_000 })
+    const dialer = makeDialer(hub.url, {
+      onHubRequest: () => ({ status: 0, stdout: '', stderr: '' })
+    })
+    dialer.start()
+    await dialer.events.once('connected')
+    audit.length = 0
+    await runWithSecurityContext({ actor: 'user-7', ip: null, route: null }, () =>
+      hub.gateway.request('computer-1', 'gh.exec', { args: ['pr', 'view', '1'], cwd: '/r' })
+    )
+    expect(byEvent(audit, 'computer.gh')).toEqual([])
+    await hub.close()
+    expect(byEvent(audit, 'computer.gh')).toEqual([
+      expect.objectContaining({ actor: 'user-7', detail: expect.objectContaining({ reads: 1 }) })
+    ])
+  })
+
   it('a privileged hub → computer call is written with the acting user; args, env and content never', async () => {
     const audit = captureAudit()
     const hub = await startHub()

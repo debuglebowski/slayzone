@@ -76,7 +76,7 @@ import {
 } from '../shared/ws-data'
 import { COMPUTER_FRAME_MAX_BYTES } from '../shared/frame-limit'
 import { isBareAuthority, isLoopbackPeer } from '@slayzone/platform/hub-addr'
-import { auditedHubCall } from './hub-audit'
+import { auditedHubCall, createReadAuditAggregator } from './hub-audit'
 import {
   createRequestOrderer,
   mergePtyWrites,
@@ -205,6 +205,11 @@ export type ComputerGatewayEvents = {
 }
 
 export interface HubComputerGatewayOptions {
+  /**
+   * How long a window of read-only audited calls (`gh` reads) runs before its one
+   * counted line is written. Default 60 s.
+   */
+  readAuditWindowMs?: number
   /**
    * THE owner check (G2): asked before EVERY hub→computer request, in the caller's
    * request context — the one door every routed procedure goes through (git, gh, AI
@@ -550,6 +555,11 @@ export function createHubComputerGateway(options: HubComputerGatewayOptions): Hu
   const requestTimeoutMs = options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS
   const maxFrameBytes = options.maxFrameBytes ?? COMPUTER_FRAME_MAX_BYTES
   const clock = createSuspendClock()
+  // Read-only audited calls: one line per user + computer per window (hub-audit.ts).
+  const readAudit = createReadAuditAggregator({
+    windowMs: options.readAuditWindowMs ?? 60_000,
+    emit: securityEvent
+  })
   const diagnostic = (event: string, payload: Record<string, unknown>): void => {
     try {
       options.diagnostic?.(event, payload)
@@ -1537,6 +1547,18 @@ export function createHubComputerGateway(options: HubComputerGatewayOptions): Hu
       const audited = auditedHubCall(method, params)
       const audit = (outcome: SecurityOutcome, err?: unknown): void => {
         if (!audited) return
+        if (audited.aggregate && outcome === 'success') {
+          const ctx = currentSecurityContext()
+          readAudit.add({
+            event: audited.event,
+            actor: ctx?.actor ?? null,
+            ip: ctx?.ip ?? null,
+            computerId,
+            command:
+              typeof audited.detail.subcommand === 'string' ? audited.detail.subcommand : null
+          })
+          return
+        }
         securityEvent({
           event: audited.event,
           // The computer's own policy said no (T-27): a refusal, not a malfunction.
@@ -1738,6 +1760,7 @@ export function createHubComputerGateway(options: HubComputerGatewayOptions): Hu
     close(): void {
       closed = true
       clock.dispose()
+      readAudit.flush()
       for (const conn of [...connections]) {
         teardown(conn, 'gateway-closed')
         conn.ws.terminate()
