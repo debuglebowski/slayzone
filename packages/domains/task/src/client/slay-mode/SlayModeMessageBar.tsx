@@ -48,7 +48,7 @@ const STATUS_TIPS = {
 } as const
 
 /**
- * Slay Mode's message window (M, ⌘⇧O): a line to the Agent panel's task — your
+ * Slay Mode's message window (M, ⌘O): a line to the Agent panel's task — your
  * orchestrator — without its panel. Above the composer, what you sent from here this
  * session, each with how far it got: Pending while the agent's queue holds it, Sent once
  * the agent has it, Failed with why. ⏎ sends, ⇧⏎ a new line, Esc or ✕ closes. Images

@@ -306,9 +306,9 @@ function focusWhenShown(root: Element | null, taskId: string): void {
  * header's task actions (A acknowledge, H snooze, B blocked, D done), Q T G L the panels,
  * O open the task's tab, M message your orchestrator (the Agent panel's task), ⏎ into the
  * task (or the control it has keyboard focus on), ? the shortcuts, Esc exit; the Unfocus
- * key does nothing there, and no other key reaches the task. ⌘[ ⌘] ⌘O and ⌘⇧D (mark the task done) work in
+ * key does nothing there, and no other key reaches the task. ⌘[ ⌘] ⌘⇧O and ⌘⇧D (mark the task done) work in
  * both modes. In the task (after ⏎ or a click in it) every key is the task's but Unfocus
- * (⇧Esc), which only comes back (never goes in), and ⌘⇧O, the message window; a press
+ * (⇧Esc), which only comes back (never goes in), and ⌘O, the message window; a press
  * anywhere outside the task comes back too. The glow behind the panels is
  * the task's project color, brighter while the keys are the task's.
  */
@@ -373,7 +373,7 @@ export function SlayModeView({
   const [keysOpen, setKeysOpen] = useState(false)
   // How Slay Mode works (the ? button): the loop, step by step.
   const [guideOpen, setGuideOpen] = useState(false)
-  // The message window (M, ⌘⇧O): a line to the Agent panel's task while that panel is off.
+  // The message window (M, ⌘O): a line to the Agent panel's task while that panel is off.
   const [messageOpen, setMessageOpen] = useState(false)
   const [resizing, setResizing] = useState(false)
   // The shown page's task actions, held in the header (A H B D).
@@ -507,7 +507,7 @@ export function SlayModeView({
     if (inTask !== (getSlayModeState().mode === 'task'))
       setSlayModeState({ mode: inTask ? 'task' : 'control' })
   })
-  // M / ⌘⇧O: the Agent panel, shown with its task, takes the line in its own composer;
+  // M / ⌘O: the Agent panel, shown with its task, takes the line in its own composer;
   // else the message window opens, its composer focused.
   const openMessage = useStableCallback((): void => {
     const agent = rootRef.current?.querySelector(AGENT_FRAME)
@@ -816,7 +816,7 @@ export function SlayModeView({
     restDue ? rest.startBreak(offer.pick, restDue) : rest.startBreak(null, null)
   )
 
-  // Ahead of the task underneath and its tab: ⌘[ ⌘] ⌘O and Complete (⌘⇧D, on the task
+  // Ahead of the task underneath and its tab: ⌘[ ⌘] ⌘⇧O and Complete (⌘⇧D, on the task
   // shown) always; then the mode's keys.
   const onKey = useStableCallback((e: KeyboardEvent): void => {
     // A synthetic key is not Slay Mode's — save Unfocus (⇧Esc), which a browser panel

@@ -179,7 +179,7 @@ export const shortcutDefinitions: ShortcutDefinition[] = [
     id: 'slay-mode-open-task',
     label: 'Open Task',
     group: 'Slay Mode',
-    defaultKeys: 'mod+o',
+    defaultKeys: 'mod+shift+o',
     scope: 'global'
   },
   {
@@ -187,7 +187,7 @@ export const shortcutDefinitions: ShortcutDefinition[] = [
     id: 'slay-mode-message',
     label: 'Message Orchestrator',
     group: 'Slay Mode',
-    defaultKeys: 'mod+shift+o',
+    defaultKeys: 'mod+o',
     scope: 'global'
   },
 

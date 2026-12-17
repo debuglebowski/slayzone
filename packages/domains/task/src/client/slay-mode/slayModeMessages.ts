@@ -7,7 +7,7 @@ import type { AgentMessageDelivery, AgentMessageTarget } from '../../server/agen
 import { getClientForTask } from '../trpc'
 
 /**
- * What you sent from Slay Mode's message window this session (M, ⌘⇧O), and how far
+ * What you sent from Slay Mode's message window this session (M, ⌘O), and how far
  * each got: sending, pending (a chat agent's queue holds it until the agent takes it),
  * sent (the agent has it), failed (why). A new Slay Mode session starts an empty log.
  * Kept in this window only.

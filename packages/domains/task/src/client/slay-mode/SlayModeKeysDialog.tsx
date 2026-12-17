@@ -92,7 +92,7 @@ export function Rows({ title, rows }: { title: string; rows: Row[] }): React.JSX
 
 /**
  * Slay Mode's keys (?): single keys while they are Slay Mode's; in the task, every key
- * is the task's but Unfocus (⇧Esc); and the shortcuts that work either way (⌘[ ⌘] ⌘O ⌘⇧D ⇧⌘S).
+ * is the task's but Unfocus (⇧Esc); and the shortcuts that work either way (⌘[ ⌘] ⌘⇧O ⌘⇧D ⇧⌘S).
  */
 export function SlayModeKeysDialog({
   open,

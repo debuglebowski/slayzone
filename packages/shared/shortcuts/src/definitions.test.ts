@@ -136,20 +136,20 @@ describe('Slay Mode shortcuts', () => {
     }
   })
 
-  it('previous / next task and open task inside Slay Mode: ⌘[ ⌘] ⌘O', async () => {
+  it('previous / next task and open task inside Slay Mode: ⌘[ ⌘] ⌘⇧O', async () => {
     const d = await defaultsOn('mac')
     expect([d['slay-mode-prev'], d['slay-mode-next'], d['slay-mode-open-task']]).toEqual([
       'mod+bracketleft',
       'mod+bracketright',
-      'mod+o'
+      'mod+shift+o'
     ])
   })
 
-  it('message your orchestrator inside Slay Mode: ⌘⇧O, taken by nothing else', async () => {
+  it('open task (⌘⇧O) is taken by nothing else; message your orchestrator: ⌘O', async () => {
     const d = await defaultsOn('mac')
-    expect(d['slay-mode-message']).toBe('mod+shift+o')
+    expect(d['slay-mode-message']).toBe('mod+o')
     expect(
-      Object.entries(d).filter(([id, k]) => id !== 'slay-mode-message' && k === 'mod+shift+o')
+      Object.entries(d).filter(([id, k]) => id !== 'slay-mode-open-task' && k === 'mod+shift+o')
     ).toEqual([])
   })
 })
