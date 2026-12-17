@@ -1,3 +1,4 @@
+import { computerOwnershipChanged } from './ownership-generation'
 import { createHash, randomUUID } from 'node:crypto'
 import type { BatchOp, SlayzoneDb } from '@slayzone/platform'
 import type { ComputerRecord } from '../shared/types'
@@ -200,6 +201,7 @@ export async function retireStaleLocalComputers(
   const results = (await db.batchTxn(successionOps(staleIds, opts.keepComputerId))) as Array<{
     changes: number
   }>
+  computerOwnershipChanged()
   // The DELETE is the last op; its `changes` is the number of computer rows removed.
   return results[results.length - 1]?.changes ?? staleIds.length
 }
@@ -295,6 +297,7 @@ export async function replaceComputer(
       `"${successor.name}" is revoked, so it cannot take over another computer's work.`
     )
   await db.batchTxn(successionOps([opts.computerId], opts.successorId))
+  computerOwnershipChanged()
   computerRemoved(opts.computerId)
 }
 
@@ -377,6 +380,7 @@ export async function deleteComputer(db: SlayzoneDb, id: string): Promise<void> 
     },
     { type: 'run', sql: `DELETE FROM computers WHERE id = ?`, params: [id] }
   ])
+  computerOwnershipChanged()
   computerRemoved(id)
 }
 
@@ -699,6 +703,7 @@ export async function setComputerOwner(
   ownerUserId: string | null
 ): Promise<void> {
   await db.run(`UPDATE computers SET owner_user_id = ? WHERE id = ?`, [ownerUserId, computerId])
+  computerOwnershipChanged()
 }
 
 /**

@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { observable } from '@trpc/server/observable'
-import { router, publicProcedure } from '@slayzone/trpc-server'
+import { getAuthGate, router, publicProcedure } from '@slayzone/trpc-server'
+import { recordDiagnosticEvent } from '@slayzone/diagnostics/server'
 import { getPtyDeps } from './pty-router-deps'
 import { TRPCError } from '@trpc/server'
 import { PtyOutputUnavailableError } from './runtime/pty-output-unavailable'
@@ -31,6 +32,72 @@ import { agentStarts, type AgentStartEntry } from './runtime/agent-starts'
 // transports (dual-emit in pty-manager).
 const anyInput = z.unknown()
 const ops = (): ReturnType<typeof getPtyDeps>['ops'] => getPtyDeps().ops
+
+/** A client socket backlog (bytes) above which live output to a gap-filling client stops. */
+export const PTY_CLIENT_BACKLOG_HIGH_BYTES = 1024 * 1024
+/** ...and below which it resumes. */
+export const PTY_CLIENT_BACKLOG_LOW_BYTES = 256 * 1024
+const PTY_CLIENT_BACKLOG_POLL_MS = 16
+
+/**
+ * Backpressure for one gap-filling `pty.onData` subscriber. Above the high mark
+ * nothing more is queued on a socket that cannot drain: each session's chunks are
+ * dropped but the newest, which goes once the backlog is under the low mark. Its seq
+ * is past the dropped ones, so the client reads the gap back from the hub
+ * (`pty.getBufferSince`, pty-delivery.ts). A slow phone stops costing the hub memory
+ * for bytes it will read faster as one backfill page.
+ */
+function holdWhileBackedUp(
+  backlog: () => number,
+  send: (sessionId: string, data: string, seq: number) => void
+): { offer: (sessionId: string, data: string, seq: number) => boolean; dispose: () => void } {
+  const newest = new Map<string, { data: string; seq: number }>()
+  let timer: ReturnType<typeof setInterval> | null = null
+  let stats = { since: 0, peakBytes: 0, chunks: 0, chars: 0 }
+  const stop = (): void => {
+    if (timer) clearInterval(timer)
+    timer = null
+    newest.clear()
+  }
+  const poll = (): void => {
+    const bytes = backlog()
+    stats.peakBytes = Math.max(stats.peakBytes, bytes)
+    if (bytes > PTY_CLIENT_BACKLOG_LOW_BYTES) return
+    const release = [...newest]
+    const paused = stats
+    stop()
+    for (const [sessionId, chunk] of release) send(sessionId, chunk.data, chunk.seq)
+    recordDiagnosticEvent({
+      level: 'info',
+      source: 'pty',
+      event: 'pty.client_backpressure',
+      payload: {
+        pausedMs: Date.now() - paused.since,
+        peakBufferedAmount: paused.peakBytes,
+        resumedAt: bytes,
+        sessions: release.length,
+        heldChunks: paused.chunks,
+        heldChars: paused.chars
+      }
+    })
+  }
+  return {
+    offer(sessionId, data, seq) {
+      if (timer === null) {
+        const bytes = backlog()
+        if (bytes <= PTY_CLIENT_BACKLOG_HIGH_BYTES) return false
+        stats = { since: Date.now(), peakBytes: bytes, chunks: 0, chars: 0 }
+        timer = setInterval(poll, PTY_CLIENT_BACKLOG_POLL_MS)
+        timer.unref?.()
+      }
+      newest.set(sessionId, { data, seq })
+      stats.chunks += 1
+      stats.chars += data.length
+      return true
+    },
+    dispose: stop
+  }
+}
 
 export const ptyRouter = router({
   // Agent definitions CRUD
@@ -256,14 +323,40 @@ export const ptyRouter = router({
   // cellular. Omitting the field (every existing desktop caller passes
   // `undefined`) reproduces today's unfiltered behavior EXACTLY — this is
   // additive, not a breaking change to the subscription's shape.
+  //
+  // On a hub with login the unfiltered form is refused: it would have every session on
+  // every computer stream through the hub for one subscriber (the owner gate then cuts
+  // what reaches them, after the hub carried it all). Every app since v0.39 names its
+  // sessions. Without login (the desktop app's own hub) it still works, reported while
+  // it lasts (`pty.watch_all_active`).
+  //
+  // `gapFill`: the client reads a seq gap back (`pty.getBufferSince`; the app since
+  // v0.39, mobile). For such a client, output is held while its socket is backed up
+  // (`holdWhileBackedUp`). Others get every chunk, as before.
   onData: publicProcedure
-    .input(z.object({ sessionIds: z.array(z.string()).optional() }).optional())
-    .subscription(({ input }) =>
-      observable<{ sessionId: string; data: string; seq: number }>((emit) => {
+    .input(
+      z
+        .object({ sessionIds: z.array(z.string()).optional(), gapFill: z.boolean().optional() })
+        .optional()
+    )
+    .subscription(({ input, ctx }) => {
+      if (!input?.sessionIds && getAuthGate()) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message:
+            'pty.onData needs sessionIds on a hub with login; update the app to watch terminals here'
+        })
+      }
+      return observable<{ sessionId: string; data: string; seq: number }>((emit) => {
         const filter = input?.sessionIds
+        const send = (sessionId: string, data: string, seq: number): void =>
+          emit.next({ sessionId, data, seq })
+        const backlog = input?.gapFill ? ctx.outboundBytes : undefined
+        const held = backlog ? holdWhileBackedUp(backlog, send) : null
         const handler = (sessionId: string, data: string, seq: number): void => {
           if (filter && !filter.includes(sessionId)) return
-          emit.next({ sessionId, data, seq })
+          if (held?.offer(sessionId, data, seq)) return
+          send(sessionId, data, seq)
         }
         const { events: ev, ops: o } = getPtyDeps()
         ev.on('data', handler)
@@ -271,10 +364,11 @@ export const ptyRouter = router({
         const unwatch = o?.ptyWatchOutput?.(filter ?? 'all')
         return () => {
           ev.off('data', handler)
+          held?.dispose()
           unwatch?.()
         }
       })
-    ),
+    }),
   /** A session's computer went offline / came back (its output + scrollback). */
   onOutputAvailability: publicProcedure.subscription(() =>
     observable<{ sessionId: string; available: boolean }>((emit) => {

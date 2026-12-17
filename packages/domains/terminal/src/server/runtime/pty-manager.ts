@@ -577,6 +577,29 @@ function isWatched(sessionId: string): boolean {
   return watchingAll > 0 || (watchers.get(sessionId) ?? 0) > 0
 }
 
+/** How often a watch of every session is reported again while it lasts. */
+export const WATCH_ALL_REPORT_MS = 60_000
+let watchAllTimer: ReturnType<typeof setInterval> | null = null
+
+/**
+ * A watch of every session (`pty.onData` without `sessionIds`: an app before v0.39,
+ * or a desktop hub's own tool) has every session on every computer stream through
+ * the hub. Seen when it starts and each minute while it lasts.
+ */
+function reportWatchAll(): void {
+  const report = () =>
+    recordDiagnosticEvent({
+      level: 'warn',
+      source: 'pty',
+      event: 'pty.watch_all_active',
+      payload: { watchers: watchingAll, sessions: sessions.size }
+    })
+  report()
+  if (watchAllTimer) clearInterval(watchAllTimer)
+  watchAllTimer = setInterval(report, WATCH_ALL_REPORT_MS)
+  watchAllTimer.unref?.()
+}
+
 /** Bring each session's relay in line with who watches it now. */
 function syncRelays(): void {
   for (const session of sessions.values()) syncRelay(session)
@@ -617,15 +640,22 @@ function syncRelay(session: PtySession): void {
  * subscriber, e.g. the desktop renderer). Returns the unregister.
  */
 export function watchPtyOutput(target: readonly string[] | 'all'): () => void {
-  if (target === 'all') watchingAll++
-  else for (const id of target) watchers.set(id, (watchers.get(id) ?? 0) + 1)
+  if (target === 'all') {
+    watchingAll++
+    if (watchingAll === 1) reportWatchAll()
+  } else for (const id of target) watchers.set(id, (watchers.get(id) ?? 0) + 1)
   syncRelays()
   let done = false
   return () => {
     if (done) return
     done = true
-    if (target === 'all') watchingAll--
-    else {
+    if (target === 'all') {
+      watchingAll--
+      if (watchingAll === 0 && watchAllTimer) {
+        clearInterval(watchAllTimer)
+        watchAllTimer = null
+      }
+    } else {
       for (const id of target) {
         const n = (watchers.get(id) ?? 1) - 1
         if (n > 0) watchers.set(id, n)

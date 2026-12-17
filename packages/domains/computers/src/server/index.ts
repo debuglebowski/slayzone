@@ -157,3 +157,4 @@ export {
   type TakeoverCandidate
 } from './takeovers'
 export { notifyComputerBindingChanged } from './computers-router-deps'
+export { computerOwnershipGeneration, computerOwnershipChanged } from './ownership-generation'

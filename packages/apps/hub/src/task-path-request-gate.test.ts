@@ -64,3 +64,12 @@ test('the handoff’s own chat requests, project scopes and unscoped requests do
   await g.run('pc', HubToComputerMethods.ptyWrite, { sessionId: 's', data: 'x' })
   expect(g.flushed).toEqual([])
 })
+
+test('input to a running terminal names no path: not held (one query per keystroke otherwise)', async () => {
+  const g = gate()
+  await runInPathScope(taskScope, async () => {
+    await g.run('pc', HubToComputerMethods.ptyWrite, { sessionId: 's', data: 'x' })
+    await g.run('pc', HubToComputerMethods.ptyResize, { sessionId: 's', cols: 80, rows: 24 })
+  })
+  expect(g.flushed).toEqual([])
+})

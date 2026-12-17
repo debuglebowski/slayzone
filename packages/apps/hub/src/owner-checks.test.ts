@@ -504,11 +504,16 @@ describe('T-17 owner checks: two users on a real hub with login', () => {
           started.push(
             new Promise<void>((resolve, reject) => {
               subs.push(
-                procedureAt(client, path).subscribe(undefined, {
-                  onStarted: () => resolve(),
-                  onData: (v) => got[key][path]!.push(v),
-                  onError: (e) => reject(new Error(`${path}: ${String(e)}`))
-                })
+                // `pty.onData` must name its sessions on a hub with login (the unfiltered
+                // form is refused): both users' — the owner filter, not the input, cuts A's.
+                procedureAt(client, path).subscribe(
+                  path === 'pty.onData' ? { sessionIds: [A.session, B.session] } : undefined,
+                  {
+                    onStarted: () => resolve(),
+                    onData: (v) => got[key][path]!.push(v),
+                    onError: (e) => reject(new Error(`${path}: ${String(e)}`))
+                  }
+                )
               )
             })
           )

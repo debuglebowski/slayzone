@@ -341,6 +341,15 @@ export const enrollParamsSchema = z.object({
    * Additive; no protocol bump.
    */
   gitPanelReads: z.boolean().optional(),
+  /**
+   * Whether this computer applies a session's `pty.write` requests in the order they
+   * arrived, whatever its async checks take (the dialer runs them one after another).
+   * The hub then sends a session's writes without waiting for each reply. Absent = an
+   * older computer: the hub waits for each reply first. Additive; no protocol bump.
+   */
+  orderedPtyWrites: z.boolean().optional(),
+  /** Whether this computer applies a `pty.write` batch (`more`). Absent = no. */
+  ptyWriteBatches: z.boolean().optional(),
   connectorGeneration: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
   joinToken: z.string().min(1),
   /** Human-readable computer name (e.g. hostname). */
@@ -372,7 +381,14 @@ export const enrollResultSchema = z.object({
   computerId: z.string().min(1),
   apiKey: z.string().min(1),
   /** The hub's protocol version (v3+). Absent = an older hub; the computer refuses it. */
-  protocolVersion: z.number().int().positive().optional()
+  protocolVersion: z.number().int().positive().optional(),
+  /**
+   * This hub waits for an open seq gap's backfill before it ends a session on
+   * `pty.exit`, so the computer may hold live `pty.data` while the socket is backed
+   * up (only the newest chunk per session goes once it drains; the hub fills the
+   * gap from `pty.getBufferSince`). Absent (a 0.48 hub) = every chunk is sent.
+   */
+  ptyDataBackpressure: z.boolean().optional()
 })
 export type EnrollResult = z.infer<typeof enrollResultSchema>
 
@@ -422,6 +438,15 @@ export const helloParamsSchema = z.object({
    * Additive; no protocol bump.
    */
   gitPanelReads: z.boolean().optional(),
+  /**
+   * Whether this computer applies a session's `pty.write` requests in the order they
+   * arrived, whatever its async checks take (the dialer runs them one after another).
+   * The hub then sends a session's writes without waiting for each reply. Absent = an
+   * older computer: the hub waits for each reply first. Additive; no protocol bump.
+   */
+  orderedPtyWrites: z.boolean().optional(),
+  /** Whether this computer applies a `pty.write` batch (`more`). Absent = no. */
+  ptyWriteBatches: z.boolean().optional(),
   connectorGeneration: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
   /** Running release after an upgrade; older computers omit it. */
   version: z.string().min(1).max(100).optional(),
@@ -451,7 +476,9 @@ export type HelloParams = z.infer<typeof helloParamsSchema>
 export const helloResultSchema = z.object({
   computerId: z.string().min(1),
   /** The hub's protocol version (v3+). Absent = an older hub; the computer refuses it. */
-  protocolVersion: z.number().int().positive().optional()
+  protocolVersion: z.number().int().positive().optional(),
+  /** See `enrollResultSchema`. */
+  ptyDataBackpressure: z.boolean().optional()
 })
 export type HelloResult = z.infer<typeof helloResultSchema>
 
@@ -1144,6 +1171,9 @@ export function mayWaitForAgentAdmission(method: string, params: unknown): boole
  * respawn behavior.
  */
 const spawnIdField = z.string().min(1).optional()
+/** Most writes one `pty.write` batch carries (`more`), and their total characters. */
+export const PTY_WRITE_BATCH_MAX_WRITES = 256
+export const PTY_WRITE_BATCH_MAX_CHARS = 64 * 1024
 
 /**
  * A session the computer reaped and still remembers (a tombstone), reported by
@@ -1530,7 +1560,16 @@ export const ptyWriteParamsSchema = z.object({
   writeId: z.string().min(1).max(100).optional(),
   /** This write submits the mode's session-id command (`/status`): watch the output
    *  for a conversation id. Ignored for a session without detection. */
-  watchConversationId: z.literal(true).optional()
+  watchConversationId: z.literal(true).optional(),
+  /**
+   * Writes queued behind this one, applied right after it in order, each with its own
+   * id (a batch: `request-order.ts`). Sent only to a computer that reports
+   * `ptyWriteBatches`; an older one would drop the field.
+   */
+  more: z
+    .array(z.object({ data: z.string(), writeId: z.string().min(1).max(100).optional() }))
+    .max(PTY_WRITE_BATCH_MAX_WRITES)
+    .optional()
 })
 export type PtyWriteParams = z.infer<typeof ptyWriteParamsSchema>
 

@@ -21,6 +21,7 @@
  * @module computers/server/visibility
  */
 
+import { computerOwnershipChanged } from './ownership-generation'
 import type { SlayzoneDb } from '@slayzone/platform'
 
 export interface ComputerViewer {
@@ -135,7 +136,9 @@ export async function claimComputer(
     `UPDATE computers SET owner_user_id = ? WHERE id = ? AND owner_user_id IS NULL`,
     [userId, computerId]
   )
-  return ((res as { changes?: number })?.changes ?? 0) > 0
+  const claimed = ((res as { changes?: number })?.changes ?? 0) > 0
+  if (claimed) computerOwnershipChanged()
+  return claimed
 }
 
 export async function setComputerVisibility(

@@ -145,8 +145,10 @@ function PtyEventStreams({ sinks }: { sinks: PtyStreamSinks }): null {
   useEffect(() => {
     const relay = createRelaySubscription({
       open: (sessionIds, onStarted) => {
+        // `gapFill`: a gap is read back (`deliver`), so a hub may hold output while
+        // this socket is backed up. An older hub ignores the field.
         const sub = trpcClient.pty.onData.subscribe(
-          { sessionIds },
+          { sessionIds, gapFill: true },
           { onStarted, onData: handleData }
         )
         return { close: () => sub.unsubscribe() }

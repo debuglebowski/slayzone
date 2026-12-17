@@ -104,7 +104,7 @@ import {
 } from '../spawn-admission'
 import { buildPtySpawnEnv } from './spawn-env'
 import { createPtySessionSignals, type PtySessionSignals } from '../pty-signals'
-import type { HandlerContext, HubMethodTable } from './types'
+import type { HandlerContext, HubMethodHandler, HubMethodTable } from './types'
 
 /** Matches the terminal domain's per-session buffer cap (750 KiB). */
 const MAX_BUFFER_SIZE = 750 * 1024
@@ -116,6 +116,17 @@ const MAX_BUFFER_SIZE = 750 * 1024
  * serialise past it. Process output already arrives in chunks this small.
  */
 const APPENDED_PIECE_CHARS = 16 * 1024
+
+/**
+ * Output merging. A process writing fast hands node-pty many small chunks; each
+ * was one buffer entry, one `pty.data` frame and one direct-link message. Chunks
+ * arriving within this window of the previous one are merged (before the buffer
+ * append, so a seq still names one byte-identical chunk everywhere). The first
+ * chunk after a quiet spell goes at once: an echoed keystroke is never delayed.
+ */
+export const PTY_OUTPUT_MERGE_MS = 6
+/** Merged output this large goes at once, whatever the window. */
+export const PTY_OUTPUT_MERGE_MAX_CHARS = 32 * 1024
 
 /** `text` as pieces of at most {@link APPENDED_PIECE_CHARS}. */
 function inPieces(text: string): string[] {
@@ -251,6 +262,12 @@ interface PtySession {
   mode?: string
   /** A later attempt took this process over (`pty.adopt` / `adoptLive`): see `takeOver`. */
   adopted?: boolean
+  /** When its last chunk arrived (output merging, {@link PTY_OUTPUT_MERGE_MS}). */
+  lastOutputAt?: number
+  /** Chunks being merged, not yet in the buffer; see `mergeOutput`. */
+  pendingOutput?: string[]
+  pendingChars?: number
+  outputTimer?: ReturnType<typeof setTimeout>
 }
 
 interface PendingPtyInput {
@@ -401,6 +418,8 @@ export function createPtyHandlers(
   })
 
   let disposed = false
+  /** Sessions with output still being merged: settled before any buffer read. */
+  const merging = new Set<PtySession>()
 
   function serializeStart<T>(
     id: string,
@@ -665,47 +684,7 @@ export function createPtyHandlers(
       // boots after that — so a warm start keeps its slot until the cap, exit or
       // adoption, and the pool's agents boot one at a time.
       if (!session.warm) releaseAdmission(session)
-      // Output is buffered and streamed BYTE-IDENTICALLY, deliberately. The two
-      // are interchangeable by contract, not redundant: the hub's demux keeps
-      // whichever copy of a seq arrives first and drops the other, then emits that
-      // seq exactly once, so a stream can be assembled from live frame 3 +
-      // backfilled frame 4 + live frame 5. Any per-seq divergence corrupts the
-      // result. So whatever transforms a chunk runs ONCE, before the append, and
-      // the same string is both buffered and streamed.
-      //
-      // For a session the hub asked to run the output pipeline (`detection`), that
-      // transform happens here: terminal queries answered at once, detection run,
-      // the replay filter applied (`pty-signals.ts`, stateless per chunk). Without
-      // it (an older hub) the raw bytes go out and the hub's own pty onData answers
-      // and filters them, as it always did.
-      const processed = session.signals?.process(data)
-      const out = processed ? processed.clean : data
-      const seq = buffer.append(out)
-      session.history?.changed()
-      // A WARM session buffers but does not stream: the hub has no session to
-      // route it to yet, and `pty.warmAdopt` hands the whole buffer over at
-      // adopt. Emitting under a `warmId` the hub never registered would be
-      // dropped anyway — and would burn a seq the adopt handover then replays.
-      if (session.warm) return
-      // What the chunk says goes FIRST: a stale-resume error suppresses this very
-      // chunk on the hub, which must know before the bytes arrive.
-      if (processed) session.signals?.report(processed.detection, seq)
-      // Direct-link clients first, whatever the hub relays: the same bytes, the same seq.
-      if (processed?.detection?.suppressOutput) session.suppressDirect = true
-      if (session.suppressDirect && Date.now() >= session.startedAt + SESSION_ERROR_WINDOW_MS)
-        session.suppressDirect = false
-      if (!session.suppressDirect) {
-        for (const watcher of session.directWatchers) watcher.onData({ seq, data: out })
-      }
-      // Nobody watches it: buffered and detected, not streamed (the hub reads the
-      // buffer when someone attaches, and turns relay on).
-      if (!session.relay) return
-      ctx.dialer.notify(ComputerNotificationMethods.ptyData, {
-        sessionId: session.id,
-        ...(session.spawnId ? { spawnId: session.spawnId } : {}),
-        seq,
-        data: out
-      })
+      mergeOutput(session, data)
     })
 
     proc.onExit(({ exitCode, signal }) => {
@@ -721,6 +700,99 @@ export function createPtyHandlers(
     })
 
     return session
+  }
+
+  /** Merge a chunk into the session's pending output, or emit it at once after quiet. */
+  function mergeOutput(session: PtySession, data: string): void {
+    const now = Date.now()
+    const quiet =
+      session.lastOutputAt === undefined || now - session.lastOutputAt >= PTY_OUTPUT_MERGE_MS
+    session.lastOutputAt = now
+    if (!session.pendingOutput && quiet) {
+      emitOutput(session, data)
+      return
+    }
+    ;(session.pendingOutput ??= []).push(data)
+    session.pendingChars = (session.pendingChars ?? 0) + data.length
+    if (session.pendingChars >= PTY_OUTPUT_MERGE_MAX_CHARS) {
+      flushOutput(session)
+      return
+    }
+    if (session.outputTimer) return
+    merging.add(session)
+    session.outputTimer = setTimeout(() => flushOutput(session), PTY_OUTPUT_MERGE_MS)
+    session.outputTimer.unref?.()
+  }
+
+  /** Emit what a session is still merging (a superseded session's is dropped, as before). */
+  function flushOutput(session: PtySession): void {
+    if (session.outputTimer) clearTimeout(session.outputTimer)
+    session.outputTimer = undefined
+    merging.delete(session)
+    const pending = session.pendingOutput
+    if (!pending) return
+    session.pendingOutput = undefined
+    session.pendingChars = 0
+    if (sessions.get(session.id) !== session) return
+    emitOutput(session, pending.length === 1 ? pending[0] : pending.join(''))
+  }
+
+  /** Every session's merging output into its buffer (and out): before any buffer read. */
+  function settleOutput(): void {
+    for (const session of [...merging]) flushOutput(session)
+  }
+
+  /** A hub handler that reads buffers: it sees all output received so far. */
+  function settled(handler: HubMethodHandler): HubMethodHandler {
+    return (...args) => {
+      settleOutput()
+      return handler(...args)
+    }
+  }
+
+  /** One (merged) chunk of a session's output: processed, buffered, streamed. */
+  function emitOutput(session: PtySession, data: string): void {
+    // Output is buffered and streamed BYTE-IDENTICALLY, deliberately. The two
+    // are interchangeable by contract, not redundant: the hub's demux keeps
+    // whichever copy of a seq arrives first and drops the other, then emits that
+    // seq exactly once, so a stream can be assembled from live frame 3 +
+    // backfilled frame 4 + live frame 5. Any per-seq divergence corrupts the
+    // result. So whatever transforms a chunk runs ONCE, before the append, and
+    // the same string is both buffered and streamed.
+    //
+    // For a session the hub asked to run the output pipeline (`detection`), that
+    // transform happens here: terminal queries answered at once, detection run,
+    // the replay filter applied (`pty-signals.ts`, stateless per chunk). Without
+    // it (an older hub) the raw bytes go out and the hub's own pty onData answers
+    // and filters them, as it always did.
+    const processed = session.signals?.process(data)
+    const out = processed ? processed.clean : data
+    const seq = session.buffer.append(out)
+    session.history?.changed()
+    // A WARM session buffers but does not stream: the hub has no session to
+    // route it to yet, and `pty.warmAdopt` hands the whole buffer over at
+    // adopt. Emitting under a `warmId` the hub never registered would be
+    // dropped anyway — and would burn a seq the adopt handover then replays.
+    if (session.warm) return
+    // What the chunk says goes FIRST: a stale-resume error suppresses this very
+    // chunk on the hub, which must know before the bytes arrive.
+    if (processed) session.signals?.report(processed.detection, seq)
+    // Direct-link clients first, whatever the hub relays: the same bytes, the same seq.
+    if (processed?.detection?.suppressOutput) session.suppressDirect = true
+    if (session.suppressDirect && Date.now() >= session.startedAt + SESSION_ERROR_WINDOW_MS)
+      session.suppressDirect = false
+    if (!session.suppressDirect) {
+      for (const watcher of session.directWatchers) watcher.onData({ seq, data: out })
+    }
+    // Nobody watches it: buffered and detected, not streamed (the hub reads the
+    // buffer when someone attaches, and turns relay on).
+    if (!session.relay) return
+    ctx.dialer.notify(ComputerNotificationMethods.ptyData, {
+      sessionId: session.id,
+      ...(session.spawnId ? { spawnId: session.spawnId } : {}),
+      seq,
+      data: out
+    })
   }
 
   /** Start output detection for a session; ids are read live (warm adopt rekeys). */
@@ -785,6 +857,8 @@ export function createPtyHandlers(
     // emit exit — a superseded/disposed pty exiting must stay silent, else it
     // would tear down the replacement and confuse the hub.
     if (sessions.get(session.id) !== session) return
+    // Its last output goes before its exit, as it arrived.
+    flushOutput(session)
     endDirectWatchers(session, session.replacing ? 'replaced' : 'exit')
     // A failed resume's cause rides a signal that lands just before the exit frame.
     if (!session.replacing && !session.warm)
@@ -1108,6 +1182,8 @@ export function createPtyHandlers(
    * Nothing starts or stops; its buffer, seq and detection carry on.
    */
   function takeOver(live: PtySession, spawnId: string, relay: boolean | undefined): void {
+    // Output that arrived under the previous attempt goes out under it.
+    flushOutput(live)
     const previous = live.spawnId
     live.spawnId = spawnId
     live.adopted = true
@@ -1120,10 +1196,13 @@ export function createPtyHandlers(
     })
   }
 
-  const adoptedView = (live: PtySession): { seq: number; detected?: PtyDetectedSnapshot } => ({
-    seq: live.buffer.getCurrentSeq(),
-    ...(live.signals ? { detected: live.signals.snapshot() } : {})
-  })
+  function adoptedView(live: PtySession): { seq: number; detected?: PtyDetectedSnapshot } {
+    flushOutput(live)
+    return {
+      seq: live.buffer.getCurrentSeq(),
+      ...(live.signals ? { detected: live.signals.snapshot() } : {})
+    }
+  }
 
   /** `pty.adopt`: see `ptyAdoptParamsSchema`. */
   function adopt(rawParams: unknown) {
@@ -1636,9 +1715,15 @@ export function createPtyHandlers(
       data: string
       writeId?: string
       watchConversationId?: boolean
+      /** A batch: further writes, applied right after `data` in order. */
+      more?: ReadonlyArray<{ data: string; writeId?: string }>
     },
     direct = false
   ): boolean {
+    const writes = [
+      { data: params.data, ...(params.writeId !== undefined ? { writeId: params.writeId } : {}) },
+      ...(params.more ?? [])
+    ]
     const waiting = queued.get(params.sessionId)
     const starting = starts.get(params.sessionId)
     const input = waiting ?? starting?.input
@@ -1646,7 +1731,7 @@ export function createPtyHandlers(
       const spawnId = waiting ? waiting.spawnId : starting?.spawnId
       if (!waiting && starting?.cancelled) return false
       if (params.spawnId !== undefined && spawnId !== params.spawnId) return false
-      queueWrite(input, params.data, params.writeId)
+      for (const write of writes) queueWrite(input, write.data, write.writeId)
       if (params.watchConversationId) input.watchConversationId = true
       return true
     }
@@ -1654,13 +1739,14 @@ export function createPtyHandlers(
     const session = sessions.get(params.sessionId)
     if (!session || session.stopping || (direct && session.warm)) return false
     if (params.spawnId !== undefined && session.spawnId !== params.spawnId) return false
-    if (direct || params.writeId !== undefined) {
+    for (const write of writes) {
       // A client's write relayed by the hub: once, with its facts reported from here.
-      applyClientWrite(session, params.data, params.writeId)
-      return true
+      if (direct || write.writeId !== undefined)
+        applyClientWrite(session, write.data, write.writeId)
+      else session.proc.write(write.data)
     }
-    session.proc.write(params.data)
-    if (params.watchConversationId) session.signals?.watchConversationId()
+    if (params.watchConversationId && !direct && writes.some((w) => w.writeId === undefined))
+      session.signals?.watchConversationId()
     return true
   }
 
@@ -1804,6 +1890,7 @@ export function createPtyHandlers(
       // Its exit is never finalized (the map is cleared below), yet its last hooks
       // may still reach this process before it stops listening.
       if (session.warm) warmOrigins.ended(sessionId)
+      flushOutput(session)
       endDirectWatchers(session, 'disposed')
       // Output still waiting for its throttled write is saved before the process goes.
       session.history?.flushSync()
@@ -1828,19 +1915,19 @@ export function createPtyHandlers(
     [HubToComputerMethods.ptyResize]: resize,
     [HubToComputerMethods.ptyWrite]: write,
     [HubToComputerMethods.ptySetTheme]: setTheme,
-    [HubToComputerMethods.ptyGetReplay]: getReplay,
-    [HubToComputerMethods.ptyClearBuffer]: clearBuffer,
-    [HubToComputerMethods.ptyRelay]: relay,
-    [HubToComputerMethods.ptyGetBufferSince]: getBufferSince,
-    [HubToComputerMethods.ptyList]: list,
+    [HubToComputerMethods.ptyGetReplay]: settled(getReplay),
+    [HubToComputerMethods.ptyClearBuffer]: settled(clearBuffer),
+    [HubToComputerMethods.ptyRelay]: settled(relay),
+    [HubToComputerMethods.ptyGetBufferSince]: settled(getBufferSince),
+    [HubToComputerMethods.ptyList]: settled(list),
     [HubToComputerMethods.ptyPrioritize]: prioritize,
     [HubToComputerMethods.ptyBackgroundJobs]: backgroundJobs,
     [HubToComputerMethods.ptyDoctor]: doctor,
     [HubToComputerMethods.ptyCliVersion]: cliVersion,
     [HubToComputerMethods.ptyForget]: forget,
     [HubToComputerMethods.ptyWarmSpawn]: warmSpawn,
-    [HubToComputerMethods.ptyWarmAdopt]: warmAdopt,
-    [HubToComputerMethods.ptyAdopt]: adopt,
+    [HubToComputerMethods.ptyWarmAdopt]: settled(warmAdopt),
+    [HubToComputerMethods.ptyAdopt]: settled(adopt),
     [HubToComputerMethods.ptyWarmKill]: warmKill,
     [HubToComputerMethods.ptyWarmList]: warmList
   }
@@ -1856,6 +1943,7 @@ export function createPtyHandlers(
 
   const direct: DirectPtyService = {
     attach(sessionId, afterSeq, maxChars) {
+      settleOutput()
       const live = sessions.get(sessionId)
       const isLive = live !== undefined && !live.warm
       const buffer = isLive ? live.buffer : tombstones.get(sessionId)?.buffer
@@ -1866,6 +1954,7 @@ export function createPtyHandlers(
       }
     },
     getBufferSince(sessionId, afterSeq, maxChars) {
+      settleOutput()
       const live = sessions.get(sessionId)
       return directPage(
         live && !live.warm ? live.buffer : tombstones.get(sessionId)?.buffer,
@@ -1877,6 +1966,7 @@ export function createPtyHandlers(
       return writeInput({ sessionId, data, writeId }, true)
     },
     watch(sessionId, onData, onEnd) {
+      settleOutput()
       const session = sessions.get(sessionId)
       if (!session || session.warm) return null
       const watcher: DirectWatcher = { onData, onEnd }

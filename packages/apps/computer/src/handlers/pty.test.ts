@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ComputerConfig } from '../config'
 import { type AdmissionSlot, createSpawnAdmission } from '../spawn-admission'
-import { createPtyHandlers } from './pty'
+import { createPtyHandlers, PTY_OUTPUT_MERGE_MAX_CHARS, PTY_OUTPUT_MERGE_MS } from './pty'
 import type { ComputerDialer } from './types'
 import { ComputerTransportErrorCodes, RpcError } from '@slayzone/computer-transport/shared'
 import type * as nodePty from 'node-pty'
@@ -597,8 +597,14 @@ describe('createPtyHandlers', () => {
       // after what the terminal already showed.
       child.emit('shell')
       child.emit(' more\r\n')
+      await vi.waitFor(() =>
+        expect(
+          dataParams(notifies)
+            .map((d) => d.data)
+            .join('')
+        ).toBe('shell more\r\n')
+      )
       const frames = dataParams(notifies)
-      expect(frames.map((d) => d.data).join('')).toBe('shell more\r\n')
       expect(Math.min(...frames.map((d) => d.seq))).toBeGreaterThan(41)
     } finally {
       child.exit()
@@ -2209,5 +2215,111 @@ describe('warm hook origin (whose hook is a warm agent’s)', () => {
     const { pty } = await warmUp()
     pty.disposeAll()
     expect(pty.warmHookOrigin(hook())).toBe('warm:1')
+  })
+})
+
+describe('pty.write batches', () => {
+  it('applies a batch in order, each write once by its own id', async () => {
+    const { ctx, notifies } = makeCtx()
+    const child = controlledPty(9981)
+    const pty = createPtyHandlers(ctx, undefined, {
+      spawnPty: (() => child.proc) as typeof nodePty.spawn
+    })
+    await pty.handlers['pty.spawn']({ sessionId: 'b1', command: 'cat', cwd: process.cwd() })
+    expect(
+      await pty.handlers['pty.write']({
+        sessionId: 'b1',
+        data: 'ls',
+        writeId: 'w1',
+        more: [{ data: ' -la', writeId: 'w2' }, { data: '\r', writeId: 'w3' }, { data: 'raw' }]
+      })
+    ).toEqual({ ok: true })
+    // A late copy of w2 (a direct write retried through the hub) is not applied again.
+    await pty.handlers['pty.write']({ sessionId: 'b1', data: ' -la', writeId: 'w2' })
+    const written = (child.proc.write as unknown as { mock: { calls: string[][] } }).mock.calls.map(
+      (c) => c[0]
+    )
+    expect(written).toEqual(['ls', ' -la', '\r', 'raw'])
+    // The submit Enter inside the batch was seen as one (input facts reported).
+    const submits = notifies.filter(
+      (n) => n.method === 'event' && (n.params.payload as { submitted?: unknown })?.submitted
+    )
+    expect(submits).toHaveLength(1)
+    child.exit()
+    pty.disposeAll()
+  })
+})
+
+describe('pty output merging', () => {
+  async function start() {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const { ctx, notifies } = makeCtx()
+    const child = controlledPty(9971)
+    const pty = createPtyHandlers(ctx, undefined, {
+      spawnPty: (() => child.proc) as typeof nodePty.spawn
+    })
+    await pty.handlers['pty.spawn']({ sessionId: 'm1', command: 'cat', cwd: process.cwd() })
+    return { pty, child, notifies }
+  }
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('the first chunk after a quiet spell goes at once; a burst goes as one frame per window', async () => {
+    const { pty, child, notifies } = await start()
+    child.emit('a')
+    expect(dataParams(notifies)).toEqual([{ seq: 0, data: 'a' }])
+    child.emit('b')
+    child.emit('c')
+    vi.advanceTimersByTime(2)
+    child.emit('d')
+    expect(dataParams(notifies)).toHaveLength(1)
+    vi.advanceTimersByTime(PTY_OUTPUT_MERGE_MS)
+    expect(dataParams(notifies)).toEqual([
+      { seq: 0, data: 'a' },
+      { seq: 1, data: 'bcd' }
+    ])
+    // The buffer holds the same frames under the same seqs (byte-identical contract).
+    const since = pty.handlers['pty.getBufferSince']({ sessionId: 'm1', seq: -1 }) as {
+      frames: Array<{ seq: number; data: string }>
+    }
+    expect(since.frames).toEqual([
+      { seq: 0, data: 'a' },
+      { seq: 1, data: 'bcd' }
+    ])
+    // Quiet again: the next chunk is not delayed.
+    vi.advanceTimersByTime(PTY_OUTPUT_MERGE_MS)
+    child.emit('e')
+    expect(dataParams(notifies).at(-1)).toEqual({ seq: 2, data: 'e' })
+    child.exit()
+    pty.disposeAll()
+  })
+
+  it('a burst past the size cap goes at once', async () => {
+    const { pty, child, notifies } = await start()
+    child.emit('a')
+    const big = 'x'.repeat(PTY_OUTPUT_MERGE_MAX_CHARS)
+    child.emit(big)
+    expect(dataParams(notifies).map((d) => d.data)).toEqual(['a', big])
+    child.exit()
+    pty.disposeAll()
+  })
+
+  it('reads and the exit see output still being merged', async () => {
+    const { pty, child, notifies } = await start()
+    child.emit('a')
+    child.emit('b')
+    const since = pty.handlers['pty.getBufferSince']({ sessionId: 'm1', seq: 0 }) as {
+      frames: Array<{ seq: number; data: string }>
+    }
+    expect(since.frames).toEqual([{ seq: 1, data: 'b' }])
+    child.emit('c')
+    child.exit()
+    expect(
+      notifies
+        .filter((n) => n.method === 'pty.data' || n.method === 'pty.exit')
+        .map((n) => (n.method === 'pty.exit' ? 'exit' : n.params.data))
+    ).toEqual(['a', 'b', 'c', 'exit'])
+    pty.disposeAll()
   })
 })

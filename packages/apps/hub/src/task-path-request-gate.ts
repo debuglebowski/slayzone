@@ -25,10 +25,20 @@ const TASK_SPAWNS: ReadonlySet<string> = new Set([
   HubToComputerMethods.procSpawn
 ])
 
+/**
+ * Input to a running terminal: no path in it for the computer to judge, and the
+ * session it names was spawned (and its paths delivered) first. Asked per keystroke.
+ */
+const PATHLESS: ReadonlySet<string> = new Set([
+  HubToComputerMethods.ptyWrite,
+  HubToComputerMethods.ptyResize
+])
+
 /** The task a request to a computer is scoped to, or null. */
 export function requestTaskScope(method: string, params: unknown): string | null {
   // The handoff itself travels as chat requests: never gate them (they deliver).
   if (method === HubToComputerMethods.chatRequest) return null
+  if (PATHLESS.has(method)) return null
   const scope = currentPathScope()
   if (scope) return scope.kind === 'task' ? scope.taskId : null
   if (!TASK_SPAWNS.has(method) || typeof params !== 'object' || params === null) return null

@@ -173,7 +173,7 @@ describe('TerminalView', () => {
     await waitFor(() => expect(written()).toContain('hello '))
     expect(mockDom.ops).toContain('resize 100x30')
     // Only this session's bytes are streamed to the phone.
-    expect(h.dataInputs).toEqual([{ sessionIds: [SID] }])
+    expect(h.dataInputs).toEqual([{ sessionIds: [SID], gapFill: true }])
 
     await h.emitData({ sessionId: SID, seq: 1, data: 'world' })
     await waitFor(() => expect(written()).toBe('hello world'))

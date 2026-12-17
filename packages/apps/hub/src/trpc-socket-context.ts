@@ -179,12 +179,14 @@ export function createHubTrpcContext<Extra extends Record<string, unknown>>(
       principalLive?: () => boolean
       connectionAuth?: 'refused' | 'unavailable'
       onAuthRefused?: () => void
+      outboundBytes?: () => number
     } & Extra = {
       db,
       req,
       windowId,
       principal,
       ...(principalLive ? { principalLive } : {}),
+      ...(res ? { outboundBytes: () => res.bufferedAmount } : {}),
       ...deps.extra
     }
     let closing = false

@@ -328,6 +328,10 @@ run_harness packages/apps/api/src/access.test.ts
 run_harness packages/apps/api/src/access-batch.test.ts
 run_harness packages/apps/api/src/access-invalidation.test.ts
 run_harness packages/apps/api/src/owner-gate-cost.test.ts
+# Per-keystroke owner gate: one cached access scope per socket principal + computer;
+# "user owns computer" cached per user+computer, invalidated by ownership changes.
+run_harness packages/apps/api/src/computer-access.test.ts
+run_harness packages/apps/api/src/owner-gate-keystrokes.test.ts
 run_harness packages/apps/api/src/move-lock.test.ts
 run_harness packages/apps/api/src/task-file-confinement.test.ts
 run_harness packages/apps/hub/src/owner-checks.test.ts
@@ -1004,6 +1008,8 @@ run_harness packages/domains/terminal/src/server/chat-router.test.ts
 run_harness packages/domains/terminal/src/server/chat-threads-store.test.ts
 # pty.onData's server-side sessionIds filter — the web-bandwidth fix (§2.6).
 run_harness packages/domains/terminal/src/server/pty-router.test.ts
+# A watch of every session (pty.onData without sessionIds) is reported while it lasts.
+run_harness packages/domains/terminal/src/server/runtime/pty-watch-all.test.ts
 # Transport routers P13 — task + template + artifacts (createCaller contract tests)
 run_harness packages/apps/api/src/routers/task.test.ts
 # Moving tasks to another project: subtree, detach, tags, re-home; update/updateMany delegate to it.

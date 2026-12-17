@@ -169,7 +169,11 @@ export function createComputerPlacement(deps: ComputerPlacementDeps): ComputerPl
    */
   const admit = async (computerId: string, work: OwnedResource | null): Promise<void> => {
     const asked = await asCallersWork(work)
-    if ((await callerOwns(computerId)) && (await serves(computerId, asked))) return
+    // The caller's own request (no work): both questions below are "is it the
+    // caller's computer?" — asked once (each keystroke of a terminal comes here).
+    if (asked === null) {
+      if (await serves(computerId, null)) return
+    } else if ((await callerOwns(computerId)) && (await serves(computerId, asked))) return
     auditRefusal(computerId, work)
     throw new ComputerNotYoursError()
   }

@@ -10,7 +10,7 @@ import {
   setSecurityLogSink
 } from '@slayzone/platform/security-log'
 import { createMemoryCredentialStore } from '../client/credential-store'
-import { HubDialer, type HubDialerOptions } from '../client/hub-dialer'
+import { DEFAULT_PTY_DATA_WATERMARKS, HubDialer, type HubDialerOptions } from '../client/hub-dialer'
 import { ComputerTransportErrorCodes, HubToComputerMethods } from '../shared/frames'
 import {
   JSON_RPC_INTERNAL_ERROR,
@@ -18,7 +18,11 @@ import {
   RpcError,
   RpcTimeoutError
 } from '../shared/rpc'
-import { ComputerUpdatePendingError } from './hub-gateway'
+import {
+  ComputerUpdatePendingError,
+  PTY_OUTPUT_RATE_REPORT_FPS,
+  PTY_WRITE_SLOW_MS
+} from './hub-gateway'
 import { startLoopbackHub, type LoopbackHub } from '../testing/loopback'
 
 const IDENTITY = {
@@ -1314,5 +1318,443 @@ describe('chat idle-close policy (computer → hub)', () => {
       { computerId: 'computer-1', tabId: 't1', check: { reason: 'idle', idleForMs: 90_000 } },
       { computerId: 'computer-1', tabId: 't2', check: { reason: 'pressure' } }
     ])
+  })
+})
+
+// A session's keystrokes reach its process in the order sent, and the hub does not
+// wait a round trip per write (request-order.ts).
+describe('ordered pty writes', () => {
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+  /** The hub side of the computer's socket: what it sent and when replies came. */
+  function tapHubSocket(hub: LoopbackHub): string[] {
+    const timeline: string[] = []
+    const [ws] = [...hub.wss.clients]
+    if (!ws) throw new Error('no computer socket')
+    const send = ws.send.bind(ws) as (data: unknown, ...rest: unknown[]) => void
+    ;(ws as unknown as { send: (data: unknown, ...rest: unknown[]) => void }).send = (
+      data,
+      ...rest
+    ) => {
+      const text = String(data)
+      if (text.includes('"pty.write"')) timeline.push('send')
+      send(data, ...rest)
+    }
+    ws.on('message', (data) => {
+      if (String(data).includes('"result"')) timeline.push('reply')
+    })
+    return timeline
+  }
+
+  const write = (hub: LoopbackHub, i: number, sessionId = 's1') =>
+    hub.gateway.request('computer-1', HubToComputerMethods.ptyWrite, {
+      sessionId,
+      data: `k${i}`,
+      writeId: `w${i}`
+    })
+
+  it('a current computer: in call order, without waiting for replies, whatever the checks take', async () => {
+    let calls = 0
+    const hub = await startHub({
+      // The first write's check is the slowest: nothing may overtake it.
+      authorizeRequest: async (_computerId, method) => {
+        if (method !== HubToComputerMethods.ptyWrite) return
+        const n = calls++
+        await sleep(Math.max(0, 40 - n * 2))
+      }
+    })
+    const applied: string[] = []
+    const dialer = makeDialer(hub.url, {
+      onHubRequest: async (method, params) => {
+        if (method === HubToComputerMethods.ptyWrite)
+          applied.push((params as { data: string }).data)
+        return { ok: true }
+      }
+    })
+    dialer.start()
+    await dialer.events.once('connected')
+    expect(hub.gateway.listComputers()[0]?.orderedPtyWrites).toBe(true)
+    const timeline = tapHubSocket(hub)
+
+    const results = await Promise.all(Array.from({ length: 20 }, (_, i) => write(hub, i)))
+    expect(results).toEqual(Array.from({ length: 20 }, () => ({ ok: true })))
+    expect(applied).toEqual(Array.from({ length: 20 }, (_, i) => `k${i}`))
+    // All twenty out before the first reply: no round trip per write.
+    expect(timeline.indexOf('reply')).toBe(20)
+  })
+
+  it('a 20-chunk paste over a slow link takes about one round trip, not twenty', async () => {
+    const rttMs = 40
+    const hub = await startHub()
+    // Half a round trip each way, every frame in order: what the hub sends goes out
+    // late, what it receives is handled late.
+    const delayLine = () => {
+      let tail = Promise.resolve()
+      return (deliver: () => void) => {
+        const due = Date.now() + rttMs / 2
+        tail = tail.then(() => sleep(due - Date.now())).then(deliver)
+      }
+    }
+    hub.wss.on('connection', (ws) => {
+      const out = delayLine()
+      const inbound = delayLine()
+      const send = ws.send.bind(ws) as (data: unknown, ...rest: unknown[]) => void
+      ;(ws as unknown as { send: typeof send }).send = (data, ...rest) =>
+        out(() => send(data, ...rest))
+      const emit = ws.emit.bind(ws) as (event: string | symbol, ...args: unknown[]) => boolean
+      ;(ws as unknown as { emit: typeof emit }).emit = (event, ...args) => {
+        if (event !== 'message') return emit(event, ...args)
+        inbound(() => emit(event, ...args))
+        return true
+      }
+    })
+    const applied: string[] = []
+    const dialer = makeDialer(hub.url, {
+      onHubRequest: async (method, params) => {
+        if (method === HubToComputerMethods.ptyWrite)
+          applied.push((params as { data: string }).data)
+        return { ok: true }
+      }
+    })
+    dialer.start()
+    await dialer.events.once('connected')
+    const started = Date.now()
+    await Promise.all(Array.from({ length: 20 }, (_, i) => write(hub, i)))
+    const tookMs = Date.now() - started
+    expect(applied).toEqual(Array.from({ length: 20 }, (_, i) => `k${i}`))
+    // Serialized it would be 20 round trips (800 ms); pipelined, the delays overlap.
+    expect(tookMs).toBeLessThan(8 * rttMs)
+  })
+
+  it('writes queued behind a slow check go as one batch to a computer that takes batches', async () => {
+    let release!: () => void
+    const barrier = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const hub = await startHub({ authorizeRequest: () => barrier })
+    const received: unknown[] = []
+    const dialer = makeDialer(hub.url, {
+      identity: { ...IDENTITY, ptyWriteBatches: true },
+      onHubRequest: async (method, params) => {
+        if (method === HubToComputerMethods.ptyWrite) received.push(params)
+        return { ok: true }
+      }
+    })
+    dialer.start()
+    await dialer.events.once('connected')
+    const results = await runWithSecurityContext(
+      { actor: 'user-1', ip: null, route: null },
+      async () => {
+        const pending = Array.from({ length: 5 }, (_, i) => write(hub, i))
+        release()
+        return Promise.all(pending)
+      }
+    )
+    expect(results).toEqual(Array.from({ length: 5 }, () => ({ ok: true })))
+    expect(received).toEqual([
+      {
+        sessionId: 's1',
+        data: 'k0',
+        writeId: 'w0',
+        more: [1, 2, 3, 4].map((i) => ({ data: `k${i}`, writeId: `w${i}` }))
+      }
+    ])
+  })
+
+  it('no batch for a computer without batches, nor across two callers', async () => {
+    let release!: () => void
+    const barrier = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const hub = await startHub({ authorizeRequest: () => barrier })
+    const received: unknown[] = []
+    const dialer = makeDialer(hub.url, {
+      identity: { ...IDENTITY, ptyWriteBatches: true },
+      onHubRequest: async (_method, params) => {
+        received.push((params as { data: string }).data)
+        return { ok: true }
+      }
+    })
+    dialer.start()
+    await dialer.events.once('connected')
+    const a = runWithSecurityContext({ actor: 'user-1', ip: null, route: null }, () =>
+      write(hub, 0)
+    )
+    const b = runWithSecurityContext({ actor: 'user-2', ip: null, route: null }, () =>
+      write(hub, 1)
+    )
+    release()
+    await Promise.all([a, b])
+    expect(received).toEqual(['k0', 'k1'])
+
+    const plain = await startHub()
+    const plainReceived: unknown[] = []
+    const old = makeDialer(plain.url, {
+      onHubRequest: async (_method, params) => {
+        plainReceived.push(params)
+        return { ok: true }
+      }
+    })
+    old.start()
+    await old.events.once('connected')
+    await Promise.all(Array.from({ length: 3 }, (_, i) => write(plain, i)))
+    expect(plainReceived).toHaveLength(3)
+  })
+
+  it('an older computer (no orderedPtyWrites): each write waits for the previous reply', async () => {
+    const hub = await startHub()
+    const ws = new WebSocket(hub.url)
+    cleanups.push(() => ws.terminate())
+    await new Promise<void>((resolve) => ws.once('open', () => resolve()))
+    const applied: string[] = []
+    ws.on('message', (raw) => {
+      const frame = JSON.parse(String(raw)) as {
+        id?: number
+        method?: string
+        params?: { data?: string }
+      }
+      if (frame.method !== HubToComputerMethods.ptyWrite || frame.id === undefined) return
+      applied.push(frame.params?.data ?? '')
+      setTimeout(
+        () => ws.send(JSON.stringify({ jsonrpc: '2.0', id: frame.id, result: { ok: true } })),
+        5
+      )
+    })
+    const enrolled = hub.gateway.events.once('computer-enrolled')
+    ws.send(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: 'e1',
+        method: 'enroll',
+        params: {
+          joinToken: 'jt-valid',
+          name: 'old',
+          platform: 'p',
+          version: '0.48.0',
+          capabilities: ['pty'],
+          protocolVersion: 9
+        }
+      })
+    )
+    await enrolled
+    expect(hub.gateway.listComputers()[0]?.orderedPtyWrites).toBe(false)
+    const timeline = tapHubSocket(hub)
+    await Promise.all(Array.from({ length: 4 }, (_, i) => write(hub, i)))
+    expect(applied).toEqual(['k0', 'k1', 'k2', 'k3'])
+    expect(timeline).toEqual(['send', 'reply', 'send', 'reply', 'send', 'reply', 'send', 'reply'])
+  })
+
+  it("the computer applies a session's writes one after another, whatever each handler awaits", async () => {
+    const hub = await startHub()
+    const applied: string[] = []
+    const dialer = makeDialer(hub.url, {
+      onHubRequest: async (method, params) => {
+        const { sessionId, data } = params as { sessionId: string; data: string }
+        if (data === 'k0') await sleep(30)
+        applied.push(`${sessionId}:${data}`)
+        return { ok: true }
+      }
+    })
+    dialer.start()
+    await dialer.events.once('connected')
+    await Promise.all([write(hub, 0), write(hub, 1), write(hub, 2, 's2')])
+    // s2 is not held up by s1; s1's second write waits for its first.
+    expect(applied).toEqual(['s2:k2', 's1:k0', 's1:k1'])
+  })
+})
+
+describe('pty.write timing', () => {
+  it('a slow write says where its time went: checks, queue, round trip', async () => {
+    const events: Array<{ event: string; payload: Record<string, unknown> }> = []
+    const hub = await startHub({
+      authorizeRequest: async (_computerId, method) => {
+        if (method === HubToComputerMethods.ptyWrite)
+          await new Promise((r) => setTimeout(r, PTY_WRITE_SLOW_MS + 20))
+      },
+      diagnostic: (event, payload) => events.push({ event, payload })
+    })
+    const dialer = makeDialer(hub.url, { onHubRequest: async () => ({ ok: true }) })
+    dialer.start()
+    await dialer.events.once('connected')
+    await hub.gateway.request('computer-1', HubToComputerMethods.ptyWrite, {
+      sessionId: 's1',
+      data: 'x'
+    })
+    await hub.gateway.request('computer-1', HubToComputerMethods.ptyWrite, {
+      sessionId: 's1',
+      data: 'y'
+    })
+    const slow = events.filter((e) => e.event === 'computer.pty_write_slow')
+    // One per computer per window under a flood.
+    expect(slow).toHaveLength(1)
+    expect(slow[0]!.payload).toMatchObject({
+      computerId: 'computer-1',
+      gatesMs: expect.any(Number),
+      queuedMs: expect.any(Number),
+      replyMs: expect.any(Number)
+    })
+    expect(slow[0]!.payload.gatesMs as number).toBeGreaterThanOrEqual(PTY_WRITE_SLOW_MS)
+  })
+})
+
+describe('pty output rate', () => {
+  it('a session streaming many frames a second is reported with its rate and the socket backlog', async () => {
+    const events: Array<{ event: string; payload: Record<string, unknown> }> = []
+    const hub = await startHub({ diagnostic: (event, payload) => events.push({ event, payload }) })
+    const dialer = makeDialer(hub.url)
+    dialer.start()
+    await dialer.events.once('connected')
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const t0 = Date.now()
+    let arrived = 0
+    hub.gateway.events.on('pty.data', () => arrived++)
+    let seq = 0
+    const burst = (n: number, sessionId = 's1') => {
+      for (let i = 0; i < n; i++) dialer.notify('pty.data', { sessionId, seq: seq++, data: 'xx' })
+    }
+    burst(PTY_OUTPUT_RATE_REPORT_FPS)
+    burst(3, 'quiet')
+    await vi.waitFor(() => expect(arrived).toBe(PTY_OUTPUT_RATE_REPORT_FPS + 3))
+    // Exactly one second after the window opened (waiting above may have moved the clock).
+    vi.setSystemTime(t0 + 1_000)
+    burst(1)
+    burst(1, 'quiet')
+    await vi.waitFor(() =>
+      expect(events.filter((e) => e.event === 'computer.pty_output_rate')).toEqual([
+        {
+          event: 'computer.pty_output_rate',
+          payload: expect.objectContaining({
+            computerId: 'computer-1',
+            sessionId: 's1',
+            hubToComputerBufferedAmount: expect.any(Number)
+          })
+        }
+      ])
+    )
+    // The window opened when the first frame landed, at most a second before the last.
+    const rate = events.find((e) => e.event === 'computer.pty_output_rate')!.payload
+    const { framesPerSec, charsPerSec } = rate as Record<string, number>
+    expect(framesPerSec).toBeGreaterThanOrEqual(PTY_OUTPUT_RATE_REPORT_FPS)
+    expect(Math.abs(charsPerSec - framesPerSec * 2)).toBeLessThanOrEqual(1)
+  })
+})
+
+describe('pty.data backpressure (computer → hub)', () => {
+  /** The dialer's socket backlog, as the test says it is. */
+  function fakeBacklog(): { set: (bytes: number) => void } {
+    let backlog: number | null = null
+    const real = Object.getOwnPropertyDescriptor(WebSocket.prototype, 'bufferedAmount')!
+    vi.spyOn(WebSocket.prototype, 'bufferedAmount', 'get').mockImplementation(function (
+      this: WebSocket
+    ) {
+      return backlog ?? (real.get!.call(this) as number)
+    })
+    cleanups.push(() => {
+      vi.restoreAllMocks()
+    })
+    return { set: (bytes) => (backlog = bytes) }
+  }
+
+  const chunk = (seq: number, sessionId = 's1') => ({ sessionId, seq, data: `c${seq}` })
+
+  async function connect(hub: LoopbackHub, overrides: Partial<HubDialerOptions> = {}) {
+    const dialer = makeDialer(hub.url, {
+      ptyDataWatermarks: { high: 1000, low: 100, pollMs: 5 },
+      ...overrides
+    })
+    dialer.start()
+    await dialer.events.once('connected')
+    const seen: string[] = []
+    hub.gateway.events.on('pty.data', (p) => seen.push(`${p.sessionId}:${p.seq}`))
+    hub.gateway.events.on('pty.exit', (p) => seen.push(`${p.sessionId}:exit`))
+    return { dialer, seen }
+  }
+
+  it('above the high mark live output stops; below the low mark the newest chunk per session goes', async () => {
+    const backlog = fakeBacklog()
+    const hub = await startHub()
+    const { dialer, seen } = await connect(hub)
+
+    dialer.notify('pty.data', chunk(0))
+    backlog.set(5000)
+    for (let seq = 1; seq <= 5; seq++) dialer.notify('pty.data', chunk(seq))
+    dialer.notify('pty.data', chunk(0, 's2'))
+    await new Promise((r) => setTimeout(r, 40))
+    expect(seen).toEqual(['s1:0'])
+
+    backlog.set(50)
+    await vi.waitFor(() => expect(seen).toEqual(['s1:0', 's1:5', 's2:0']))
+    // Flowing again: no hold.
+    dialer.notify('pty.data', chunk(6))
+    await vi.waitFor(() => expect(seen).toEqual(['s1:0', 's1:5', 's2:0', 's1:6']))
+  })
+
+  it("a held session's newest chunk goes before its exit", async () => {
+    const backlog = fakeBacklog()
+    const hub = await startHub()
+    const { dialer, seen } = await connect(hub)
+    backlog.set(5000)
+    dialer.notify('pty.data', chunk(0))
+    dialer.notify('pty.data', chunk(1))
+    dialer.notify('pty.exit', { sessionId: 's1', exitCode: 0 })
+    await vi.waitFor(() => expect(seen).toEqual(['s1:1', 's1:exit']))
+  })
+
+  it('a hub that cannot fill gaps on exit (0.48) gets every chunk, as before', async () => {
+    const backlog = fakeBacklog()
+    const hub = await startHub()
+    // Strip the capability from the hub's enroll answer: an older hub never sends it.
+    hub.wss.on('connection', (ws) => {
+      const send = ws.send.bind(ws) as (data: unknown, ...rest: unknown[]) => void
+      ;(ws as unknown as { send: typeof send }).send = (data, ...rest) =>
+        send(String(data).replace(/,?"ptyDataBackpressure":true/, ''), ...rest)
+    })
+    const { dialer, seen } = await connect(hub)
+    backlog.set(5000)
+    for (let seq = 0; seq < 3; seq++) dialer.notify('pty.data', chunk(seq))
+    await vi.waitFor(() => expect(seen).toEqual(['s1:0', 's1:1', 's1:2']))
+  })
+})
+
+describe('a terminal flood vs a keystroke ack', () => {
+  /** The hub receives `megabytes` of output, then a write is made: what reached the hub first? */
+  async function floodThenWrite(hub: LoopbackHub, megabytes: number) {
+    const dialer = makeDialer(hub.url, { onHubRequest: async () => ({ ok: true }) })
+    dialer.start()
+    await dialer.events.once('connected')
+    let received = 0
+    let receivedAtAck = -1
+    hub.gateway.events.on('pty.data', (p) => {
+      received += p.data.length
+    })
+    const chunk = 'y'.repeat(16 * 1024)
+    const chunks = (megabytes * 1024 * 1024) / chunk.length
+    for (let seq = 0; seq < chunks; seq++)
+      dialer.notify('pty.data', { sessionId: 's1', seq, data: chunk })
+    const started = Date.now()
+    await hub.gateway.request('computer-1', HubToComputerMethods.ptyWrite, {
+      sessionId: 's1',
+      data: 'k'
+    })
+    receivedAtAck = received
+    return { receivedAtAck, ackMs: Date.now() - started, total: chunks * chunk.length }
+  }
+
+  it("a keystroke's ack waits behind at most about the high mark of output, not the whole flood", async () => {
+    const hub = await startHub()
+    const { receivedAtAck, total } = await floodThenWrite(hub, 32)
+    expect(receivedAtAck).toBeLessThan(DEFAULT_PTY_DATA_WATERMARKS.high * 3)
+    expect(receivedAtAck).toBeLessThan(total / 4)
+  })
+
+  it('without backpressure (a 0.48 hub) the ack waits behind all of it', async () => {
+    const hub = await startHub()
+    hub.wss.on('connection', (ws) => {
+      const send = ws.send.bind(ws) as (data: unknown, ...rest: unknown[]) => void
+      ;(ws as unknown as { send: typeof send }).send = (data, ...rest) =>
+        send(String(data).replace(/,?"ptyDataBackpressure":true/, ''), ...rest)
+    })
+    const { receivedAtAck, total } = await floodThenWrite(hub, 32)
+    expect(receivedAtAck).toBe(total)
   })
 })

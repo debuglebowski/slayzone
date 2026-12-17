@@ -119,6 +119,45 @@ function refuse(
   return new TRPCError({ code: 'NOT_FOUND', message: 'Not found', cause: new NotOwnedError(path) })
 }
 
+/**
+ * Terminal input's decisions, per socket (its principal, one object for a socket's
+ * life) and named computer: reused like a live stream's (`STREAM_DECISION_TTL_MS`).
+ * Every decision first catches up on access changes (`invalidateAccessCache`, and the
+ * change log: a task reparented, moved or made private, a tab or session changed), so
+ * a revoke takes effect on the next keystroke. Without the cache, every keystroke
+ * asked the database who owns its session.
+ */
+interface MeteredScope {
+  readonly scope: AccessScope
+  /** Statements its DB has sent so far (over the scope's whole life). */
+  readonly calls: () => number
+}
+const keystrokeScopes = new WeakMap<object, Map<string, MeteredScope>>()
+function keystrokeScope(ctx: TrpcContext, computerId: string | null): MeteredScope | null {
+  const principal = ctx.principal
+  if (!principal) return null
+  let scopes = keystrokeScopes.get(principal)
+  if (!scopes) {
+    scopes = new Map()
+    keystrokeScopes.set(principal, scopes)
+  }
+  const key = computerId ?? ''
+  let cached = scopes.get(key)
+  if (!cached) {
+    const meter = meteredDb(ctx.db)
+    cached = {
+      scope: createAccessScope(
+        meter.db,
+        { ...accessRequestOf(ctx), computerId },
+        { ttlMs: STREAM_DECISION_TTL_MS }
+      ),
+      calls: meter.calls
+    }
+    scopes.set(key, cached)
+  }
+  return cached
+}
+
 export interface OwnerCheck {
   readonly rule: OwnerRule
   readonly scope: AccessScope
@@ -204,13 +243,25 @@ export async function checkOwnership(opts: {
   // The auth gate has already refused a call without a principal on this hub.
   const userId = opts.ctx.principal?.userId ?? ''
   const raw = rule.ids && rule.ids.length > 0 ? await opts.getRawInput() : undefined
-  const meter = meteredDb(opts.ctx.db)
-  const scope = createAccessScope(
-    meter.db,
-    // The computer the request names breaks a path tie between two owners (N4).
-    { ...accessRequestOf(opts.ctx), computerId: requestComputerOf(raw) },
-    opts.type === 'subscription' ? { ttlMs: STREAM_DECISION_TTL_MS } : {}
-  )
+  const computerId = requestComputerOf(raw)
+  // A keystroke reuses its socket's scope: T5's invalidation (generation + change log,
+  // caught up on every decision) revokes it on the next keystroke exactly as a stream's.
+  const { scope, calls } =
+    (rule.perKeystroke && opts.type !== 'subscription'
+      ? keystrokeScope(opts.ctx, computerId)
+      : null) ??
+    (() => {
+      const meter = meteredDb(opts.ctx.db)
+      return {
+        scope: createAccessScope(
+          meter.db,
+          // The computer the request names breaks a path tie between two owners (N4).
+          { ...accessRequestOf(opts.ctx), computerId },
+          opts.type === 'subscription' ? { ttlMs: STREAM_DECISION_TTL_MS } : {}
+        ),
+        calls: meter.calls
+      }
+    })()
   if (rule.ids && rule.ids.length > 0) {
     if (rule.needsOne && !hasOneOf(raw, rule.needsOne)) throw refuse(opts.path, 'ownerless')
     const need = needOf(rule, opts.type)
@@ -220,7 +271,7 @@ export async function checkOwnership(opts: {
       if (!roleAtLeast(role, need)) throw refuse(opts.path, 'insufficient_role', r)
     }
   }
-  return { rule, scope, userId, path: opts.path, dbCalls: meter.calls }
+  return { rule, scope, userId, path: opts.path, dbCalls: calls }
 }
 
 /**

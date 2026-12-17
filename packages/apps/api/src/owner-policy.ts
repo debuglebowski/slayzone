@@ -95,6 +95,12 @@ export interface OwnerRule {
   readonly needsOne?: readonly string[]
   readonly output?: OutputFilter
   readonly events?: EventFilter
+  /**
+   * Called per keystroke (terminal input): a decision is reused on the caller's socket
+   * for `STREAM_DECISION_TTL_MS`, as a live stream reuses one, and dropped at once on
+   * an access change (`invalidateAccessCache`). See `checkOwnership`.
+   */
+  readonly perKeystroke?: true
   readonly why?: string
 }
 
@@ -134,6 +140,8 @@ const taskRunner = ref('taskRunner')
 const projRunner = ref('projectRunner')
 
 const checked = (...ids: Ref[]): OwnerRule => ({ mark: 'id-checked', ids })
+/** {@link OwnerRule.perKeystroke}: terminal input, asked per keystroke. */
+const keystroke = (rule: OwnerRule): OwnerRule => ({ ...rule, perKeystroke: true })
 /** A rule that needs `need` on its ids instead of the query/mutation default. */
 const needing = (need: AccessRole, rule: OwnerRule): OwnerRule => ({ ...rule, need })
 /**
@@ -1525,9 +1533,9 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
   'pty.testTakePtyKillCalls': none(TEST),
   'pty.testExecutionContext': none(TEST),
   'pty.testWarmStatus': none(TEST),
-  'pty.write': checked(session('sessionId')),
+  'pty.write': keystroke(checked(session('sessionId'))),
   'pty.submit': checked(session('sessionId')),
-  'pty.resize': checked(session('sessionId')),
+  'pty.resize': keystroke(checked(session('sessionId'))),
   'pty.kill': checked(session('sessionId')),
   'pty.killTask': checked(taskRunner('taskId')),
   'pty.pauseTask': checked(taskRunner('taskId')),

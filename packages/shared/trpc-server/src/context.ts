@@ -70,6 +70,13 @@ export type TrpcContext = TrpcServerDeps & {
    * asked for it (`@slayzone/trpc-server/connection-auth`). Absent: nothing happens.
    */
   onAuthRefused?: () => void
+  /**
+   * Bytes queued on this connection's socket, not yet sent (`ws.bufferedAmount`). Set
+   * by the hub on a WebSocket connection; a stream that may drop what its client can
+   * fill back (`pty.onData` with `gapFill`) holds while it is high. Absent: unknown,
+   * nothing is held.
+   */
+  outboundBytes?: () => number
 }
 
 export type TrpcContextFactory = (req?: IncomingMessage) => TrpcContext

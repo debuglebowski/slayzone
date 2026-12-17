@@ -28,11 +28,13 @@ import {
   ComputerTransportErrorCodes,
   helloResultSchema,
   HubToComputerMethods,
-  ComputerToHubMethods
+  ComputerToHubMethods,
+  ComputerNotificationMethods
 } from '../shared/frames'
 import { COMPUTER_FRAME_MAX_BYTES } from '../shared/frame-limit'
 import { wsCompression } from '../shared/ws-compression'
 import { DuplexRpc, JSON_RPC_INTERNAL_ERROR, RpcError } from '../shared/rpc'
+import { requestOrderKey } from '../shared/request-order'
 import { isArtifactRangeRequest, isWsMessageTooLargeError, wsDataToText } from '../shared/ws-data'
 import { processSuspendClock, type SuspendClock } from '@slayzone/platform/suspend-clock'
 import {
@@ -71,6 +73,8 @@ export interface ComputerIdentity {
   boundedReads?: boolean
   /** Host answers the git panel's batched reads (`getGitSummary`, `getBranchGraph`). */
   gitPanelReads?: boolean
+  /** Host applies a `pty.write` batch (`more`, request-order.ts). */
+  ptyWriteBatches?: boolean
   name: string
   /** `${process.platform}-${process.arch}`. */
   platform: string
@@ -189,7 +193,26 @@ export interface HubDialerOptions {
    * send-side cap). Default {@link COMPUTER_FRAME_MAX_BYTES}; tests lower it.
    */
   maxFrameBytes?: number
+  /**
+   * Socket backlog (`bufferedAmount`, bytes) at which live `pty.data` stops, and
+   * below which it resumes, checked every `pollMs` while held. Defaults
+   * {@link DEFAULT_PTY_DATA_WATERMARKS}. Applies only against a hub that advertises
+   * `ptyDataBackpressure`.
+   */
+  ptyDataWatermarks?: Partial<PtyDataWatermarks>
   log?: (message: string, meta?: Record<string, unknown>) => void
+}
+
+export interface PtyDataWatermarks {
+  high: number
+  low: number
+  pollMs: number
+}
+
+export const DEFAULT_PTY_DATA_WATERMARKS: PtyDataWatermarks = {
+  high: 1024 * 1024,
+  low: 256 * 1024,
+  pollMs: 16
 }
 
 /**
@@ -220,6 +243,12 @@ interface Connection {
   authenticated: boolean
   /** The socket failed on this side (no DNS, no route): see `networkDownMaxDelayMs`. */
   failedLocally: boolean
+  /** The hub fills a seq gap before it ends a session: live output may be held. */
+  ptyDataBackpressure: boolean
+  /** While the socket is backed up: the newest held `pty.data` per session+spawn. */
+  heldPtyData: Map<string, { sessionId: string; params: unknown }>
+  holdTimer: ReturnType<typeof setInterval> | null
+  holdStats: { since: number; peakBytes: number; chunks: number; chars: number }
 }
 
 export class HubDialer {
@@ -316,8 +345,86 @@ export class HubDialer {
   notify(method: string, params?: unknown): boolean {
     const conn = this.current
     if (!conn?.authenticated || conn.rpc.isDisposed) return false
+    if (conn.ptyDataBackpressure) {
+      if (method === ComputerNotificationMethods.ptyData && this.holdPtyData(conn, params)) {
+        return true
+      }
+      // The session's newest output first: the hub fills the gap before it ends it.
+      if (method === ComputerNotificationMethods.ptyExit) this.releaseHeld(conn, params)
+    }
     conn.rpc.notify(method, params)
     return true
+  }
+
+  /**
+   * Backpressure for live terminal output. Above the high mark nothing more is
+   * queued on a socket that cannot drain: each session's chunks are dropped but the
+   * newest, which goes once the backlog is under the low mark. Its seq is past the
+   * dropped ones, so the hub sees the gap and backfills it from the computer's
+   * buffer (`pty.getBufferSince`). Replies (write acks included) are never held.
+   */
+  private holdPtyData(conn: Connection, params: unknown): boolean {
+    const chunk = params as { sessionId?: unknown; spawnId?: unknown; data?: unknown }
+    if (typeof chunk?.sessionId !== 'string') return false
+    const marks = this.watermarks
+    if (conn.holdTimer === null) {
+      const backlog = conn.ws.bufferedAmount
+      if (backlog <= marks.high) return false
+      conn.holdStats = { since: Date.now(), peakBytes: backlog, chunks: 0, chars: 0 }
+      this.log('computer dialer paused live terminal output (socket backed up)', {
+        bufferedAmount: backlog,
+        highBytes: marks.high
+      })
+      conn.holdTimer = setInterval(() => this.pollHeld(conn), marks.pollMs)
+      conn.holdTimer.unref?.()
+    }
+    const key = `${chunk.sessionId}\0${typeof chunk.spawnId === 'string' ? chunk.spawnId : ''}`
+    conn.heldPtyData.set(key, { sessionId: chunk.sessionId, params })
+    conn.holdStats.chunks += 1
+    if (typeof chunk.data === 'string') conn.holdStats.chars += chunk.data.length
+    return true
+  }
+
+  private pollHeld(conn: Connection): void {
+    if (this.current !== conn || conn.rpc.isDisposed) {
+      this.stopHolding(conn)
+      return
+    }
+    const backlog = conn.ws.bufferedAmount
+    conn.holdStats.peakBytes = Math.max(conn.holdStats.peakBytes, backlog)
+    if (backlog > this.watermarks.low) return
+    const held = [...conn.heldPtyData.values()]
+    const stats = conn.holdStats
+    this.stopHolding(conn)
+    for (const { params } of held) conn.rpc.notify(ComputerNotificationMethods.ptyData, params)
+    this.log('computer dialer resumed live terminal output', {
+      bufferedAmount: backlog,
+      pausedMs: Date.now() - stats.since,
+      peakBufferedAmount: stats.peakBytes,
+      sessions: new Set(held.map((h) => h.sessionId)).size,
+      heldChunks: stats.chunks,
+      heldChars: stats.chars
+    })
+  }
+
+  private releaseHeld(conn: Connection, params: unknown): void {
+    const sessionId = (params as { sessionId?: unknown } | undefined)?.sessionId
+    if (conn.heldPtyData.size === 0 || typeof sessionId !== 'string') return
+    for (const [key, held] of conn.heldPtyData) {
+      if (held.sessionId !== sessionId) continue
+      conn.heldPtyData.delete(key)
+      conn.rpc.notify(ComputerNotificationMethods.ptyData, held.params)
+    }
+  }
+
+  private stopHolding(conn: Connection): void {
+    if (conn.holdTimer) clearInterval(conn.holdTimer)
+    conn.holdTimer = null
+    conn.heldPtyData.clear()
+  }
+
+  private get watermarks(): PtyDataWatermarks {
+    return { ...DEFAULT_PTY_DATA_WATERMARKS, ...this.opts.ptyDataWatermarks }
   }
 
   /** Computer→hub request. Rejects when not connected. */
@@ -357,7 +464,11 @@ export class HubDialer {
       heartbeatTimer: null,
       heartbeatInFlight: false,
       failedLocally: false,
-      authenticated: false
+      authenticated: false,
+      ptyDataBackpressure: false,
+      heldPtyData: new Map(),
+      holdTimer: null,
+      holdStats: { since: 0, peakBytes: 0, chunks: 0, chars: 0 }
     }
     conn.rpc = new DuplexRpc({
       label: 'computer-computer',
@@ -441,7 +552,10 @@ export class HubDialer {
       chatControlLeases: this.opts.identity.chatControlLeases === true,
       // The runtime host may predate this connector's paged/chunked operations.
       boundedReads: this.opts.identity.boundedReads === true,
-      gitPanelReads: this.opts.identity.gitPanelReads === true
+      gitPanelReads: this.opts.identity.gitPanelReads === true,
+      // This dialer runs a session's writes one after another (`handleHubRequest`).
+      orderedPtyWrites: true,
+      ptyWriteBatches: this.opts.identity.ptyWriteBatches === true
     })
     return enrollResultSchema.parse(raw)
   }
@@ -495,10 +609,13 @@ export class HubDialer {
             chatControlInvocations: this.opts.identity.chatControlInvocations === true,
             chatControlLeases: this.opts.identity.chatControlLeases === true,
             boundedReads: this.opts.identity.boundedReads === true,
-            gitPanelReads: this.opts.identity.gitPanelReads === true
+            gitPanelReads: this.opts.identity.gitPanelReads === true,
+            orderedPtyWrites: true,
+            ptyWriteBatches: this.opts.identity.ptyWriteBatches === true
           })
           const result = helloResultSchema.parse(raw)
           if (!this.hubSpeaksOurProtocol(conn, result.protocolVersion)) return
+          conn.ptyDataBackpressure = result.ptyDataBackpressure === true
           this.onAuthenticated(conn, result.computerId, 'hello')
           return
         } catch (err) {
@@ -628,6 +745,7 @@ export class HubDialer {
         this.log('computer dialer credential save failed', { error: error.message })
         this.events.emit('error', { error, fatal: false })
       }
+      conn.ptyDataBackpressure = result.ptyDataBackpressure === true
       this.onAuthenticated(conn, result.computerId, 'enroll')
     } catch (err) {
       if (this.current !== conn || this.stopping) return
@@ -742,9 +860,15 @@ export class HubDialer {
       )
       return
     }
+    // A session's writes are applied in the order they arrived: the hub sends them
+    // without waiting for replies (request-order.ts), and the handler's own awaits
+    // (activation, path jail) could otherwise reorder them.
+    const orderKey = requestOrderKey(method, params)
+    const run = () => handler(method, params, actor, signal)
+    const ordered = orderKey ? this.inOrder(orderKey, run) : null
     void (async () => {
       try {
-        const result = await handler(method, params, actor, signal)
+        const result = await (ordered ?? run())
         if (
           isArtifactRangeRequest(method, params) &&
           params.binaryReply === true &&
@@ -771,10 +895,29 @@ export class HubDialer {
     })()
   }
 
+  /** The tail of each key's handlers (`requestOrderKey`); dropped once settled. */
+  private readonly orderTails = new Map<string, Promise<unknown>>()
+
+  private inOrder(key: string, run: () => unknown): Promise<unknown> {
+    const ahead = this.orderTails.get(key)
+    const ran = ahead ? ahead.then(run, run) : Promise.resolve().then(run)
+    const tail = ran.then(
+      () => undefined,
+      () => undefined
+    )
+    this.orderTails.set(key, tail)
+    void tail.then(() => {
+      if (this.orderTails.get(key) === tail) this.orderTails.delete(key)
+    })
+    return ran
+  }
+
   private handleClose(conn: Connection, code: number, reason: string): void {
     if (this.current !== conn) return
     this.current = null
     if (conn.heartbeatTimer) clearInterval(conn.heartbeatTimer)
+    // Held output is in the computer's buffer: the hub replays it on reattach.
+    this.stopHolding(conn)
     conn.rpc.dispose('socket closed')
     const detail = reason.trim().length > 0 ? reason : `socket closed (${code})`
     this.events.emit('disconnected', { reason: detail })

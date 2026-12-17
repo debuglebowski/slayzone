@@ -15,9 +15,14 @@
  * file does not attempt a full router audit. `attach` is here because it is
  * pure router composition (exists + getState + getBufferSince in one call).
  */
-import { describe, test, expect } from 'vitest'
+import { afterEach, describe, test, expect, vi } from 'vitest'
+import { setAuthGate, setProcedurePolicy } from '@slayzone/trpc-server'
 import { TypedEmitter } from '@slayzone/platform/events'
-import { ptyRouter } from './pty-router.js'
+import {
+  PTY_CLIENT_BACKLOG_HIGH_BYTES,
+  PTY_CLIENT_BACKLOG_LOW_BYTES,
+  ptyRouter
+} from './pty-router.js'
 import { setPtyDeps, type PtyDeps } from './pty-router-deps.js'
 import { PtyOutputUnavailableError } from './runtime/pty-manager.js'
 
@@ -27,7 +32,28 @@ setPtyDeps({ ops: {} as unknown as PtyDeps['ops'], events } as unknown as PtyDep
 
 const ctx = { db: {} as never, dataRoot: '' }
 
+afterEach(() => setAuthGate(() => false))
+
 describe('pty router', () => {
+  test('on a hub with login, onData with NO sessionIds is refused: it would stream every session on every computer', async () => {
+    setAuthGate(() => true)
+    // Every other gate admits: this is about the router's own refusal.
+    setProcedurePolicy({
+      scopeAllows: () => true,
+      adminClassOf: () => 'user',
+      ownerCheck: async () => null
+    })
+    const caller = ptyRouter.createCaller({
+      ...ctx,
+      principal: { userId: 'u1', role: 'user' }
+    } as never)
+    await expect(caller.onData(undefined)).rejects.toMatchObject({ code: 'BAD_REQUEST' })
+    await expect(caller.onData({})).rejects.toMatchObject({ code: 'BAD_REQUEST' })
+    // The filtered form, what every app since v0.39 sends, works.
+    const obs = await caller.onData({ sessionIds: ['sess-a'] })
+    obs.subscribe({ next: () => undefined }).unsubscribe()
+  })
+
   test('onData with NO sessionIds is the unfiltered firehose (unchanged, every existing caller)', async () => {
     const caller = ptyRouter.createCaller(ctx)
     const obs = await caller.onData(undefined)
@@ -54,6 +80,46 @@ describe('pty router', () => {
     sub.unsubscribe()
 
     expect(got).toEqual([{ sessionId: 'sess-a', data: 'in-scope' }])
+  })
+
+  test("a gap-filling subscriber on a backed-up socket gets only each session's newest chunk once it drains", async () => {
+    vi.useFakeTimers()
+    try {
+      let backlog = 0
+      const caller = ptyRouter.createCaller({ ...ctx, outboundBytes: () => backlog } as never)
+      const obs = await caller.onData({ sessionIds: ['a', 'b'], gapFill: true })
+      const got: string[] = []
+      const sub = obs.subscribe({ next: (v) => got.push(`${v.sessionId}:${v.seq}`) })
+      events.emit('data', 'a', 'x', 1)
+      backlog = PTY_CLIENT_BACKLOG_HIGH_BYTES + 1
+      events.emit('data', 'a', 'x', 2)
+      events.emit('data', 'a', 'x', 3)
+      events.emit('data', 'b', 'x', 1)
+      // Held even once under the high mark: it resumes below the low one.
+      backlog = PTY_CLIENT_BACKLOG_LOW_BYTES + 1
+      events.emit('data', 'a', 'x', 4)
+      vi.advanceTimersByTime(100)
+      expect(got).toEqual(['a:1'])
+      backlog = 0
+      vi.advanceTimersByTime(100)
+      expect(got).toEqual(['a:1', 'a:4', 'b:1'])
+      events.emit('data', 'a', 'x', 5)
+      expect(got).toEqual(['a:1', 'a:4', 'b:1', 'a:5'])
+      sub.unsubscribe()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('a subscriber that does not say it fills gaps gets every chunk, however backed up', async () => {
+    const backlog = PTY_CLIENT_BACKLOG_HIGH_BYTES * 10
+    const caller = ptyRouter.createCaller({ ...ctx, outboundBytes: () => backlog } as never)
+    const obs = await caller.onData({ sessionIds: ['a'] })
+    const got: number[] = []
+    const sub = obs.subscribe({ next: (v) => got.push(v.seq) })
+    for (let seq = 1; seq <= 3; seq++) events.emit('data', 'a', 'x', seq)
+    sub.unsubscribe()
+    expect(got).toEqual([1, 2, 3])
   })
 
   test('onData with an EMPTY sessionIds array admits nothing (not treated as "no filter")', async () => {

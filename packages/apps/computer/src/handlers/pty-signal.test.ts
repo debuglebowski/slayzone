@@ -228,9 +228,12 @@ describe('output detection on the computer (pty-signal)', () => {
     expect(signals(notifies)).toEqual([expect.objectContaining({ seq: 0, firstOutput: true })])
     expect(pty.handlers['pty.relay']({ sessionId: 's', on: true })).toEqual({ seq: 1 })
     child.say('loud')
-    expect(notifies.filter((n) => n.method === 'pty.data').map((n) => n.params)).toEqual([
-      expect.objectContaining({ seq: 2, data: 'loud' })
-    ])
+    // Within the merge window of the last chunk: it goes when the window closes.
+    await vi.waitFor(() =>
+      expect(notifies.filter((n) => n.method === 'pty.data').map((n) => n.params)).toEqual([
+        expect.objectContaining({ seq: 2, data: 'loud' })
+      ])
+    )
     expect(pty.handlers['pty.relay']({ sessionId: 's', on: false })).toEqual({ seq: 2 })
     child.say('quiet again')
     expect(notifies.filter((n) => n.method === 'pty.data')).toHaveLength(1)
@@ -280,7 +283,11 @@ describe('output detection on the computer (pty-signal)', () => {
     })
     expect(adopted).toMatchObject({ detection: true })
     child.say('\x1b]0;after adopt\x07')
-    expect(signals(notifies).map((s) => [s.sessionId, s.title])).toEqual([['real', 'after adopt']])
+    await vi.waitFor(() =>
+      expect(signals(notifies).map((s) => [s.sessionId, s.title])).toEqual([
+        ['real', 'after adopt']
+      ])
+    )
     pty.disposeAll()
   })
 })
@@ -366,8 +373,12 @@ describe('adopting a live session (hub restart)', () => {
     pty.handlers['pty.write']({ sessionId: 'task:tab', spawnId: 'run-2', data: 'x' })
     expect(children[0]!.proc.write).toHaveBeenCalledWith('x')
     children[0]!.say('more')
-    const data = notifies.filter((n) => n.method === 'pty.data').at(-1)?.params
-    expect(data).toMatchObject({ spawnId: 'run-2', data: 'more' })
+    await vi.waitFor(() =>
+      expect(notifies.filter((n) => n.method === 'pty.data').at(-1)?.params).toMatchObject({
+        spawnId: 'run-2',
+        data: 'more'
+      })
+    )
     // A re-sent copy of the same attempt (its reply was lost) is answered the same way.
     expect(
       await pty.handlers['pty.spawn'](

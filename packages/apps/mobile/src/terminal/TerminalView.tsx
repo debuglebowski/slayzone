@@ -165,8 +165,10 @@ export function TerminalView({
 
   // The hub relays this session only while it is not on the direct link.
   useSubscription(
+    // `gapFill`: the feed reads a gap back (`catchUp`), so a hub may hold output while
+    // this socket is backed up. An older hub ignores the field.
     trpc.pty.onData.subscriptionOptions(
-      { sessionIds: [sessionId] },
+      { sessionIds: [sessionId], gapFill: true },
       {
         enabled: !direct,
         onStarted: () => controller.subscriptionStarted(),

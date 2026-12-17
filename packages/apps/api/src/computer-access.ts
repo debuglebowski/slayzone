@@ -25,6 +25,7 @@
  * @module api/computer-access
  */
 import type { SlayzoneDb } from '@slayzone/platform'
+import { computerOwnershipGeneration } from '@slayzone/computers/server'
 import { canAccess, resource, type AccessRequest, type OwnedResource } from './access'
 import type { PrincipalRole } from '@slayzone/trpc-server'
 
@@ -33,13 +34,48 @@ export interface ComputerManagerRequest extends AccessRequest {
   readonly role?: PrincipalRole | null
 }
 
-/** Whether the request may use this computer: bind work to it, browse it. Owner only. */
-export function mayUseComputer(
+/**
+ * How long a "yes, it is theirs" is reused. A change of owner drops it at once
+ * ({@link computerOwnershipGeneration}); this only bounds a change made some other way.
+ */
+export const OWNED_COMPUTER_TTL_MS = 60_000
+const OWNED_COMPUTER_CACHE_MAX = 10_000
+
+/** `userId\0computerId` → when a yes was decided, under {@link ownedGeneration}. */
+const ownedComputers = new Map<string, number>()
+let ownedGeneration = computerOwnershipGeneration()
+
+/**
+ * Whether the request may use this computer: bind work to it, browse it. Owner only.
+ *
+ * Asked before every hub → computer request (each keystroke of a terminal), so a yes
+ * is reused per user and computer until its ownership changes or the TTL passes. A no
+ * is never reused: a computer enrolled or claimed a moment ago works at once.
+ */
+export async function mayUseComputer(
   db: SlayzoneDb,
   req: AccessRequest,
   computerId: string
 ): Promise<boolean> {
-  return canAccess(db, req, resource('computer', computerId))
+  if (!req.authRequired) return true
+  if (!req.principal) return false
+  const generation = computerOwnershipGeneration()
+  if (generation !== ownedGeneration) {
+    ownedComputers.clear()
+    ownedGeneration = generation
+  }
+  const key = `${req.principal.userId}\u0000${computerId}`
+  const at = ownedComputers.get(key)
+  if (at !== undefined && Date.now() - at < OWNED_COMPUTER_TTL_MS) return true
+  const allowed = await canAccess(db, req, resource('computer', computerId))
+  // Not over a change made while this was asked.
+  if (allowed && computerOwnershipGeneration() === generation) {
+    if (ownedComputers.size >= OWNED_COMPUTER_CACHE_MAX) ownedComputers.clear()
+    ownedComputers.set(key, Date.now())
+  } else if (!allowed) {
+    ownedComputers.delete(key)
+  }
+  return allowed
 }
 
 /**

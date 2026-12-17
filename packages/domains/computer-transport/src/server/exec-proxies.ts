@@ -573,6 +573,16 @@ interface PtyEntry extends DetachableEntry, SeqGapState {
    * session anyway, so the relay is never asked again (N7).
    */
   relayUnsupported?: boolean
+  /**
+   * The session exited while a gap in its output was still open (`PTY_EXIT_GAP_WAIT_MS`):
+   * the exit waits for the backfill so its tail is not lost.
+   */
+  exitAfterGap?: {
+    exitCode: number | null
+    signal: string | null
+    reason?: string
+    timer: ReturnType<typeof setTimeout>
+  }
 }
 
 /**
@@ -586,6 +596,13 @@ const PRE_ACK_SIGNALS_MAX = 256
 
 /** The computer keeps a reaped pty's scrollback this long for a continuing spawn. */
 const PTY_CARRY_WINDOW_MS = 60_000
+
+/**
+ * Longest an exit waits for a gap in the session's output to be read back. A
+ * computer whose link to the hub was backed up sent only its newest chunk, then the
+ * exit; the rest is still in its buffer (kept past the exit, exit-tombstones.ts).
+ */
+export const PTY_EXIT_GAP_WAIT_MS = 5_000
 
 export function createRoutingPtyBackend(options: RoutingPtyBackendOptions): PtyBackend {
   const { gateway, resolveComputerId, gate } = options
@@ -684,6 +701,35 @@ export function createRoutingPtyBackend(options: RoutingPtyBackendOptions): PtyB
     }
   }
 
+  /** The exit, after the output before it: at once, or once its open gap is read back. */
+  function exitAfterOutput(
+    entry: PtyEntry,
+    exitCode: number | null,
+    signal: string | null,
+    reason?: string
+  ): void {
+    if (entry.disposed || entry.exitAfterGap) return
+    if (entry.sealed || entry.pending.size === 0) {
+      finalize(entry, exitCode, signal, reason)
+      return
+    }
+    const timer = setTimeout(() => {
+      flushPending(entry)
+      exitWhenDrained(entry)
+    }, PTY_EXIT_GAP_WAIT_MS)
+    timer.unref?.()
+    entry.exitAfterGap = { exitCode, signal, ...(reason ? { reason } : {}), timer }
+    drain(entry)
+  }
+
+  function exitWhenDrained(entry: PtyEntry): void {
+    const exit = entry.exitAfterGap
+    if (!exit || entry.pending.size > 0) return
+    clearTimeout(exit.timer)
+    entry.exitAfterGap = undefined
+    finalize(entry, exit.exitCode, exit.signal, exit.reason)
+  }
+
   function drain(entry: PtyEntry): void {
     if (entry.sealed) return
     while (!entry.disposed && entry.pending.has(entry.lastSeq + 1)) {
@@ -693,6 +739,7 @@ export function createRoutingPtyBackend(options: RoutingPtyBackendOptions): PtyB
       entry.lastSeq = next
       entry.dataEmitter.emit({ data, seq: next })
     }
+    if (!entry.disposed && entry.pending.size === 0) exitWhenDrained(entry)
     if (entry.disposed || entry.pending.size === 0) return
     if (entry.pending.has(entry.lastSeq + 1)) return // filled by the loop above
     switch (seqGapNext(entry)) {
@@ -775,6 +822,10 @@ export function createRoutingPtyBackend(options: RoutingPtyBackendOptions): PtyB
   ): void {
     if (entry.disposed) return
     entry.disposed = true
+    if (entry.exitAfterGap) {
+      clearTimeout(entry.exitAfterGap.timer)
+      entry.exitAfterGap = undefined
+    }
     // A spawn ended while its outcome was still unknown (computer restarted, grace
     // expired) leaves `whenSpawned` unsettled ON PURPOSE: this exit is the verdict,
     // and settling it either way makes pty-manager overwrite the exit with a
@@ -810,7 +861,7 @@ export function createRoutingPtyBackend(options: RoutingPtyBackendOptions): PtyB
   gateway.events.on('pty.exit', (payload) => {
     const entry = sessions.get(sessionKey(payload.computerId, payload.sessionId))
     if (entry && (!payload.spawnId || !entry.spawnId || payload.spawnId === entry.spawnId))
-      finalize(entry, payload.exitCode, payload.signal ?? null, payload.reason)
+      exitAfterOutput(entry, payload.exitCode, payload.signal ?? null, payload.reason)
     // An untracked session (a previous run's) ended on its own.
     else dropUntracked(payload.computerId, payload.sessionId, payload.spawnId)
   })
@@ -1084,16 +1135,23 @@ export function createRoutingPtyBackend(options: RoutingPtyBackendOptions): PtyB
             exitSubscription?.dispose()
           }
         }
-        // Async gateway checks can reorder requests from an ordered socket.
-        const write = pendingWrite ? pendingWrite.then(deliver, deliver) : deliver()
-        pendingWrite = write
-        const clear = () => {
-          if (pendingWrite === write) pendingWrite = undefined
+        // The gateway keeps a session's writes in the order they reach it, whatever
+        // its checks take, and sends them without waiting for replies
+        // (request-order.ts). Until the spawn is confirmed a write can be refused and
+        // retried: then each waits for the one before it, so a retry never lands
+        // behind a later write.
+        const serial = entry.spawnInFlight || pendingWrite !== undefined
+        const write = serial && pendingWrite ? pendingWrite.then(deliver, deliver) : deliver()
+        if (serial) {
+          pendingWrite = write
+          const clear = () => {
+            if (pendingWrite === write) pendingWrite = undefined
+          }
+          void write.then(clear, clear)
         }
-        void write.then(clear, (err: unknown) => {
-          clear()
+        void write.catch((err: unknown) =>
           reportWriteRefused(computerId, sessionId, data.length, err)
-        })
+        )
         return write
       },
       get detectsOutput(): boolean {

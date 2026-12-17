@@ -28,6 +28,7 @@ import {
   createRoutingChatBackend,
   createRoutingPtyBackend,
   NoComputerAvailableError,
+  PTY_EXIT_GAP_WAIT_MS,
   type ComputerWork,
   type ComputerWorkGate,
   type PtyExitEvent,
@@ -162,26 +163,11 @@ const procSpec = (over: Partial<ProcSpawnSpec> = {}): ProcSpawnSpec => ({
 // ===========================================================================
 
 describe('createRoutingPtyBackend', () => {
-  it('keeps Enter behind prompt text stalled in the relay', async () => {
+  it("hands a spawned session's writes to the gateway in order, without waiting for replies", async () => {
+    // The gateway keeps their order from here, whatever its checks take (request-order.ts).
     const gateway = new FakeGateway()
     gateway.onMethod('pty.spawn', () => ({ pid: 4242 }))
-    const submitted: string[] = []
-    let draft = ''
-    let releasePrompt!: () => void
-    const pendingPrompt = new Promise<void>((resolve) => {
-      releasePrompt = resolve
-    })
-    gateway.onMethod('pty.write', async (params) => {
-      const { data } = params as { data: string }
-      if (data === 'review this change') await pendingPrompt
-      if (data === '\r') {
-        if (draft) submitted.push(draft)
-        draft = ''
-      } else {
-        draft += data
-      }
-      return { ok: true }
-    })
+    gateway.onMethod('pty.write', () => new Promise(() => undefined))
     const backend = createRoutingPtyBackend({
       gateway,
       resolveComputerId: (spec) => spec.computerId
@@ -189,12 +175,45 @@ describe('createRoutingPtyBackend', () => {
     const agent = (await backend.spawn(ptySpec())) as PtyHandle
     await agent.whenSpawned
 
-    agent.write('review this change', { writeId: 'prompt' })
-    agent.write('\r', { writeId: 'enter' })
-    releasePrompt()
+    void agent.write('review this change', { writeId: 'prompt' })
+    void agent.write('\r', { writeId: 'enter' })
     await vi.waitFor(() => expect(gateway.requestsOf('pty.write')).toHaveLength(2))
-    expect(submitted.join('') + draft).toBe('review this change')
-    expect(submitted).toEqual(['review this change'])
+    expect(gateway.requestsOf('pty.write').map((c) => (c.params as { data: string }).data)).toEqual(
+      ['review this change', '\r']
+    )
+  })
+
+  it('while the spawn is unconfirmed, a write waits for the one before it (a refusal is retried first)', async () => {
+    const gateway = new FakeGateway()
+    let confirmSpawn!: (result: { pid: number }) => void
+    gateway.onMethod(
+      'pty.spawn',
+      () =>
+        new Promise((resolve) => {
+          confirmSpawn = resolve
+        })
+    )
+    const received: string[] = []
+    let refuse = true
+    gateway.onMethod('pty.write', (params) => {
+      const { data } = params as { data: string }
+      received.push(data)
+      return { ok: !refuse }
+    })
+    const backend = createRoutingPtyBackend({
+      gateway,
+      resolveComputerId: (spec) => spec.computerId
+    })
+    const agent = (await backend.spawn(ptySpec())) as PtyHandle
+    const first = agent.write('a', { writeId: 'a' })
+    const second = agent.write('b', { writeId: 'b' })
+    await tick()
+    expect(received).toEqual(['a'])
+    refuse = false
+    confirmSpawn({ pid: 4242 })
+    expect(await first).toBe(true)
+    expect(await second).toBe(true)
+    expect(received).toEqual(['a', 'a', 'b'])
   })
 
   it('retries a refused early Enter once after the same spawn is confirmed', async () => {
@@ -234,6 +253,78 @@ describe('createRoutingPtyBackend', () => {
     // which made "which machine ran this?" invisible DB state.
     expect(() => backend.spawn(ptySpec({ computerId: null }))).toThrow(NoComputerAvailableError)
     expect(gateway.calls).toHaveLength(0)
+  })
+
+  it('an exit arriving while a gap is still open waits for its backfill: the tail is not lost', async () => {
+    // The computer holds live output while its link to the hub is backed up and
+    // sends only the newest chunk (then the exit): the hub reads the rest back.
+    const gateway = new FakeGateway()
+    gateway.onMethod('pty.spawn', () => ({ pid: 4242 }))
+    let answer!: () => void
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve
+    })
+    gateway.onMethod('pty.getBufferSince', async () => {
+      await answered
+      return {
+        frames: [
+          { seq: 1, data: 'b' },
+          { seq: 2, data: 'c' }
+        ]
+      }
+    })
+    const backend = createRoutingPtyBackend({
+      gateway,
+      resolveComputerId: (spec) => spec.computerId ?? null
+    })
+    const handle = (await backend.spawn(ptySpec())) as PtyHandle
+    const seen: string[] = []
+    handle.onData((d) => seen.push(d))
+    handle.onExit((e) => seen.push(`exit:${e.exitCode}`))
+    const frame = (seq: number, data: string) =>
+      gateway.emit('pty.data', { computerId: 'computer-1', sessionId: 'sess-1', seq, data })
+    frame(0, 'a')
+    frame(3, 'd')
+    gateway.emit('pty.exit', {
+      computerId: 'computer-1',
+      sessionId: 'sess-1',
+      exitCode: 0,
+      signal: null
+    })
+    await tick()
+    expect(seen).toEqual(['a'])
+    answer()
+    await vi.waitFor(() => expect(seen).toEqual(['a', 'b', 'c', 'd', 'exit:0']))
+  })
+
+  it('an exit waits for an open gap at most a bounded time, then delivers what it has', async () => {
+    vi.useFakeTimers()
+    try {
+      const gateway = new FakeGateway()
+      gateway.onMethod('pty.spawn', () => ({ pid: 4242 }))
+      gateway.onMethod('pty.getBufferSince', () => new Promise(() => undefined))
+      const backend = createRoutingPtyBackend({
+        gateway,
+        resolveComputerId: (spec) => spec.computerId ?? null
+      })
+      const handle = (await backend.spawn(ptySpec())) as PtyHandle
+      const seen: string[] = []
+      handle.onData((d) => seen.push(d))
+      handle.onExit((e) => seen.push(`exit:${e.exitCode}`))
+      gateway.emit('pty.data', { computerId: 'computer-1', sessionId: 'sess-1', seq: 0, data: 'a' })
+      gateway.emit('pty.data', { computerId: 'computer-1', sessionId: 'sess-1', seq: 5, data: 'f' })
+      gateway.emit('pty.exit', {
+        computerId: 'computer-1',
+        sessionId: 'sess-1',
+        exitCode: 3,
+        signal: null
+      })
+      expect(seen).toEqual(['a'])
+      await vi.advanceTimersByTimeAsync(PTY_EXIT_GAP_WAIT_MS)
+      expect(seen).toEqual(['a', 'f', 'exit:3'])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('remote: monotonic delivery, backfills a gap via getBufferSince, sets pid, cleans up on exit', async () => {

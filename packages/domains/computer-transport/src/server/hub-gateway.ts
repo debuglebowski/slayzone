@@ -77,6 +77,33 @@ import {
 import { COMPUTER_FRAME_MAX_BYTES } from '../shared/frame-limit'
 import { isBareAuthority, isLoopbackPeer } from '@slayzone/platform/hub-addr'
 import { auditedHubCall } from './hub-audit'
+import {
+  createRequestOrderer,
+  mergePtyWrites,
+  ptyWriteMergeKey,
+  requestOrderKey,
+  type RequestOrderer
+} from '../shared/request-order'
+
+/**
+ * Writes that may travel as one batch: the same caller, path scope and timeout (one
+ * envelope carries one actor) and the same session, spawn and conversation watch.
+ */
+function batchKey(
+  actor: RequestActor,
+  timeoutMs: number | undefined,
+  params: unknown
+): string | null {
+  const write = ptyWriteMergeKey(params)
+  if (write === null) return null
+  return JSON.stringify([
+    actor.userId,
+    actor.route,
+    actor.pathScope ?? null,
+    timeoutMs ?? null,
+    write
+  ])
+}
 
 export interface ComputerDescriptor {
   /** Explicitly false while an older host is connected only for maintenance. */
@@ -132,6 +159,11 @@ export interface ComputerDescriptor {
   boundedReads?: boolean
   /** Whether it answers the git panel's batched reads, from this connection's frame. */
   gitPanelReads?: boolean
+  /** Whether it applies a session's writes in arrival order: the hub then sends them
+   *  without waiting for replies (request-order.ts). Absent/false: an older computer. */
+  orderedPtyWrites?: boolean
+  /** Whether it applies a `pty.write` batch (`more`). Absent = no. */
+  ptyWriteBatches?: boolean
   connectedAt: number
   lastSeenAt: number
   /** Socket survived a hub freeze; waiting for fresh traffic or a liveness probe. */
@@ -397,6 +429,22 @@ export const DEFAULT_HEARTBEAT_TIMEOUT_MS = 45_000
 // a high-latency link — and every lapse is a strike against its address.
 const DEFAULT_AUTH_TIMEOUT_MS = 10_000
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000
+/**
+ * A keystroke slower than this, hub call to computer reply, is reported
+ * (`computer.pty_write_slow`) with where the time went. Well under what a typist
+ * notices as lag building up.
+ */
+export const PTY_WRITE_SLOW_MS = 150
+const SLOW_WRITE_KEY = 'pty.write:slow'
+/**
+ * A session streaming at least this many `pty.data` frames a second is reported
+ * (`computer.pty_output_rate`), with the hub's socket backlog to that computer.
+ */
+export const PTY_OUTPUT_RATE_REPORT_FPS = 100
+const OUTPUT_RATE_KEY = 'pty.data:rate'
+const OUTPUT_RATE_WINDOW_MS = 1_000
+/** At most one slow event per computer and kind per this, under a flood. */
+const SLOW_REPORT_INTERVAL_MS = 10_000
 
 /**
  * Largest frame a socket may send before enroll/hello succeeds. A real enroll or hello
@@ -431,6 +479,8 @@ interface ComputerConnection {
   liveness: 'usable' | 'recovering' | 'stale'
   probe: Promise<unknown> | null
   slowRequests: Map<string, number>
+  /** Per session: the current output-rate window (`computer.pty_output_rate`). */
+  outputRate: Map<string, { since: number; frames: number; chars: number }>
   /**
    * Methods this connection's computer answered "unknown method" to, with the code it
    * used. Fixed for the connection's life: its connector is bound to one session host,
@@ -438,6 +488,8 @@ interface ComputerConnection {
    * fail at once ({@link ComputerUpdatePendingError}) instead of a round trip per poll.
    */
   lackedMethods: Map<string, number>
+  /** Keyed requests in the order they were made (a session's writes, request-order.ts). */
+  order: RequestOrderer
   /** Why the socket is closing, when the gateway knows better than "it closed". */
   closeReason: string | null
   /** When it authenticated (wall clock), for how long a dropped connection had lasted. */
@@ -593,6 +645,34 @@ export function createHubComputerGateway(options: HubComputerGatewayOptions): Hu
     const left = (pendingByBucket.get(bucket) ?? 1) - 1
     if (left > 0) pendingByBucket.set(bucket, left)
     else pendingByBucket.delete(bucket)
+  }
+
+  /** Frames/s per session: a session past {@link PTY_OUTPUT_RATE_REPORT_FPS} is reported. */
+  function countOutput(conn: ComputerConnection, chunk: PtyDataParams): void {
+    const now = Date.now()
+    let window = conn.outputRate.get(chunk.sessionId)
+    if (window && now - window.since >= OUTPUT_RATE_WINDOW_MS) {
+      const elapsed = now - window.since
+      const framesPerSec = Math.round((window.frames * 1_000) / elapsed)
+      const last = conn.slowRequests.get(OUTPUT_RATE_KEY) ?? 0
+      if (framesPerSec >= PTY_OUTPUT_RATE_REPORT_FPS && now - last >= SLOW_REPORT_INTERVAL_MS) {
+        conn.slowRequests.set(OUTPUT_RATE_KEY, now)
+        diagnostic('computer.pty_output_rate', {
+          computerId: conn.descriptor?.computerId ?? null,
+          sessionId: chunk.sessionId,
+          framesPerSec,
+          charsPerSec: Math.round((window.chars * 1_000) / elapsed),
+          hubToComputerBufferedAmount: conn.ws.bufferedAmount
+        })
+      }
+      window = undefined
+    }
+    if (!window) {
+      window = { since: now, frames: 0, chars: 0 }
+      conn.outputRate.set(chunk.sessionId, window)
+    }
+    window.frames += 1
+    window.chars += chunk.data.length
   }
 
   function protocolError(conn: ComputerConnection, detail: string, line?: string): void {
@@ -911,6 +991,8 @@ export function createHubComputerGateway(options: HubComputerGatewayOptions): Hu
       chatControlLeases: parsed.data.chatControlLeases === true,
       boundedReads: parsed.data.boundedReads === true,
       gitPanelReads: parsed.data.gitPanelReads === true,
+      orderedPtyWrites: parsed.data.orderedPtyWrites === true,
+      ptyWriteBatches: parsed.data.ptyWriteBatches === true,
       connectedAt: Date.now(),
       lastSeenAt: Date.now()
     }
@@ -918,7 +1000,9 @@ export function createHubComputerGateway(options: HubComputerGatewayOptions): Hu
     conn.rpc.respond(id, {
       computerId: minted.computerId,
       apiKey: minted.apiKey,
-      protocolVersion: COMPUTER_PROTOCOL_VERSION
+      protocolVersion: COMPUTER_PROTOCOL_VERSION,
+      // exec-proxies waits for an open gap before ending a session (`exitAfterOutput`).
+      ptyDataBackpressure: true
     })
     events.emit('computer-enrolled', { computer: { ...descriptor } })
     events.emit('computer-connected', { computer: { ...descriptor } })
@@ -1085,13 +1169,17 @@ export function createHubComputerGateway(options: HubComputerGatewayOptions): Hu
       chatControlLeases: parsed.data.chatControlLeases === true,
       boundedReads: parsed.data.boundedReads === true,
       gitPanelReads: parsed.data.gitPanelReads === true,
+      orderedPtyWrites: parsed.data.orderedPtyWrites === true,
+      ptyWriteBatches: parsed.data.ptyWriteBatches === true,
       connectedAt: Date.now(),
       lastSeenAt: Date.now()
     }
     register(conn, descriptor)
     conn.rpc.respond(id, {
       computerId: identity.computerId,
-      protocolVersion: COMPUTER_PROTOCOL_VERSION
+      protocolVersion: COMPUTER_PROTOCOL_VERSION,
+      // exec-proxies waits for an open gap before ending a session (`exitAfterOutput`).
+      ptyDataBackpressure: true
     })
     events.emit('computer-connected', { computer: { ...descriptor } })
     // With how long it was gone and why it went: the outage, in one line.
@@ -1270,9 +1358,11 @@ export function createHubComputerGateway(options: HubComputerGatewayOptions): Hu
     const computerId = conn.descriptor.computerId
     switch (method) {
       case ComputerNotificationMethods.ptyData:
+        countOutput(conn, parsed.data as PtyDataParams)
         events.emit('pty.data', { computerId, ...(parsed.data as PtyDataParams) })
         return
       case ComputerNotificationMethods.ptyExit:
+        conn.outputRate.delete((parsed.data as PtyExitParams).sessionId)
         events.emit('pty.exit', { computerId, ...(parsed.data as PtyExitParams) })
         return
       case ComputerNotificationMethods.procData:
@@ -1319,7 +1409,9 @@ export function createHubComputerGateway(options: HubComputerGatewayOptions): Hu
       liveness: 'usable',
       probe: null,
       slowRequests: new Map(),
+      outputRate: new Map(),
       lackedMethods: new Map(),
+      order: createRequestOrderer(),
       closeReason: null,
       connectedAt: null,
       closeCode: null,
@@ -1487,21 +1579,48 @@ export function createHubComputerGateway(options: HubComputerGatewayOptions): Hu
       }
       const binary = isArtifactRangeRequest(method, params)
       const wireParams = binary ? { ...params, binaryReply: true } : params
-      const send = () => {
+      const send = (sentParams: unknown = wireParams) => {
         if (getConnection(computerId) !== conn || conn.closed)
           throw new Error('Computer connection changed before command delivery')
-        return conn.rpc.request<T>(method, wireParams, timeoutMs, actor, signal, binary)
+        return conn.rpc.request<T>(method, sentParams, timeoutMs, actor, signal, binary)
       }
       const { authorizeRequest, beforeRequest } = options
       const startedAt = Date.now()
       const pendingAtStart = conn.rpc.pendingCount
+      // A session's writes keep the order they were made in, whatever the checks take
+      // (request-order.ts): queued now, sent once theirs passed and those ahead went.
+      const orderKey = requestOrderKey(method, params)
+      // Where a write's time goes (`computer.pty_write_slow`): its checks, its wait
+      // behind the writes ahead, its round trip. 0 = not reached (merged into another).
+      const timing = orderKey ? { gatesDoneAt: 0, sentAt: 0 } : null
+      const gates = () =>
+        Promise.resolve()
+          .then(() => authorizeRequest?.(computerId, method))
+          .then(() => beforeRequest?.(computerId, method, params))
+          .then(() => {
+            if (timing) timing.gatesDoneAt = Date.now()
+          })
+      const timedSend = (sentParams?: unknown) => {
+        if (timing) timing.sentAt = Date.now()
+        return send(sentParams)
+      }
       const sent = (
-        authorizeRequest || beforeRequest
-          ? Promise.resolve()
-              .then(() => authorizeRequest?.(computerId, method))
-              .then(() => beforeRequest?.(computerId, method, params))
-              .then(send)
-          : conn.rpc.request<T>(method, wireParams, timeoutMs, actor, signal, binary)
+        orderKey
+          ? conn.order.enqueue<T>(orderKey, {
+              params: wireParams,
+              pipelined: conn.descriptor?.orderedPtyWrites === true,
+              gates,
+              send: timedSend,
+              ...(conn.descriptor?.ptyWriteBatches === true && !audited && !signal && !binary
+                ? {
+                    mergeKey: batchKey(actor, timeoutMs, params),
+                    merge: mergePtyWrites
+                  }
+                : {})
+            })
+          : authorizeRequest || beforeRequest
+            ? gates().then(() => send())
+            : conn.rpc.request<T>(method, wireParams, timeoutMs, actor, signal, binary)
       )
         .catch((err: unknown) => {
           if (isFrameTooLargeError(err) && (err.data as { frame?: unknown })?.frame === 'reply') {
@@ -1520,11 +1639,30 @@ export function createHubComputerGateway(options: HubComputerGatewayOptions): Hu
           throw err
         })
         .finally(() => {
-          const durationMs = Date.now() - startedAt
+          const endedAt = Date.now()
+          const durationMs = endedAt - startedAt
+          if (timing && durationMs >= PTY_WRITE_SLOW_MS) {
+            const last = conn.slowRequests.get(SLOW_WRITE_KEY) ?? 0
+            if (endedAt - last >= SLOW_REPORT_INTERVAL_MS) {
+              conn.slowRequests.set(SLOW_WRITE_KEY, endedAt)
+              const sentAt = timing.sentAt || null
+              diagnostic('computer.pty_write_slow', {
+                computerId,
+                durationMs,
+                gatesMs: timing.gatesDoneAt ? timing.gatesDoneAt - startedAt : null,
+                queuedMs: timing.gatesDoneAt && sentAt ? sentAt - timing.gatesDoneAt : null,
+                replyMs: sentAt ? endedAt - sentAt : null,
+                merged: sentAt === null,
+                pendingAtStart,
+                pendingRequests: conn.rpc.pendingCount,
+                queuedRequests: conn.order.size()
+              })
+            }
+          }
           if (durationMs < 1_000) return
           // At most one slow event per computer/method per ten seconds under a flood.
           const last = conn.slowRequests.get(method) ?? 0
-          if (Date.now() - last < 10_000) return
+          if (Date.now() - last < SLOW_REPORT_INTERVAL_MS) return
           conn.slowRequests.set(method, Date.now())
           diagnostic('computer.request_slow', {
             computerId,
