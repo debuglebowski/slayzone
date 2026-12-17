@@ -92,7 +92,9 @@ function computeGroups(tabs: TerminalTab[]): TerminalGroup[] {
 export function useTaskTerminals(
   taskId: string,
   defaultMode: AgentId,
-  panelTabId?: string
+  panelTabId?: string,
+  /** The task tab is shown. A hidden one defers a reload until it is. */
+  isActive = true
 ): UseTaskTerminalsResult {
   const trpc = useTRPC()
   const trpcClient = useTRPCClient()
@@ -148,10 +150,19 @@ export function useTaskTerminals(
   }, [taskId, defaultMode, trpcClient, loadGeneration])
 
   // The hub's socket reopened: a failed load can succeed now, and after a drop the
-  // `onChanged` pushes sent while it was down never arrived.
+  // `onChanged` pushes sent while it was down never arrived. A hidden tab only notes
+  // that it missed some (every open tab reloading at once after a reconnect is a
+  // burst of requests nobody looks at) and reloads when it is shown.
+  const [missed, setMissed] = useState(false)
   useHubReopen((dropped) => {
-    if (dropped || loadState === 'failed') reload()
+    if (!dropped && loadState !== 'failed') return
+    if (isActive) reload()
+    else setMissed(true)
   })
+  if (isActive && missed) {
+    setMissed(false)
+    setLoadGeneration((g) => g + 1)
+  }
 
   // Re-fetch when an external actor (CLI via REST, other window) mutates tabs.
   // Optionally focus the new tab's group if `focusTabId` is provided. Server

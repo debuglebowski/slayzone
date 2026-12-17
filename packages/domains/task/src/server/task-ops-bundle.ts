@@ -41,6 +41,7 @@ import {
   setBlockerStateOp,
   setBlockerWaitsOp,
   loadArchivedRowsOp,
+  loadBoardChangesOp,
   loadBoardDataOp,
   loadBoardRowsOp,
   searchTasksOp
@@ -94,6 +95,7 @@ export const taskOps = {
   setBlockerStateOp,
   setBlockerWaitsOp,
   loadArchivedRowsOp,
+  loadBoardChangesOp,
   loadBoardDataOp,
   loadBoardRowsOp,
   searchTasksOp

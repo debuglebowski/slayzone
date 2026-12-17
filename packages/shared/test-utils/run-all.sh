@@ -94,9 +94,10 @@ run_harness packages/apps/computer/src/boot-isolation.test.ts
 run_harness packages/apps/cli/src/commands/hub-erasure.test.ts
 run_vitest_files 'hub user erasure confirmations' packages/domains/settings/src/client/tabs/HubUsersView.test.tsx
 run_vitest_files 'permanent deletion has no undo' packages/domains/tasks/src/client/permanent-delete-undo.test.tsx
-run_vitest_files 'board-tasks readers cost O(1) per board patch' packages/domains/task/src/client/useBoardTasks.test.tsx
+run_vitest_files 'board-tasks readers cost O(1) per board patch' packages/domains/task/src/client/useBoardTasks.test.tsx packages/domains/task/src/client/useBoardTasks.remote.test.tsx
 run_vitest_files 'task page full row: board fields + task.get for the rest' packages/domains/task/src/client/useTaskFullRow.test.tsx packages/domains/task/src/client/TaskDetailDataLoader.full-row.test.tsx
 run_vitest_files 'task view-only readers share one cache listener' packages/domains/projects/src/client/sharing/useIsTaskViewOnly.test.tsx
+run_vitest_files 'board roles: each task asks its own hub' packages/domains/projects/src/client/sharing/useBoardRoles.test.tsx
 run_vitest_files 'cross-hub move engine: steps, pause, fail, crash recovery' packages/domains/task/src/client/task-move-engine.test.ts packages/domains/task/src/client/task-move-steps-sessions.test.ts
 # Every client delete asks first (subtasks too) and reports blocked/incomplete/failed
 # results instead of dropping them; a refused delete keeps the task (and its window).
@@ -327,6 +328,8 @@ run_harness packages/apps/hub/src/owner-checks-login-off.test.ts
 # Sharing (T-100): members, roles, private tasks and grants for four users on a real
 # hub with login; a shared computer-held artifact moving to the hub.
 run_harness packages/apps/hub/src/sharing.test.ts
+# Board revisions: task.loadBoardChanges cut to the caller; an access change reloads.
+run_harness packages/apps/hub/src/board-changes.test.ts
 # The Claude app's tools on a shared project: agent switch, project by name, feeds, prefixes.
 run_harness packages/apps/hub/src/mcp-app-access.test.ts
 run_harness packages/apps/hub/src/artifact-promotion.test.ts
@@ -1680,6 +1683,7 @@ run_harness packages/domains/task/src/server/ops/browser-tab-isolated.test.ts
 run_harness packages/domains/task/src/server/ops/load-board-rows-position.test.ts
 run_harness packages/domains/task/src/server/ops/mutation-scope.test.ts
 run_harness packages/domains/task/src/server/ops/load-board-card-rows.test.ts
+run_harness packages/domains/task/src/server/ops/load-board-changes.test.ts
 run_harness packages/domains/task/src/server/ops/search.test.ts
 run_harness packages/domains/task/src/server/ops/load-board-archived.test.ts
 run_harness packages/domains/task/src/server/task-moves-push.test.ts
@@ -2226,6 +2230,10 @@ run_vitest_files "vitest (panel, optimistic rows, editor)" \
 run_vitest_files "vitest (tasks-changed refresh)" \
   packages/shared/notify/src/server/notify-coalescer.test.ts \
   packages/shared/notify/src/server/notify-router.test.ts \
+  packages/shared/notify/src/server/board-journal.test.ts \
+  packages/domains/tasks/src/client/board-revisions.test.ts \
+  packages/domains/tasks/src/client/hub-board-cache.test.ts \
+  packages/domains/tasks/src/client/useTasksData.reconnect.test.tsx \
   packages/domains/tasks/src/client/board-patch.test.ts \
   packages/domains/tasks/src/client/board-load-report.test.ts \
   packages/domains/tasks/src/client/archived-rows.test.ts \

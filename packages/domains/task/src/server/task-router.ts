@@ -38,6 +38,7 @@ import {
   type UpdateTaskInput
 } from '@slayzone/task-contracts'
 import { router, publicProcedure, type TrpcContext } from '@slayzone/trpc-server'
+import { getBoardJournal } from '@slayzone/notify/server'
 import { getProject } from '@slayzone/projects/server'
 import { getTagsForTask, listProjectTags } from '@slayzone/tags/server'
 import { overlayWorkspace, overlayWorkspaces } from './workspace-overlay'
@@ -827,13 +828,35 @@ export const taskRouter = router({
   // `rows: 'card'`: card rows (no page-only fields, `TASK_CARD_OMITTED_FIELDS`), a
   // fraction of the bytes; absent (older clients): full rows.
   // `encoding: 'columns'`: the rows as `taskColumns` (each key once), `tasks` empty.
+  // `epoch` + `revision` (`board-revisions`): the board revision it is up to, read
+  // before the rows — what `loadBoardChanges` takes after a dropped socket.
   loadBoardData: publicProcedure.input(boardRowsInput).query(async ({ ctx, input }) => {
-    const loaded = await ops().loadBoardDataOp(ctx.db, input ?? {})
+    const journal = getBoardJournal()
+    const at = journal ? { epoch: journal.epoch, revision: journal.revision } : {}
+    const loaded = { ...(await ops().loadBoardDataOp(ctx.db, input ?? {})), ...at }
     const board = me(ctx)
       ? { ...loaded, tasks: await overlayWorkspaces(ctx.db, loaded.tasks, me(ctx)) }
       : loaded
     return input?.encoding === 'columns' ? boardAsColumns(board) : board
   }),
+  // What changed on the board since a revision the caller holds — the catch-up after a
+  // dropped socket — or `full: true` when a whole board is due (another epoch, too far
+  // behind, a change of unknown scope or an access change since). `board-revisions`.
+  loadBoardChanges: publicProcedure
+    .input(
+      z.object({
+        epoch: z.string().max(100),
+        sinceRevision: z.number().int(),
+        rows: z.enum(['full', 'card']).optional(),
+        archived: z.enum(['include', 'exclude']).optional()
+      })
+    )
+    .query(async ({ ctx, input }) => {
+      const changes = await ops().loadBoardChangesOp(ctx.db, getBoardJournal(), input, me(ctx))
+      return 'full' in changes || !me(ctx)
+        ? changes
+        : { ...changes, tasks: await overlayWorkspaces(ctx.db, changes.tasks, me(ctx)) }
+    }),
   // A few rows of the board — what the renderer patches in when a
   // `notify.onTasksChanged` event names the changed tasks. Capped: an event
   // naming more rows than this is cheaper as a full board reload.

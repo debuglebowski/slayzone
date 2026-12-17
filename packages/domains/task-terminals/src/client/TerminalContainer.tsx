@@ -228,7 +228,7 @@ export const TerminalContainer = forwardRef<TerminalContainerHandle, TerminalCon
       renameTab,
       setChatFontSize,
       getSessionId
-    } = useTaskTerminals(taskId, defaultMode, panelTabId)
+    } = useTaskTerminals(taskId, defaultMode, panelTabId, isActive)
     const { chatFontSize: defaultChatFontSize } = useAppearance()
 
     // The groups this container shows (several panels may split the task's terminals).

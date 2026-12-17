@@ -8,6 +8,7 @@
 import type { TypedEmitter } from '@slayzone/platform/events'
 import type { TasksChange } from '@slayzone/task-contracts'
 import type { SettingsChange } from '@slayzone/settings-core/server'
+import { createBoardJournal, type BoardJournal } from './board-journal'
 
 export type NotifyEventMap = {
   /** Task data mutation. With a `TasksChange` the renderer patches just those
@@ -28,6 +29,9 @@ export type NotifyEventMap = {
 export type { SettingsChange }
 
 let notifyEvents: TypedEmitter<NotifyEventMap> | null = null
+/** The board journal of this bus (`board-journal.ts`): every `tasks-changed` on it. */
+let boardJournal: BoardJournal | null = null
+let detachJournal: (() => void) | null = null
 
 /**
  * Signal that settings were written. Best-effort: a host that wired no notify bus
@@ -47,8 +51,36 @@ export function emitTasksChanged(change?: TasksChange): void {
   notifyEvents?.emit('tasks-changed', change)
 }
 
+/**
+ * The bus the `notify.*` subscriptions stream. Also starts the board journal on it
+ * (once per bus): its listener is the first, so a `tasks-changed` is journaled before
+ * any subscriber hears it, and a revision a subscriber is sent is always recorded.
+ */
 export function setNotifyEvents(ev: TypedEmitter<NotifyEventMap>): void {
+  if (notifyEvents === ev && boardJournal) return
+  detachJournal?.()
   notifyEvents = ev
+  const journal = createBoardJournal()
+  const record = (change?: TasksChange): void => {
+    journal.record(change)
+  }
+  ev.on('tasks-changed', record)
+  boardJournal = journal
+  detachJournal = () => ev.off('tasks-changed', record)
+}
+
+/** The board journal of the hub's notify bus; null before the bus is set. */
+export function getBoardJournal(): BoardJournal | null {
+  return boardJournal
+}
+
+/**
+ * What `userIds` may see changed (a share, a member, an assignee): their board
+ * catch-up (`task.loadBoardChanges`) answers a full reload past this point.
+ * Best-effort, like `emitTasksChanged`.
+ */
+export function noteBoardAccessChanged(userIds: readonly string[]): void {
+  boardJournal?.noteAccessChanged(userIds)
 }
 
 export function getNotifyEvents(): TypedEmitter<NotifyEventMap> {

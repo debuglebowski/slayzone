@@ -817,6 +817,7 @@ export const TRPC_ADMIN_POLICY: Record<string, AccessClass> = {
   'task.getSubTasks': 'user',
   'task.loadBoardData': 'user',
   'task.loadBoardRows': 'user',
+  'task.loadBoardChanges': 'user',
   'task.search': 'user',
   'task.mentions': 'user',
   'task.loadArchivedRows': 'user',

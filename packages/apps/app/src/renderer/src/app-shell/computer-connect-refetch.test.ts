@@ -84,3 +84,72 @@ describe('refetch on computer connect', () => {
     expect(invalidated).toHaveLength(COMPUTER_BACKED_QUERIES.length + COMPUTER_BACKED_KEYS.length)
   })
 })
+
+describe('a resubscribe (the hub socket reopened)', () => {
+  const ALL = COMPUTER_BACKED_QUERIES.length + COMPUTER_BACKED_KEYS.length
+  const flush = () => new Promise((r) => setTimeout(r, 0))
+
+  it('refetches nothing when the usable computers are the ones it knew', async () => {
+    const { client, invalidated } = fakeClient()
+    const refetch = computerConnectRefetcher(
+      client,
+      (q) => [q],
+      async () => ['c1']
+    )
+    refetch.onStarted()
+    await flush()
+    expect(invalidated).toHaveLength(ALL)
+    refetch.onStarted()
+    await flush()
+    expect(invalidated).toHaveLength(ALL)
+  })
+
+  it('refetches them all when a computer connected while it was away', async () => {
+    const { client, invalidated } = fakeClient()
+    let usable = ['c1']
+    const refetch = computerConnectRefetcher(
+      client,
+      (q) => [q],
+      async () => usable
+    )
+    refetch.onStarted()
+    await flush()
+    usable = ['c1', 'c2']
+    refetch.onStarted()
+    await flush()
+    expect(invalidated).toHaveLength(2 * ALL)
+  })
+
+  it('knows the computers its events announced', async () => {
+    const { client, invalidated } = fakeClient()
+    let usable: string[] = []
+    const refetch = computerConnectRefetcher(
+      client,
+      (q) => [q],
+      async () => usable
+    )
+    refetch.onStarted()
+    await flush()
+    refetch.onData({ computerId: 'c1', connected: true })
+    usable = ['c1']
+    refetch.onStarted()
+    await flush()
+    expect(invalidated).toHaveLength(2 * ALL)
+  })
+
+  it('refetches them all when it cannot read which computers are usable', async () => {
+    const { client, invalidated } = fakeClient()
+    let fail = false
+    const refetch = computerConnectRefetcher(
+      client,
+      (q) => [q],
+      async () => (fail ? null : ['c1'])
+    )
+    refetch.onStarted()
+    await flush()
+    fail = true
+    refetch.onStarted()
+    await flush()
+    expect(invalidated).toHaveLength(2 * ALL)
+  })
+})

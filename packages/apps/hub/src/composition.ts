@@ -159,6 +159,7 @@ import {
 } from '@slayzone/platform/hub-switch-refusal'
 import {
   setNotifyEvents,
+  noteBoardAccessChanged,
   setMenuEvents,
   setTaskTriggerBus,
   setAppDeps,
@@ -1674,9 +1675,13 @@ export function composeServer(opts: {
       inBackground('moving shared task files', artifactPromotion.promoteTask(taskId)),
     onProjectShared: (projectId) =>
       inBackground('moving shared project files', artifactPromotion.promoteProject(projectId)),
-    // Someone who may no longer edit a task stops running their own agents on it.
-    accessChanged: (userIds) =>
+    // What these users may see changed: their board catch-up reloads the whole board
+    // past this point (`task.loadBoardChanges`). Someone who may no longer edit a task
+    // stops running their own agents on it.
+    accessChanged: (userIds) => {
+      noteBoardAccessChanged(userIds)
       inBackground('stopping agents after an access change', stopAgentsWithoutEdit(userIds))
+    }
   })
 
   /** Each user's own tabs on tasks they may no longer edit: their agents stop (T-100). */

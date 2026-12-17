@@ -1,7 +1,8 @@
 import { observable } from '@trpc/server/observable'
 import { router, publicProcedure } from '@slayzone/trpc-server'
 import type { BoardPart, TasksChange, TasksChangedEvent } from '@slayzone/task-contracts'
-import { getNotifyEvents, type SettingsChange } from './notify-events'
+import { currentSecurityContext } from '@slayzone/platform/security-log'
+import { getBoardJournal, getNotifyEvents, type SettingsChange } from './notify-events'
 import { createNotifyCoalescer } from './notify-coalescer'
 
 /**
@@ -24,29 +25,59 @@ import { createNotifyCoalescer } from './notify-coalescer'
  */
 export interface TasksChangedInput {
   boardParts?: true
+  /**
+   * This subscriber tracks the hub's board revision (`TasksChangedEvent.revision`), to
+   * catch up after a dropped socket with only what changed since
+   * (`task.loadBoardChanges`). An older hub ignores it and sends none.
+   */
+  revisions?: true
 }
 
 function parseTasksChangedInput(raw: unknown): TasksChangedInput | undefined {
   if (raw === undefined || raw === null) return undefined
   if (typeof raw !== 'object') throw new Error('notify.onTasksChanged: input must be an object')
-  return (raw as { boardParts?: unknown }).boardParts === true ? { boardParts: true } : {}
+  const { boardParts, revisions } = raw as { boardParts?: unknown; revisions?: unknown }
+  return {
+    ...(boardParts === true ? { boardParts: true as const } : {}),
+    ...(revisions === true ? { revisions: true as const } : {})
+  }
 }
 
 export const notifyRouter = router({
   onTasksChanged: publicProcedure.input(parseTasksChangedInput).subscription(({ input }) =>
     observable<TasksChangedEvent>((emit) => {
       const readsParts = input?.boardParts === true
+      const journal = input?.revisions === true ? getBoardJournal() : null
+      // Per coalescer bucket (acting user): the revision of the oldest change waiting in
+      // it. A delivery names the revision every change up to which this subscriber has
+      // been sent: the latest, or just before a change still waiting in another bucket.
+      const waiting = new Map<string, number>()
+      const revisionAfter = (bucket: string): { revision?: number } => {
+        if (!journal) return {}
+        waiting.delete(bucket)
+        let oldest = Number.POSITIVE_INFINITY
+        for (const rev of waiting.values()) oldest = Math.min(oldest, rev)
+        return { revision: Number.isFinite(oldest) ? oldest - 1 : journal.revision }
+      }
       const coalescer = createNotifyCoalescer<TasksChange>(
-        (taskIds, parts) => {
-          if (parts.length === 0) emit.next({ taskIds })
-          else if (readsParts) emit.next({ taskIds, parts: parts as BoardPart[] })
-          else emit.next({ taskIds: null })
+        (taskIds, parts, bucket) => {
+          const rev = revisionAfter(bucket)
+          if (parts.length === 0) emit.next({ taskIds, ...rev })
+          else if (readsParts) emit.next({ taskIds, parts: parts as BoardPart[], ...rev })
+          else emit.next({ taskIds: null, ...rev })
         },
         (change) => change?.taskIds,
         undefined,
         (change) => change?.parts
       )
-      const handler = (change?: TasksChange): void => coalescer.push(change)
+      const handler = (change?: TasksChange): void => {
+        // The journal heard this change first (`setNotifyEvents`): its revision is it.
+        if (journal) {
+          const bucket = currentSecurityContext()?.actor ?? ''
+          if (!waiting.has(bucket)) waiting.set(bucket, journal.revision)
+        }
+        coalescer.push(change)
+      }
       const ev = getNotifyEvents()
       ev.on('tasks-changed', handler)
       return () => {

@@ -1,8 +1,12 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { hashKey, type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useSubscription } from '@slayzone/transport/client'
+import {
+  useFederationOrNull,
+  useHubOwnershipStore,
+  useSubscription
+} from '@slayzone/transport/client'
 import { toast } from '@slayzone/ui'
-import { useTRPC, useTRPCClient } from '../trpc'
+import { getHubClient, useTRPC, useTRPCClient } from '../trpc'
 
 export type AccessRole = 'view' | 'edit' | 'manage'
 
@@ -155,40 +159,80 @@ export function useRunsAgentsHere(taskId: string | null | undefined): boolean {
 }
 
 /**
- * The caller's roles on every task of the board, in ONE request (T-100): each card and
- * menu reads its own from this cache ({@link useIsTaskViewOnly}) instead of asking
- * per task. Under `sharing`, so an access change refetches it with the rest.
+ * The caller's roles on every task of the board, in ONE request per hub (T-100): each
+ * card and menu reads its own from this cache ({@link useIsTaskViewOnly}) instead of
+ * asking per task. Under `sharing`, so an access change refetches it with the rest.
  */
 const BOARD_ROLES_KEY = [['sharing', 'boardRoles']] as const
 
-/** Keep the board's role cache for `taskIds`. Mounted by the board hook. */
+type BoardRoles = Record<string, string | null>
+type SharingClient = ReturnType<typeof useTRPCClient>
+
+/** Another hub's sharing status, kept beside the board's roles (fetched once). */
+const hubStatusKey = (hubId: string) => [['sharing', 'hubStatus'], { hubId }] as const
+
+/**
+ * Keep the board's role cache for `taskIds`. Mounted by the board hook. Each task's
+ * role comes from the hub that holds it — one request per hub with sharing on (a hub
+ * without login has no roles to ask about); a hub that fails to answer keeps its
+ * tasks' last answer, as the whole cache did before.
+ */
 export function useBoardRoles(taskIds: readonly string[]): void {
+  const trpc = useTRPC()
   const client = useTRPCClient()
   const queryClient = useQueryClient()
-  const { enabled } = useSharingStatus()
+  // '' stands for the default hub where there is no federation (one hub).
+  const defaultHubId = useFederationOrNull()?.defaultHubId ?? ''
   const idsRef = useRef(taskIds)
   const signature = taskIds.join(',')
   useEffect(() => {
     idsRef.current = taskIds
   })
+  const sharingOn = (hubId: string, hubClient: SharingClient): Promise<boolean> =>
+    (hubId === defaultHubId
+      ? queryClient.fetchQuery({ ...trpc.sharing.status.queryOptions(), staleTime: Infinity })
+      : queryClient.fetchQuery({
+          queryKey: hubStatusKey(hubId),
+          queryFn: () => hubClient.sharing.status.query(),
+          staleTime: Infinity
+        })
+    ).then((status) => status?.enabled === true)
+  const rolesOf = async (hubId: string, ids: string[]): Promise<BoardRoles> => {
+    const hubClient =
+      hubId === defaultHubId ? client : (getHubClient(hubId)?.client as SharingClient | undefined)
+    if (!hubClient || !(await sharingOn(hubId, hubClient))) return {}
+    return hubClient.sharing.myRoles.query({
+      resources: ids.map((id) => ({ kind: 'task' as const, id }))
+    })
+  }
   useQuery({
     queryKey: BOARD_ROLES_KEY,
-    queryFn: () =>
-      idsRef.current.length === 0
-        ? Promise.resolve({} as Record<string, string | null>)
-        : client.sharing.myRoles.query({
-            resources: idsRef.current.map((id) => ({ kind: 'task' as const, id }))
-          }),
-    enabled
+    queryFn: async (): Promise<BoardRoles> => {
+      const hubOf = useHubOwnershipStore.getState().hubIdByTask
+      const byHub = new Map<string, string[]>()
+      for (const id of idsRef.current) {
+        const hubId = hubOf.get(id) ?? defaultHubId
+        byHub.set(hubId, [...(byHub.get(hubId) ?? []), id])
+      }
+      const before = queryClient.getQueryData<BoardRoles>(BOARD_ROLES_KEY) ?? {}
+      const lastAnswer = (ids: string[]): BoardRoles =>
+        Object.fromEntries(
+          ids
+            .filter((id) => `task:${id}` in before)
+            .map((id) => [`task:${id}`, before[`task:${id}`]])
+        )
+      const answers = await Promise.all(
+        [...byHub].map(([hubId, ids]) => rolesOf(hubId, ids).catch(() => lastAnswer(ids)))
+      )
+      return Object.assign({}, ...answers)
+    }
   })
   // A different set of tasks: ask again (the key stays one, so every card's reader
   // keeps reading the same cache).
   useEffect(() => {
-    if (enabled) void queryClient.invalidateQueries({ queryKey: BOARD_ROLES_KEY })
-  }, [enabled, signature, queryClient])
+    void queryClient.invalidateQueries({ queryKey: BOARD_ROLES_KEY })
+  }, [signature, queryClient])
 }
-
-type BoardRoles = Record<string, string | null>
 
 /**
  * One listener per query client for the board's role cache, fanned out to every reader.

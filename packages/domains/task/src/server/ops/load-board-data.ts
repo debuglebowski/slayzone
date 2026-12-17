@@ -3,6 +3,8 @@ import type { SlayzoneDb } from '@slayzone/platform'
 import { encodeTaskColumns, toCardRow, type Task, type TaskColumns } from '@slayzone/task-contracts'
 import type { Project } from '@slayzone/projects-contracts'
 import { attachPlacements, parseProject } from '@slayzone/projects/server'
+import type { BoardPart } from '@slayzone/task-contracts'
+import type { BoardJournal, BoardJournalFull } from '@slayzone/notify/server'
 import { NOT_IN_TRANSIT, parseTasks, TASK_ORDER_BY } from './shared.js'
 
 export interface BoardData {
@@ -16,6 +18,10 @@ export interface BoardData {
   blockedTaskIds: string[]
   /** Archived tasks were left out (`archived: 'exclude'`); absent: they are in. */
   archivedExcluded?: true
+  /** The board revision it is up to (`board-revisions`, set by `task.loadBoardData`);
+   *  absent from an older hub. */
+  epoch?: string
+  revision?: number
 }
 
 /**
@@ -61,21 +67,8 @@ export async function loadBoardDataOp(
       ${TASK_ORDER_BY}`
   )
 
-  // A project moving between hubs shows on one of them only.
-  const projectRows = await db.all<Record<string, unknown>>(
-    `SELECT * FROM projects p WHERE ${projectNotInTransitSql('p')} ORDER BY sort_order`
-  )
-
-  const tagRows = await db.all('SELECT * FROM tags ORDER BY sort_order, name')
-
-  const taskTagRows = await db.all<{ task_id: string; tag_id: string }>(
-    'SELECT task_id, tag_id FROM task_tags'
-  )
-  const taskTagMap: Record<string, string[]> = {}
-  for (const row of taskTagRows) {
-    if (!taskTagMap[row.task_id]) taskTagMap[row.task_id] = []
-    taskTagMap[row.task_id].push(row.tag_id)
-  }
+  const tagRows = await loadBoardTags(db)
+  const taskTagMap = await loadTaskTagMap(db)
 
   const blockedRows = await db.all<{ id: string }>(
     `SELECT DISTINCT blocks_task_id AS id FROM task_dependencies WHERE met_at IS NULL
@@ -99,14 +92,40 @@ export async function loadBoardDataOp(
   return {
     ...(excludeArchived ? { archivedExcluded: true as const } : {}),
     tasks,
-    projects: await attachPlacements(
-      db,
-      projectRows.map((row) => parseProject(row)!)
-    ),
+    projects: await loadBoardProjects(db),
     tags: tagRows,
     taskTags: taskTagMap,
     blockedTaskIds: blockedRows.map((r) => r.id)
   }
+}
+
+/** The board's project rows. A project moving between hubs shows on one of them only. */
+async function loadBoardProjects(db: SlayzoneDb): Promise<Project[]> {
+  const projectRows = await db.all<Record<string, unknown>>(
+    `SELECT * FROM projects p WHERE ${projectNotInTransitSql('p')} ORDER BY sort_order`
+  )
+  return attachPlacements(
+    db,
+    projectRows.map((row) => parseProject(row)!)
+  )
+}
+
+/** The board's tag definitions. */
+function loadBoardTags(db: SlayzoneDb): Promise<unknown[]> {
+  return db.all('SELECT * FROM tags ORDER BY sort_order, name')
+}
+
+/** Which tags each task carries. */
+async function loadTaskTagMap(db: SlayzoneDb): Promise<Record<string, string[]>> {
+  const taskTagRows = await db.all<{ task_id: string; tag_id: string }>(
+    'SELECT task_id, tag_id FROM task_tags'
+  )
+  const taskTagMap: Record<string, string[]> = {}
+  for (const row of taskTagRows) {
+    if (!taskTagMap[row.task_id]) taskTagMap[row.task_id] = []
+    taskTagMap[row.task_id].push(row.tag_id)
+  }
+  return taskTagMap
 }
 
 /** The board rows of specific tasks — `loadBoardRowsOp`'s answer. */
@@ -200,4 +219,82 @@ export async function loadArchivedRowsOp(
   ).map((r) => r.id)
   const { nextTaskIds: _next, ...rows } = await loadBoardRowsOp(db, ids, opts)
   return rows
+}
+
+/** More changed rows than this since a revision: the caller reloads its board instead. */
+export const BOARD_CHANGES_MAX_ROWS = 500
+
+/** Why `loadBoardChangesOp` answers a whole board is due instead of a delta. */
+export type BoardChangesFullReason = BoardJournalFull | 'epoch' | 'no-journal' | 'too-many-rows'
+
+/** `task.loadBoardChanges`' input. */
+export interface BoardChangesInput extends BoardRowsOptions {
+  /** The epoch of the board the caller holds (`BoardData.epoch`). */
+  epoch: string
+  /** The revision the caller's board is up to (its load's, or its last event's). */
+  sinceRevision: number
+}
+
+/** The board revision a board or delta brings its reader up to (`board-revisions`). */
+export interface BoardRevision {
+  epoch: string
+  revision: number
+}
+
+/** What changed since a revision: patch it in as a `tasks-changed` naming it is. */
+export interface BoardDelta extends BoardRevision, BoardRows {
+  /** Every task that changed; one absent from `tasks` is gone (deleted, moved away,
+   *  or archived on a board without archived tasks). */
+  taskIds: string[]
+  /** The board lists that changed besides those rows. */
+  parts: BoardPart[]
+  /** With `parts` `tags`: the tag definitions, and which tags every task carries. */
+  tags?: unknown[]
+  allTaskTags?: Record<string, string[]>
+  /** With `parts` `projects`: the project rows. */
+  projects?: Project[]
+}
+
+export type BoardChanges =
+  | BoardDelta
+  | (BoardRevision & { full: true; reason: BoardChangesFullReason })
+
+/**
+ * What changed on the board since `sinceRevision` (the hub's board journal), as the
+ * rows a client patches in — the catch-up after a dropped socket, instead of the whole
+ * board. A whole board is due (`full`) when the caller's board is of another epoch (the
+ * hub restarted), too far behind, or a change of unknown scope or an access change for
+ * `userId` (`BoardJournal.changesSince`; null: a hub without login) happened since. The revision answered is read
+ * before the rows, so a change racing the read is named again next time.
+ */
+export async function loadBoardChangesOp(
+  db: SlayzoneDb,
+  journal: BoardJournal | null,
+  input: BoardChangesInput,
+  userId: string | null = null
+): Promise<BoardChanges> {
+  if (!journal) return { epoch: '', revision: 0, full: true, reason: 'no-journal' }
+  const at: BoardRevision = { epoch: journal.epoch, revision: journal.revision }
+  if (input.epoch !== journal.epoch) return { ...at, full: true, reason: 'epoch' }
+  const delta = journal.changesSince(input.sinceRevision, userId, at.revision)
+  if ('full' in delta) return { ...at, full: true, reason: delta.full }
+  if (delta.taskIds.length > BOARD_CHANGES_MAX_ROWS) {
+    return { ...at, full: true, reason: 'too-many-rows' }
+  }
+  const opts: BoardRowsOptions = { rows: input.rows, archived: input.archived }
+  const rows = await loadBoardRowsOp(db, delta.taskIds, opts)
+  const tags = delta.parts.includes('tags')
+  const [tagRows, allTaskTags, projects] = await Promise.all([
+    tags ? loadBoardTags(db) : undefined,
+    tags ? loadTaskTagMap(db) : undefined,
+    delta.parts.includes('projects') ? loadBoardProjects(db) : undefined
+  ])
+  return {
+    ...at,
+    taskIds: delta.taskIds,
+    parts: delta.parts,
+    ...rows,
+    ...(tagRows ? { tags: tagRows, allTaskTags } : {}),
+    ...(projects ? { projects } : {})
+  }
 }

@@ -104,9 +104,16 @@ export { isTaskBlocked, settleBlockAttention } from './block-attention.js'
 export {
   boardAsColumns,
   loadArchivedRowsOp,
+  loadBoardChangesOp,
   loadBoardDataOp,
   loadBoardRowsOp,
+  BOARD_CHANGES_MAX_ROWS,
+  type BoardChanges,
+  type BoardChangesFullReason,
+  type BoardChangesInput,
   type BoardData,
+  type BoardDelta,
+  type BoardRevision,
   type BoardRows
 } from './load-board-data.js'
 export {

@@ -23,6 +23,7 @@ export {
   getNotifyEvents,
   emitSettingsChanged,
   emitTasksChanged,
+  noteBoardAccessChanged,
   type NotifyEventMap,
   type SettingsChange
 } from '@slayzone/notify/server'

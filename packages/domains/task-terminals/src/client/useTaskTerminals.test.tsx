@@ -219,6 +219,26 @@ describe('useTaskTerminals load failures', () => {
     await waitFor(() => expect(result.current.tabs).toHaveLength(2))
   })
 
+  it('a hidden tab reloads its list after a drop only once it is shown', async () => {
+    listResult = [MAIN]
+    const hook = renderHook(({ active }) => useTaskTerminals(TASK, 'terminal', undefined, active), {
+      initialProps: { active: false }
+    })
+    await waitFor(() => expect(hook.result.current.tabs).toEqual([MAIN]))
+    const calls = listQuery.mock.calls.length
+    listResult = [MAIN, tab('x', 'gx', false, 1)]
+    await act(async () => reopen!(true))
+    await act(async () => reopen!(true))
+    expect(listQuery.mock.calls.length).toBe(calls)
+    hook.rerender({ active: true })
+    await waitFor(() => expect(hook.result.current.tabs).toHaveLength(2))
+    expect(listQuery.mock.calls.length).toBe(calls + 1)
+    // Shown again later with nothing missed: no reload.
+    hook.rerender({ active: false })
+    hook.rerender({ active: true })
+    expect(listQuery.mock.calls.length).toBe(calls + 1)
+  })
+
   it("a first open doesn't reload a list that loaded", async () => {
     const { result } = await setup([MAIN])
     const calls = listQuery.mock.calls.length

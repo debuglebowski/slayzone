@@ -13,7 +13,16 @@ export {
   getNotifyEvents,
   emitSettingsChanged,
   emitTasksChanged,
+  getBoardJournal,
+  noteBoardAccessChanged,
   type NotifyEventMap,
   type SettingsChange
 } from './notify-events'
 export { createNotifyCoalescer, NOTIFY_COALESCE_MS, type Coalescer } from './notify-coalescer'
+export {
+  createBoardJournal,
+  BOARD_JOURNAL_CAPACITY,
+  type BoardJournal,
+  type BoardJournalDelta,
+  type BoardJournalFull
+} from './board-journal'

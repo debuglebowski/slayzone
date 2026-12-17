@@ -1,5 +1,4 @@
 import { useQuery } from '@tanstack/react-query'
-import { useFederationOrNull, useHubId } from '@slayzone/transport/client'
 import type { Task } from '@slayzone/task-contracts'
 import type { Project } from '@slayzone/projects-contracts'
 import { CARD_BOARD_INPUT } from '@slayzone/task-contracts'
@@ -37,20 +36,17 @@ export function useBoardTasksAndProjects({
 
 function useBoard(enabled: boolean): { tasks: Task[]; projects: Project[] } | undefined {
   const trpc = useTRPC()
-  // The default hub's board is kept fresh by `tasks-changed` patches (`useTasksData`):
-  // never stale, so a reader mounting (each task page, the active tab's palette) does
-  // not reload every task. A remote hub's scope holds its own unpatched copy, which
-  // refreshes as before.
-  const hubId = useHubId()
-  const defaultHubId = useFederationOrNull()?.defaultHubId
-  const patched = hubId === null || hubId === defaultHubId
+  // Every hub's board — the default hub's and each remote hub's, in that hub's own
+  // QueryClient — is the one copy the board hook (`useTasksData`) loads and patches
+  // from `tasks-changed` and catches up after a dropped socket: never stale, so a reader
+  // mounting (each task page, the active tab's palette) does not reload every task.
   const { data } = useQuery(
     withBoardDecoding(
       trpc.task.loadBoardData.queryOptions(CARD_BOARD_INPUT, {
         enabled,
         subscribed: enabled,
-        staleTime: patched ? Infinity : 30_000,
-        refetchOnWindowFocus: !patched
+        staleTime: Infinity,
+        refetchOnWindowFocus: false
       })
     )
   )

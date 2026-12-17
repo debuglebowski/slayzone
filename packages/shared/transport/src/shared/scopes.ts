@@ -920,6 +920,7 @@ export const SCOPE_POLICY: Record<string, ProcedureScope> = {
   'task.getSubTasks': 'tasks',
   'task.loadBoardData': 'tasks',
   'task.loadBoardRows': 'tasks',
+  'task.loadBoardChanges': 'tasks',
   'task.search': 'tasks',
   'task.mentions': 'tasks',
   'task.loadArchivedRows': 'tasks',

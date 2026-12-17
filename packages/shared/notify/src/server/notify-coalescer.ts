@@ -41,13 +41,14 @@ interface Bucket {
 }
 
 /**
- * @param deliver called with the merged ids, or `null` for unknown scope, and the
- *   merged parts (always empty with `null`).
+ * @param deliver called with the merged ids, or `null` for unknown scope, the
+ *   merged parts (always empty with `null`), and the bucket delivered (its acting user,
+ *   '' for none).
  * @param idsOf the ids a signal names, or undefined when it names none.
  * @param partsOf the parts a signal names besides its ids (none by default).
  */
 export function createNotifyCoalescer<T>(
-  deliver: (taskIds: string[] | null, parts: string[]) => void,
+  deliver: (taskIds: string[] | null, parts: string[], bucket: string) => void,
   idsOf: (change: T | undefined) => readonly string[] | undefined,
   windowMs = NOTIFY_COALESCE_MS,
   partsOf: (change: T | undefined) => readonly string[] | undefined = () => undefined
@@ -69,7 +70,7 @@ export function createNotifyCoalescer<T>(
       bucket.ids = new Set()
       bucket.parts = new Set()
       bucket.timer = arm(key, bucket)
-      deliver(taskIds, parts)
+      deliver(taskIds, parts, key)
     }, windowMs)
 
   return {
@@ -95,7 +96,7 @@ export function createNotifyCoalescer<T>(
       }
       bucket.timer = arm(key, bucket)
       buckets.set(key, bucket)
-      deliver(ids ? [...ids] : null, ids ? [...new Set(parts)] : [])
+      deliver(ids ? [...ids] : null, ids ? [...new Set(parts)] : [], key)
     },
     dispose() {
       disposed = true

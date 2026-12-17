@@ -165,7 +165,12 @@ export const HUB_FEATURES = [
    *  The app keeps those entries in its window when the hub predates them. */
   'slay-mode-history-edit-and-queue',
   /** task.openDetails reads hub-owned page data in one request. */
-  'task-open-details'
+  'task-open-details',
+  /** Board revisions (notify `board-journal.ts`): `task.loadBoardData` answers its
+   *  `epoch` + `revision`, `notify.onTasksChanged({ revisions: true })` events carry
+   *  `revision`, and `task.loadBoardChanges` answers what changed since one — the
+   *  catch-up after a dropped socket instead of the whole board. */
+  'board-revisions'
 ] as const
 export type HubFeature = (typeof HUB_FEATURES)[number]
 

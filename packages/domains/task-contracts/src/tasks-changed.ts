@@ -43,4 +43,12 @@ export interface TasksChangedEvent {
    * `taskIds: null` for an event that names a part, since it cannot read one.
    */
   parts?: BoardPart[]
+  /**
+   * The hub's board revision this event brings the subscriber up to: every change up to
+   * it that the subscriber may see has been sent (this event included). Sent only to a
+   * subscriber that asked (`{ revisions: true }`), by a hub that keeps them
+   * (`board-revisions`). With the board's `epoch`, what `task.loadBoardChanges` takes
+   * after a dropped socket.
+   */
+  revision?: number
 }

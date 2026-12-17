@@ -354,7 +354,23 @@ const BOARD_FIELDS: Record<string, OutputFilter> = {
   blockedTaskIds: ids('task'),
   nextTaskIds: (d, scope) => successors(d, scope),
   // A flag on the whole board, no row in it.
-  archivedExcluded: async (d) => d
+  archivedExcluded: async (d) => d,
+  // The board revision it is up to (`board-revisions`): hub-wide counters, no row.
+  epoch: async (d) => d,
+  revision: async (d) => d
+}
+
+/** `task.loadBoardChanges`: a board delta, cut like the board. The changed task ids
+ *  are cut as the live `tasks-changed` event cuts them (`tasksChangedEvents`): a task
+ *  the caller may not see is not named, nor is its row sent. */
+const BOARD_CHANGES_FIELDS: Record<string, OutputFilter> = {
+  ...BOARD_FIELDS,
+  taskIds: ids('artifactOwner'),
+  allTaskTags: keyed('task'),
+  // Which board lists changed, and why a whole board is due: names, no rows.
+  parts: async (d) => d,
+  full: async (d) => d,
+  reason: async (d) => d
 }
 
 const filterFields =
@@ -373,6 +389,7 @@ const filterFields =
  *  is dropped, so a new one (as `taskColumns` once was) cannot pass every row
  *  through uncut. */
 const board = filterFields(BOARD_FIELDS)
+const boardChanges = filterFields(BOARD_CHANGES_FIELDS)
 
 const visibleRow =
   (kind: ResourceKind): OutputFilter =>
@@ -1723,6 +1740,7 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
   'task.setBlockers': checked(task('taskId'), task('blockerTaskIds[]')),
   'task.loadBoardData': listed(board),
   'task.loadBoardRows': listed(board),
+  'task.loadBoardChanges': listed(boardChanges),
   'task.search': listed(searchHits),
   // Backlinks: the task must be the caller's; each mention only from a task they may see.
   'task.mentions': then(checked(task('taskId')), rows('taskId', 'task')),

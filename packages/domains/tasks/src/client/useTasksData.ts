@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
   electronBootstrap,
   useSubscription,
@@ -48,7 +48,14 @@ import {
   type ColumnValue,
   type RowEdits
 } from './optimistic-rows'
-import { reportBoardLoad, type BoardLoadReason } from './board-load-report'
+import {
+  reportBoardDelta,
+  reportBoardLoad,
+  reportBoardSize,
+  type BoardLoadReason
+} from './board-load-report'
+import { BoardRevisions, deltaPartsOf, deltaRowsOf, readBoardCatchUp } from './board-revisions'
+import { holdHubBoard, loadHubBoard, onHubBoardLanded } from './hub-board-cache'
 import {
   optimisticPatchOf,
   runBoardTaskAction,
@@ -93,11 +100,34 @@ async function loadBoardParts(
   }
 }
 
-/** `notify.onTasksChanged` input: this client reads `parts` (see `TasksChangedEvent`). */
-const boardPartsInput = { boardParts: true } as const
+/** `notify.onTasksChanged` input: this client reads `parts` and tracks the board
+ *  revision each event brings it up to (see `TasksChangedEvent`). */
+const boardPartsInput = { boardParts: true, revisions: true } as const
 
 /** What a board-patch step of a `tasks-changed` event names. */
 type BoardChange = { taskIds: string[]; parts: BoardPart[] }
+
+/** What a patch reads from a catch-up delta instead of loading it itself. */
+type GivenPatch = {
+  rows: BoardRows | null
+  lists: BoardParts
+  /** When the delta's read began (a whole board landing after it wins). */
+  startedAt: number
+}
+
+/** The rows a board answers with (columns or rows), for its size report. */
+function rowCountOf(raw: unknown): number {
+  const b = raw as { tasks?: unknown[]; taskColumns?: { values?: unknown[] } } | null
+  return b?.taskColumns?.values?.length ?? b?.tasks?.length ?? 0
+}
+
+/** A hub's whole board, as sent, its size reported to that hub, decoded. */
+function fetchHubBoardData(client: TasksTrpcClient): Promise<BoardData> {
+  return client.task.loadBoardData.query(CARD_BOARD_INPUT).then((raw) => {
+    reportBoardSize(client, 'extra', raw, rowCountOf(raw))
+    return decodeBoard(raw) as BoardData
+  })
+}
 
 function hasTaskIdentity(task: Task | null | undefined): task is Task {
   return !!task && typeof task.id === 'string' && task.id.length > 0
@@ -368,9 +398,11 @@ export function useTasksData(): UseTasksDataReturn {
     [projects, projectGroups, hubIdByProject, hubIdByGroup, defaultHubId, sidebarHubOrder]
   )
 
-  // Per-hub raw payloads, recomposed into the merged arrays. The default hub's
-  // board flows through `boardQ`; extra hubs through these refs.
-  const extraBoardsRef = useRef<Map<string, BoardData>>(new Map())
+  // Each hub's board lives once, in that hub's QueryClient under the board query's key
+  // (`hub-board-cache.ts`): the default hub's through `boardQ`, each extra hub's loaded
+  // and patched below — and read there by every reader in that hub's scope.
+  // The revision each hub's board is up to (`board-revisions.ts`).
+  const boardRevisions = useRef(new BoardRevisions())
   const defaultGroupsRef = useRef<ProjectGroup[]>([])
   const defaultGroupsLoadedRef = useRef(false)
   // Hubs whose old hub-wide folders have arrived (`importHubProjectGroups` waits for them).
@@ -386,18 +418,36 @@ export function useTasksData(): UseTasksDataReturn {
   // invalidates the board, and a socket that dropped reloads it when it reopens
   // (below). Refetching the whole board (MBs) on focus and on each task page's mount
   // was most of the traffic to the hub.
+  const boardOptions = trpc.task.loadBoardData.queryOptions(CARD_BOARD_INPUT, {
+    staleTime: Infinity,
+    refetchOnWindowFocus: false
+  })
+  const fetchDefaultBoard = boardOptions.queryFn
   const boardQ = useQuery(
-    withBoardDecoding(
-      trpc.task.loadBoardData.queryOptions(CARD_BOARD_INPUT, {
-        staleTime: Infinity,
-        refetchOnWindowFocus: false
-      })
-    )
+    withBoardDecoding({
+      ...boardOptions,
+      // Its size as sent, reported to the hub (`board.full_load_size`).
+      queryFn: fetchDefaultBoard
+        ? async (ctx: Parameters<typeof fetchDefaultBoard>[0]) => {
+            const raw = await fetchDefaultBoard(ctx)
+            reportBoardSize(trpcClient, 'default', raw, rowCountOf(raw))
+            return raw
+          }
+        : undefined
+    })
   )
 
   // Rebuild the merged task/project/tag arrays + origin maps from the default
   // board (boardQ) plus every extra hub's board. With no extra hubs this is
   // exactly `setX(boardQ.data.x)` — byte-identical to the pre-federation seed.
+  // An extra hub's board: in that hub's QueryClient (null: not loaded, or no such hub).
+  const extraBoardOf = useStableCallback(
+    (hubId: string): BoardData | null =>
+      fed
+        ?.resolve(hubId)
+        ?.queryClient.getQueryData<BoardData>(trpc.task.loadBoardData.queryKey(CARD_BOARD_INPUT)) ??
+      null
+  )
   // Archived tasks outside boards that leave them out (`archived: 'exclude'`).
   const archivedRows = useRef(new ArchivedRows())
   /**
@@ -459,9 +509,11 @@ export function useTasksData(): UseTasksDataReturn {
       absorb(defaultHubId, defaultBoard)
       loaded.add(defaultHubId)
     }
-    for (const [hubId, d] of extraBoardsRef.current) {
-      absorb(hubId, d)
-      loaded.add(hubId)
+    for (const hub of extraHubs) {
+      const d = extraBoardOf(hub.id)
+      if (!d) continue
+      absorb(hub.id, d)
+      loaded.add(hub.id)
     }
     // Publish ownership before the rows land, so anything re-rendering off the
     // new arrays already resolves the right hub. `setOwnership` re-merges ids
@@ -544,6 +596,8 @@ export function useTasksData(): UseTasksDataReturn {
   useEffect(() => {
     if (!boardQ.data) return
     if (boardQ.data === patchedBoardRef.current) return
+    // A whole board: up to its own revision.
+    boardRevisions.current.landed(defaultHubId, boardQ.data)
     recomposeBoards()
     // A reloaded board: re-read the archived rows held beside it, then recompose.
     if (archivedRows.current.ids(defaultHubId).length === 0) return
@@ -579,58 +633,71 @@ export function useTasksData(): UseTasksDataReturn {
     let cancelled = false
     const unsubs: Array<() => void> = []
     const liveHubIds = new Set(extraHubs.map((h) => h.id))
-    // Drop stale hubs (removed from the registry) before refetch.
-    for (const id of [...extraBoardsRef.current.keys()]) {
-      if (!liveHubIds.has(id)) extraBoardsRef.current.delete(id)
-    }
+    // Forget hubs removed from the registry before reloading.
     for (const id of [...extraGroupsRef.current.keys()]) {
-      if (!liveHubIds.has(id)) extraGroupsRef.current.delete(id)
+      if (!liveHubIds.has(id)) {
+        extraGroupsRef.current.delete(id)
+        boardRevisions.current.forget(id)
+      }
     }
+    const boardKey = trpc.task.loadBoardData.queryKey(CARD_BOARD_INPUT)
     const failedHubIds = new Set<string>()
-    /** Hubs with a full board load in flight: a patch then cannot tell whether that
-     *  load (begun before its event) or the patch is newer, so it reloads again. */
-    const loadingHubIds = new Set<string>()
     const loadGroupsOf = (hubId: string, client: TasksTrpcClient): Promise<void> =>
       client.projectGroups.list.query().then((groups) => {
         if (cancelled) return
         extraGroupsRef.current.set(hubId, groups as ProjectGroup[])
         recomposeGroups()
       })
-    const loadHub = (hubId: string, client: TasksTrpcClient, reason: BoardLoadReason): void => {
-      reportBoardLoad(trpcClient, 'extra', reason)
+    const loadHub = (
+      hubId: string,
+      client: TasksTrpcClient,
+      qc: QueryClient,
+      reason: BoardLoadReason
+    ): void => {
+      // Recorded on the hub that answers, so each hub counts its own whole loads.
+      reportBoardLoad(client, 'extra', reason)
       failedHubIds.delete(hubId)
-      loadingHubIds.add(hubId)
       const fail = (): void => {
         failedHubIds.add(hubId)
       }
-      void client.task.loadBoardData
-        .query(CARD_BOARD_INPUT)
-        .then(async (d) => {
-          if (cancelled) return
-          const board = decodeBoard(d) as BoardData
-          extraBoardsRef.current.set(hubId, board)
-          await refreshArchivedRows(hubId, client, board)
-          if (cancelled) return
-          recomposeBoards()
-        })
-        .catch(fail)
-        .finally(() => loadingHubIds.delete(hubId))
+      void loadHubBoard(qc, boardKey, () => fetchHubBoardData(client)).catch(fail)
       void loadGroupsOf(hubId, client).catch(fail)
     }
-    /** Patch what an event names into a hub's board; anything it cannot vouch for
-     *  reloads the hub instead. */
+    /** A whole board landed in a hub's cache (a load of this hook's, or a reader's):
+     *  up to its own revision; re-read the archived rows held beside it, recompose. */
+    const landed = (hubId: string, client: TasksTrpcClient, data: unknown): void => {
+      if (cancelled || !data) return
+      const board = data as BoardData
+      boardRevisions.current.landed(hubId, board)
+      void refreshArchivedRows(hubId, client, board).then(() => {
+        if (!cancelled) recomposeBoards()
+      })
+    }
+    /** Patch what an event (or a catch-up delta, `given`) names into a hub's board;
+     *  anything it cannot vouch for reloads the hub instead. Answers whether the board
+     *  now holds what was named (so its revision may advance). */
     const patchHub = async (
       hubId: string,
       client: TasksTrpcClient,
-      change: BoardChange
-    ): Promise<void> => {
-      const reload = (why: string): void => loadHub(hubId, client, `patch-fallback:${why}`)
-      if (!extraBoardsRef.current.has(hubId)) return reload('no-board')
-      if (loadingHubIds.has(hubId)) return reload('loading')
+      qc: QueryClient,
+      change: BoardChange,
+      given?: GivenPatch
+    ): Promise<boolean> => {
+      const reload = (why: string): false => {
+        loadHub(hubId, client, qc, `patch-fallback:${why}`)
+        return false
+      }
+      const fetching = (): boolean => qc.isFetching({ queryKey: boardKey, exact: true }) > 0
+      if (!qc.getQueryData(boardKey)) return reload('no-board')
+      if (fetching()) return reload('loading')
+      const startedAt = given?.startedAt ?? Date.now()
       if (change.parts.includes('projectGroups')) await loadGroupsOf(hubId, client)
-      const lists = await loadBoardParts(client, change.parts)
-      const rows =
-        change.taskIds.length === 0
+      const lists = given ? given.lists : await loadBoardParts(client, change.parts)
+      const rows = given
+        ? change.taskIds.length === 0
+          ? null
+          : given.rows
+        : change.taskIds.length === 0
           ? null
           : change.taskIds.length > MAX_PATCH_ROWS
             ? undefined
@@ -639,9 +706,12 @@ export function useTasksData(): UseTasksDataReturn {
                 ...CARD_ROWS_INPUT
               })) as BoardRows)
       if (rows === undefined) return reload('too-many-rows')
-      if (cancelled) return
-      if (loadingHubIds.has(hubId)) return reload('loading')
-      const before = extraBoardsRef.current.get(hubId)
+      if (cancelled) return false
+      if (fetching()) return reload('loading')
+      // A whole board landed meanwhile (patches run one at a time, so nothing else
+      // writes it): at least as new as this patch, which is dropped.
+      if ((qc.getQueryState(boardKey)?.dataUpdatedAt ?? 0) > startedAt) return false
+      const before = qc.getQueryData<BoardData>(boardKey)
       if (!before) return reload('no-board')
       const withLists = withBoardParts(before, lists)
       // A board without archived tasks patches a now-archived row out; the row is held
@@ -650,39 +720,83 @@ export function useTasksData(): UseTasksDataReturn {
       const boardRows = rows && before.archivedExcluded ? liveRowsOf(rows) : rows
       const next = boardRows ? patchBoardRows(withLists, change.taskIds, boardRows) : withLists
       if (!next) return reload('unplaceable')
-      extraBoardsRef.current.set(hubId, next)
+      qc.setQueryData(boardKey, next)
       recomposeBoards()
+      return true
     }
     for (const hub of extraHubs) {
       const resolved = fed.resolve(hub.id)
       if (!resolved) continue
       const client = tasksClientOf(resolved.ws)
-      loadHub(hub.id, client, 'boot')
+      const qc = resolved.queryClient
+      holdHubBoard(qc, boardKey)
+      unsubs.push(onHubBoardLanded(qc, boardKey, (data) => landed(hub.id, client, data)))
+      // One patch (or catch-up) at a time per hub, so an older one never lands over a
+      // newer one.
+      let patchChain: Promise<void> = Promise.resolve()
+      const queue = (work: () => Promise<void>): void => {
+        patchChain = patchChain
+          .then(work)
+          .catch(() => loadHub(hub.id, client, qc, 'patch-fallback:error'))
+      }
+      /** After a dropped socket: what changed meanwhile (a delta), or the whole board. */
+      const catchUp = async (): Promise<void> => {
+        const held =
+          qc.getQueryData(boardKey) && !failedHubIds.has(hub.id)
+            ? boardRevisions.current.held(hub.id)
+            : null
+        const startedAt = Date.now()
+        const out = await readBoardCatchUp(client, held)
+        if (cancelled) return
+        if ('full' in out) {
+          loadHub(hub.id, client, qc, out.full)
+          void refreshTaskScopedQueries(qc, null)
+          return
+        }
+        const delta = out.delta
+        const ok = await patchHub(
+          hub.id,
+          client,
+          qc,
+          { taskIds: delta.taskIds, parts: delta.parts },
+          { rows: deltaRowsOf(delta), lists: deltaPartsOf(delta), startedAt }
+        )
+        if (ok) boardRevisions.current.landed(hub.id, delta)
+        reportBoardDelta(client, 'extra', delta)
+        if (delta.taskIds.length > 0 || delta.parts.length > 0) {
+          acrossHubsTasksChanged()
+          void refreshTaskScopedQueries(qc, delta.parts.length > 0 ? null : delta.taskIds)
+        }
+      }
+      // The cache may hold this hub's board already (this effect ran before): show it.
+      if (qc.getQueryData(boardKey)) landed(hub.id, client, qc.getQueryData(boardKey))
+      loadHub(hub.id, client, qc, 'boot')
       unsubs.push(
         watchReopen(resolved.ws.wsClient.connectionState, (dropped) => {
-          if (!dropped && !failedHubIds.has(hub.id)) return
-          loadHub(hub.id, client, dropped ? 'reconnect' : 'boot')
-          if (dropped) void refreshTaskScopedQueries(resolved.queryClient, null)
+          if (dropped) queue(catchUp)
+          else if (failedHubIds.has(hub.id)) loadHub(hub.id, client, qc, 'boot')
         })
       )
-      // One patch at a time per hub, so an older patch never lands over a newer one.
-      let patchChain: Promise<void> = Promise.resolve()
       try {
         const sub = client.notify.onTasksChanged.subscribe(boardPartsInput, {
           onData: (event: TasksChangedEvent | undefined) => {
             acrossHubsTasksChanged()
             const taskIds = event?.taskIds ?? null
             const parts = event?.parts ?? []
-            if (taskIds === null) loadHub(hub.id, client, 'unscoped-event')
-            else if (taskIds.length > 0 || parts.length > 0) {
-              patchChain = patchChain
-                .then(() => patchHub(hub.id, client, { taskIds, parts }))
-                .catch(() => loadHub(hub.id, client, 'patch-fallback:error'))
+            if (taskIds === null) loadHub(hub.id, client, qc, 'unscoped-event')
+            else {
+              queue(async () => {
+                const ok =
+                  taskIds.length === 0 && parts.length === 0
+                    ? true
+                    : await patchHub(hub.id, client, qc, { taskIds, parts })
+                if (ok) boardRevisions.current.advance(hub.id, event?.revision)
+              })
             }
             // That hub's task tabs read their per-task queries from its own
             // QueryClient — refresh them there (scoped, hidden tabs deferred). A
             // changed list (tags, projects) can show in any of them.
-            void refreshTaskScopedQueries(resolved.queryClient, parts.length > 0 ? null : taskIds)
+            void refreshTaskScopedQueries(qc, parts.length > 0 ? null : taskIds)
           }
         })
         unsubs.push(() => sub.unsubscribe())
@@ -694,7 +808,7 @@ export function useTasksData(): UseTasksDataReturn {
       cancelled = true
       for (const u of unsubs) u()
     }
-  }, [fed, extraHubs, recomposeBoards, recomposeGroups, refreshArchivedRows, trpcClient])
+  }, [fed, extraHubs, recomposeBoards, recomposeGroups, refreshArchivedRows, trpc])
 
   // Mutation routing: resolve the vanilla client that OWNS an entity so writes
   // land on the right hub. Falls back to the ambient default-hub client when the
@@ -746,6 +860,10 @@ export function useTasksData(): UseTasksDataReturn {
 
   const refreshData = useCallback((): Promise<void> => {
     reportBoardLoad(trpcClient, 'default', 'refresh')
+    for (const hub of extraHubs) {
+      const resolved = fed?.resolve(hub.id)
+      if (resolved) reportBoardLoad(tasksClientOf(resolved.ws), 'extra', 'refresh')
+    }
     const targets: BoardRefreshTarget[] = [
       {
         label: fed?.hubs.find((hub) => hub.id === defaultHubId)?.label ?? 'Local',
@@ -763,20 +881,22 @@ export function useTasksData(): UseTasksDataReturn {
       const client = resolved ? tasksClientOf(resolved.ws) : null
       targets.push({
         label: hub.label,
-        requests: client
-          ? [
-              () =>
-                client.task.loadBoardData.query(CARD_BOARD_INPUT).then((data) => {
-                  extraBoardsRef.current.set(hub.id, decodeBoard(data) as BoardData)
-                  recomposeBoards()
-                }),
-              () =>
-                client.projectGroups.list.query().then((groups) => {
-                  extraGroupsRef.current.set(hub.id, groups as ProjectGroup[])
-                  recomposeGroups()
-                })
-            ]
-          : [() => Promise.reject(new Error('Hub unavailable'))]
+        requests:
+          client && resolved
+            ? [
+                () =>
+                  loadHubBoard(
+                    resolved.queryClient,
+                    trpc.task.loadBoardData.queryKey(CARD_BOARD_INPUT),
+                    () => fetchHubBoardData(client)
+                  ).then(() => recomposeBoards()),
+                () =>
+                  client.projectGroups.list.query().then((groups) => {
+                    extraGroupsRef.current.set(hub.id, groups as ProjectGroup[])
+                    recomposeGroups()
+                  })
+              ]
+            : [() => Promise.reject(new Error('Hub unavailable'))]
       })
     }
     return refresh(targets)
@@ -830,111 +950,127 @@ export function useTasksData(): UseTasksDataReturn {
   // Rows `updateTask` took from the server (a write's answer), and when: a patch whose
   // rows were read after that holds them as no pending edit (`patchMirrorTasks`).
   const serverRowsAtRef = useRef(new WeakMap<Task, number>())
-  const patchBoardFor = useStableCallback(async (taskIds: string[]): Promise<void> => {
-    const boardFilter = trpc.task.loadBoardData.queryFilter()
-    const boardKey = trpc.task.loadBoardData.queryKey(CARD_BOARD_INPUT)
-    const before = queryClient.getQueryData<BoardData>(boardKey)
-    const reload = (why: string): Promise<void> => {
-      reportBoardLoad(trpcClient, 'default', `patch-fallback:${why}`)
-      return queryClient.invalidateQueries(boardFilter)
-    }
-    const refreshTabs = (after: readonly Task[]): Promise<void> =>
-      refreshTaskScopedQueries(queryClient, [
-        ...taskIds,
-        ...parentIdsOf(taskIds, before?.tasks, after)
-      ])
-    if (!before || taskIds.length > MAX_PATCH_ROWS || queryClient.isFetching(boardFilter) > 0) {
-      const why = !before
-        ? 'no-board'
-        : taskIds.length > MAX_PATCH_ROWS
-          ? 'too-many-rows'
-          : 'fetching'
-      await Promise.all([reload(why), refreshTabs([])])
-      return
-    }
-    const startedAt = Date.now()
-    const rows = await trpcClient.task.loadBoardRows
-      .query({ ids: taskIds, ...CARD_ROWS_INPUT })
-      .catch(() => null)
-    if (!rows) {
-      await Promise.all([reload('rows-failed'), refreshTabs([])])
-      return
-    }
-    const state = queryClient.getQueryState(boardKey)
-    const fetchedSince = !state || state.dataUpdatedAt > startedAt
-    if (!fetchedSince && queryClient.isFetching(boardFilter) === 0) {
-      const current = queryClient.getQueryData<BoardData>(boardKey)
-      // A board without archived tasks patches a now-archived row out; the row is held
-      // outside it (`ArchivedRows`) for the tab or view that shows it. Any change to
-      // what is held rebuilds the task list from board + held rows.
-      const excluded = !!current?.archivedExcluded
-      const heldChanged =
-        excluded && archivedRows.current.stash(defaultHubId, taskIds, rows as unknown as BoardRows)
-      const boardRows = excluded
-        ? liveRowsOf(rows as unknown as BoardRows)
-        : (rows as unknown as BoardRows)
-      const next = current ? patchBoardRows(current, taskIds, boardRows) : null
-      if (current && next && heldChanged) {
-        queryClient.setQueryData<BoardData>(boardKey, next)
-        patchedBoardRef.current = queryClient.getQueryData<BoardData>(boardKey) ?? next
-        recomposeBoards()
-      } else if (current && next) {
-        queryClient.setQueryData<BoardData>(boardKey, next)
-        // What the cache STORED, not `next`: structural sharing keeps the previous
-        // board's unchanged parts, so the stored object is a different one. Marking
-        // `next` let the seeding effect take its own patch for a foreign board and
-        // rebuild the mirror from it — a new object for every task, re-rendering
-        // every open tab and board card on each row patch.
-        patchedBoardRef.current = queryClient.getQueryData<BoardData>(boardKey) ?? next
-        const settled = (row: Task): boolean => {
-          const at = serverRowsAtRef.current.get(row)
-          return at !== undefined && at <= startedAt
-        }
-        setTasks((prev) => patchMirrorTasks(prev, taskIds, current, next, settled))
-        setTaskTags((prev) => patchMirrorTaskTags(prev, taskIds, current, next))
-        setBlockedTaskIds((prev) => patchMirrorBlocked(prev, taskIds, current, next))
-      } else {
-        void reload('unplaceable')
+  const patchBoardFor = useStableCallback(
+    async (taskIds: string[], given?: { rows: BoardRows; startedAt: number }): Promise<boolean> => {
+      const boardFilter = trpc.task.loadBoardData.queryFilter()
+      const boardKey = trpc.task.loadBoardData.queryKey(CARD_BOARD_INPUT)
+      const before = queryClient.getQueryData<BoardData>(boardKey)
+      const reload = (why: string): Promise<void> => {
+        reportBoardLoad(trpcClient, 'default', `patch-fallback:${why}`)
+        return queryClient.invalidateQueries(boardFilter)
       }
+      const refreshTabs = (after: readonly Task[]): Promise<void> =>
+        refreshTaskScopedQueries(queryClient, [
+          ...taskIds,
+          ...parentIdsOf(taskIds, before?.tasks, after)
+        ])
+      // A delta's rows come along (the hub capped them); an event's are read here.
+      const tooMany = !given && taskIds.length > MAX_PATCH_ROWS
+      if (!before || tooMany || queryClient.isFetching(boardFilter) > 0) {
+        const why = !before ? 'no-board' : tooMany ? 'too-many-rows' : 'fetching'
+        await Promise.all([reload(why), refreshTabs([])])
+        return false
+      }
+      const startedAt = given?.startedAt ?? Date.now()
+      const rows = given
+        ? given.rows
+        : await trpcClient.task.loadBoardRows
+            .query({ ids: taskIds, ...CARD_ROWS_INPUT })
+            .catch(() => null)
+      if (!rows) {
+        await Promise.all([reload('rows-failed'), refreshTabs([])])
+        return false
+      }
+      const state = queryClient.getQueryState(boardKey)
+      const fetchedSince = !state || state.dataUpdatedAt > startedAt
+      // A whole board landed (or is landing) meanwhile: as new as this patch, which is
+      // dropped; that board brings its own revision.
+      let placed = false
+      if (!fetchedSince && queryClient.isFetching(boardFilter) === 0) {
+        const current = queryClient.getQueryData<BoardData>(boardKey)
+        // A board without archived tasks patches a now-archived row out; the row is held
+        // outside it (`ArchivedRows`) for the tab or view that shows it. Any change to
+        // what is held rebuilds the task list from board + held rows.
+        const excluded = !!current?.archivedExcluded
+        const heldChanged =
+          excluded &&
+          archivedRows.current.stash(defaultHubId, taskIds, rows as unknown as BoardRows)
+        const boardRows = excluded
+          ? liveRowsOf(rows as unknown as BoardRows)
+          : (rows as unknown as BoardRows)
+        const next = current ? patchBoardRows(current, taskIds, boardRows) : null
+        if (current && next && heldChanged) {
+          queryClient.setQueryData<BoardData>(boardKey, next)
+          patchedBoardRef.current = queryClient.getQueryData<BoardData>(boardKey) ?? next
+          recomposeBoards()
+        } else if (current && next) {
+          queryClient.setQueryData<BoardData>(boardKey, next)
+          // What the cache STORED, not `next`: structural sharing keeps the previous
+          // board's unchanged parts, so the stored object is a different one. Marking
+          // `next` let the seeding effect take its own patch for a foreign board and
+          // rebuild the mirror from it — a new object for every task, re-rendering
+          // every open tab and board card on each row patch.
+          patchedBoardRef.current = queryClient.getQueryData<BoardData>(boardKey) ?? next
+          const settled = (row: Task): boolean => {
+            const at = serverRowsAtRef.current.get(row)
+            return at !== undefined && at <= startedAt
+          }
+          setTasks((prev) => patchMirrorTasks(prev, taskIds, current, next, settled))
+          setTaskTags((prev) => patchMirrorTaskTags(prev, taskIds, current, next))
+          setBlockedTaskIds((prev) => patchMirrorBlocked(prev, taskIds, current, next))
+        } else {
+          void reload('unplaceable')
+        }
+        placed = !!(current && next)
+      }
+      await refreshTabs((rows as unknown as BoardRows).tasks)
+      return placed
     }
-    await refreshTabs((rows as unknown as BoardRows).tasks)
-  })
+  )
   // An event naming board lists (`parts`: tag definitions, projects, groups) reloads
   // those lists alone and swaps them into the board; the task rows stay as they are.
   // Same race rule as a row patch: a full board fetch overlapping it wins.
-  const patchBoardPartsFor = useStableCallback(async (parts: BoardPart[]): Promise<void> => {
-    const boardFilter = trpc.task.loadBoardData.queryFilter()
-    const boardKey = trpc.task.loadBoardData.queryKey(CARD_BOARD_INPUT)
-    const reload = (why: string): Promise<void> => {
-      reportBoardLoad(trpcClient, 'default', `parts-fallback:${why}`)
-      return queryClient.invalidateQueries(boardFilter)
-    }
-    const groups = parts.includes('projectGroups') ? loadGroups() : Promise.resolve()
-    // A changed tag or project can show in any open tab (its tags, its folder).
-    const tabs = refreshTaskScopedQueries(queryClient, null)
-    if (!parts.some((part) => part !== 'projectGroups')) {
+  const patchBoardPartsFor = useStableCallback(
+    async (
+      parts: BoardPart[],
+      given?: { lists: BoardParts; startedAt: number }
+    ): Promise<boolean> => {
+      const boardFilter = trpc.task.loadBoardData.queryFilter()
+      const boardKey = trpc.task.loadBoardData.queryKey(CARD_BOARD_INPUT)
+      const reload = (why: string): Promise<void> => {
+        reportBoardLoad(trpcClient, 'default', `parts-fallback:${why}`)
+        return queryClient.invalidateQueries(boardFilter)
+      }
+      const groups = parts.includes('projectGroups') ? loadGroups() : Promise.resolve()
+      // A changed tag or project can show in any open tab (its tags, its folder).
+      const tabs = refreshTaskScopedQueries(queryClient, null)
+      if (!parts.some((part) => part !== 'projectGroups')) {
+        await Promise.all([groups, tabs])
+        return true
+      }
+      if (!queryClient.getQueryData(boardKey) || queryClient.isFetching(boardFilter) > 0) {
+        await Promise.all([
+          reload(queryClient.getQueryData(boardKey) ? 'fetching' : 'no-board'),
+          groups,
+          tabs
+        ])
+        return false
+      }
+      const startedAt = given?.startedAt ?? Date.now()
+      const lists = given ? given.lists : await loadBoardParts(trpcClient, parts).catch(() => null)
+      const state = queryClient.getQueryState(boardKey)
+      const fetchedSince = !state || state.dataUpdatedAt > startedAt
+      const current = queryClient.getQueryData<BoardData>(boardKey)
+      let placed = false
+      if (!lists) await reload('lists-failed')
+      else if (current && !fetchedSince && queryClient.isFetching(boardFilter) === 0) {
+        queryClient.setQueryData<BoardData>(boardKey, withBoardParts(current, lists))
+        placed = true
+      }
       await Promise.all([groups, tabs])
-      return
+      return placed
     }
-    if (!queryClient.getQueryData(boardKey) || queryClient.isFetching(boardFilter) > 0) {
-      await Promise.all([
-        reload(queryClient.getQueryData(boardKey) ? 'fetching' : 'no-board'),
-        groups,
-        tabs
-      ])
-      return
-    }
-    const startedAt = Date.now()
-    const lists = await loadBoardParts(trpcClient, parts).catch(() => null)
-    const state = queryClient.getQueryState(boardKey)
-    const fetchedSince = !state || state.dataUpdatedAt > startedAt
-    const current = queryClient.getQueryData<BoardData>(boardKey)
-    if (!lists) await reload('lists-failed')
-    else if (current && !fetchedSince && queryClient.isFetching(boardFilter) === 0) {
-      queryClient.setQueryData<BoardData>(boardKey, withBoardParts(current, lists))
-    }
-    await Promise.all([groups, tabs])
-  })
+  )
   const reloadEverything = useStableCallback((reason: BoardLoadReason) => {
     reportBoardLoad(trpcClient, 'default', reason)
     void queryClient
@@ -953,16 +1089,40 @@ export function useTasksData(): UseTasksDataReturn {
       return
     }
     const parts = event?.parts ?? []
-    if (parts.length > 0) {
-      boardPatchChainRef.current = boardPatchChainRef.current
-        .then(() => patchBoardPartsFor(parts))
-        .catch(() => undefined)
+    const revision = event?.revision
+    // The board holds what the event named only once every step placed it; then (and
+    // only then) it is up to the event's revision.
+    boardPatchChainRef.current = boardPatchChainRef.current
+      .then(async () => {
+        const listsOk = parts.length > 0 ? await patchBoardPartsFor(parts) : true
+        const rowsOk = taskIds.length > 0 ? await patchBoardFor(taskIds) : true
+        if (listsOk && rowsOk) boardRevisions.current.advance(defaultHubId, revision)
+      })
+      .catch(() => undefined)
+  })
+  /** After a dropped socket: patch in what the board missed meanwhile (a delta), or
+   *  reload it whole (an older hub, no board yet, or the hub cannot say). */
+  const catchUpBoard = useStableCallback(async (): Promise<void> => {
+    const board = queryClient.getQueryData(trpc.task.loadBoardData.queryKey(CARD_BOARD_INPUT))
+    const held = board ? boardRevisions.current.held(defaultHubId) : null
+    const startedAt = Date.now()
+    const out = await readBoardCatchUp(trpcClient, held)
+    if ('full' in out) {
+      reloadEverything(out.full)
+      return
     }
-    if (taskIds.length > 0) {
-      boardPatchChainRef.current = boardPatchChainRef.current
-        .then(() => patchBoardFor(taskIds))
-        .catch(() => undefined)
-    }
+    const delta = out.delta
+    const listsOk =
+      delta.parts.length > 0
+        ? await patchBoardPartsFor(delta.parts, { lists: deltaPartsOf(delta), startedAt })
+        : true
+    const rowsOk =
+      delta.taskIds.length > 0
+        ? await patchBoardFor(delta.taskIds, { rows: deltaRowsOf(delta), startedAt })
+        : true
+    if (listsOk && rowsOk) boardRevisions.current.landed(defaultHubId, delta)
+    reportBoardDelta(trpcClient, 'default', delta)
+    if (delta.taskIds.length > 0 || delta.parts.length > 0) acrossHubsTasksChanged()
   })
   useSubscription(
     trpc.notify.onTasksChanged.subscriptionOptions(boardPartsInput, {
@@ -970,14 +1130,17 @@ export function useTasksData(): UseTasksDataReturn {
     })
   )
   // A dropped socket missed every push sent while it was down: when it reopens the
-  // board reloads (the board has no focus refetch to catch up on).
+  // board catches up (it has no focus refetch to do so), after any patch under way.
   useEffect(() => {
     const ws = fed?.resolve(defaultHubId)?.ws
     if (!ws) return
     return watchReopen(ws.wsClient.connectionState, (dropped) => {
-      if (dropped) reloadEverything('reconnect')
+      if (!dropped) return
+      boardPatchChainRef.current = boardPatchChainRef.current
+        .then(catchUpBoard)
+        .catch(() => reloadEverything('reconnect:delta-failed'))
     })
-  }, [fed, defaultHubId, reloadEverything])
+  }, [fed, defaultHubId, catchUpBoard, reloadEverything])
   // Sharing (T-100): gaining or losing a project or task changes which projects and
   // tasks exist for this user at all, so the whole board reloads.
   const reloadForSharing = useStableCallback(() => reloadEverything('sharing'))
@@ -1029,7 +1192,7 @@ export function useTasksData(): UseTasksDataReturn {
     hubId === defaultHubId
       ? (queryClient.getQueryData<BoardData>(trpc.task.loadBoardData.queryKey(CARD_BOARD_INPUT)) ??
         null)
-      : (extraBoardsRef.current.get(hubId) ?? null)
+      : extraBoardOf(hubId)
   )
 
   /**
