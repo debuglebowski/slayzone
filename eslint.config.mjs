@@ -106,6 +106,7 @@ export default defineConfig(
       'packages/domains/task-artifacts/src/client/**/*.{ts,tsx}',
       'packages/domains/task-terminals/src/client/**/*.{ts,tsx}',
       'packages/domains/task-browser/src/client/**/*.{ts,tsx}',
+      'packages/domains/terminal/src/client/**/*.{ts,tsx}',
       'packages/domains/worktrees/src/client/**/*.{ts,tsx}'
     ],
     ignores: ['**/*.test.ts', '**/*.test.tsx'],

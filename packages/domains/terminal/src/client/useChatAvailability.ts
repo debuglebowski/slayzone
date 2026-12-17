@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery } from '@slayzone/transport/client/pane-queries'
 import { primedQuery, useStableCallback, useSubscription } from '@slayzone/transport/client'
 import type { ChatAvailability } from '@slayzone/terminal-contracts'
 import { useTRPC, useTRPCClient } from './trpc'
