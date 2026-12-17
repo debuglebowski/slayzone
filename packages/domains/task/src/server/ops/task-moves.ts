@@ -1,5 +1,6 @@
 import { assertPathSafeId } from '@slayzone/platform/safe-path'
 import { emitTaskMovesChanged } from '../task-moves-events.js'
+import { emitTaskAccessChanged } from '../events.js'
 import {
   snapshotCopyFiles,
   copySnapshotRoot,
@@ -552,6 +553,8 @@ export async function releaseTaskMove(
       })
   const placements = await projectPlacementsOf(db, move)
   await db.namedTxn('task:release-move', { id, now: Date.now() })
+  // They left: a subtask left behind hangs under none of them any more.
+  emitTaskAccessChanged(move.taskIds)
   emitTaskMovesChanged()
   const runtime = getRuntimeAdapters()
   if (move.scope === 'project' && move.projectId)

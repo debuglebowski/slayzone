@@ -216,6 +216,7 @@ import {
   startMainAgent,
   restoreRunningChatAgents,
   agentRestoreProgress,
+  emitTaskAccessChanged,
   type TaskRuntimeAdapters
 } from '@slayzone/task/server'
 import { PR_MERGE_MARKS_DONE_SETTING, type TasksChange } from '@slayzone/task-contracts'
@@ -439,7 +440,11 @@ import { resolveAllowedWebOrigins } from './ws-origin.js'
 
 import { createHubUsersCapability, createJoinTokenAccountLookup } from './hub-users.js'
 import { createAdminContentErasure } from '@slayzone/content-erasure/admin'
-import { configureContentErasure, startErasureRetries } from '@slayzone/content-erasure/server'
+import {
+  configureContentErasure,
+  onTaskErased,
+  startErasureRetries
+} from '@slayzone/content-erasure/server'
 import {
   compactDiagnosticContent,
   eraseDiagnosticContent,
@@ -2352,6 +2357,8 @@ export function composeServer(opts: {
     }
   })
   setHubAdminDeps({ dataRoot, users: hubUsers, erasure: adminErasure })
+  // An erased task's surviving subtasks hang under another parent now (access.ts).
+  onTaskErased(db, (taskId) => emitTaskAccessChanged([taskId]))
   configureContentErasure(db, {
     cleanupAdditionalStores: async (target) => {
       if (!opts.diagnostics) return

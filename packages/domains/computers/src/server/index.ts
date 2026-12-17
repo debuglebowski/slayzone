@@ -1,5 +1,6 @@
 export {
   createHeartbeatPersister,
+  flushComputerHeartbeats,
   setComputerHeartbeats,
   withLatestHeartbeat,
   DEFAULT_PERSIST_EVERY_MS,

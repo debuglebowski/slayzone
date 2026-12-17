@@ -126,6 +126,16 @@ export function setComputerHeartbeats(persister: HeartbeatPersister | null): voi
 }
 
 /**
+ * The hub is stopping: every computer's latest beat into its row, and every write
+ * already started finished — before the database closes (server.ts `stop`).
+ */
+export async function flushComputerHeartbeats(): Promise<void> {
+  if (!current) return
+  await current.flushAll()
+  await current.idle()
+}
+
+/**
  * `row` with the newer of its stored heartbeat and the one in memory. A revoked
  * computer keeps its stored one: its beats are never saved either.
  */

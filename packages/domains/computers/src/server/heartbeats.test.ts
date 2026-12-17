@@ -5,7 +5,12 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { SlayzoneDb } from '@slayzone/platform'
-import { createHeartbeatPersister, setComputerHeartbeats, withLatestHeartbeat } from './heartbeats'
+import {
+  createHeartbeatPersister,
+  flushComputerHeartbeats,
+  setComputerHeartbeats,
+  withLatestHeartbeat
+} from './heartbeats'
 import { getComputer, listComputers, registerComputer, revokeComputer } from './store'
 import { createMigratedDb, type TestDb } from './test-db'
 
@@ -132,5 +137,20 @@ describe('readers through the store see the latest beat', () => {
       last_seen_at: 5_000,
       health_json: 'x'
     })
+  })
+})
+
+describe('flushComputerHeartbeats (the hub stopping)', () => {
+  it('settles once every latest beat is in the row, writes in flight included', async () => {
+    const beats = createHeartbeatPersister({ db, persistEveryMs: EVERY })
+    setComputerHeartbeats(beats)
+    beats.record('c1', health(1), 1_000) // its write is in flight
+    beats.record('c1', health(2), 2_000) // memory only
+    await flushComputerHeartbeats()
+    expect(stored()).toEqual({ last_seen_at: 2_000, health_json: JSON.stringify(health(2)) })
+  })
+  it('without a persister: nothing to wait for', async () => {
+    setComputerHeartbeats(null)
+    await expect(flushComputerHeartbeats()).resolves.toBeUndefined()
   })
 })

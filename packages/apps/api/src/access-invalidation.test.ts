@@ -8,7 +8,7 @@
  *   packages/apps/api/src/access-invalidation.test.ts
  */
 import { describe, expect, test } from 'vitest'
-import { agentSessionsEvents } from '@slayzone/task/server'
+import { agentSessionsEvents, taskEvents } from '@slayzone/task/server'
 import { tabsEvents } from '@slayzone/task-terminals/server'
 import { createTestHarness } from '../../../shared/test-utils/ipc-harness.js'
 import { createAccessScope, invalidateAccessCache, resource, type AccessRequest } from './access'
@@ -27,6 +27,10 @@ sql(
   A
 )
 sql(
+  `INSERT INTO tasks (id, project_id, parent_id, title, created_by_user_id) VALUES ('it1c', 'ip', 'it1', 'c', ?)`,
+  A
+)
+sql(
   `INSERT INTO terminal_tabs (id, task_id, mode, is_main, owner_user_id) VALUES
    ('itab1', 'it1', 'terminal', 0, ?), ('itab2', 'it2', 'terminal', 0, ?)`,
   A,
@@ -40,6 +44,8 @@ const cached = (v: unknown): boolean => typeof v === 'boolean'
 
 const task1 = resource('task', 'it1')
 const task2 = resource('task', 'it2')
+const child1 = resource('task', 'it1c')
+const project = resource('project', 'ip')
 const tab1 = resource('tab', 'itab1')
 const session1 = resource('session', 'it1:itab1')
 const session2 = resource('session', 'it2:itab2')
@@ -83,6 +89,47 @@ describe('agent-sessions:changed', () => {
     expect(cached(scope.allows(tab1))).toBe(true)
     expect(cached(scope.allows(session1))).toBe(true)
     expect(cached(scope.allows(session2))).toBe(false)
+  })
+})
+
+describe('task:access-changed (visibility, parent, project of a task)', () => {
+  // Tabs and sessions are decided through their task without recording which one, so
+  // they are all re-decided (these writes are rare); tasks and projects keep theirs.
+  test('re-decides that task, its descendants, tabs and sessions; keeps other tasks', async () => {
+    const scope = stream(A)
+    await decideAll(scope)
+    await scope.allows(child1)
+    await scope.allows(project)
+    taskEvents.emit('task:access-changed', { taskIds: ['it1'] })
+    expect(cached(scope.allows(task1))).toBe(false)
+    expect(cached(scope.allows(child1))).toBe(false)
+    expect(cached(scope.allows(tab1))).toBe(false)
+    expect(cached(scope.allows(session1))).toBe(false)
+    expect(cached(scope.allows(task2))).toBe(true)
+    expect(cached(scope.allows(project))).toBe(true)
+  })
+
+  test('a private flip takes effect on the next decision, descendants included', async () => {
+    const scope = stream(B)
+    expect(await scope.allows(task1)).toBe(true)
+    expect(await scope.allows(child1)).toBe(true)
+    sql(`UPDATE tasks SET visibility = 'private' WHERE id = 'it1'`)
+    taskEvents.emit('task:access-changed', { taskIds: ['it1'] })
+    expect(await scope.allows(task1)).toBe(false)
+    expect(await scope.allows(child1)).toBe(false)
+    expect(await scope.allows(task2)).toBe(true)
+    sql(`UPDATE tasks SET visibility = 'project' WHERE id = 'it1'`)
+    taskEvents.emit('task:access-changed', { taskIds: ['it1'] })
+    expect(await scope.allows(child1)).toBe(true)
+  })
+
+  test('a decision in flight while the task changes is not remembered', async () => {
+    const scope = stream(B)
+    const pending = scope.allows(task2)
+    expect(cached(pending)).toBe(false)
+    taskEvents.emit('task:access-changed', { taskIds: ['it2'] })
+    await pending
+    expect(cached(scope.allows(task2))).toBe(false)
   })
 })
 
