@@ -111,7 +111,7 @@ test.describe('Slay Mode message window', () => {
     await mainWindow.keyboard.press('Escape')
     await expect(win(mainWindow)).toBeHidden()
     await expect(slayMode(mainWindow)).toBeVisible()
-    await mainWindow.keyboard.press('ControlOrMeta+Shift+O')
+    await mainWindow.keyboard.press('ControlOrMeta+O')
     await expect(win(mainWindow)).toBeVisible()
     await expect(row).toHaveCount(1)
 
