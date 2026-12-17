@@ -227,6 +227,11 @@
     "slack.clearTokens added": "Gated: Settings › Hub › Slack reads or calls slack.* only when the hub has 'slack-app' (`useHubHasFeature`); an older hub has no Slack app, and the tab says to update it.",
     "slack.setMainProject added": "Gated: Settings › Hub › Slack reads or calls slack.* only when the hub has 'slack-app' (`useHubHasFeature`); an older hub has no Slack app, and the tab says to update it.",
     "slack.channelLinks added": "Gated: Settings › Hub › Slack reads or calls slack.* only when the hub has 'slack-app' (`useHubHasFeature`); an older hub has no Slack app, and the tab says to update it.",
-    "slack.unlinkChannel added": "Gated: Settings › Hub › Slack reads or calls slack.* only when the hub has 'slack-app' (`useHubHasFeature`); an older hub has no Slack app, and the tab says to update it."
+    "slack.unlinkChannel added": "Gated: Settings › Hub › Slack reads or calls slack.* only when the hub has 'slack-app' (`useHubHasFeature`); an older hub has no Slack app, and the tab says to update it.",
+    "computers.extendDirectLinks added": "Gated: the direct-link manager extends only when the hub has 'direct-link-extend' (`hubHasFeature`); an older hub gets a new grant per lease (`issueDirectLink`), as before.",
+    "task.loadBoardChanges added": "Gated: the board asks for a delta only while it holds a revision, which only a hub with 'board-revisions' answers in `task.loadBoardData`; an older hub never gives one, so the board reloads in full, as before.",
+    "notify.onTasksChanged input.revisions dropped": "Harmless: an older hub strips the unknown input and its events carry no revision; the board then holds none and reloads in full on reconnect, as before.",
+    "pty.onData input.gapFill dropped": "Harmless: `gapFill` only lets a newer hub hold output the client reads back; an older hub strips it and sends every chunk, as before.",
+    "pty.write input.order dropped": "Gated: writes are numbered only when the hub has 'pty-write-order' (`knownToHaveFeature`); an older hub gets one unnumbered write at a time, as before."
   }
 }
