@@ -507,6 +507,7 @@ export const TRPC_ADMIN_POLICY: Record<string, AccessClass> = {
   'reports.add': 'user',
   'reports.asks': 'user',
   'reports.recent': 'user',
+  'reports.recentSince': 'user',
   'reports.digest': 'user',
   'reports.handoff': 'user',
   'findings.listForTask': 'user',

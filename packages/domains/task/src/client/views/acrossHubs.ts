@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import {
+  hashKey,
   keepPreviousData,
   useQueries,
   useQueryClient,
@@ -85,6 +86,36 @@ interface HubAnswer<T> {
   tooOld: boolean
   /** The hub names change kinds (`task-change-kinds`): its events keep this read fresh. */
   changeKinds?: boolean
+  /** A delta read's (`DeltaRead`): where the next starts, and when it was last read whole. */
+  cursor?: number
+  fullAt?: number
+}
+
+/**
+ * What changed on a hub since a delta read: `news` = something it shows may have been
+ * added (its kinds, or unknown), `touched` = tasks whose row or controller changed (what
+ * it shows of them may have).
+ */
+export interface DeltaChange {
+  news: boolean
+  touched: readonly string[]
+}
+
+/**
+ * A read across hubs kept fresh by deltas: read whole once, then on each task change
+ * the hub names only what changed since (`held.cursor`). Read whole again on a change
+ * of unknown kinds, at each poll (at most every {@link BACKSTOP_MS}) and on any other
+ * refetch (mount, reconnect) — a missed or misapplied delta heals there.
+ */
+export interface DeltaRead<T> {
+  /** The hub feature the delta procedure needs; without it `read` is used, as before. */
+  feature: HubFeature
+  /** `held` null: read whole. Else what is held, and what changed since. */
+  read: (
+    client: TaskTrpcClient,
+    held: { rows: readonly T[]; cursor: number } | null,
+    change: DeltaChange
+  ) => Promise<{ rows: readonly T[]; cursor: number }>
 }
 
 export function useAcrossHubs<T>(spec: {
@@ -101,6 +132,8 @@ export function useAcrossHubs<T>(spec: {
    * never refreshed by task changes (only by its poll and `invalidateAcrossHubs`).
    */
   refreshOn?: readonly TaskChangeKind[]
+  /** On a hub with its feature, a task change reads only what changed (`DeltaRead`). */
+  delta?: DeltaRead<T>
   enabled?: boolean
   refetchInterval?: number
   /** Read again when the window gets focus. Default off. */
@@ -121,9 +154,14 @@ export function useAcrossHubs<T>(spec: {
   const results = useQueries({
     queries: hubs.map(({ hubId, client }) => ({
       queryKey: keyOf(hubId),
-      queryFn: () => answerOf(client, spec.feature, spec.read),
-      // What `acrossHubsTasksChanged` matches an event's kinds against.
-      meta: { [REFRESH_ON]: spec.refreshOn ?? null },
+      queryFn: () => {
+        const key = keyOf(hubId)
+        const held = queryClient.getQueryData<HubAnswer<T>>(key)
+        return answerOf(client, spec, held, takeDeltaChange(hashKey(key)))
+      },
+      // What `acrossHubsTasksChanged` matches an event's kinds against, and whether it
+      // notes the changes for a delta read.
+      meta: { [REFRESH_ON]: spec.refreshOn ?? null, [DELTA]: !!spec.delta },
       enabled: spec.enabled ?? true,
       refetchInterval: (query: { state: { data?: unknown } }) =>
         pollIntervalOf(query.state.data as HubAnswer<T> | undefined, spec.refetchInterval),
@@ -148,13 +186,11 @@ export function useAcrossHubs<T>(spec: {
   const tooOld = hubs.flatMap(({ hubId }, i) =>
     (results[i]?.data as HubAnswer<T> | undefined)?.tooOld ? [hubId] : []
   )
-  const specRead = spec.read
-  const feature = spec.feature
   const refresh = (read?: (client: TaskTrpcClient) => Promise<readonly T[]>): Promise<void> => {
-    const reader = read ?? specRead
+    const asked = read ? { feature: spec.feature, read } : spec
     return Promise.allSettled(
       hubs.map(({ hubId, client }) =>
-        answerOf(client, feature, reader).then((answer) => {
+        answerOf(client, asked, undefined, undefined).then((answer) => {
           queryClient.setQueryData(keyOf(hubId), answer)
         })
       )
@@ -168,23 +204,82 @@ export function useAcrossHubs<T>(spec: {
   }
 }
 
-/** One hub's answer: its rows, or none when it is older than `feature`. */
+/**
+ * One hub's answer: its rows, or none when it is older than `feature`. A delta read
+ * (`spec.delta`, on a hub with its feature) asks only what changed when a task change
+ * was noted for it (`change`) and what it holds was read whole within the backstop.
+ */
 async function answerOf<T>(
   client: TaskTrpcClient,
-  feature: HubFeature,
-  read: (client: TaskTrpcClient) => Promise<readonly T[]>
+  spec: {
+    feature: HubFeature
+    read: (client: TaskTrpcClient) => Promise<readonly T[]>
+    delta?: DeltaRead<T>
+  },
+  held: HubAnswer<T> | undefined,
+  change: DeltaChange | 'full' | undefined
 ): Promise<HubAnswer<T>> {
   // A hub that cannot be asked right now fails the read (it is retried), never counts
   // as too old: that answer would stick until the next poll.
   const asked = client as unknown as Parameters<typeof hubFeatureOrThrow>[0]
-  const supported = await hubFeatureOrThrow(asked, feature)
+  const supported = await hubFeatureOrThrow(asked, spec.feature)
   if (!supported) return NO_ROWS
-  const [rows, changeKinds] = await Promise.all([
-    read(client),
-    // Cached per client (`hub.describe` once): never a second request per read.
-    hubFeatureOrThrow(asked, 'task-change-kinds').catch(() => false)
-  ])
-  return { rows, tooOld: false, changeKinds }
+  // Cached per client (`hub.describe` once): never a second request per read.
+  const changeKinds = await hubFeatureOrThrow(asked, 'task-change-kinds').catch(() => false)
+  const delta = spec.delta
+  if (delta && (await hubFeatureOrThrow(asked, delta.feature).catch(() => false))) {
+    const now = Date.now()
+    if (
+      !held ||
+      held.cursor === undefined ||
+      change === undefined ||
+      change === 'full' ||
+      now - (held.fullAt ?? 0) >= BACKSTOP_MS
+    ) {
+      const out = await delta.read(client, null, { news: true, touched: [] })
+      return { rows: out.rows, cursor: out.cursor, fullAt: now, tooOld: false, changeKinds }
+    }
+    const out = await delta.read(client, { rows: held.rows, cursor: held.cursor }, change)
+    return { ...held, rows: out.rows, cursor: out.cursor, changeKinds }
+  }
+  return { rows: await spec.read(client), tooOld: false, changeKinds }
+}
+
+/** Task changes noted for delta reads (by query hash), taken by their next read. */
+const deltaChanges = new Map<string, { news: boolean; touched: Set<string> } | 'full'>()
+
+function takeDeltaChange(hash: string): DeltaChange | 'full' | undefined {
+  const noted = deltaChanges.get(hash)
+  deltaChanges.delete(hash)
+  if (noted === undefined || noted === 'full') return noted
+  return { news: noted.news, touched: [...noted.touched] }
+}
+
+/** Note a hub's task change for its delta reads (their next read asks only for it). */
+function noteDeltaChange(
+  hubId: string,
+  taskIds: readonly string[] | null,
+  kinds: ReadonlySet<TaskChangeKind> | null
+): void {
+  for (const c of clients.keys()) {
+    for (const q of c.getQueryCache().findAll({ queryKey: [ACROSS_HUBS_KEY] })) {
+      if (!q.meta?.[DELTA] || (hubId && q.queryKey[2] !== hubId)) continue
+      const noted = deltaChanges.get(q.queryHash)
+      if (noted === 'full') continue
+      if (taskIds === null || kinds === null) {
+        deltaChanges.set(q.queryHash, 'full')
+        continue
+      }
+      const next = noted ?? { news: false, touched: new Set<string>() }
+      const shows = q.meta?.[REFRESH_ON] as readonly TaskChangeKind[] | null | undefined
+      // Something it shows may have been added: a kind it refreshes on besides the
+      // row and controller (which change what it shows of held tasks).
+      if (!shows || shows.some((k) => k !== 'row' && k !== 'controls' && kinds.has(k)))
+        next.news = true
+      if (kinds.has('row') || kinds.has('controls')) for (const id of taskIds) next.touched.add(id)
+      deltaChanges.set(q.queryHash, next)
+    }
+  }
 }
 
 /**
@@ -204,6 +299,8 @@ const POLL_MS = 15_000
 const BACKSTOP_MS = 2 * 60_000
 /** Query `meta` key: the spec's `refreshOn`. */
 const REFRESH_ON = 'acrossHubsRefreshOn'
+/** Query `meta` key: the read is a delta read (`spec.delta`). */
+const DELTA = 'acrossHubsDelta'
 const RETRIES = 3
 const RETRY_DELAY_MS = 1_000
 const NO_ROWS: HubAnswer<never> = { rows: [], tooOld: true }
@@ -279,6 +376,7 @@ export function acrossHubsTasksChanged(change?: AcrossHubsChange): void {
   if (clients.size === 0) return
   const hubId = change?.hubId ?? ''
   const kinds = change && change.taskIds !== null && change.kinds ? new Set(change.kinds) : null
+  noteDeltaChange(hubId, change ? change.taskIds : null, kinds)
   const open = pending.get(hubId)
   if (open) {
     if (kinds === null || open.kinds === null) open.kinds = null
@@ -306,4 +404,5 @@ export function acrossHubsTasksChanged(change?: AcrossHubsChange): void {
 export function __resetAcrossHubsForTest(): void {
   for (const p of pending.values()) clearTimeout(p.timer)
   pending.clear()
+  deltaChanges.clear()
 }

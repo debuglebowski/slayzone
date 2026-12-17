@@ -5,6 +5,7 @@ import { TRPCError } from '@trpc/server'
 import {
   addReport,
   listRecentReports,
+  listRecentReportsSince,
   listReportDigests,
   readTaskReports,
   ReportError
@@ -49,6 +50,21 @@ export const reportsRouter = router({
   recent: publicProcedure
     .input(z.object({ limit: z.number().int().optional(), before: z.string().optional() }))
     .query(({ ctx, input }) => listRecentReports(ctx.db, input)),
+
+  /**
+   * The newest reports across tasks as a delta (`reports-recent-delta`): without
+   * `after` the newest page; with it only the reports since, plus the current refs of
+   * `refsFor` (held reports whose task changed). See `listRecentReportsSince`.
+   */
+  recentSince: publicProcedure
+    .input(
+      z.object({
+        limit: z.number().int().optional(),
+        after: z.number().int().nonnegative().optional(),
+        refsFor: z.array(z.string()).max(500).optional()
+      })
+    )
+    .query(({ ctx, input }) => listRecentReportsSince(ctx.db, input)),
 
   /**
    * Each task's headline and todos done of total, for every task at once (the view's

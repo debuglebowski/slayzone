@@ -2223,6 +2223,7 @@ run_vitest_files "vitest (swept-in suites)" \
   packages/domains/task/src/client/TaskRefChip.test.ts \
   packages/domains/task/src/client/views/OrchestratorPanel.test.ts \
   packages/domains/task/src/client/views/hubReports.test.tsx \
+  packages/domains/task/src/client/views/hubReports.delta.test.tsx \
   packages/domains/task/src/client/views/useBoardReports.test.tsx \
   packages/domains/task/src/client/views/ViewNotifier.test.tsx \
   packages/domains/task/src/client/layout/layoutDnd.test.ts \

@@ -421,6 +421,15 @@ const filterFields =
 const board = filterFields(BOARD_FIELDS)
 const boardChanges = filterFields(BOARD_CHANGES_FIELDS)
 
+/** `reports.recentSince`: the rows and refs of tasks the caller may see (an asked task
+ *  it may not see answers no ref: the client drops its rows, as for a deleted one). */
+const recentReportsPage = filterFields({
+  reports: rows('taskId', 'task'),
+  refs: keyed('task'),
+  full: async (d) => d,
+  cursor: async (d) => d
+})
+
 const visibleRow =
   (kind: ResourceKind): OutputFilter =>
   async (data, scope) => {
@@ -1317,6 +1326,7 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
   // Across tasks: only the rows of tasks the caller may see.
   'reports.asks': listed(rows('taskId', 'task')),
   'reports.recent': listed(rows('taskId', 'task')),
+  'reports.recentSince': listed(recentReportsPage),
   'reports.digest': listed(rows('taskId', 'task')),
   'reports.handoff': checked(task('taskId'), task('toTaskId')),
   'findings.listForTask': checked(task('taskId')),

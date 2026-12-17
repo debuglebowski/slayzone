@@ -196,7 +196,11 @@ export const HUB_FEATURES = [
    *  controls), and every report and control write names its task — a client refetches
    *  only what changed and needs no poll for reports. An older hub sends no kinds:
    *  everything of the named tasks is refetched, and reports are polled, as before. */
-  'task-change-kinds'
+  'task-change-kinds',
+  /** `reports.recentSince`: the newest reports across tasks as a delta (a cursor, the
+   *  reports since it, and the current refs of asked tasks). An older hub has only
+   *  `reports.recent`: the app re-reads the whole page, as before. */
+  'reports-recent-delta'
 ] as const
 export type HubFeature = (typeof HUB_FEATURES)[number]
 

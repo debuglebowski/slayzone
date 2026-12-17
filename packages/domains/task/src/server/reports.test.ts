@@ -8,6 +8,7 @@ import { createTestHarness } from '../../../../shared/test-utils/ipc-harness.js'
 import {
   addReport,
   listRecentReports,
+  listRecentReportsSince,
   listReportDigests,
   readTaskReports,
   ReportError
@@ -105,6 +106,52 @@ describe('reading', () => {
     expect(recent.map((r) => r.text)).toEqual(['two', 'one'])
     const older = await listRecentReports(h.slayDb, { before: recent[1].createdAt })
     expect(older.every((r) => r.createdAt < recent[1].createdAt)).toBe(true)
+  })
+
+  it('recentSince: the newest page and a cursor, then only what came after it', async () => {
+    const d = task('D')
+    await tick()
+    await addReport(h.slayDb, d, { type: 'note', text: 'first' }, agent)
+    const page = await listRecentReportsSince(h.slayDb, { limit: 3 })
+    expect(page.full).toBe(true)
+    expect(page.reports[0]?.text).toBe('first')
+    expect(page.reports.length).toBeLessThanOrEqual(3)
+    // Nothing new: an empty delta at the same cursor.
+    const none = await listRecentReportsSince(h.slayDb, { limit: 3, after: page.cursor })
+    expect(none).toMatchObject({ full: false, reports: [], cursor: page.cursor })
+    await addReport(h.slayDb, d, { type: 'note', text: 'second' }, agent)
+    await addReport(h.slayDb, d, { type: 'note', text: 'third' }, agent)
+    const delta = await listRecentReportsSince(h.slayDb, { limit: 3, after: page.cursor })
+    expect(delta.full).toBe(false)
+    expect(delta.reports.map((r) => r.text)).toEqual(['third', 'second'])
+    expect(delta.reports[0]).toMatchObject({ taskTitle: 'D', projectId })
+    expect(delta.cursor).toBeGreaterThan(page.cursor)
+  })
+
+  it('recentSince: more new than a page answers the newest page whole (full)', async () => {
+    const e = task('E')
+    const page = await listRecentReportsSince(h.slayDb, { limit: 2 })
+    for (const text of ['a', 'b', 'c']) await addReport(h.slayDb, e, { type: 'note', text }, agent)
+    const out = await listRecentReportsSince(h.slayDb, { limit: 2, after: page.cursor })
+    expect(out.full).toBe(true)
+    expect(out.reports.map((r) => r.text)).toEqual(['c', 'b'])
+  })
+
+  it("recentSince: the asked tasks' current refs; a gone or archived task has none", async () => {
+    const f = task('F')
+    const g = task('G')
+    await addReport(h.slayDb, f, { type: 'note', text: 'x' }, agent)
+    const page = await listRecentReportsSince(h.slayDb, { limit: 5 })
+    h.db.prepare('UPDATE tasks SET title = ? WHERE id = ?').run('F renamed', f)
+    h.db.prepare("UPDATE tasks SET archived_at = datetime('now') WHERE id = ?").run(g)
+    const out = await listRecentReportsSince(h.slayDb, {
+      limit: 5,
+      after: page.cursor,
+      refsFor: [f, g, 'nope']
+    })
+    expect(out.refs[f]).toMatchObject({ taskTitle: 'F renamed', projectId })
+    expect(out.refs[g]).toBeNull()
+    expect(out.refs.nope).toBeNull()
   })
 
   it('digest: the headline and todos done of total per task, archived left out', async () => {

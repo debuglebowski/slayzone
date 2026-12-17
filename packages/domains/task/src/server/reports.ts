@@ -147,7 +147,11 @@ export interface TaskRef {
   controllerTitle: string | null
 }
 
-async function taskRefs(db: SlayzoneDb, ids: string[]): Promise<Map<string, TaskRef>> {
+async function taskRefs(
+  db: SlayzoneDb,
+  ids: string[],
+  opts: { liveOnly?: boolean } = {}
+): Promise<Map<string, TaskRef>> {
   if (ids.length === 0) return new Map()
   const rows = await db.all<{
     id: string
@@ -160,7 +164,7 @@ async function taskRefs(db: SlayzoneDb, ids: string[]): Promise<Map<string, Task
        FROM tasks t
        LEFT JOIN task_controls c ON c.task_id = t.id
        LEFT JOIN tasks o ON o.id = c.controller_id AND o.deleted_at IS NULL
-      WHERE t.id IN (${ids.map(() => '?').join(', ')})`,
+      WHERE t.id IN (${ids.map(() => '?').join(', ')})${opts.liveOnly ? ` AND ${LIVE_TASK}` : ''}`,
     ids
   )
   return new Map(
@@ -191,7 +195,7 @@ export async function listReportDigests(db: SlayzoneDb): Promise<TaskReportDiges
     db.all<{ task_id: string; type: string; text: string | null; created_at: string }>(
       `SELECT task_id, type, text, created_at FROM (
          SELECT r.task_id, r.type, r.text, r.created_at,
-                ROW_NUMBER() OVER (PARTITION BY r.task_id ORDER BY r.created_at DESC, r.id DESC) AS n
+                ROW_NUMBER() OVER (PARTITION BY r.task_id ORDER BY r.created_at DESC, r.rowid DESC) AS n
            FROM task_reports r ${live}
           WHERE r.type IN (${STATUS_REPORT_TYPES.map(() => '?').join(', ')})
        ) WHERE n = 1`,
@@ -271,7 +275,7 @@ export async function listRecentReports(
       .join(', ')}
        FROM task_reports r JOIN tasks t ON t.id = r.task_id
       WHERE ${where}
-      ORDER BY r.created_at DESC, r.id DESC
+      ORDER BY r.created_at DESC, r.rowid DESC
       LIMIT ?`,
     [...params, limit]
   )
@@ -286,3 +290,85 @@ export async function listRecentReports(
     })
   }))
 }
+
+/** A page of the newest reports across tasks, and where the next delta starts. */
+export interface RecentReportsPage {
+  /** Newest first. With `full`, the newest page whole; else only the reports newer
+   *  than `after`. */
+  reports: (TaskReport & TaskRef)[]
+  /** True: `reports` is the newest page whole (no `after`, or more came after it than
+   *  a page holds) — replace what is held. False: add `reports` to it. */
+  full: boolean
+  /** Where the next delta starts (pass as `after`). */
+  cursor: number
+  /** The asked tasks' current refs (`refsFor`); null: deleted, archived or unknown —
+   *  their reports leave the list. */
+  refs: Record<string, TaskRef | null>
+}
+
+/**
+ * The newest reports across tasks as a delta (`reports.recentSince`): without `after`
+ * the newest page, with it only the reports stored since (their rowid is past it;
+ * reports are only ever inserted), and the current refs of `refsFor` — a held report
+ * whose task was renamed, re-controlled, archived or deleted. A client keeps the list
+ * fresh with a few rows per change instead of re-reading the whole page (200 rows).
+ */
+export async function listRecentReportsSince(
+  db: SlayzoneDb,
+  opts: {
+    limit?: number
+    after?: number
+    refsFor?: readonly string[]
+    /** Only these projects' tasks (the caller's, on a hub with login); unset = every one. */
+    projectIds?: readonly string[] | null
+  } = {}
+): Promise<RecentReportsPage> {
+  const limit = Math.min(Math.max(opts.limit ?? 200, 1), 500)
+  const top = await db.get<{ cursor: number | null }>(
+    'SELECT MAX(rowid) AS cursor FROM task_reports'
+  )
+  const cursor = top?.cursor ?? 0
+  const refsFor = [...new Set(opts.refsFor ?? [])]
+  const found = await taskRefs(db, refsFor, { liveOnly: true })
+  const refs: Record<string, TaskRef | null> = {}
+  for (const id of refsFor) refs[id] = found.get(id) ?? null
+  const params: unknown[] = []
+  let where = `${LIVE_TASK} AND r.rowid <= ?`
+  params.push(cursor)
+  if (opts.projectIds) {
+    where += ' AND t.project_id IN (SELECT value FROM json_each(?))'
+    params.push(JSON.stringify(opts.projectIds))
+  }
+  const after = opts.after
+  if (after !== undefined) {
+    where += ' AND r.rowid > ?'
+    params.push(after)
+  }
+  // One past the page: more new reports than a page holds answer the newest page whole.
+  const rows = await db.all<ReportRow>(
+    `SELECT ${COLS.split(', ')
+      .map((c) => `r.${c}`)
+      .join(', ')}
+       FROM task_reports r JOIN tasks t ON t.id = r.task_id
+      WHERE ${where}
+      ORDER BY r.created_at DESC, r.rowid DESC
+      LIMIT ?`,
+    [...params, limit + 1]
+  )
+  const full = after === undefined || rows.length > limit
+  const page = full && after !== undefined ? await listRecentReports(db, opts) : null
+  const kept = page ?? rows.slice(0, limit)
+  if (page) return { reports: page, full: true, cursor, refs }
+  const tasks = await taskRefs(db, [...new Set(kept.map((r) => (r as ReportRow).task_id))])
+  return {
+    reports: (kept as ReportRow[]).map((r) => ({
+      ...toReport(r),
+      ...(tasks.get(r.task_id) ?? NO_REF)
+    })),
+    full,
+    cursor,
+    refs
+  }
+}
+
+const NO_REF: TaskRef = { taskTitle: '', projectId: '', controllerId: null, controllerTitle: null }
