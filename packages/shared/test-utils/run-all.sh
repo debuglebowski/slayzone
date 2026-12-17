@@ -2273,6 +2273,7 @@ run_vitest_files "vitest (tasks-changed refresh)" \
   packages/domains/tasks/src/client/hub-board-cache.test.ts \
   packages/domains/tasks/src/client/useTasksData.reconnect.test.tsx \
   packages/domains/tasks/src/client/useTasksData.kinds.test.tsx \
+  packages/domains/tasks/src/client/TaskMovesPanel.test.tsx \
   packages/domains/tasks/src/client/board-patch.test.ts \
   packages/domains/tasks/src/client/board-load-report.test.ts \
   packages/domains/tasks/src/client/archived-rows.test.ts \

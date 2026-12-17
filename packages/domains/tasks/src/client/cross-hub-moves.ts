@@ -288,16 +288,19 @@ export async function cancelCrossHubMove(id: string): Promise<void> {
 /**
  * Read every hub's unfinished outgoing moves into the store, and run the ones the
  * journal says are running but nobody here runs (the app quit or crashed mid-move).
- * Called at start and whenever a board reloads.
+ * `hubIds` are every hub the app is connected to (a move's target is matched among
+ * them); `read` the ones to read (default: all), e.g. the one hub that pushed a change.
  */
 export async function syncCrossHubMoves(
   hubIds: readonly string[],
-  hubName?: (id: string) => string
+  hubName?: (id: string) => string,
+  read: readonly string[] = hubIds
 ): Promise<void> {
   const seen = new Set<string>()
   // Hubs whose list did not come: what they hold is not known, so their moves stay.
   const unanswered = new Set<string>()
-  for (const hubId of hubIds) {
+  const reading = new Set(read.filter((id) => hubIds.includes(id)))
+  for (const hubId of reading) {
     const client = getClientForHub(hubId) as unknown as TasksTrpcClient
     // A hub signed out of fails at once instead of holding the call until a sign-in
     // (hubAuthHold.ts): the sync reads hubs one by one, so waiting on one would stop
@@ -411,7 +414,7 @@ export async function syncCrossHubMoves(
     if (
       !tracked.running &&
       !seen.has(id) &&
-      hubIds.includes(tracked.sourceHubId) &&
+      reading.has(tracked.sourceHubId) &&
       !unanswered.has(tracked.sourceHubId)
     )
       forget(id)

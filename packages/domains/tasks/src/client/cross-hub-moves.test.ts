@@ -111,3 +111,19 @@ describe('syncCrossHubMoves: a hub that does not answer', () => {
     expect(useTaskMovesStore.getState().moves.m1).toBeUndefined()
   })
 })
+
+describe('syncCrossHubMoves: reading some hubs', () => {
+  it("matches the target among every hub, and keeps the unread hubs' moves", async () => {
+    moves = [move({ status: 'paused', runnerRequested: false })]
+    await syncCrossHubMoves(['remote', 'local'], hubName)
+    expect(useTaskMovesStore.getState().moves.m1).toBeDefined()
+    // A push from "local" reads it alone: the move "remote" holds stays.
+    moves = []
+    await syncCrossHubMoves(['remote', 'local'], hubName, ['local'])
+    expect(useTaskMovesStore.getState().moves.m1).toBeDefined()
+    // A CLI move read from "remote" alone still finds its target, "local".
+    moves = [move({ id: 'm2', step: 'export' })]
+    await syncCrossHubMoves(['remote', 'local'], hubName, ['remote'])
+    expect(calls).toContain('resolveTarget:p-local')
+  })
+})

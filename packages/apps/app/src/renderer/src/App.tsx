@@ -2092,12 +2092,12 @@ function App(): React.JSX.Element {
               displayTaskCount={displayTasks.length}
               selectedProjectPathMissing={selectedProjectPathMissing}
             />
-            {/* Moves of tasks to another hub: progress, pause/resume, resumed at start. */}
+            {/* Moves of tasks to another hub: progress, pause/resume, resumed at start; read again
+                when a hub pushes a change or reconnects, not on board changes. */}
             <TaskMovesPanel
               hubIds={[...registeredHubIds]}
               hubName={(hubId) => fed?.hubs.find((h) => h.id === hubId)?.label ?? hubId}
               projectName={(projectId) => projects.find((p) => p.id === projectId)?.name}
-              syncKey={tasks}
             />
             <AppDialogs
               shouldMount={shouldMount}
