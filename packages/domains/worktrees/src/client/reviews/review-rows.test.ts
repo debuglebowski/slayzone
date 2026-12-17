@@ -64,10 +64,33 @@ describe('indexReviewLinks', () => {
 
   it('probes one known worktree per project', () => {
     const index = indexReviewLinks(prs, repos, links)
-    const probes = reviewWorktreeProbes(index, new Map([['by-branch', '/wt/trim']]))
-    expect(probes).toEqual([
+    const probes = reviewWorktreeProbes(index, new Map([['by-branch', '/wt/trim']]), prs)
+    expect(probes).toMatchObject([
       { key: 'h1\0widgets', hubId: 'h1', taskId: 'by-branch', path: '/wt/trim' }
     ])
+  })
+
+  // A probe is read again only when its answer could match differently: a PR of its
+  // repo waiting for a branch match came or went, or a task's worktree path changed
+  // (a row event). Not on a timer, and not when a PR's title or checks change.
+  it("a probe's version changes with its repo's branch PRs and its worktree paths only", () => {
+    const versionOf = (list: typeof prs, paths: [string, string][]) =>
+      reviewWorktreeProbes(indexReviewLinks(list, repos, links), new Map(paths), list)[0]?.version
+    const paths: [string, string][] = [['by-branch', '/wt/trim']]
+    const base = versionOf(prs, paths)
+    expect(base).toBeDefined()
+    const widget = prs.find((p) => p.repository === 'acme/widgets' && !p.isCrossRepository)!
+    expect(
+      versionOf(
+        prs.map((p) => (p === widget ? { ...p, title: 'renamed' } : p)),
+        paths
+      )
+    ).toBe(base)
+    expect(
+      versionOf([...prs, { ...widget, url: `${widget.url}9`, headRefName: 'feat/new' }], paths)
+    ).not.toBe(base)
+    expect(versionOf(prs, [...paths, ['other', '/wt/other']])).toBe(base)
+    expect(versionOf(prs, [['by-branch', '/wt/trim-2']])).not.toBe(base)
   })
 })
 

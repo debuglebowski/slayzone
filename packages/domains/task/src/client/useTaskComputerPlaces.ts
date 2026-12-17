@@ -6,11 +6,13 @@
  *
  * A task whose hub list is not in yet has no entry: no icon rather than a guess.
  * Lists refresh the moment a hub reports a computer connecting or dropping
- * (`computers.onStatusChange`), with a slow poll as a safety net.
+ * (`computers.onStatusChange`), and when that push (re)starts (a dropped socket missed
+ * what was pushed meanwhile). Only a hub whose push is not running (an older hub
+ * without it) is polled, every minute.
  *
  * @module task/client/useTaskComputerPlaces
  */
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Task } from '@slayzone/task-contracts'
 import type { Project } from '@slayzone/projects-contracts'
@@ -38,7 +40,7 @@ interface ComputersClient {
     onStatusChange: {
       subscribe(
         input: undefined,
-        opts: { onData: () => void; onError?: (err: unknown) => void }
+        opts: { onData: () => void; onStarted?: () => void; onError?: (err: unknown) => void }
       ): { unsubscribe(): void }
     }
   }
@@ -58,13 +60,15 @@ export function useTaskComputerPlaces(
   const hubIds = [...new Set(tasks.map((t) => hubOf(t.project_id)))].sort()
   const clientFor = (hubId: string): ComputersClient =>
     getClientForHub(hubId, ambient as never) as unknown as ComputersClient
+  // Hubs whose status push is running: their lists need no poll.
+  const [pushing, setPushing] = useState<ReadonlySet<string>>(() => new Set())
 
   const lists = useQueries({
     queries: hubIds.map((hubId) => ({
       queryKey: [...TASK_COMPUTER_PLACES_QUERY_ROOT, hubId],
       queryFn: () => clientFor(hubId).computers.list.query(),
       staleTime: 30_000,
-      refetchInterval: 60_000,
+      refetchInterval: pushing.has(hubId) ? (false as const) : 60_000,
       retry: false
     }))
   })
@@ -76,24 +80,41 @@ export function useTaskComputerPlaces(
     staleTime: 30_000
   }).data
 
-  // Push: refetch a hub's list as soon as it reports a computer connecting or dropping.
+  // Push: refetch a hub's list as soon as it reports a computer connecting or
+  // dropping, and when the push restarts (it missed what was pushed while down).
   const hubKey = hubIds.join('\0')
   useEffect(() => {
-    const subs = hubKey
-      .split('\0')
-      .filter(Boolean)
-      .map((hubId) =>
-        (
-          getClientForHub(hubId, ambient as never) as unknown as ComputersClient
-        ).computers.onStatusChange.subscribe(undefined, {
-          onData: () =>
-            void queryClient.invalidateQueries({
-              queryKey: [...TASK_COMPUTER_PLACES_QUERY_ROOT, hubId]
-            }),
-          // An older hub without the event: the poll still refreshes the list.
-          onError: () => undefined
+    const ids = hubKey.split('\0').filter(Boolean)
+    const mark = (hubId: string, on: boolean): void =>
+      setPushing((prev) => {
+        if (prev.has(hubId) === on) return prev
+        const next = new Set(prev)
+        if (on) next.add(hubId)
+        else next.delete(hubId)
+        return next
+      })
+    const subs = ids.map((hubId) => {
+      const refetch = (): void =>
+        void queryClient.invalidateQueries({
+          queryKey: [...TASK_COMPUTER_PLACES_QUERY_ROOT, hubId]
         })
-      )
+      let started = false
+      return (
+        getClientForHub(hubId, ambient as never) as unknown as ComputersClient
+      ).computers.onStatusChange.subscribe(undefined, {
+        onStarted: () => {
+          // The first start follows the list's own first read.
+          if (started) refetch()
+          started = true
+          mark(hubId, true)
+        },
+        onData: refetch,
+        // An older hub without the event: the poll refreshes the list.
+        onError: () => mark(hubId, false)
+      })
+    })
+    // A hub's mark stays across a re-subscribe: its new push marks it again, or
+    // unmarks it on an error.
     return () => subs.forEach((s) => s.unsubscribe())
   }, [hubKey, ambient, queryClient])
 

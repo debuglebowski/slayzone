@@ -23,8 +23,8 @@
  *
  * @module worktrees/client/reviews/useReviewPrs
  */
-import { useEffect } from 'react'
-import { useQueries } from '@tanstack/react-query'
+import { useEffect, useRef } from 'react'
+import { useQueries, useQueryClient } from '@tanstack/react-query'
 import { useFederationOrNull } from '@slayzone/transport/client'
 import { canonicalPrUrl } from '@slayzone/task-contracts'
 import { useNow } from '@slayzone/ui'
@@ -105,7 +105,10 @@ export function useReviewPrs(opts: UseReviewPrsOptions = {}): ReviewPrs {
   const onlyDirect = opts.onlyDirect === true
   const enabled = opts.enabled ?? true
   const client = useTRPCClient()
+  const queryClient = useQueryClient()
   const fed = useFederationOrNull()
+  // Each probe's last version (see the probes below).
+  const probeVersionsSeen = useRef(new Map<string, string>())
   const hidden = useReviewHidden()
   // "Merged today" ends at local midnight: re-judged each minute.
   const now = useNow(60_000)
@@ -171,10 +174,22 @@ export function useReviewPrs(opts: UseReviewPrsOptions = {}): ReviewPrs {
   // Branch matching: the candidate tasks' worktree paths, then each project's worktree
   // branches (`git worktree list` from one of them, on its hub, in that task's scope).
   const worktreePaths = useTaskWorktreePaths(index.candidates)
-  const probes = reviewWorktreeProbes(index, worktreePaths)
+  const probes = reviewWorktreeProbes(index, worktreePaths, prs)
+  // Read again on a new `version` (a branch PR came or went, a worktree path changed),
+  // and on focus once a minute old (a branch checked out by hand) — never on a timer.
+  const probeVersions = JSON.stringify(probes)
+  useEffect(() => {
+    const seen = probeVersionsSeen.current
+    for (const probe of JSON.parse(probeVersions) as typeof probes) {
+      const before = seen.get(probe.key)
+      seen.set(probe.key, probe.version)
+      if (before === undefined || before === probe.version) continue
+      void queryClient.invalidateQueries({ queryKey: probeKey(probe), exact: true })
+    }
+  }, [probeVersions, queryClient])
   const worktreeAnswers = useQueries({
     queries: probes.map((probe) => ({
-      queryKey: ['reviews', 'worktrees', probe.hubId, probe.taskId, probe.path] as const,
+      queryKey: probeKey(probe),
       queryFn: (): Promise<DetectedWorktree[]> =>
         getClientForHub(probe.hubId, client).worktrees.detectWorktrees.query({
           repoPath: probe.path,
@@ -182,7 +197,6 @@ export function useReviewPrs(opts: UseReviewPrsOptions = {}): ReviewPrs {
         }),
       enabled,
       staleTime: 60_000,
-      refetchInterval: LINKS_POLL_MS,
       retry: false
     }))
   })
@@ -222,6 +236,11 @@ export function useReviewPrs(opts: UseReviewPrsOptions = {}): ReviewPrs {
 }
 
 const NO_PRS: ReviewPr[] = []
+
+/** A worktree probe's query key (its version is not part of it: a new one refetches). */
+function probeKey(probe: { hubId: string; taskId: string; path: string }) {
+  return ['reviews', 'worktrees', probe.hubId, probe.taskId, probe.path] as const
+}
 
 /** Sort key: the default hub first, then the hubs in `ids` order, unknown ones last. */
 function hubOrder(defaultHubId: string, ids: readonly string[]): (hubId: string) => number {

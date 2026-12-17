@@ -20,6 +20,12 @@ vi.mock('@slayzone/transport/client', async (importOriginal) => ({
   useFederationOrNull: () => fed.value
 }))
 
+// The candidate tasks' worktree paths (read from their computers in the app).
+const paths = vi.hoisted(() => ({ value: new Map<string, string>() }))
+vi.mock('@slayzone/task/client/useTaskPath', () => ({
+  useTaskWorktreePaths: () => paths.value
+}))
+
 const { useReviewPrs } = await import('./useReviewPrs')
 
 afterEach(() => {
@@ -66,9 +72,12 @@ const REVIEWS = { features: ['reviews'] }
 const OLD = { features: [] }
 const links: Procedures = { 'reviews.projectRepos': () => [], 'reviews.taskLinks': () => [] }
 
+let lastQueryClient: ReturnType<typeof createTrpcTest>['queryClient'] | null = null
+
 /** The default hub (`local`, this component's) and a remote one. */
 function twoHubs(local: Procedures, remote: Procedures) {
   const here = createTrpcTest({ procedures: { ...links, ...local } })
+  lastQueryClient = here.queryClient
   const there = createTrpcTest({ procedures: { ...links, ...remote } })
   fed.value = {
     hubs: [
@@ -183,4 +192,54 @@ it('refresh asks every hub past its cache', async () => {
   await waitFor(() => expect(result.current.syncedAt).not.toBeNull())
   await act(() => result.current.refresh())
   expect(forced.sort()).toEqual(['local', 'remote'])
+})
+
+// A task's worktree branch is read with `git worktree list` (`detectWorktrees`) only
+// when the answer could match differently — a branch PR of its repo came or went, a
+// worktree path changed — not every 2 min.
+it('a worktree probe is not polled; a new branch PR of its repo reads it again', async () => {
+  let prs = [pr(1)]
+  let probes = 0
+  const wrapper = twoHubs(
+    {
+      'hub.describe': () => REVIEWS,
+      'reviews.list': () => answer('me', 'mac', prs),
+      'reviews.projectRepos': () => [{ projectId: 'web', repo: 'acme/web' }],
+      'reviews.taskLinks': () => [
+        {
+          taskId: 't1',
+          projectId: 'web',
+          title: 'task one',
+          status: 'in_progress',
+          prUrl: null,
+          hasWorktree: true,
+          hasBaseDir: false,
+          computerId: null,
+          worktreeComputerId: null
+        }
+      ],
+      'worktrees.detectWorktrees': () => {
+        probes += 1
+        return [{ path: '/wt/1', branch: 'feat/1', isMain: false }]
+      }
+    },
+    { 'hub.describe': () => OLD }
+  )
+  paths.value = new Map([['t1', '/wt/1']])
+  const { result } = renderHook(() => useReviewPrs(), { wrapper })
+  await waitFor(() => expect(result.current.rows[0]?.task?.taskId).toBe('t1'))
+  expect(probes).toBe(1)
+  const probeQueries = lastQueryClient!
+    .getQueryCache()
+    .findAll({ queryKey: ['reviews', 'worktrees'] })
+  expect(probeQueries).toHaveLength(1)
+  expect(probeQueries[0].observers.map((o) => o.options.refetchInterval ?? false)).toEqual([false])
+  // The same PRs again: no new probe.
+  await act(() => result.current.refresh())
+  expect(probes).toBe(1)
+  // A new branch PR in the repo: probed again, the match kept meanwhile.
+  prs = [pr(1), pr(2)]
+  await act(() => result.current.refresh())
+  await waitFor(() => expect(probes).toBe(2))
+  expect(result.current.rows.find((r) => r.pr.number === 1)?.task?.taskId).toBe('t1')
 })

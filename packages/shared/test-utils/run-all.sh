@@ -1173,6 +1173,7 @@ run_harness packages/domains/terminal/src/server/agent-tree.test.ts
 # Terminal — renderer state store reconcile/self-heal. Was never registered here,
 # so its 22 assertions only ran if someone happened to invoke the file by hand.
 run_harness packages/domains/terminal/src/client/useTerminalStateStore.test.ts
+run_harness packages/domains/terminal/src/client/terminal-state-wiring.test.ts
 run_harness packages/domains/terminal/src/client/terminal-state-reducer.test.ts
 run_harness packages/domains/terminal/src/client/terminal-state-labels.test.ts
 # Terminal — idle-close engagement (browser/other-panel interaction keeps agent warm)
@@ -1908,6 +1909,7 @@ run_vitest_files "vitest (jsdom client suites)" \
   packages/domains/diagnostics/src/server/boot-steps.test.ts \
   packages/shared/transport/src/client/hubOwnershipStore.test.ts \
   packages/shared/transport/src/client/hubConnection.test.tsx \
+  packages/shared/transport/src/client/provider.test.tsx \
   packages/shared/transport/src/client/hubIssues.test.ts \
   packages/shared/transport/src/client/hubAuthHold.test.ts \
   packages/shared/transport/src/client/hubSocketLog.test.ts \
@@ -2217,6 +2219,7 @@ run_vitest_files "vitest (swept-in suites)" \
   packages/domains/task/src/client/views/viewPanels.test.tsx \
   packages/domains/task/src/client/views/activityFeed.test.ts \
   packages/domains/task/src/client/task-computer-place.test.ts \
+  packages/domains/task/src/client/useTaskComputerPlaces.test.tsx \
   packages/domains/task/src/client/DescriptionDialog.test.tsx \
   packages/domains/task/src/client/task-detail/useDescriptionDraft.test.tsx \
   packages/domains/task/src/client/agentPlace.test.tsx \

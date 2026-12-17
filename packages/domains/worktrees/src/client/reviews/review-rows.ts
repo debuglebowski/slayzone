@@ -123,15 +123,42 @@ export function indexReviewLinks(
   return { projectsByRepo, tasksByProject, branchProjects, candidates }
 }
 
-/** Per branch project: one of its tasks' worktrees to run `git worktree list` in. */
+/**
+ * Per branch project: one of its tasks' worktrees to run `git worktree list` in.
+ * `version` changes only when the answer could match differently: a PR of the repo
+ * waiting for a branch match came or went, or one of the project's task worktree
+ * paths changed (a row event). A probe is read again on a new version, not on a timer.
+ */
 export function reviewWorktreeProbes(
   index: ReviewLinkIndex,
-  worktreePaths: ReadonlyMap<string, string>
-): { key: string; hubId: string; taskId: string; path: string }[] {
+  worktreePaths: ReadonlyMap<string, string>,
+  prs: readonly ReviewPr[]
+): { key: string; hubId: string; taskId: string; path: string; version: string }[] {
+  const linked = new Set<string>()
+  for (const tasks of index.tasksByProject.values())
+    for (const t of tasks) if (t.pr_url) linked.add(t.pr_url)
   return [...index.branchProjects.entries()].flatMap(([key, p]) => {
-    const probe = (index.tasksByProject.get(key) ?? []).find((t) => worktreePaths.has(t.id))
+    const tasks = index.tasksByProject.get(key) ?? []
+    const probe = tasks.find((t) => worktreePaths.has(t.id))
     const path = probe ? worktreePaths.get(probe.id) : undefined
-    return probe && path ? [{ key, hubId: p.hubId, taskId: probe.id, path }] : []
+    if (!probe || !path) return []
+    const heads = prs
+      .filter(
+        (pr) =>
+          pr.repository.toLowerCase() === p.repo?.toLowerCase() &&
+          !pr.isCrossRepository &&
+          !linked.has(canonical(pr.url))
+      )
+      .map((pr) => `${canonical(pr.url)} ${pr.headRefName}`)
+      .sort()
+    const paths = tasks
+      .flatMap((t) => {
+        const at = t.has_worktree ? worktreePaths.get(t.id) : undefined
+        return at ? [`${t.id} ${at}`] : []
+      })
+      .sort()
+    const version = JSON.stringify([heads, paths])
+    return [{ key, hubId: p.hubId, taskId: probe.id, path, version }]
   })
 }
 

@@ -18,10 +18,11 @@ import { useShallow } from 'zustand/react/shallow'
 import { useEffect, useMemo } from 'react'
 import {
   FAIL_WHILE_SIGNED_OUT,
-  useHubHasFeature,
-  useSubscription
+  hubHasFeature,
+  subscribeHubClients
 } from '@slayzone/transport/client'
-import { getTrpcClient, listHubClients, useTRPC, useTRPCClient } from './trpc'
+import { getTrpcClient, listHubClients, useTRPCClient } from './trpc'
+import { startTerminalSelfHeal, wireTerminalStatePushes } from './terminal-state-wiring'
 import type {
   AgentWaitingOn,
   BackgroundServer,
@@ -244,8 +245,8 @@ export function midReplyTaskIds(byId: Readonly<Record<string, TerminalState>>): 
 // mounted ONCE per renderer inside PtyProvider (the tRPC client isn't ready at
 // module-import time — it's set by TrpcProvider on mount — so the eager
 // `sessionList` query can't run at module scope anymore). The module-scope block
-// below only keeps the transport-agnostic self-heal triggers (focus + 15s
-// backstop) that call `pullReconcile`, which guards on the tRPC client being
+// below only keeps the transport-agnostic self-heal triggers (startTerminalSelfHeal:
+// shown again, focus, a visible-only 60s backstop) that call `pullReconcile`, which guards on the tRPC client being
 // ready, plus the E2E window handle.
 // ---------------------------------------------------------------------------
 let _reconciling = false
@@ -321,55 +322,34 @@ async function pullReconcile(): Promise<void> {
 
 /**
  * React-scope wiring for the terminal-state store. Mount ONCE per renderer
- * (PtyProvider). Subscribes to the pty state-change / exit / hibernated event
- * streams via tRPC subscriptions, seeds the store from the authoritative session
+ * (PtyProvider). Subscribes to every connected hub's pty event streams
+ * (`wireTerminalStatePushes`), seeds the store from the authoritative session
  * list + hibernated set on mount, and self-heals on a dropped exit. Replaces the
  * old module-scope IPC wiring (which can't run before TrpcProvider mounts).
  */
 export function useWireTerminalStateStore(): void {
-  const trpc = useTRPC()
   const trpcClient = useTRPCClient()
-  const store = (): TerminalStateStore => useTerminalStateStore.getState()
-  // A hub older than `pty.onWaitingOn` pushes no waits: never subscribed there.
-  const hasWaitingOn = useHubHasFeature('agent-waiting-on') === true
 
-  useSubscription(
-    trpc.pty.onStateChange.subscriptionOptions(undefined, {
-      // A (re)start — a reconnect drops the changes pushed meanwhile — re-reads
-      // the authoritative list.
-      onStarted: () => void pullReconcile(),
-      onData: ({ sessionId, newState }) =>
-        store().applyStateChange(sessionId, newState as TerminalState)
-    })
-  )
-
-  useSubscription(
-    trpc.pty.onExit.subscriptionOptions(undefined, {
-      onData: ({ sessionId }) => {
-        store().applyExit(sessionId)
-        void pullReconcile()
-      }
-    })
-  )
-
-  useSubscription(
-    trpc.pty.onBackgroundJobs.subscriptionOptions(undefined, {
-      onData: ({ sessionId, ...push }) => store().applyBackgroundJobs(sessionId, push)
-    })
-  )
-
-  useSubscription(
-    trpc.pty.onWaitingOn.subscriptionOptions(undefined, {
-      enabled: hasWaitingOn,
-      onData: ({ sessionId, waitingOn, awaitingUser }) =>
-        store().applyWaiting(sessionId, { waitingOn, awaitingUser })
-    })
-  )
-
-  useSubscription(
-    trpc.pty.onHibernated.subscriptionOptions(undefined, {
-      onData: ({ sessionId }) => store().applyHibernated(sessionId)
-    })
+  // Every connected hub's pushes (a remote task's agent lives on its hub); a hub
+  // with none registered yet (a single-hub boot before its registry entry) is the
+  // provider's client.
+  useEffect(
+    () =>
+      wireTerminalStatePushes({
+        hubs: () => {
+          const hubs = listHubClients()
+          return hubs.length > 0 ? hubs : [{ id: 'default', client: trpcClient }]
+        },
+        onHubsChanged: subscribeHubClients,
+        store: () => useTerminalStateStore.getState(),
+        reconcile: () => void pullReconcile(),
+        hasWaitingOn: (client) =>
+          hubHasFeature(
+            client as unknown as Parameters<typeof hubHasFeature>[0],
+            'agent-waiting-on'
+          )
+      }),
+    [trpcClient]
   )
 
   // Initial seed: liveness from the session list (fill-only hydrate) + the
@@ -395,7 +375,7 @@ export function useWireTerminalStateStore(): void {
       )
       .catch(() => {
         // Seed only: the store already defaults every session to "unknown", and
-        // the focus/interval self-heal below re-runs the same reconcile.
+        // each stream's start (and the self-heal below) re-runs the reconcile.
       })
     // The hibernated set is task-terminals' (above terminal) — read through the
     // app-registered source, re-run whenever the provider's client changes.
@@ -412,15 +392,10 @@ export function useWireTerminalStateStore(): void {
 // Mirrors tabs-state/useTabStore.ts window-attach. The triggers call pullReconcile,
 // which no-ops until the tRPC client is mounted.
 if (typeof window !== 'undefined') {
-  // Self-heal triggers: window focus + a low-freq backstop interval. A dropped
-  // pty:exit also triggers reconcile from the onExit subscription above.
-  window.addEventListener('focus', () => void pullReconcile())
-  // Module-scope wiring, not a component — useVisibleInterval (a hook) can't run
-  // here. The 15s tick must keep firing so a window left in the background still
-  // heals stale dots (e.g. 💤 from a cross-window hibernate); the focus listener
-  // above covers the foregrounded case. Low frequency keeps hidden-CPU trivial.
-  // eslint-disable-next-line no-restricted-syntax
-  setInterval(() => void pullReconcile(), 15_000)
+  // Self-heal triggers besides a stream's (re)start and an exit: the window shown
+  // again, a focus (throttled), and once a minute while visible. A hidden window
+  // reads nothing: its pushes keep the store current, and it reads on showing.
+  startTerminalSelfHeal({ reconcile: () => void pullReconcile(), doc: document, win: window })
 
   // E2E/CDP handle (matches window.__slayzone_tabStore convention).
   ;(window as unknown as Record<string, unknown>).__slayzone_terminalStateStore =
