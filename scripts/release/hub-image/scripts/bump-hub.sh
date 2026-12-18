@@ -59,7 +59,7 @@ fi
 rm -f "$prev"
 
 tmp="$(mktemp)"
-jq --indent 4 --arg v "$version" '.dependencies["@slayzone/hub"] = $v' package.json >"$tmp"
+jq --indent 2 --arg v "$version" '.dependencies["@slayzone/hub"] = $v' package.json >"$tmp"
 mv "$tmp" package.json
 npm install --package-lock-only --ignore-scripts --no-audit --no-fund >/dev/null
 

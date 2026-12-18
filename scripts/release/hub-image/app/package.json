@@ -1,12 +1,12 @@
 {
-    "name": "slayzone-hub-image",
-    "private": true,
-    "description": "Pinned SlayZone hub release for the container image. Exact version only: no range, no dist-tag (CI refuses one). Bump with scripts/bump-hub.sh.",
-    "license": "UNLICENSED",
-    "engines": {
-        "node": ">=24"
-    },
-    "dependencies": {
-        "@slayzone/hub": "0.48.0"
-    }
+  "name": "slayzone-hub-image",
+  "private": true,
+  "description": "Pinned SlayZone hub release for the container image. Exact version only: no range, no dist-tag (CI refuses one). Bump with scripts/bump-hub.sh.",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "@slayzone/hub": "0.48.0"
+  }
 }
