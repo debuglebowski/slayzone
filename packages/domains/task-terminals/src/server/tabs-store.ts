@@ -42,12 +42,13 @@ export function rowToTab(row: TabRow): TerminalTab {
   }
 }
 
-/** List a task's tabs ordered by position. Used by `tabs:list` IPC handler +
- *  the `taskTerminals.list` tRPC query. */
+/** Tabs the layout can open. Threads and previous providers have their own
+ *  storage rows but must not be expanded into extra panels. */
 export async function listTabsForTask(db: SlayzoneDb, taskId: string): Promise<TerminalTab[]> {
   const rows = (await db
     .prepare(
-      'SELECT * FROM terminal_tabs WHERE task_id = ? AND id NOT IN (SELECT id FROM chat_threads) ORDER BY position ASC'
+      `SELECT * FROM terminal_tabs WHERE task_id = ? AND is_provider_archive = 0
+         AND id NOT IN (SELECT id FROM chat_threads) ORDER BY position ASC`
     )
     .all(taskId)) as TabRow[]
 

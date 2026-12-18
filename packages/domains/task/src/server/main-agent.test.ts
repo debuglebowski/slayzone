@@ -17,7 +17,7 @@ import { join } from 'node:path'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { TypedEmitter } from '@slayzone/platform/events'
 import { setChatDeps, setPtyDeps, type ChatDeps, type PtyDeps } from '@slayzone/terminal/server'
-import { createTabRow, listTabsForTask } from '@slayzone/task-terminals/server'
+import { createTabRow, listTabsForTask, tabsEvents } from '@slayzone/task-terminals/server'
 import { createTestHarness } from '../../../../shared/test-utils/ipc-harness.js'
 import { taskRouter } from './task-router'
 import { setTaskDeps } from './task-router-deps'
@@ -305,6 +305,21 @@ describe('terminal (pty) agents', () => {
     })
   })
 
+  test('a provider archive cannot become an invisible main agent', async () => {
+    const taskId = seedTask(seedProject('/p'))
+    await caller.startMainAgent({ taskId })
+    h.db
+      .prepare(
+        "INSERT INTO terminal_tabs(id, task_id, mode, is_provider_archive) VALUES('archive', ?, 'claude-chat', 1)"
+      )
+      .run(taskId)
+    await expect(caller.promoteMainAgent({ taskId, tabId: 'archive' })).rejects.toMatchObject({
+      code: 'NOT_FOUND'
+    })
+    expect(await listTabsForTask(h.slayDb, taskId)).toMatchObject([{ id: taskId, isMain: true }])
+    expect((await taskOps.getTaskOp(h.slayDb, taskId))?.agent_id).toBe('claude-code')
+  })
+
   test('a call while it runs answers the live session and never replaces it', async () => {
     const taskId = seedTask(seedProject('/p'))
     await caller.startMainAgent({ taskId })
@@ -492,6 +507,26 @@ describe('task.switchMode', () => {
       .all(taskId) as Array<{ tab_id: string | null }>
     expect(resets.length).toBe(2)
     expect(resets.every((r) => r.tab_id === taskId)).toBe(true)
+  })
+
+  test('switches the promoted main tab in place and tells open clients to refresh', async () => {
+    const taskId = seedTask(seedProject('/p'))
+    await caller.startMainAgent({ taskId })
+    const side = await createTabRow(h.slayDb, { taskId, mode: 'claude-chat', label: 'Review' })
+    await caller.promoteMainAgent({ taskId, tabId: side.id })
+    const changed = vi.fn()
+    tabsEvents.on('tabs:changed', changed)
+    try {
+      await caller.switchMode({ taskId, mode: 'codex' })
+      expect(await listTabsForTask(h.slayDb, taskId)).toMatchObject([
+        { id: taskId, mode: 'claude-code', isMain: false },
+        { id: side.id, mode: 'codex', label: 'Review', isMain: true }
+      ])
+      expect(killed).toEqual([`chat:${side.id}`])
+      expect(changed).toHaveBeenCalledWith({ taskId })
+    } finally {
+      tabsEvents.off('tabs:changed', changed)
+    }
   })
 
   test('from a chat mode: stops the chat process, not a pty', async () => {

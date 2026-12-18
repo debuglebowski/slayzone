@@ -9,7 +9,7 @@ import { createComputerChatServices } from './computer-chat'
 import { createFixtureChatRuntime } from '../../computer/src/project-scope.fixture'
 import { createDbChatDataOps } from '@slayzone/terminal/server'
 import { taskSessionStore } from './test-session-store'
-import { deleteTab } from '@slayzone/task-terminals/server'
+import { createTabRow, deleteTab, listTabsForTask } from '@slayzone/task-terminals/server'
 import { createComputerChatRuntime } from '@slayzone/chat-runtime/server'
 import {
   fakeChild,
@@ -202,6 +202,19 @@ test.each([
   }
 )
 
+test('a provider archive never takes the place of another panel using the old provider', async () => {
+  const f = await fixture()
+  try {
+    f.change()
+    const services = f.services()
+    await services.relay.ensureTab('tab')
+    const side = await createTabRow(f.slayDb, { taskId: 'task', mode: 'claude-chat' })
+    expect(await services.relay.ensureTask('task', 'claude-chat')).toMatchObject({ tabId: side.id })
+  } finally {
+    await f.close()
+  }
+})
+
 test('closing original tab after computer rekey fences transition and reconnect without resurrection', async () => {
   const f = await fixture()
   try {
@@ -265,10 +278,14 @@ test('restoring hub snapshot before provider change recovers archival proof and 
     const selected = await f.services().relay.ensureTab('tab')
     expect(selected.mode).toBe('codex-chat')
     await f.restart()
-    const restored = f.services(createSlayzoneDbAdapter(snapshot))
+    const restoredDb = createSlayzoneDbAdapter(snapshot)
+    const restored = f.services(restoredDb)
     await restored.recoverComputer('pc')
     const owner = await restored.relay.ensureTab('tab')
     expect(owner.id).toBe(selected.id)
+    expect(await listTabsForTask(restoredDb, 'task')).toMatchObject([
+      { id: 'tab', mode: 'codex-chat' }
+    ])
     expect(snapshot.prepare("SELECT mode FROM terminal_tabs WHERE id='tab'").get()).toEqual({
       mode: 'codex-chat'
     })

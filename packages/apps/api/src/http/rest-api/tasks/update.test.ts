@@ -24,6 +24,7 @@ import { createSessionLedgerHarness } from '@slayzone/chat-runtime/server'
 import { tmpdir } from 'node:os'
 import { TypedEmitter } from '@slayzone/platform/events'
 import { setChatDeps, setPtyDeps, type ChatDeps, type PtyDeps } from '@slayzone/terminal/server'
+import { listTabsForTask } from '@slayzone/task-terminals/server'
 import { registerUpdateTaskRoute } from './update.js'
 
 const h = await createTestHarness()
@@ -420,6 +421,8 @@ describe('PATCH /api/tasks/:id', () => {
     )
     expect(res.status).toBe(200)
     expect(res.body.data).toMatchObject({ agent_id: 'codex', title: 'Both' })
+    // CLI callers can read the tabs immediately, before any client opens the task.
+    expect(await listTabsForTask(h.slayDb, id)).toMatchObject([{ id, mode: 'codex', isMain: true }])
     expect(killed).toEqual([`pty:${id}:${id}`])
     expect(
       await computer.ledger.store.getCurrentConversationId(computer.computerId, id, 'claude-code')

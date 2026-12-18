@@ -5,7 +5,13 @@ import { expect, test, vi } from 'vitest'
 import { createTestHarness } from '../../../shared/test-utils/ipc-harness'
 import { createDbChatDataOps } from '@slayzone/terminal/server'
 import { taskSessionStore } from './test-session-store'
-import { ensureMainTab } from '../../../domains/task-terminals/src/server/tabs-store'
+import { createTabRow, ensureMainTab, listTabsForTask } from '@slayzone/task-terminals/server'
+import {
+  deriveLayoutFromLegacy,
+  flattenTerminalPanels,
+  parsePanelConfig,
+  terminalTabIdOf
+} from '@slayzone/task-contracts'
 import { createComputerChatRuntime } from '../../../domains/chat-runtime/src/server/computer-runtime'
 import { createFixtureChatRuntime } from '../../computer/src/project-scope.fixture'
 import { createComputerChatServices } from './computer-chat'
@@ -123,6 +129,19 @@ test.each(['claude-chat', 'codex-chat'])(
         .prepare('INSERT INTO tasks(id,project_id,title,has_worktree) VALUES(?,?,?,1)')
         .run('task', 'p', 'Task')
       await ensureMainTab(h.slayDb, 'task', 'claude-chat')
+      // A real side panel can have the same provider and label as an archived chat.
+      const side = await createTabRow(h.slayDb, {
+        taskId: 'task',
+        mode: 'claude-chat',
+        label: 'claude-chat'
+      })
+      const panelTabs = async () => {
+        const layout = flattenTerminalPanels(
+          deriveLayoutFromLegacy({}, parsePanelConfig(null)),
+          await listTabsForTask(h.slayDb, 'task')
+        )
+        return Object.values(layout.instances).map(terminalTabIdOf).filter(Boolean)
+      }
       const services = createComputerChatServices({
         db: h.slayDb,
         legacyData: {
@@ -148,6 +167,7 @@ test.each(['claude-chat', 'codex-chat'])(
           cwd: dir
         })
       ).resolves.toMatchObject({ mode: nextMode })
+      expect(await panelTabs()).toEqual(['task', side.id])
       expect(
         await services.relay.ops.getTabState('task', { expectedMode: nextMode })
       ).toMatchObject({
@@ -178,6 +198,7 @@ test.each(['claude-chat', 'codex-chat'])(
           cwd: dir
         })
         const roundTripGeneration = (await services.availability('task')).recoveryGeneration
+        expect(await panelTabs()).toEqual(['task', side.id])
         expect(roundTripGeneration).not.toBe(changedGeneration)
         expect(roundTripGeneration).not.toBe(beforeGeneration)
         await expect(

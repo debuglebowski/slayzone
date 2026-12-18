@@ -6819,6 +6819,36 @@ export const migrations: Migration[] = [
     up: (db) => {
       db.exec(`DELETE FROM settings WHERE key LIKE 'policy\\_lock:%' ESCAPE '\\'`)
     }
+  },
+  {
+    // A provider switch parks the previous chat on its own tab for history and
+    // recovery. The tab travels with the task across hubs, the transition log does
+    // not. Keep old panels a user has already saved, promoted, split or repurposed.
+    version: 268,
+    up: (db) => {
+      db.exec(`
+        ALTER TABLE terminal_tabs ADD COLUMN is_provider_archive INTEGER NOT NULL DEFAULT 0;
+        UPDATE terminal_tabs AS tab SET is_provider_archive = 1
+        WHERE tab.is_main = 0 AND tab.agent_state = 'stopped' AND tab.group_id = tab.id
+          AND tab.task_id NOT IN (SELECT task_id FROM content_erasure_tasks)
+          AND EXISTS (
+            SELECT 1 FROM chat_provider_transitions x
+              JOIN chat_tab_bindings b ON b.tab_id = x.archive_tab_id AND b.conversation_id = x.conversation_id
+              JOIN chat_ownership o ON o.id = b.conversation_id
+            WHERE x.archive_tab_id = tab.id AND x.task_id = tab.task_id AND x.state = 'complete'
+              AND o.mode = tab.mode
+          )
+          AND NOT EXISTS (
+            SELECT 1 FROM terminal_tabs sibling
+            WHERE sibling.task_id = tab.task_id AND sibling.group_id = tab.id AND sibling.id <> tab.id
+          )
+          AND NOT EXISTS (
+            SELECT 1 FROM tasks t, json_tree(
+              CASE WHEN json_valid(t.panel_layout) THEN t.panel_layout END, '$.instances'
+            ) setting WHERE t.id = tab.task_id AND setting.atom = tab.id
+          );
+      `)
+    }
   }
 ]
 

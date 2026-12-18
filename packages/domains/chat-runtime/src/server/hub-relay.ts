@@ -605,8 +605,10 @@ export function createHubChatRelay(opts: {
     return owner
   }
   async function ensureTask(taskId: string, mode?: string) {
+    // A previous provider's archive is addressed only by its own tab id.
     const tabs = await db.all<TabRow>(
-      'SELECT id,task_id,mode FROM terminal_tabs WHERE task_id=? ORDER BY position,created_at,id',
+      `SELECT id,task_id,mode FROM terminal_tabs
+       WHERE task_id=? AND is_provider_archive=0 ORDER BY position,created_at,id`,
       [taskId]
     )
     const tab =

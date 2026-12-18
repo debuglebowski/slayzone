@@ -108,8 +108,9 @@ export function createHubProviderTransitions(opts: {
     await db.batchTxn([
       {
         type: 'run',
-        sql: `INSERT INTO terminal_tabs(id,task_id,label,mode,is_main,position,group_id,agent_state)
-        SELECT ?,?,COALESCE(t.label,?),?,0,(SELECT COALESCE(MAX(position),-1)+1 FROM terminal_tabs WHERE task_id=?),?,'stopped' FROM terminal_tabs t WHERE t.id=? AND ${matches} ON CONFLICT(id) DO NOTHING`,
+        // Keep the old chat addressable without opening another agent panel.
+        sql: `INSERT INTO terminal_tabs(id,task_id,label,mode,is_main,position,group_id,agent_state,is_provider_archive)
+        SELECT ?,?,COALESCE(t.label,?),?,0,(SELECT COALESCE(MAX(position),-1)+1 FROM terminal_tabs WHERE task_id=?),?,'stopped',1 FROM terminal_tabs t WHERE t.id=? AND ${matches} ON CONFLICT(id) DO NOTHING`,
         params: [
           to.tabId,
           from.taskId,

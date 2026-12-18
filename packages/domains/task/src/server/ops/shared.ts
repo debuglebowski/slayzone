@@ -7,6 +7,7 @@ import {
 } from '@slayzone/settings-core/default-agent'
 import { currentSecurityContext, runWithSecurityContext } from '@slayzone/platform/security-log'
 import { personalWorkspaceUser } from '@slayzone/computers/server'
+import { tabsEvents } from '@slayzone/task-terminals/server'
 import type {
   ProviderConfig,
   Task,
@@ -2074,11 +2075,13 @@ export async function updateTask(db: SlayzoneDb, input: UpdateTaskInput): Promis
       ? buildTaskUpdatedEvents(beforeTask, afterTask, data.statusCause, estimateScale)
       : []
 
-  await db.namedTxn('task:update', {
+  const { mainTabChanged } = await db.namedTxn('task:update', {
     sql: `UPDATE tasks SET ${fields.join(', ')} WHERE id = ?`,
     params: values,
-    events: updateEvents
+    events: updateEvents,
+    mainAgent: data.agentId !== undefined ? { taskId: data.id, mode: data.agentId } : undefined
   })
+  if (mainTabChanged) tabsEvents.emit('tabs:changed', { taskId: data.id })
 
   if (!userPaths && (pathPatch.worktreePath !== undefined || pathPatch.baseDir !== undefined))
     await notifyTaskPaths(data.id, { op: 'set', ...pathPatch })

@@ -113,11 +113,26 @@ function archive(
  */
 function update(
   db: Database,
-  p: { sql: string; params: unknown[]; events: RecordActivityEventInput[] }
-): void {
-  db.transaction(() => {
+  p: {
+    sql: string
+    params: unknown[]
+    events: RecordActivityEventInput[]
+    mainAgent?: { taskId: string; mode: string }
+  }
+): { mainTabChanged: boolean } {
+  return db.transaction(() => {
     db.prepare(p.sql).run(...p.params)
+    // Chat ownership and the layout read the tab's mode even with no renderer
+    // mounted. Commit it with the task's mode, including after a promotion.
+    const mainTabChanged = p.mainAgent
+      ? db
+          .prepare(
+            'UPDATE terminal_tabs SET mode = ? WHERE task_id = ? AND is_main = 1 AND mode <> ?'
+          )
+          .run(p.mainAgent.mode, p.mainAgent.taskId, p.mainAgent.mode).changes > 0
+      : false
     if (p.events.length > 0) recordActivityEvents(db, p.events)
+    return { mainTabChanged }
   })()
 }
 
