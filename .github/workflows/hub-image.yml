@@ -1,20 +1,163 @@
 name: Hub image
 
-# Register the new workflow for manual testing on the draft branch.
+# Update the npm lock with scripts/release/hub-image/scripts/bump-hub.sh first.
+# Dispatch only for a selected release. The push job has no checkout and runs
+# no code from the image. Only the manifest tested by the build job can ship.
 on:
-  push:
-    branches: [feat/hub-image]
   workflow_dispatch:
     inputs:
       version:
-        description: Exact hub release (x.y.z)
+        description: Exact hub release pinned in the image lockfile (x.y.z)
         required: true
         type: string
 
-permissions: {}
+permissions:
+  contents: read
+
+concurrency:
+  group: hub-image-${{ inputs.version }}
 
 jobs:
-  check:
+  build:
+    name: Verify, build and scan
+    if: github.repository == 'debuglebowski/slayzone' && github.ref == 'refs/heads/feat/hub-image' && github.actor == 'debuglebowski'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      digest: ${{ steps.digest.outputs.digest }}
+    defaults:
+      run:
+        working-directory: scripts/release/hub-image
     steps:
-      - run: echo "Hub images are published by manual dispatch only."
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Check the release against both manifests
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Expected x.y.z"; exit 1; }
+          jq -e --arg v "$VERSION" '.dependencies == {"@slayzone/hub": $v}' app/package.json >/dev/null
+          jq -e --arg v "$VERSION" '
+            .packages[""].dependencies == {"@slayzone/hub": $v} and
+            .packages["node_modules/@slayzone/hub"].version == $v
+          ' app/package-lock.json >/dev/null || { echo "Update the image lockfile with scripts/bump-hub.sh"; exit 1; }
+
+      - name: npm ci (lockfile, exactly)
+        working-directory: scripts/release/hub-image/app
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Registry signatures and provenance
+        working-directory: scripts/release/hub-image/app
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          npm audit signatures
+          ../scripts/verify-provenance.sh "$VERSION" package-lock.json
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # Built once, as a docker-loadable OCI archive: its manifest digest is fixed here, and the push job copies these
+      # exact bytes (skopeo --preserve-digests), so the VM runs the digest smoked and scanned below.
+      - name: Build image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: scripts/release/hub-image
+          platforms: linux/amd64
+          provenance: false
+          sbom: false
+          tags: slayzone-hub:ci
+          outputs: type=docker,dest=${{ runner.temp }}/slayzone-hub.tar,oci-mediatypes=true
+          build-args: |
+            HUB_VERSION=${{ inputs.version }}
+          cache-from: type=gha,scope=slayzone-hub
+          cache-to: type=gha,mode=max,scope=slayzone-hub
+
+      - name: Record the digest and load the image
+        id: digest
+        env:
+          ARCHIVE: ${{ runner.temp }}/slayzone-hub.tar
+        run: |
+          set -euo pipefail
+          digest="$(tar -xOf "$ARCHIVE" index.json | jq -r '.manifests[0].digest')"
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no manifest digest in the OCI archive"; exit 1; }
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "image digest: $digest"
+          docker load -i "$ARCHIVE"
+          docker image inspect slayzone-hub:ci >/dev/null
+
+      - name: Smoke test the hub
+        env:
+          VERSION: ${{ inputs.version }}
+        run: scripts/smoke-image.sh slayzone-hub:ci "$VERSION"
+
+      # Blocks the push on a HIGH or CRITICAL finding that has a fix. Exceptions (reason + expiry) live in
+      # .trivyignore.yaml. Trivy's version is pinned: older releases were withdrawn upstream.
+      - name: Scan image for vulnerabilities
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.75.0
+          image-ref: slayzone-hub:ci
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          trivyignores: scripts/release/hub-image/.trivyignore.yaml
+          format: table
+
+      - name: Hand the verified image to the push job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: slayzone-hub-image
+          path: ${{ runner.temp }}/slayzone-hub.tar
+          retention-days: 1
+          if-no-files-found: error
+
+  push:
+    name: push the verified image
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      packages: write
+    steps:
+      - name: Fetch the verified image
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: slayzone-hub-image
+
+      - name: Check it is the image that was scanned
+        env:
+          WANT: ${{ needs.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          got="$(tar -xOf slayzone-hub.tar index.json | jq -r '.manifests[0].digest')"
+          if [ -z "$WANT" ] || [ "$got" != "$WANT" ]; then
+            echo "::error::archive digest $got is not the verified digest $WANT"
+            exit 1
+          fi
+
+      - name: Publish the scanned manifest to GHCR
+        env:
+          IMAGE: ghcr.io/debuglebowski/slayzone-hub
+          VERSION: ${{ inputs.version }}
+          WANT: ${{ needs.build.outputs.digest }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          command -v skopeo >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q skopeo; }
+          printf '%s' "$GH_TOKEN" | skopeo login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'skopeo logout ghcr.io' EXIT
+          skopeo copy --preserve-digests oci-archive:slayzone-hub.tar "docker://$IMAGE:$VERSION"
+          pushed="sha256:$(skopeo inspect --raw "docker://$IMAGE:$VERSION" | sha256sum | cut -d' ' -f1)"
+          [[ "$pushed" == "$WANT" ]] || { echo "::error::unexpected registry digest $pushed (expected $WANT)"; exit 1; }
+          echo "$IMAGE@$pushed"
+          echo "Hub $VERSION: \`$IMAGE@$pushed\`" >> "$GITHUB_STEP_SUMMARY"
