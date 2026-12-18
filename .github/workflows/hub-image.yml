@@ -20,7 +20,7 @@ concurrency:
 jobs:
   build:
     name: Verify, build and scan
-    if: github.repository == 'debuglebowski/slayzone' && github.ref == 'refs/heads/feat/hub-image' && github.actor == 'debuglebowski'
+    if: github.repository == 'debuglebowski/slayzone' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
