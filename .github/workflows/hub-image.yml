@@ -1,0 +1,20 @@
+name: Hub image
+
+# Register the new workflow for manual testing on the draft branch.
+on:
+  push:
+    branches: [feat/hub-image]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Exact hub release (x.y.z)
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Hub images are published by manual dispatch only."
