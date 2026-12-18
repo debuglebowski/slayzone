@@ -13,8 +13,11 @@ import { dirname, join, relative } from 'node:path'
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const APP_PKG = 'packages/apps/app/package.json'
 
-// Not a real workspace package — bare { type: module } test fixture.
-const SKIP = new Set(['packages/apps/cli/test/package.json'])
+// These manifests live outside the versioned workspace.
+const SKIP = new Set([
+  'packages/apps/cli/test/package.json', // bare { type: module } test fixture
+  'scripts/release/hub-image/app/package.json' // independent npm pin for manual image builds
+])
 
 function trackedManifests() {
   const out = execFileSync('git', ['ls-files', '*package.json'], {
