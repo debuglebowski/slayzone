@@ -8,6 +8,7 @@
  *   permission-cancelled → cancelled (the CLI withdrew it)
  *   process-exit / session-spawn / interrupted → every pending one expired
  *     (its process can no longer take an answer)
+ *   interrupted result → the interrupted turn's own open prompts expire
  *   tool-result for the request's tool → resolved (logs written before
  *     `permission-resolved` existed)
  *
@@ -20,11 +21,7 @@
  *
  * @module shared/chat-prompts
  */
-import type {
-  AgentEvent,
-  PermissionDecision,
-  PermissionRequestEvent
-} from '@slayzone/terminal-contracts'
+import type { AgentEvent, PermissionDecision } from '@slayzone/terminal-contracts'
 import { PersistentIndex } from './persistent-index'
 import { appended, writable } from './replay-batch'
 
@@ -36,7 +33,7 @@ export interface ChatPrompt {
   toolName: string
   input: unknown
   /** The request as the CLI sent it (display fields, permission suggestions). */
-  request: PermissionRequestEvent
+  request: Extract<AgentEvent, { kind: 'permission-request' }>
   status: ChatPromptStatus
   /** The host's answer; null until resolved, and for answers older logs don't record. */
   decision: PermissionDecision | null
@@ -150,6 +147,23 @@ export function applyPromptEvent<S extends PromptState>(state: S, event: AgentEv
         state.pendingPrompts.slice(),
         (p) => p.toolUseId === event.toolUseId && isPending(p),
         (p) => ({ ...p, status: 'resolved' })
+      )
+    case 'result':
+      // Older Codex logs can lack the withdrawal that followed an interrupt.
+      // A child thread may outlive its parent. Keep its questions open.
+      if (event.subtype !== 'interrupted' || event.parentToolUseId || !state.pendingPrompts.length)
+        return state
+      return update(
+        state,
+        state.pendingPrompts.slice(),
+        (p) =>
+          isPending(p) &&
+          !p.request.parentToolUseId &&
+          !p.request.agentId &&
+          (!p.request.execution ||
+            !event.execution ||
+            p.request.execution.turnId === event.execution.turnId),
+        (p) => ({ ...p, status: 'expired' })
       )
     case 'process-exit':
     case 'session-spawn':

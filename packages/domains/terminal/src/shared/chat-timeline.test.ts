@@ -2487,6 +2487,37 @@ describe('prompt model', () => {
     expect(selectPromptForTool(answered, 't-1')?.timedOut).toBeUndefined()
   })
 
+  test('replay of a permission switch without a saved withdrawal retires just the interrupted main request', () => {
+    const execution = { turnId: 't1', source: 'provider' as const }
+    const request = {
+      kind: 'permission-request' as const,
+      toolName: 'item/commandExecution/requestApproval',
+      toolUseId: 'cmd',
+      input: {},
+      permissionSuggestions: [],
+      execution
+    }
+    const result = ev.turnResult()
+    if (result.kind !== 'result') throw new Error('need result')
+    const s = reducer(initialState(), {
+      type: 'events',
+      events: [
+        { ...request, requestId: '0' },
+        { ...request, requestId: '1', parentToolUseId: 'other' },
+        { ...request, requestId: '2', execution: { ...execution, turnId: 't2' } },
+        { ...request, requestId: '3' },
+        { kind: 'permission-resolved', requestId: '3', decision: { behavior: 'allow' } },
+        { ...result, subtype: 'interrupted', execution },
+        {
+          kind: 'user-message',
+          text: 'Continue the interrupted task with the updated permissions.'
+        }
+      ]
+    })
+    expect(selectPendingPrompts(s).map((p) => p.requestId)).toEqual(['1', '2'])
+    expect(s.prompts[3].status).toBe('resolved')
+  })
+
   test('the CLI withdrawing a request cancels it', () => {
     const s = run([request('r1', 't-1'), { kind: 'permission-cancelled', requestId: 'r1' }])
     expect(selectPromptForTool(s, 't-1')?.status).toBe('cancelled')

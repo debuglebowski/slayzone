@@ -1792,16 +1792,7 @@ class CodexChatSession implements ChatSessionDriver {
         // an interrupt: a card still open for it closes.
         const id = (params as { requestId?: unknown } | undefined)?.requestId
         if (id === undefined || id === null) return
-        const requestId = String(id)
-        const execution = this.pendingRequests.get(requestId)?.execution
-        const parentToolUseId = this.pendingRequests.get(requestId)?.parentToolUseId
-        if (this.pendingRequests.delete(requestId)) {
-          this.emit(withExecution(ctx, execution), {
-            kind: 'permission-cancelled',
-            requestId,
-            ...(parentToolUseId ? { parentToolUseId } : {})
-          })
-        }
+        this.cancelRequest(ctx, String(id))
         return
       }
       case 'error': {
@@ -2245,6 +2236,17 @@ class CodexChatSession implements ChatSessionDriver {
     }
   }
 
+  private cancelRequest(ctx: ChatDriverContext, requestId: string): void {
+    const req = this.pendingRequests.get(requestId)
+    if (!req) return
+    this.pendingRequests.delete(requestId)
+    this.emit(withExecution(ctx, req.execution), {
+      kind: 'permission-cancelled',
+      requestId,
+      ...(req.parentToolUseId ? { parentToolUseId: req.parentToolUseId } : {})
+    })
+  }
+
   private emitTurnResult(
     ctx: ChatDriverContext,
     status: 'completed' | 'interrupted' | 'failed' | 'inProgress',
@@ -2252,6 +2254,14 @@ class CodexChatSession implements ChatSessionDriver {
   ): void {
     this.completedStartSerial = this.startSerial
     if (this.currentTurnId) this.endedTurns.add(this.currentTurnId)
+    // Codex can send serverRequest/resolved after turn/completed. Retire
+    // this turn's requests while it still owns the timeline, before Stop
+    // and resume starts the next turn. Other threads can keep running.
+    for (const [id, req] of this.pendingRequests) {
+      if (req.parentToolUseId) continue
+      if (req.execution && req.execution.turnId !== this.currentTurnId) continue
+      this.cancelRequest(ctx, id)
+    }
     // 0.159.2 sends no item/completed for a command a Stop cut off.
     for (const [id, out] of this.commands) {
       if (!out.ended && !out.backgroundProcessId) this.endCommand(ctx, id, 'killed')

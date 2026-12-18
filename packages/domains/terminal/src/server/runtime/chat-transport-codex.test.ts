@@ -20,6 +20,8 @@ import type { SlayzoneDb } from '@slayzone/platform'
 import { chatTranscriptFromEvents, formatChatTranscript } from '../../shared/chat-transcript'
 // Fails the test on a lifecycle model / runtime disagreement.
 import './chat-lifecycle-strict-testkit'
+import { initialState, reducer } from '../../shared/chat-timeline'
+import { selectPendingPrompts } from '../../shared/chat-prompts'
 
 type Json = Record<string, unknown>
 /** Answer to one request: a result, a JSON-RPC error, or nothing (hang). */
@@ -845,6 +847,45 @@ test('permission change stops the turn before continuing with the new sandbox an
   expect(h.children).toHaveLength(1)
   expect(server.reverts).toEqual([])
 })
+
+test.each(['late', 'missing'] as const)(
+  'Stop and resume retires a Codex approval when withdrawal is %s',
+  async (withdrawal) => {
+    const tab = 'tab-parked-permissions'
+    const server = turnServer()
+    const c = await openWithServer(server, tab)
+    await mgr.dispatchUserMessage(tab, { id: 'm1', content: [{ type: 'text', text: 'work' }] })
+    await until(() => server.turns.length === 1)
+    c.send({
+      id: 0,
+      method: 'item/commandExecution/requestApproval',
+      params: { threadId: 'thr-stop', turnId: 'turn-1', itemId: 'item-1', command: 'npm test' }
+    })
+    await until(() => mgr.getTurnStatus(tab)?.pendingRequestIds.includes('0') === true)
+    await mgr.changeCodexPermissionsAndResume(tab, 'full-access', async () => {})
+    await until(() => server.turns.length === 2)
+    // Codex can send serverRequest/resolved after turn/completed.
+    if (withdrawal === 'late')
+      c.send({ method: 'serverRequest/resolved', params: { threadId: 'thr-stop', requestId: 0 } })
+    c.send({ method: 'turn/completed', params: { turn: { id: 'turn-2', status: 'completed' } } })
+    await until(() => h.events.filter((e) => e.kind === 'result').length === 2)
+
+    expect(c.requests('turn/start')[1]).toMatchObject({
+      approvalPolicy: 'never',
+      sandboxPolicy: { type: 'dangerFullAccess' }
+    })
+    expect(mgr.getTurnStatus(tab)?.pendingRequestIds).toEqual([])
+    const replay = reducer(initialState(), { type: 'events', events: h.events })
+    expect(selectPendingPrompts(replay).map((p) => p.requestId)).toEqual([])
+    expect(
+      mgr.respondToPermissionRequest(tab, {
+        requestId: '0',
+        decision: { behavior: 'allow' }
+      })
+    ).toBe(false)
+    expect(c.stdin.filter((m) => m.id === 0 && m.result)).toEqual([])
+  }
+)
 
 test('permission change after a turn finishes does not invent a continuation', async () => {
   const server = turnServer()

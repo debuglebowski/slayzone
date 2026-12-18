@@ -315,3 +315,24 @@ describe('a request the server withdrew (serverRequest/resolved)', () => {
     expect(out).toEqual([])
   })
 })
+
+it('turn end retires its own prompts before the result, preserving another thread', async () => {
+  const h = await harness()
+  const method = 'item/commandExecution/requestApproval'
+  await h.feed({ method: 'turn/started', params: { threadId: 'th', turn: { id: 't1' } } })
+  await h.feed({ id: 0, method, params: CMD })
+  await h.feed({ id: 1, method, params: { ...CMD, threadId: 'child', turnId: 'c1' } })
+  await h.feed({ id: 2, method, params: { ...CMD, itemId: 'other' } })
+  h.driver.respondPermission({ requestId: '2', decision: ALLOW })
+  const events = await h.feed({
+    method: 'turn/completed',
+    params: { threadId: 'th', turn: { id: 't1', status: 'interrupted' } }
+  })
+  expect(events.map((e) => e.kind)).toEqual(['permission-cancelled', 'result'])
+  expect(events[0]).toMatchObject({ requestId: '0', execution: { turnId: 't1' } })
+  expect(h.driver.respondPermission({ requestId: '0', decision: ALLOW })).toBe(false)
+  expect(h.driver.respondPermission({ requestId: '1', decision: ALLOW })).toBe(true)
+  expect(
+    await h.feed({ method: 'serverRequest/resolved', params: { threadId: 'th', requestId: 0 } })
+  ).toEqual([])
+})
