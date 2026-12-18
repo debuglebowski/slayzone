@@ -1,0 +1,4 @@
+*
+!app/package.json
+!app/package-lock.json
+!app/entrypoint.sh
