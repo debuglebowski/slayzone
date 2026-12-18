@@ -403,6 +403,30 @@ describe('ClaudeCodeAdapter tests', () => {
     expect(ev.toolUseId).toBe('tu_42')
   })
 
+  test('an explicit ask rule explains why Bypass still prompts (Claude 2.1.352)', () => {
+    const parse = (reason?: string) =>
+      claudeCodeAdapter.parseLine(
+        JSON.stringify({
+          type: 'control_request',
+          request_id: 'cu_rule',
+          request: {
+            subtype: 'can_use_tool',
+            tool_name: 'Bash',
+            tool_use_id: 'toolu_bash',
+            input: { command: 'touch ./approval-probe' },
+            matched_ask_rule: { source: 'flagSettings', tool_name: 'Bash' },
+            decision_reason: reason
+          }
+        })
+      )
+    expect(parse()).toMatchObject({
+      decisionReason: 'A Claude permission rule requires approval for this tool even in Bypass.'
+    })
+    expect(parse('Check the target first')).toMatchObject({
+      decisionReason: 'Check the target first'
+    })
+  })
+
   test('parseLine: can_use_tool keeps the display fields the card needs (Bash, CLI 2.1.312)', () => {
     const ev = claudeCodeAdapter.parseLine(
       JSON.stringify({

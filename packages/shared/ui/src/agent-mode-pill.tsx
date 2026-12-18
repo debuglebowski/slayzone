@@ -104,9 +104,9 @@ const MODE_META: Record<string, ModeMeta> = {
   bypass: {
     label: 'Bypass permissions',
     short: 'Bypass',
-    description: 'All permission checks skipped. Use with caution.',
+    description: 'Skip routine approvals. Explicit rules and safety checks can still prompt.',
     details:
-      'No permission prompts or safety checks: every tool call runs immediately, including writes to protected paths. Deny rules in your settings still apply. Use only in isolated environments such as containers or VMs.',
+      'Claude can run commands and edit files without asking. Explicit ask and deny rules still apply, and some safety checks require approval. Use only in isolated environments such as containers or VMs.',
     icon: AlertTriangle,
     ...AMBER
   },

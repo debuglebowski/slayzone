@@ -94,8 +94,8 @@ describe('Bash', () => {
 
   // Bypass still prompts (CLI safety checks, e.g. the privacy plugin's email
   // check); switching to auto there would DOWNGRADE the session.
-  test('session in bypass: no auto row, no tip', () => {
-    const view = buildPermissionView(BASH_PLAIN, { ...ctx, permissionMode: 'bypass' })
+  test.each(['auto', 'bypass'])('session in %s: no auto row, no tip', (permissionMode) => {
+    const view = buildPermissionView(BASH_PLAIN, { ...ctx, permissionMode })
     expect(view.options.map((o) => o.id)).not.toContain('yes-auto')
     expect(view.tip).toBeUndefined()
   })

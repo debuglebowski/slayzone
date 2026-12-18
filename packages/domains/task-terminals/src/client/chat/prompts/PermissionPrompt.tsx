@@ -59,7 +59,26 @@ function EditLines({ oldText, newText }: { oldText: unknown; newText: unknown })
 }
 
 /** What the tool would do: the command, the edit, the new file, the URL, the arguments. */
-function ToolPreview({ prompt }: { prompt: ChatPrompt }) {
+export function ToolPreview({
+  prompt,
+  showPath = false
+}: {
+  prompt: ChatPrompt
+  showPath?: boolean
+}) {
+  const input = asRecord(prompt.input)
+  const path = input.file_path ?? input.notebook_path
+  return (
+    <>
+      {showPath && typeof path === 'string' && (
+        <div className="font-mono text-xs break-all">{path}</div>
+      )}
+      <ToolContents prompt={prompt} />
+    </>
+  )
+}
+
+function ToolContents({ prompt }: { prompt: ChatPrompt }) {
   if (isCodexApproval(prompt.toolName)) return <CodexApprovalPreview prompt={prompt} />
   const input = asRecord(prompt.input)
   const box =
@@ -202,7 +221,11 @@ export function PermissionPrompt({
     agentName,
     agent: provider.agent
   })
-  const [selected, setSelected] = useState(view.defaultIndex)
+  // A mode change can add or remove rows. Keep the same choice when it
+  // moves, or show the card's default if the choice itself disappeared.
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const index = view.options.findIndex((option) => option.id === selectedId)
+  const selected = index < 0 ? view.defaultIndex : index
   // The row whose typed feedback is being written ("Tab to amend" / WebFetch's No).
   const [amendFor, setAmendFor] = useState<string | null>(null)
   const [feedback, setFeedback] = useState('')
@@ -210,7 +233,7 @@ export function PermissionPrompt({
   const choose = (index: number): void => {
     const option = view.options[index]
     if (!option || submitting) return
-    setSelected(index)
+    setSelectedId(option.id)
     if (option.needsFeedback || !option.decision) {
       setAmendFor(option.id)
       return
@@ -228,7 +251,7 @@ export function PermissionPrompt({
   }
 
   usePromptKeys(keysRef, (e) => {
-    if (e.defaultPrevented) return false
+    if (e.defaultPrevented || !view.options.length) return false
     if (e.key === 'Escape' && isPlainKey(e) && !e.shiftKey) {
       // Esc picks the cancel row: "No" (the turn stops), or WebFetch's
       // feedback row.
@@ -244,7 +267,8 @@ export function PermissionPrompt({
     if (submitting) return false
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       const step = e.key === 'ArrowDown' ? 1 : -1
-      setSelected((i) => (i + step + view.options.length) % view.options.length)
+      const next = (selected + step + view.options.length) % view.options.length
+      setSelectedId(view.options[next].id)
       return true
     }
     if (e.key === 'Enter' && !e.shiftKey) {

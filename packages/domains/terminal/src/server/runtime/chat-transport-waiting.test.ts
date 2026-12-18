@@ -10,6 +10,8 @@
  */
 import { afterEach, expect, test } from 'vitest'
 import type { AgentWaitingOn } from '@slayzone/terminal-contracts'
+import { initialState, reducer } from '../../shared/chat-timeline'
+import { selectPendingPrompts } from '../../shared/chat-prompts'
 import * as mgr from './chat-transport-manager'
 import {
   emitLine,
@@ -148,3 +150,42 @@ test("a subagent's prompt names the subagent, the main loop is not blocked", asy
   await until(() => last(published)?.waitingOn?.subagents === undefined)
   expect(last(published)?.awaitingUser).toBe(true)
 })
+
+test.each(['answer', 'withdraw'] as const)(
+  'a Claude helper prompt settled by %s after the main turn ends stays closed on replay',
+  async (action) => {
+    const { h } = waitingHarness()
+    const { tabId } = TAB_OPTS
+    await startTab()
+    const f = h.fakes[0]
+    await sendAndStart(f, 'u1')
+    emitLine(f, { ...sj.init('conversation'), permissionMode: 'auto' })
+    // Claude can name the helper with agent_id alone, without a parent tool call.
+    emitLine(f, subagentPrompt('s1', 'agent-1'))
+    await until(() => mgr.isSessionAwaitingUserInput(tabId))
+    await mgr.sendControlRequest(tabId, {
+      subtype: 'set_permission_mode',
+      mode: 'bypassPermissions'
+    })
+    emitLine(f, { type: 'system', subtype: 'status', permissionMode: 'bypassPermissions' })
+    emitLine(f, sj.success())
+    emitLine(f, sj.lifecycle('u1', 'completed'))
+    await until(() => mgr.isReadyForQueuedMessage(tabId))
+    await sendAndStart(f, 'u2')
+    emitLine(f, sj.canUseTool('p2', 't2'))
+    await until(() => mgr.isSessionAwaitingUserInput(tabId))
+
+    const answer = () =>
+      mgr.respondToPermissionRequest(tabId, { requestId: 's1', decision: { behavior: 'allow' } })
+    if (action === 'answer') expect(answer()).toBe(true)
+    else emitLine(f, sj.cancel('s1'))
+    // An event behind the answer proves that publication has reached it.
+    emitLine(f, sj.text('still waiting'))
+    await h.savedWhen((e) => e.kind === 'assistant-text' && e.text === 'still waiting')
+    expect(answer()).toBe(false)
+    expect(mgr.getTurnStatus(tabId)?.pendingRequestIds).toEqual(['p2'])
+    const replay = reducer(initialState(), { type: 'events', events: h.saved() })
+    expect(selectPendingPrompts(replay).map((p) => p.requestId)).toEqual(['p2'])
+    expect(replay.prompts[0].status).toBe(action === 'answer' ? 'resolved' : 'cancelled')
+  }
+)

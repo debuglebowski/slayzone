@@ -2105,11 +2105,16 @@ export function createChatTransport(
     // Attributed old root events cannot touch the stream, outbox, prompts,
     // watchdog or state machine. Background work retains its original owner.
     const stale = staleExecution(proc, execution)
-    if (
-      (stale && !background) ||
-      (child && (event.kind === 'result' || event.kind === 'interrupted'))
-    )
+    if (stale && !background) {
+      // A Claude helper may supply only agent_id, so its prompt carries the
+      // main turn's execution even when the helper outlives it. The driver
+      // matched this reply to a pending request. Close its card in history
+      // without changing the new turn's queue, watchdog or waiting state.
+      if (event.kind === 'permission-resolved' || event.kind === 'permission-cancelled')
+        await commitHistoryNow(tab, event)
       return
+    }
+    if (child && (event.kind === 'result' || event.kind === 'interrupted')) return
     const currentProgress = !stale
 
     // Transport-internal: they move the outbox / watchdog, never the timeline.

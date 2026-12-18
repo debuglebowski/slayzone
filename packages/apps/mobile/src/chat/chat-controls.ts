@@ -37,7 +37,7 @@ const MODE_COPY: Record<string, { label: string; description: string }> = {
   },
   bypass: {
     label: 'Bypass permissions',
-    description: 'All permission checks skipped. Use with caution.'
+    description: 'Skip routine approvals. Explicit rules and safety checks can still prompt.'
   },
   'approval-required': {
     label: 'Approval required',

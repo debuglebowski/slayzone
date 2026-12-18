@@ -227,6 +227,7 @@ export function buildPermissionView(
     req.toolName === 'Bash' &&
     ctx.autoModeAvailable &&
     ctx.permissionMode !== 'bypass' &&
+    ctx.permissionMode !== 'auto' &&
     !options.some((o) => o.id === 'yes-mode-auto')
   if (offersAuto) {
     options.push({

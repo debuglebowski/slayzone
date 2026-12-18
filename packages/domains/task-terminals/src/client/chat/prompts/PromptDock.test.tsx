@@ -152,6 +152,30 @@ describe('permission card', () => {
     )
   })
 
+  it('keeps No selected when Bypass removes a row from an open prompt', () => {
+    const respondPermission = vi.fn(async () => true)
+    const overrides = { prompts: [BASH], respondPermission, autoModeAvailable: true }
+    const { rerender } = render(<Dock overrides={{ ...overrides, permissionMode: 'ask' }} />)
+    press('ArrowUp')
+    expect(button('No').getAttribute('aria-current')).toBe('true')
+    rerender(<Dock overrides={{ ...overrides, permissionMode: 'bypass' }} />)
+    expect(button('No').getAttribute('aria-current')).toBe('true')
+    press('Enter')
+    expect(respondPermission).toHaveBeenCalledWith(expect.objectContaining({ optionId: 'no' }))
+  })
+
+  it('returns to the card default when the selected mode row disappears', () => {
+    const respondPermission = vi.fn(async () => true)
+    const overrides = { prompts: [BASH], respondPermission, autoModeAvailable: true }
+    const { rerender } = render(<Dock overrides={{ ...overrides, permissionMode: 'ask' }} />)
+    press('ArrowUp')
+    press('ArrowUp')
+    expect(button(/switch to auto mode/).getAttribute('aria-current')).toBe('true')
+    rerender(<Dock overrides={{ ...overrides, permissionMode: 'bypass' }} />)
+    expect(button('Yes').getAttribute('aria-current')).toBe('true')
+    expect(respondPermission).not.toHaveBeenCalled()
+  })
+
   it('Esc answers No (the turn stops)', () => {
     const { respondPermission } = setup([BASH])
     expect(press('Escape')).toBe(true)

@@ -403,6 +403,121 @@ describe('ChatComposer running session', () => {
   })
 })
 
+describe('switching to Bypass with a pending Claude approval', () => {
+  function pendingBash(id: string, extra: Partial<ChatPrompt['request']> = {}): ChatPrompt {
+    const request: ChatPrompt['request'] = {
+      kind: 'permission-request',
+      requestId: id,
+      toolUseId: `tu-${id}`,
+      toolName: 'Bash',
+      input: { command: `npm test ${id}` },
+      ...extra
+    }
+    return { ...request, request, status: 'pending', decision: null, optionId: null }
+  }
+
+  function chooseBypass() {
+    fireEvent.keyDown(button(/^Agent mode:/), { key: 'Enter' })
+    fireEvent.click(screen.getByRole('menuitem', { name: /Bypass permissions/ }))
+  }
+
+  it('switches first, then approves exactly the displayed request once', async () => {
+    const { promise, resolve: finish } = Promise.withResolvers<void>()
+    const handleModeChange = vi.fn(() => promise)
+    const { respondPermission } = setupAsk([pendingBash('one'), pendingBash('two')], {
+      chatMode: 'auto',
+      handleModeChange
+    })
+    chooseBypass()
+    expect(screen.getByText('npm test one')).toBeDefined()
+    expect(screen.queryByText('npm test two')).toBeNull()
+    expect(handleModeChange).not.toHaveBeenCalled()
+    fireEvent.click(button('Switch and approve'))
+    expect(handleModeChange).toHaveBeenCalledWith('bypass')
+    expect(respondPermission).not.toHaveBeenCalled()
+    await act(async () => finish())
+    expect(respondPermission).toHaveBeenCalledExactlyOnceWith({
+      requestId: 'one',
+      decision: { behavior: 'allow' },
+      optionId: 'yes'
+    })
+    expect(props.handleStop).not.toHaveBeenCalled()
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+
+  it('keeps the original question open when switching only', async () => {
+    const { respondPermission } = setupAsk([pendingBash('one')])
+    chooseBypass()
+    await act(async () => fireEvent.click(button('Switch only')))
+    expect(props.handleModeChange).toHaveBeenCalledWith('bypass')
+    expect(respondPermission).not.toHaveBeenCalled()
+  })
+
+  it('a rejected mode change never approves the tool', async () => {
+    const { respondPermission } = setupAsk([pendingBash('one')], {
+      handleModeChange: vi.fn(async () => {
+        throw new Error('refused')
+      })
+    })
+    chooseBypass()
+    await act(async () => fireEvent.click(button('Switch and approve')))
+    expect(respondPermission).not.toHaveBeenCalled()
+    expect(button('Switch and approve').disabled).toBe(false)
+  })
+
+  it.each(['before', 'during'])(
+    'a replacement request %s the switch never inherits approval',
+    async (when) => {
+      const respondPermission = vi.fn(async () => true)
+      const { promise, resolve: finish } = Promise.withResolvers<void>()
+      const handleModeChange = vi.fn(() => promise)
+      const { rerender } = setup({ inFlight: true, handleModeChange })
+      const panel = (id: string) => (
+        <ViewProvider view={{ promptCards: true, prompts: [pendingBash(id)], respondPermission }}>
+          <ChatComposer {...props} />
+        </ViewProvider>
+      )
+      rerender(panel('one'))
+      chooseBypass()
+      const approve = button('Switch and approve')
+      if (when === 'during') fireEvent.click(approve)
+      rerender(panel('two'))
+      expect(screen.queryByRole('alertdialog')).toBeNull()
+      if (when === 'during') await act(async () => finish())
+      else expect(handleModeChange).not.toHaveBeenCalled()
+      expect(respondPermission).not.toHaveBeenCalled()
+    }
+  )
+
+  it('shows the file path alongside a proposed edit', () => {
+    setupAsk([
+      pendingBash('one', {
+        toolName: 'Edit',
+        input: { file_path: '/repo/file.ts', old_string: 'old', new_string: 'new' }
+      })
+    ])
+    chooseBypass()
+    expect(screen.getByText('/repo/file.ts')).toBeDefined()
+    expect(screen.getByText('new')).toBeDefined()
+  })
+
+  it.each([
+    { toolName: 'ExitPlanMode' },
+    { requiresUserInteraction: true },
+    { serverPolicyAskOnly: true },
+    { decisionReasonType: 'safetyCheck' },
+    { defaultToNo: true },
+    { autoDenyAt: Date.now() + 120000 }
+  ])('keeps a dedicated decision for %o', async (extra) => {
+    const { respondPermission } = setupAsk([pendingBash('one', extra)])
+    chooseBypass()
+    await act(() => Promise.resolve())
+    expect(props.handleModeChange).toHaveBeenCalledWith('bypass')
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(respondPermission).not.toHaveBeenCalled()
+  })
+})
+
 describe('ChatComposer pills', () => {
   it('Codex running: choosing permissions asks when to apply, without changing them yet', () => {
     setup({ mode: 'codex-chat', chatMode: 'auto-accept-edits', inFlight: true })

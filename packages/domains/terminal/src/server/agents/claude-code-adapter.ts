@@ -692,6 +692,14 @@ function parseControlRequest(obj: Record<string, unknown>): AgentEvent {
   if (subtype !== 'can_use_tool') {
     return { kind: 'host-control-request', requestId, subtype }
   }
+  // Claude 2.1.352 can send only matched_ask_rule for an explicit ask.
+  // Those rules keep prompting even after a live switch to bypass.
+  const ask = request.matched_ask_rule as { tool_name?: unknown } | null | undefined
+  const reason =
+    request.decision_reason ||
+    (typeof ask?.tool_name === 'string'
+      ? 'A Claude permission rule requires approval for this tool even in Bypass.'
+      : undefined)
   const mcp = request.mcp_server as { name?: unknown; source?: unknown } | null | undefined
   return {
     kind: 'permission-request',
@@ -703,7 +711,7 @@ function parseControlRequest(obj: Record<string, unknown>): AgentEvent {
     ...optionalString('displayName', request.display_name),
     ...optionalString('title', request.title),
     ...optionalString('description', request.description),
-    ...optionalString('decisionReason', request.decision_reason),
+    ...optionalString('decisionReason', reason),
     ...optionalString('decisionReasonType', request.decision_reason_type),
     ...optionalString('blockedPath', request.blocked_path),
     ...optionalString('agentId', request.agent_id),

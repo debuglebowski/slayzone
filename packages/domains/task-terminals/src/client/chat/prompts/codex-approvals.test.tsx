@@ -262,6 +262,16 @@ describe('Codex approvals in the dock', () => {
     })
   })
 
+  it('an unrecognized decision list has no selectable answer', () => {
+    const req = execRequest()
+    const { respondPermission } = setup([
+      codexPrompt(req.method, { ...req.params, availableDecisions: ['unknown'] })
+    ])
+    press('ArrowDown')
+    press('Enter')
+    expect(respondPermission).not.toHaveBeenCalled()
+  })
+
   it('Esc cancels (the turn stops)', () => {
     const req = execRequest()
     const { respondPermission } = setup([codexPrompt(req.method, req.params)])
