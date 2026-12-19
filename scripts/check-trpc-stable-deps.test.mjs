@@ -178,6 +178,13 @@ export function f(): OpDeps["onMutation"] {
 
 // ── by name (existing behaviour, unchanged) ──────────────────────────────────
 
+test('Mutation inside a longer identifier is not a mutation object', () => {
+  passes(`const argv = ['api', 'graphql', '-f', 'query=mutation { addStar(input:{}) { clientMutationId } }']
+useEffect(() => {}, [clientMutationId, saveMutation2, saveMutation_key, saveMutation$])
+`)
+  flags('useEffect(() => {}, [clientMutationId, saveMutation, other])', [1])
+})
+
 test('still flags a *Mutation-named token from outside the file (prop)', () => {
   flags(
     `function C({ saveMutation }) {

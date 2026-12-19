@@ -56,6 +56,13 @@ overrides:
   'ws@8': '^8.23.0'
   # GHSA-6jpm-p5cq-9q44 (terser sourcemap leak): vite resolves 5.51.2.
   'terser@5': '^5.51.3'
+  # Windows command handling (cross-spawn) and GHSA-rfgr-cjwv-66j6 (semver).
+  'cross-spawn@7': '^7.1.2'
+  'semver@5': '^5.7.3'
+  'semver@6': '^6.3.2'
+  'semver@7': '^7.8.6'
+  # GHSA-3924-r96c-gp9w: keep older majors on their existing API.
+  'minimatch@11': '^11.0.10'
 
 # expo-router depends on react-native-drawer-layout for `expo-router/drawer` only, which
 # the mobile app does not use. Its required peers (react-native-reanimated,
