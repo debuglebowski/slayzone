@@ -7,7 +7,7 @@
 // turned a failing write into an endless retry loop.
 import type React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, renderHook } from '@testing-library/react'
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { Task } from '@slayzone/task-contracts'
 
@@ -332,6 +332,12 @@ describe('useTaskTerminalSession — S8: an unknown current session is not "no s
 describe('useTaskTerminalSession — folder move (worktree linked under a running agent)', () => {
   const MOVE = { from: '/tmp/old', to: '/tmp/repo' }
 
+  // The restart's own 100 ms timer starts after the async kill. A 100 ms sleep can win that race.
+  async function expectRestart(setTerminalKey: ReturnType<typeof setup>['setTerminalKey']) {
+    await waitFor(() => expect(setTerminalKey).toHaveBeenCalledOnce())
+    expect(trpcClient.pty.kill.mutate).toHaveBeenCalledWith({ sessionId: 't1:main' })
+  }
+
   it('asks the hub to run the main agent in the task folder', async () => {
     setup(task())
     await settle()
@@ -345,41 +351,35 @@ describe('useTaskTerminalSession — folder move (worktree linked under a runnin
   it('a quiet agent restarts in the new folder at once', async () => {
     moveAnswer = { status: 'ready', ...MOVE }
     const { setTerminalKey } = setup(task())
-    await settle()
-    expect(trpcClient.pty.kill.mutate).toHaveBeenCalledWith({ sessionId: 't1:main' })
-    expect(setTerminalKey).toHaveBeenCalled()
+    await expectRestart(setTerminalKey)
   })
 
   it('a busy agent keeps working: the move waits, then restarts on move-ready', async () => {
     moveAnswer = { status: 'pending', ...MOVE }
     const { result, setTerminalKey } = setup(task())
-    await settle()
-    expect(result.current.folderMove.move).toEqual(MOVE)
+    await waitFor(() => expect(result.current.folderMove.move).toEqual(MOVE))
     expect(trpcClient.pty.kill.mutate).not.toHaveBeenCalled()
     // Another session's move is not this one's.
     act(() => moveReady?.({ sessionId: 'other:main', to: '/x' }))
     await settle()
     expect(trpcClient.pty.kill.mutate).not.toHaveBeenCalled()
     act(() => moveReady?.({ sessionId: 't1:main', to: '/tmp/repo' }))
-    await settle()
-    expect(trpcClient.pty.kill.mutate).toHaveBeenCalledWith({ sessionId: 't1:main' })
-    expect(setTerminalKey).toHaveBeenCalled()
+    await expectRestart(setTerminalKey)
     expect(result.current.folderMove.move).toBeNull()
   })
 
   it('Move now restarts at once', async () => {
     moveAnswer = { status: 'pending', ...MOVE }
-    const { result } = setup(task())
-    await settle()
+    const { result, setTerminalKey } = setup(task())
+    await waitFor(() => expect(result.current.folderMove.move).toEqual(MOVE))
     moveAnswer = { status: 'ready', ...MOVE }
     await act(() => result.current.folderMove.moveNow())
-    await settle()
+    await expectRestart(setTerminalKey)
     expect(trpcClient.pty.requestMove.mutate).toHaveBeenLastCalledWith({
       sessionId: 't1:main',
       cwd: '/tmp/repo',
       now: true
     })
-    expect(trpcClient.pty.kill.mutate).toHaveBeenCalledWith({ sessionId: 't1:main' })
   })
 
   it('an older hub (no agent-folder-move): restarts at once on a folder change, as before', async () => {
@@ -389,10 +389,8 @@ describe('useTaskTerminalSession — folder move (worktree linked under a runnin
     // Mounting in the folder it runs in is no move.
     expect(trpcClient.pty.kill.mutate).not.toHaveBeenCalled()
     rerender({ t: task(), cwd: '/tmp/wt' })
-    await settle()
+    await expectRestart(setTerminalKey)
     expect(trpcClient.pty.requestMove.mutate).not.toHaveBeenCalled()
-    expect(trpcClient.pty.kill.mutate).toHaveBeenCalledWith({ sessionId: 't1:main' })
-    expect(setTerminalKey).toHaveBeenCalled()
   })
 
   it('a chat main agent is left to the chat (it moves itself)', async () => {
