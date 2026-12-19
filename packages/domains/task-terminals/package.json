@@ -60,6 +60,7 @@
   },
   "devDependencies": {
     "@slayzone/test-utils": "workspace:*",
+    "@types/hast": "^3.0.5",
     "@types/react": "^19.3.0"
   }
 }

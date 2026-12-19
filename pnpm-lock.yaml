@@ -3398,6 +3398,9 @@ importers:
       '@slayzone/test-utils':
         specifier: workspace:*
         version: link:../../shared/test-utils
+      '@types/hast':
+        specifier: ^3.0.5
+        version: 3.0.5
       '@types/react':
         specifier: ^19.3.0
         version: 19.3.0
