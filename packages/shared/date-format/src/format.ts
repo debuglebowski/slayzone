@@ -166,8 +166,12 @@ export function formatShortDateTime(
   )
 }
 
-// UI wording: English whatever the region (dates and clocks follow the region).
-const relativeWords = new Intl.RelativeTimeFormat('en', { numeric: 'always' })
+// Hermes on iOS supports DateTimeFormat but can lack RelativeTimeFormat.
+// Relative wording stays English regardless of the user's region.
+const relativeWords =
+  typeof Intl.RelativeTimeFormat === 'function'
+    ? new Intl.RelativeTimeFormat('en', { numeric: 'always' })
+    : null
 
 /** Unit, from how far it is used, its size (date-fns: 12 × 30-day months make a year). */
 const RELATIVE_UNITS: [Intl.RelativeTimeFormatUnit, number, number][] = [
@@ -193,7 +197,9 @@ export function formatRelative(input: DateInput, now: DateInput = new Date()): s
     // The largest unit reached, as date-fns: under 60 s → seconds, under 60 min → minutes, …
     if (abs >= from) {
       const value = Math.round(abs / size)
-      return relativeWords.format(diff < 0 ? -value : value, unit)
+      if (relativeWords) return relativeWords.format(diff < 0 ? -value : value, unit)
+      const duration = `${value.toLocaleString('en')} ${unit}${value === 1 ? '' : 's'}`
+      return diff < 0 ? `${duration} ago` : `in ${duration}`
     }
   }
   return ''

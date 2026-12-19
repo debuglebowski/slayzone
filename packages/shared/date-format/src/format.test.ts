@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import {
   formatDate,
   formatDateTime,
@@ -163,6 +163,21 @@ describe('formatShortDateTime', () => {
 })
 
 describe('formatRelative (English words, like date-fns formatDistanceToNowStrict + suffix)', () => {
+  test('the module loads and formats English relative times on Hermes without Intl.RelativeTimeFormat', async () => {
+    vi.resetModules()
+    vi.stubGlobal('Intl', Object.create(Intl, { RelativeTimeFormat: { value: undefined } }))
+    try {
+      const dates = await import('./index')
+      expect(dates.formatRelative(-60_000, 0)).toBe('1 minute ago')
+      expect(dates.formatRelative(120_000, 0)).toBe('in 2 minutes')
+      expect(dates.formatRelative(-100, 0)).toBe('0 seconds ago')
+      expect(dates.formatRelative(0, 0)).toBe('in 0 seconds')
+    } finally {
+      vi.unstubAllGlobals()
+      vi.resetModules()
+    }
+  })
+
   const now = new Date(2026, 11, 10, 14, 0, 0)
   const ago = (ms: number): string => formatRelative(new Date(now.getTime() - ms), now)
   test.each([
