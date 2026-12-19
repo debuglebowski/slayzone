@@ -375,6 +375,8 @@ export class HubDialer {
         bufferedAmount: backlog,
         highBytes: marks.high
       })
+      // The headless computer must resume output when the socket drains, even with no visible UI.
+      // eslint-disable-next-line no-restricted-syntax
       conn.holdTimer = setInterval(() => this.pollHeld(conn), marks.pollMs)
       conn.holdTimer.unref?.()
     }

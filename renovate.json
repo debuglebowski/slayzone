@@ -23,6 +23,12 @@
   },
   "packageRules": [
     {
+      "description": "Select the hub version and its release provenance together with the image bump script.",
+      "matchFileNames": ["scripts/release/hub-image/app/package.json"],
+      "matchPackageNames": ["@slayzone/hub"],
+      "enabled": false
+    },
+    {
       "description": "One weekly PR for every stable minor/patch update. 0.x minors can break, so they keep their own PRs.",
       "matchUpdateTypes": ["minor", "patch"],
       "matchCurrentVersion": "!/^v?0\\./",
