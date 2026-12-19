@@ -24,18 +24,11 @@ const slayMode = (page: Page) => page.getByTestId('slay-mode')
 const panel = (page: Page, p: string) => page.locator(`[data-panel-id="slay-mode:${p}"]`)
 const toggle = (page: Page, p: string) => page.getByTestId(`slay-mode-toggle-${p}`)
 const box = async (page: Page, p: string) => (await panel(page, p).boundingBox())!
-const width = async (page: Page, p: string) => Math.round((await box(page, p)).width)
+// LayoutFlip scales a newly shown panel for 220 ms. Compare its actual layout
+// width across task switches and restarts, including during that animation.
+const width = (page: Page, p: string) =>
+  panel(page, p).evaluate((el: HTMLElement) => el.offsetWidth)
 const shownTaskId = (page: Page) => page.getByTestId('slay-mode-task').getAttribute('data-task-id')
-
-/** A key on Slay Mode's own control. */
-async function press(page: Page, key: string): Promise<void> {
-  if ((await slayMode(page).getAttribute('data-mode')) === 'task') {
-    await page.keyboard.press('Shift+Escape')
-    await expect(slayMode(page)).toHaveAttribute('data-mode', 'control')
-  }
-  await page.getByTestId('slay-mode-exit').focus()
-  await page.keyboard.press(key)
-}
 
 const stored = (page: Page, key: string) =>
   page.evaluate(
@@ -190,17 +183,17 @@ test('panels shown, their order and widths survive task switches, the spotlight,
     await expect.poll(() => order(page)).toEqual(['task', 'queue', 'timeline'])
     await expect.poll(() => width(page, 'queue')).toBe(queueWidth)
 
-    // The spotlight on and off: the panels back as they were.
-    await press(page, 's')
+    // Steer straight from the queue pick. No refocusing before either shortcut.
+    await page.keyboard.press('s')
     await expect(slayMode(page)).toHaveAttribute('data-spotlight', '')
-    await press(page, 's')
+    await page.keyboard.press('s')
     await expect(slayMode(page)).not.toHaveAttribute('data-spotlight', '')
     await expect.poll(() => order(page)).toEqual(['task', 'queue', 'timeline'])
     await expect.poll(() => width(page, 'queue')).toBe(queueWidth)
     await expect.poll(() => width(page, 'timeline')).toBe(timelineWidth)
 
     // Left and entered again.
-    await press(page, 'Escape')
+    await page.keyboard.press('Escape')
     await expect(slayMode(page)).toBeHidden()
     await openSlayMode(page)
     await expect.poll(() => order(page)).toEqual(['task', 'queue', 'timeline'])

@@ -97,6 +97,7 @@ import { useClientHostEvent } from '@slayzone/transport/client'
 import { somethingAbove } from '../keysAbove'
 import { useTRPCClient } from '../trpc'
 import { focusTaskPage } from '../taskPageFocus'
+import { useSlayModeFocus } from './useSlayModeFocus'
 import { useClaimTaskKeys } from '../taskKeysOwner'
 import { ViewTaskPage } from '../views/viewInjected'
 import { SlayModeAgentPanel } from './SlayModeAgentPanel'
@@ -172,7 +173,9 @@ function keyBelongsToFocus(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false
   return (
     isTextEntryElement(target) ||
-    !!target.closest('.xterm, [contenteditable="true"], .cm-editor, [data-panel-id="editor"]')
+    !!target.closest(
+      '.xterm, [contenteditable="true"], .cm-editor, [data-panel-id="editor"], [data-question-composer], [data-prompt-dock]'
+    )
   )
 }
 
@@ -257,43 +260,6 @@ const PANEL_KEYS: Record<string, SlayModePanel> = {
   e: 'history'
 }
 
-/** The page at `selector` takes focus (`focusTaskPage`) once its agent has mounted. */
-function focusWhenReady(root: Element | null, selector: string): void {
-  let frames = 0
-  const tryFocus = (): void => {
-    if (focusTaskPage(root?.querySelector(selector)) || ++frames > 90) return
-    requestAnimationFrame(tryFocus)
-  }
-  requestAnimationFrame(tryFocus)
-}
-
-/**
- * Focused (Settings › Slay Mode › Tasks start): the keys into `taskId`'s page (in
- * Slay Mode `root`) once it is on screen with something to type in. Gives up when the
- * keys went elsewhere (⇧Esc, a press outside, another task, a control of Slay Mode's, a
- * dialog); nothing to type in by then: back on Slay Mode, as unfocused.
- */
-function focusWhenShown(root: Element | null, taskId: string): void {
-  let frames = 0
-  const tryFocus = (): void => {
-    const { currentId, mode } = getSlayModeState()
-    if (currentId !== taskId || mode !== 'task' || somethingAbove()) return
-    const panel = root?.querySelector(TASK_FRAME)
-    const page = panel?.querySelector(SHOWN_PAGE)
-    const active = document.activeElement
-    if (page?.getAttribute('data-task-id') === taskId) {
-      if (page.contains(active)) return
-      focusTaskPage(page)
-      if (page.contains(document.activeElement)) return
-    }
-    const parked = !active || active === document.body || active === root
-    if (!parked && !panel?.contains(active)) return
-    if (++frames <= 120) requestAnimationFrame(tryFocus)
-    else setSlayModeState({ mode: 'control' })
-  }
-  requestAnimationFrame(tryFocus)
-}
-
 /**
  * Slay Mode, open: the window taken over by the tasks waiting on you, one whole task page
  * at a time, beside the queue, an agent of your choosing and (when shown) the Timeline —
@@ -321,6 +287,10 @@ export function SlayModeView({
   rest,
   triage
 }: SlayModeViewProps): React.JSX.Element {
+  const spotlight = settings.spotlight
+  // In the spotlight only the task shows: the toggles say so.
+  const shown: SlayModePanel[] = spotlight ? ['task'] : slayModePanelsOnScreen(settings.layout)
+  const taskShown = shown.includes('task')
   const currentId = useSlayMode((s) => s.currentId)
   // Triage mode: the Inbox one by one; it takes the keys (`SlayModeTriage`).
   const triaging = useSlayMode((s) => s.triaging) && !!triage
@@ -394,6 +364,7 @@ export function SlayModeView({
   const pageWidth = useSyncExternalStore(page.subscribe, page.width)
   const rootRef = useRef<HTMLDivElement>(null)
   const trpcClient = useTRPCClient()
+  const { cancelFocus, focusWhenReady } = useSlayModeFocus(rootRef)
   // How focus last came to a control of Slay Mode's: by keyboard (Tab), so ⏎ presses it,
   // or by a click, so ⏎ stays Slay Mode's. A press in progress marks the next focus.
   const pressing = useRef(false)
@@ -406,6 +377,13 @@ export function SlayModeView({
   // The page on screen in the task panel (its neighbours stay mounted there, hidden).
   const shownPage = (): Element | null => taskPanel()?.querySelector(SHOWN_PAGE) ?? null
 
+  // The DOM can still name the root (or a previous field) while a WebContentsView
+  // has the OS keyboard. Give it back on a move as well as on explicit Unfocus.
+  const reclaimRenderer = (): void => {
+    viewHasKeys.current = false
+    void trpcClient.app.window.focusRenderer.mutate().catch(() => undefined)
+  }
+
   // Focus to Slay Mode, from a task page (the one going out of sight) or from nowhere.
   // `entering`: from anywhere outside it too (the tab under it). A control of its own
   // (the Agent panel's chat, the message bar, a queue row) keeps it, as does Settings.
@@ -413,11 +391,14 @@ export function SlayModeView({
   const takeKeys = (entering: boolean): boolean => {
     const root = rootRef.current
     const active = document.activeElement
-    const nowhere = !active || active === document.body
-    const outside = !root?.contains(active) && !somethingAbove()
-    if (!root || !(nowhere || taskPanel()?.contains(active) || (entering && outside))) return false
+    if (!root) return false
+    const parked =
+      !active || active === document.body || active === root || active.closest('[inert]')
+    if (!parked && !taskPanel()?.contains(active) && !(entering && !root.contains(active)))
+      return false
+    if (somethingAbove('focus')) return false
     root.focus({ preventScroll: true })
-    return true
+    return document.activeElement === root
   }
   // A task shows unfocused (the keys Slay Mode's until ⏎) or, set so, focused.
   // `via`: how you got there, for the history (none: entering, an undo showing its task).
@@ -429,11 +410,18 @@ export function SlayModeView({
       if (taskId) requestTaskPage(taskId, PLACE.id)
       // Off the page going away first; focused, then into the one coming in — from the
       // row you picked it by too (a press on the queue or the history).
+      cancelFocus()
+      const fromView = viewHasKeys.current
       const taken = takeKeys(!!entering)
+      // A browser in the tab we just covered never relayed its focus to this view.
+      // Main only focuses this renderer while its window is in the foreground.
+      if (fromView || (taken && !document.hasFocus())) reclaimRenderer()
       const focused =
         settings.taskFocus === 'focused' &&
+        taskShown &&
         !!taskId &&
-        (taken || (via === 'pick' && !somethingAbove()))
+        (taken || (via === 'pick' && !somethingAbove('focus')))
+      if (focused && !taken) rootRef.current?.focus({ preventScroll: true })
       const now = Date.now()
       // None left: the queue is empty from now; the last one leaving is the victory.
       const emptied = !taskId && (!!fromId || !!entering)
@@ -453,10 +441,7 @@ export function SlayModeView({
         shownAt: now,
         mode: focused ? 'task' : 'control'
       })
-      if (focused) {
-        if (!taken) rootRef.current?.focus({ preventScroll: true })
-        focusWhenShown(rootRef.current, taskId)
-      }
+      if (focused) focusWhenReady(`${TASK_FRAME} ${SHOWN_PAGE}`, taskId)
     }
   )
   // You acted on the shown task's page: its leaving the queue now is your doing.
@@ -465,25 +450,21 @@ export function SlayModeView({
     if (id) setSlayModeState({ touchedId: id })
   })
   // Keys to the task (focus on its question, chat or terminal), or back to Slay Mode.
-  const setMode = useStableCallback((next: SlayModeFocus): void => {
-    setSlayModeState({ mode: next })
-    if (next === 'task') focusTaskPage(shownPage())
-    else if (taskPanel()?.contains(document.activeElement))
+  const setMode = useStableCallback((next: SlayModeFocus): boolean => {
+    cancelFocus()
+    const entered = next === 'task' && focusTaskPage(shownPage())
+    setSlayModeState({ mode: entered ? 'task' : 'control' })
+    if (!entered && taskPanel()?.contains(document.activeElement))
       rootRef.current?.focus({ preventScroll: true })
+    return entered
   })
   // Out of the task, the keys back to Slay Mode (what ⇧Esc does, and a press anywhere outside
   // the task). A browser view holding the keyboard gives it back to the app first; then
   // Slay Mode itself takes focus (`focusSlayMode`: ⇧Esc), or what was pressed does.
   const leaveTask = useStableCallback((fromView: boolean, focusSlayMode: boolean): void => {
+    if (fromView) reclaimRenderer()
     setMode('control')
-    if (!fromView) return
-    viewHasKeys.current = false
-    void trpcClient.app.window.focusRenderer
-      .mutate()
-      .catch(() => undefined)
-      .then(() => {
-        if (focusSlayMode) rootRef.current?.focus({ preventScroll: true })
-      })
+    if (focusSlayMode) rootRef.current?.focus({ preventScroll: true })
   })
   // A press reaching Slay Mode, once every handler under it has had it: in the task (its
   // panel, or a popup its page opened, a portal outside it in the DOM) it hands the task
@@ -491,7 +472,8 @@ export function SlayModeView({
   // leaves the task. The header's empty stretches too: in the task they are no drag region
   // (the OS never hands the page a press on one), so their presses come here.
   const pressed = useStableCallback((press: Event, target: Element): void => {
-    if (target.closest(TASK_FRAME) || pressesInTask.has(press)) {
+    if (!rootRef.current || target.closest('[inert]')) return
+    if (current && (target.closest(TASK_FRAME) || pressesInTask.has(press))) {
       if (getSlayModeState().mode !== 'task') setSlayModeState({ mode: 'task' })
     } else if (getSlayModeState().mode === 'task') leaveTask(viewHasKeys.current, false)
     else if (taskPanel()?.contains(document.activeElement)) setMode('control')
@@ -502,29 +484,34 @@ export function SlayModeView({
     if (getSlayModeState().mode === 'task') leaveTask(viewHasKeys.current, true)
   })
   // A page with a keyboard of its own (`el`: its panel, iframe or <webview>) took it.
-  const keyboardTaken = useStableCallback((el: Element): void => {
-    const inTask = !!el.closest(TASK_FRAME)
+  const keyboardTaken = useStableCallback((el: Element, relayed: boolean): void => {
+    // Relays can arrive after a slide has made the old page inert.
+    if (el.closest('[inert]') || el.checkVisibility?.({ visibilityProperty: true }) === false)
+      return
+    cancelFocus()
+    viewHasKeys.current = relayed
+    const inTask = !!current && !!el.closest(TASK_FRAME)
     if (inTask !== (getSlayModeState().mode === 'task'))
       setSlayModeState({ mode: inTask ? 'task' : 'control' })
   })
   // M / ⌘O: the Agent panel, shown with its task, takes the line in its own composer;
   // else the message window opens, its composer focused.
   const openMessage = useStableCallback((): void => {
+    cancelFocus()
     const agent = rootRef.current?.querySelector(AGENT_FRAME)
     const agentTask = settings.agentTaskId
       ? board.tasks.some((t) => t.id === settings.agentTaskId)
       : false
-    const agentShown =
-      !settings.spotlight && slayModePanelsOnScreen(settings.layout).includes('agent')
-    if (agentTask && agentShown && focusTaskPage(agent)) return
+    if (agentTask && shown.includes('agent') && focusTaskPage(agent)) return
     setMessageOpen(true)
-    focusWhenReady(rootRef.current, MESSAGE_FRAME)
+    focusWhenReady(MESSAGE_FRAME)
   })
   // The window closed (Esc, ✕): the keys go back where they were.
   const closeMessage = useStableCallback((): void => {
     setMessageOpen(false)
-    if (getSlayModeState().mode === 'task') focusTaskPage(shownPage())
-    else rootRef.current?.focus({ preventScroll: true })
+    cancelFocus()
+    if (getSlayModeState().mode === 'task' && setMode('task')) return
+    rootRef.current?.focus({ preventScroll: true })
   })
   // In the spotlight a panel's key or toggle ends it, the panel on screen: asked for, it shows.
   const togglePanel = useStableCallback((panel: SlayModePanel): void =>
@@ -542,7 +529,7 @@ export function SlayModeView({
   const showMessageInPanel = useStableCallback((): void => {
     setMessageOpen(false)
     update((s) => ({ spotlight: false, layout: showSlayModePanel(s.layout, 'agent') }))
-    focusWhenReady(rootRef.current, AGENT_FRAME)
+    focusWhenReady(AGENT_FRAME)
   })
 
   // Entering (the view mounts as Slay Mode opens): the task shown last time when it
@@ -839,6 +826,9 @@ export function SlayModeView({
     const take = (act: () => void): void => {
       e.preventDefault()
       e.stopPropagation()
+      // A steering key supersedes an early Enter. In task mode a no-op (e.g.
+      // previous at the head of the queue) must leave focused start pending.
+      if (getSlayModeState().mode === 'control') cancelFocus()
       act()
     }
     // On a break Slay Mode's keys rest too; ⏎ or Esc: back to slaying.
@@ -865,7 +855,7 @@ export function SlayModeView({
     const unfocus = matchesShortcut(e, getKeys('unfocus'))
     if (getSlayModeState().mode === 'task') {
       // A forwarded one: the keyboard is a browser view's (its own web contents).
-      if (unfocus) return take(() => leaveTask(forwarded, true))
+      if (unfocus) return take(() => leaveTask(forwarded || viewHasKeys.current, true))
       if (e.key === 'Escape' && messageOpen && !taskPanel()?.contains(document.activeElement))
         return take(closeMessage)
       return
@@ -873,9 +863,9 @@ export function SlayModeView({
     // From a field of Slay Mode's own (the Agent panel's terminal or chat, after a press
     // there or M): back to Slay Mode. Elsewhere on Slay Mode it does nothing (⏎ goes in).
     if (unfocus) {
-      const ownField = !taskPanel()?.contains(e.target as Node) && keyBelongsToFocus(e.target)
       return take(() => {
-        if (ownField) rootRef.current?.focus({ preventScroll: true })
+        if (keyBelongsToFocus(e.target) || taskPanel()?.contains(document.activeElement))
+          rootRef.current?.focus({ preventScroll: true })
       })
     }
     // ⌘Z / ⇧⌘Z: the shared task history. A text field keeps its own undo.
@@ -888,7 +878,7 @@ export function SlayModeView({
     const task = taskPanel()
     const inTask = !!(target && task?.contains(target))
     // Typing elsewhere (the Agent panel's chat, a search): those keys are the field's.
-    if (!inTask && keyBelongsToFocus(target)) return
+    if (!inTask && !target?.closest('[inert]') && keyBelongsToFocus(target)) return
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key
     // Esc closes the message window (its picker holds no focus) before it leaves Slay Mode.
     if (k === 'Escape' && messageOpen) return take(closeMessage)
@@ -909,7 +899,10 @@ export function SlayModeView({
       i: () => triage && setTriaging(true),
       n: notNow,
       r: clearNotNowAll,
-      Enter: () => current && setMode('task'),
+      Enter: () => {
+        if (!current || !taskShown || !shownPage()) return
+        if (!setMode('task')) focusWhenReady(`${TASK_FRAME} ${SHOWN_PAGE}`, current.id)
+      },
       '?': () => setKeysOpen(true)
     }
     // All slain: B is a break (a task's B blocks it; there is none).
@@ -936,7 +929,7 @@ export function SlayModeView({
       timer = setTimeout(() => {
         const active = document.activeElement
         if (!document.hasFocus() || !active?.matches(FRAME_OWNER)) return
-        if (rootRef.current?.contains(active)) keyboardTaken(active)
+        if (rootRef.current?.contains(active)) keyboardTaken(active, false)
       })
     }
     window.addEventListener('blur', onBlur)
@@ -971,9 +964,6 @@ export function SlayModeView({
   }, [restDue, show, currentId, offer.pick, startBreak])
   const glow =
     (current && board.projects.find((p) => p.id === current.project_id)?.color) || 'var(--ring)'
-  const spotlight = settings.spotlight
-  // In the spotlight only the task shows: the toggles say so.
-  const shown: SlayModePanel[] = spotlight ? ['task'] : slayModePanelsOnScreen(settings.layout)
   const inTask = mode === 'task'
 
   return (
@@ -992,6 +982,7 @@ export function SlayModeView({
       // as ⇧Esc does. Decided once the task's page has seen it too (`pressesInTask`): its
       // capture runs after this one. Back (the Exit button in the task) does it on click.
       onPointerDownCapture={(e) => {
+        cancelFocus()
         pressing.current = true
         const target = e.target
         if (!(target instanceof Element)) return
@@ -1007,8 +998,17 @@ export function SlayModeView({
         // <webview>. In the task: its keys never come here, they are the task's (⇧Esc back).
         // Outside the task: the press left it.
         const relayed = !e.nativeEvent.isTrusted
-        viewHasKeys.current = relayed
-        if (relayed || e.target.matches(FRAME_OWNER)) keyboardTaken(e.target)
+        if (relayed || e.target.matches(FRAME_OWNER)) return keyboardTaken(e.target, relayed)
+        viewHasKeys.current = false
+        // Tab can leave the task without a pointer press. Keep the message window's
+        // return to the task, and let portal dialogs and the Back button manage focus.
+        if (
+          keyboardFocus.current &&
+          rootRef.current?.contains(e.target) &&
+          !e.target.closest(`${TASK_FRAME}, ${MESSAGE_FRAME}`) &&
+          getSlayModeState().mode === 'task'
+        )
+          setMode('control')
       }}
       className="absolute inset-0 z-20 flex flex-col bg-sidebar text-foreground outline-none"
     >
@@ -1282,7 +1282,7 @@ export function SlayModeView({
                       data-task-id={shown ? id : undefined}
                       data-slay-mode-page={id}
                       data-slay-mode-leaving={going ? '' : undefined}
-                      inert={shown ? undefined : true}
+                      inert={shown && isActive ? undefined : true}
                       aria-hidden={going ? true : undefined}
                       className={cn(
                         'absolute inset-0 flex flex-col',
@@ -1362,7 +1362,7 @@ export function SlayModeView({
             taskId={settings.agentTaskId}
             onPick={(agentTaskId) => {
               update({ agentTaskId })
-              focusWhenReady(rootRef.current, MESSAGE_FRAME)
+              focusWhenReady(MESSAGE_FRAME)
             }}
             onShowInPanel={showMessageInPanel}
             onOpen={openInTab}

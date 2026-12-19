@@ -2552,7 +2552,9 @@ run_vitest_files 'Slay Mode + snooze: Blocked dialog, watch state, tips, message
   packages/domains/task/src/client/slay-mode/slayModeMessages.hook.test.tsx \
   packages/domains/task/src/client/slay-mode/SlayModeTip.test.tsx \
   packages/domains/task/src/client/WatchStateSelect.test.tsx \
-  packages/domains/task/src/client/keysAbove.test.ts
+  packages/domains/task/src/client/keysAbove.test.ts \
+  packages/domains/task/src/client/taskPageFocus.test.ts \
+  packages/domains/task/src/client/slay-mode/SlayModeView.focus.test.tsx
 
 run_suites
 

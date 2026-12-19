@@ -5,6 +5,7 @@
  * the Agent panel's chat too. Terminal agents: core/293-slay-mode-show-latest-terminal.
  */
 import type { Page } from '@playwright/test'
+import { shortcutKey } from '../fixtures/shortcuts'
 import { enableSlayModeLab, resetApp, seed } from '../fixtures/electron'
 import { expect, test, type ChatTask } from '../fixtures/chat'
 
@@ -94,11 +95,6 @@ async function scrolledUpInTab(t: ChatTask): Promise<void> {
 
 const shownTaskId = (page: Page) => page.locator(SHOWN).getAttribute('data-task-id')
 
-async function press(page: Page, key: string): Promise<void> {
-  await page.getByTestId('slay-mode-exit').focus()
-  await page.keyboard.press(key)
-}
-
 test.describe('Slay Mode: every show is at the agent’s latest (chat)', () => {
   test.beforeAll(async ({ mainWindow }) => {
     // Slay Mode is a labs feature; the flag is this device's, so set it before the reset.
@@ -149,15 +145,25 @@ test.describe('Slay Mode: every show is at the agent’s latest (chat)', () => {
     // Scrolled up in Slay Mode, then J: the next at its newest, the Agent panel back there.
     await scrollUp(page, SHOWN)
     await scrollUp(page, AGENT)
-    await press(page, 'j')
+    await page.keyboard.press('j')
     await expect(page.locator(SHOWN)).toHaveAttribute('data-task-id', second)
     await expectAtLatest(page, SHOWN)
     await expectAtLatest(page, AGENT)
 
     // K: the one left scrolled up comes back at its newest.
-    await press(page, 'k')
+    await page.keyboard.press('k')
     await expect(page.locator(SHOWN)).toHaveAttribute('data-task-id', first)
     await expectAtLatest(page, SHOWN)
+
+    // Leave a focused composer for another chat, then steer straight back during the slide.
+    await page.keyboard.press('Enter')
+    const composer = page.locator(`${SHOWN} [data-chat-panel] textarea`)
+    await expect(composer).toBeFocused()
+    await page.keyboard.press(shortcutKey('slay-mode-next'))
+    await expect(page.locator(SHOWN)).toHaveAttribute('data-task-id', second)
+    await expect(page.getByTestId('slay-mode')).toBeFocused()
+    await page.keyboard.press('k')
+    await expect(page.locator(SHOWN)).toHaveAttribute('data-task-id', first)
 
     // Picked from the queue, there and back: each at its newest.
     await scrollUp(page, SHOWN)

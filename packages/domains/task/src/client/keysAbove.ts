@@ -5,32 +5,35 @@ const ABOVE =
   '[role="alertdialog"][data-state="open"]'
 /** An open menu, select list or popover (`role="dialog"`), in its popper. */
 const POPPER = '[data-radix-popper-content-wrapper]'
-const POPPER_MENU = '[role="menu"], [role="listbox"]'
-const POPPER_DIALOG = '[role="dialog"]'
+const POPPER_CONTENT = '[role="menu"], [role="listbox"], [role="dialog"]'
 
 /**
  * On screen: an open surface inside a hidden `<Activity>` (a background tab's task panel)
  * stays in the DOM, its portal `display: none`, and is above nothing until shown.
- * Engines without `checkVisibility` count every match.
+ * An outgoing page can still be painted during its slide but is already inert.
  */
 const rendered = (el: Element): boolean =>
-  typeof el.checkVisibility === 'function' ? el.checkVisibility() : true
+  !el.closest('[inert], [hidden]') && el.checkVisibility?.({ visibilityProperty: true }) !== false
 
 /**
  * A Radix dialog, menu, select or popover is open, or Settings covers the window: Esc and
  * the single-key modes' keys (Slay Mode's, the unfocused keys) belong to them.
  *
  * Given the key: a popover that holds no focus (a hover card, a nudge) is above only for
- * Esc, which closes it; every other key goes on past it. Without a key (a press, a focus
- * change), any open popover counts.
+ * Esc, which closes it. A pending focus transfer also ignores those cards. Without an
+ * argument (e.g. a press outside an unfocused panel), any open popover counts.
  */
-export function somethingAbove(e?: KeyboardEvent): boolean {
+export function somethingAbove(e?: KeyboardEvent | 'focus'): boolean {
   for (const el of document.querySelectorAll(ABOVE)) if (rendered(el)) return true
   for (const popper of document.querySelectorAll(POPPER)) {
     if (!rendered(popper)) continue
-    if (popper.querySelector(POPPER_MENU)) return true
-    if (!popper.querySelector(POPPER_DIALOG)) continue
-    if (!e || e.key === 'Escape' || popper.contains(document.activeElement)) return true
+    // Radix retains both wrapper and content through the closing animation.
+    for (const content of popper.querySelectorAll(POPPER_CONTENT)) {
+      if (content.getAttribute('data-state') === 'closed' || !rendered(content)) continue
+      if (content.getAttribute('role') !== 'dialog') return true
+      if (!e || (e !== 'focus' && e.key === 'Escape') || content.contains(document.activeElement))
+        return true
+    }
   }
   return false
 }

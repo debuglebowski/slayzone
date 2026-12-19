@@ -7,12 +7,30 @@
  * scripted fake CLI.
  */
 import fs from 'node:fs'
-import { enableSlayModeLab, resetApp } from '../fixtures/electron'
-import { echoTurn, expect, reply, step, test } from '../fixtures/chat'
+import { enableSlayModeLab, resetApp, seed } from '../fixtures/electron'
+import { echoTurn, expect, reply, step, test, type ChatHarness } from '../fixtures/chat'
 
 type Store = {
   getState(): { byId: Record<string, string>; assumedById: Record<string, unknown> }
   subscribe(cb: (s: ReturnType<Store['getState']>) => void): () => void
+}
+
+/** Leave the first reply waiting on us, then keep the agent busy after we answer. */
+async function waitingChat(chat: ChatHarness, release: string) {
+  const task = await chat.openTask({
+    title: 'Slay at send',
+    scenario: {
+      processes: [
+        {
+          turns: [echoTurn(), [step.waitForFile(release), ...reply('Second.')]],
+          defaultTurn: echoTurn()
+        }
+      ]
+    }
+  })
+  await task.send('first')
+  await expect(task.panel.getByText('echo: first')).toBeVisible()
+  return task
 }
 
 test.describe('Slay Mode, moving on at send', () => {
@@ -27,20 +45,7 @@ test.describe('Slay Mode, moving on at send', () => {
   }, testInfo) => {
     // Holds the second turn: the task stays dealt with while the test looks.
     const release = testInfo.outputPath('release-turn')
-    const t = await chat.openTask({
-      title: 'Slay at send',
-      scenario: {
-        processes: [
-          {
-            turns: [echoTurn(), [step.waitForFile(release), ...reply('Second.')]],
-            defaultTurn: echoTurn()
-          }
-        ]
-      }
-    })
-    // A finished turn: the task waits on you.
-    await t.send('first')
-    await expect(t.panel.getByText('echo: first')).toBeVisible()
+    const t = await waitingChat(chat, release)
 
     const slayMode = t.page.getByTestId('slay-mode')
     await t.page.keyboard.press('ControlOrMeta+Shift+S')
@@ -61,7 +66,7 @@ test.describe('Slay Mode, moving on at send', () => {
     }, sessionId)
 
     // Into the task (⏎), and a reply from its composer.
-    await slayMode.focus()
+    await expect(slayMode).toBeFocused()
     await t.page.keyboard.press('Enter')
     await expect(slayMode).toHaveAttribute('data-mode', 'task')
     const composer = t.page.getByTestId('slay-mode-task').locator('[data-chat-panel] textarea')
@@ -86,6 +91,72 @@ test.describe('Slay Mode, moving on at send', () => {
         }, sessionId)
       )
       .toEqual({ state: 'running', assumed: false })
+    // The last page returns to its active tab underneath Slay Mode. Its chat mounts
+    // again and requests focus. No click or .focus() to rescue the next shortcut.
+    const returned = t.page.locator(`[data-task-pane-id="${t.taskId}"] [data-chat-panel] textarea`)
+    await expect(returned).toBeAttached()
+    await expect(slayMode).toBeFocused()
+    await t.page.keyboard.press('?')
+    await expect(t.page.getByTestId('slay-mode-keys')).toBeVisible()
+    await t.page.keyboard.press('Escape')
+    await expect(t.page.getByTestId('slay-mode-keys')).toBeHidden()
+    await t.page.keyboard.press('Escape')
+    await expect(slayMode).toBeHidden()
+    await returned.focus()
+    await expect(returned).toBeFocused()
+    fs.writeFileSync(release, '')
+  })
+})
+
+test.describe('Slay Mode, advancing between chats', () => {
+  test.beforeAll(async ({ mainWindow }) => {
+    await enableSlayModeLab(mainWindow)
+    await resetApp(mainWindow)
+  })
+
+  test('after a reply, shortcuts work immediately and only the next composer gets the draft', async ({
+    chat
+  }, testInfo) => {
+    const next = await chat.openTask({
+      title: 'Next waiting chat',
+      spawn: 'on-send',
+      scenario: { processes: [] }
+    })
+    const release = testInfo.outputPath('release-turn')
+    const first = await waitingChat(chat, release)
+    const { page } = first
+    const slayMode = page.getByTestId('slay-mode')
+    const shown = page.getByTestId('slay-mode-task')
+    const s = seed(page)
+    await page.keyboard.press('ControlOrMeta+Shift+S')
+    await expect(shown).toHaveAttribute('data-task-id', first.taskId)
+    await s.updateTask({
+      id: next.taskId,
+      status: 'in_progress',
+      needsAttention: true,
+      acknowledged: false
+    })
+    await s.refreshData()
+    await expect(page.getByTestId('slay-mode-waiting-value')).toHaveText('2')
+
+    await page.keyboard.press('Enter')
+    await expect(shown.locator(`[data-chat-tab-id="${first.tabId}"] textarea`)).toBeFocused()
+    await page.keyboard.type('go on')
+    await page.keyboard.press('Enter')
+    await expect(shown).toHaveAttribute('data-task-id', next.taskId, { timeout: 10_000 })
+    await expect(slayMode).toBeFocused()
+    await page.keyboard.press('?')
+    await expect(page.getByTestId('slay-mode-keys')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('slay-mode-keys')).toBeHidden()
+    await page.keyboard.press('Enter')
+    const composer = shown.locator(`[data-chat-tab-id="${next.tabId}"] textarea`)
+    await expect(composer).toBeFocused()
+    await page.keyboard.type('jk')
+    await expect(composer).toHaveValue('jk')
+    await expect(first.composer).toHaveValue('')
+    await page.keyboard.press('Shift+Escape')
+    await expect(slayMode).toBeFocused()
     fs.writeFileSync(release, '')
   })
 })

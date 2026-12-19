@@ -1772,6 +1772,9 @@ function App(): React.JSX.Element {
 
             <div
               id="right-column"
+              // A page released by Slay Mode can remount its chat in the active tab
+              // underneath. Keep its effects alive without letting it take the keys.
+              inert={slayModeOpen || undefined}
               // No frame around the main area: it meets the sidebar (and the window's
               // edges) in a clean cut.
               className="relative flex-1 flex min-w-0 bg-sidebar"

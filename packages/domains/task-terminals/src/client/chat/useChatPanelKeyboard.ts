@@ -1,6 +1,7 @@
 import { useEffect, useRef, type RefObject } from 'react'
 import { nextAgentMode, type AgentMode, type AutoModeCapability } from '@slayzone/ui'
 import { chatModesForMode } from '@slayzone/terminal-contracts'
+import { usePaneAutoFocus } from '../pane-auto-focus'
 import type { CallbackRef } from './useFollowBottom'
 import { isTypingTarget, type PromptKeyHandler } from './prompts/prompt-keys'
 
@@ -57,6 +58,8 @@ export interface UseChatPanelKeyboardOpts {
  * alone would call every mounted panel visible.
  */
 function isOnScreen(el: HTMLElement): boolean {
+  // A page sliding out of Slay Mode still paints, as does a tab behind it.
+  if (el.closest('[inert]')) return false
   return typeof el.checkVisibility === 'function'
     ? el.checkVisibility({ visibilityProperty: true })
     : el.offsetParent !== null
@@ -143,6 +146,9 @@ export function useChatPanelKeyboard({
   // dependency changes (a re-render with a new callback identity, a streamed
   // row), and that must not drop a gesture half-way through its two presses.
   const armedAtRef = useRef(0)
+  // Slay Mode can deliberately park the keyboard outside all panels. In that case
+  // a sole chat must not answer a prompt just because body has focus.
+  const mayClaimBody = usePaneAutoFocus()
   useEffect(() => {
     // Focus inside the panel; or nothing focused (body) and this is the only
     // chat panel on screen.
@@ -150,8 +156,8 @@ export function useChatPanelKeyboard({
       const root = panelRef.current
       if (!root) return false
       const active = document.activeElement
-      if (active && root.contains(active)) return true
-      if (active !== document.body) return false
+      if (active && root.contains(active)) return !active.closest('[inert]')
+      if (!mayClaimBody || active !== document.body) return false
       const onScreen = chatPanelsOnScreen(e)
       return onScreen.length === 1 && onScreen[0] === root
     }
@@ -266,6 +272,7 @@ export function useChatPanelKeyboard({
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
   }, [
+    mayClaimBody,
     panelRef,
     scrollRef,
     search,

@@ -70,3 +70,39 @@ describe('somethingAbove', () => {
     expect(somethingAbove()).toBe(false)
   })
 })
+
+describe('overlays left mounted during a transition', () => {
+  it.each(['menu', 'listbox', 'dialog'])('a closing %s releases keys before unmount', (role) => {
+    const content = popper(role, true)
+    content.focus()
+    content.dataset.state = 'closed'
+    expect(somethingAbove(key('j'))).toBe(false)
+    expect(somethingAbove(key('Escape'))).toBe(false)
+    expect(somethingAbove()).toBe(false)
+  })
+
+  it.each(['menu', 'listbox', 'dialog'])(
+    'a hidden %s inside a visible wrapper does not block',
+    (role) => {
+      const content = popper(role)
+      content.checkVisibility = () => false
+      expect(somethingAbove()).toBe(false)
+      expect(somethingAbove(key('Escape'))).toBe(false)
+    }
+  )
+
+  it('ignores a dialog in an inert page, but still finds a live dialog above it', () => {
+    document.body.innerHTML = `
+      <div inert><div role="dialog" data-state="open"></div></div>
+      <div role="alertdialog" data-state="open"></div>`
+    expect(somethingAbove(key('j'))).toBe(true)
+    document.querySelector('[role="alertdialog"]')?.remove()
+    expect(somethingAbove(key('j'))).toBe(false)
+  })
+
+  it('a closing menu does not mask an open submenu', () => {
+    popper('menu').dataset.state = 'closed'
+    popper('menu')
+    expect(somethingAbove(key('j'))).toBe(true)
+  })
+})

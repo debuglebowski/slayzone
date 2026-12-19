@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, renderHook } from '@testing-library/react'
 import { nextAgentMode, type AgentMode } from '@slayzone/ui'
 import { chatModesForMode } from '@slayzone/terminal-contracts'
+import { PaneAutoFocusContext } from '../pane-auto-focus'
 import { useChatPanelKeyboard, type UseChatPanelKeyboardOpts } from './useChatPanelKeyboard'
 
 afterEach(() => {
@@ -547,6 +548,65 @@ describe('useChatPanelKeyboard: many mounted chat panels (hidden tabs)', () => {
     })
     return stops
   }
+
+  it('an outgoing page still painted during a slide cannot claim a body key', () => {
+    const stops = mountPanels(2, [0, 1])
+    const old = document.querySelector('[data-chat-panel]')!
+    const page = document.createElement('div')
+    page.setAttribute('inert', '')
+    document.body.append(page)
+    page.append(old)
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    expect(stops.map((stop) => stop.mock.calls.length)).toEqual([0, 1])
+  })
+
+  it('a composer still named active as its page becomes inert cannot stop its agent', () => {
+    const [stop] = mountPanels(1, [0])
+    const root = document.querySelector('[data-chat-panel]')!
+    const input = document.createElement('textarea')
+    root.append(input)
+    input.focus()
+    root.setAttribute('inert', '')
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    expect(stop).not.toHaveBeenCalled()
+  })
+
+  it('a panel asked to leave focus to its host cannot answer a prompt from body', () => {
+    const root = document.createElement('div')
+    root.setAttribute('data-chat-panel', '')
+    root.dataset.visible = '1'
+    visibleIf(root)
+    const field = document.createElement('textarea')
+    root.append(field)
+    document.body.append(root)
+    const prompt = vi.fn(() => true)
+    renderHook(
+      () =>
+        useChatPanelKeyboard({
+          panelRef: { current: root },
+          scrollRef: Object.assign(() => {}, { current: null }) as never,
+          search: { requestOpen: () => {} },
+          inFlight: false,
+          chatMode: 'auto-accept',
+          handleModeChange: () => Promise.resolve(),
+          autoCapability: { optedIn: false } as never,
+          autocomplete: { show: false },
+          handleStop: vi.fn(),
+          mode: 'claude-chat',
+          promptKeysRef: { current: prompt }
+        }),
+      {
+        wrapper: ({ children }) => (
+          <PaneAutoFocusContext value={false}>{children}</PaneAutoFocusContext>
+        )
+      }
+    )
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '1' }))
+    expect(prompt).not.toHaveBeenCalled()
+    field.focus()
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '1' }))
+    expect(prompt).toHaveBeenCalledOnce()
+  })
 
   it('a key with nothing focused looks the panels up once, not once per panel', () => {
     mountPanels(40, [7])

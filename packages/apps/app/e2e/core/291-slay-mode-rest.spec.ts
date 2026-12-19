@@ -32,6 +32,9 @@ test.describe('Slay Mode rest', () => {
     await s.setSetting('slay-mode', JSON.stringify({ rest: { rhythm: 'pomodoro' } }))
     // The app reads the setting again (written behind its back).
     await s.refreshData()
+    await mainWindow.keyboard.press('ControlOrMeta+Shift+S')
+    await expect(slayMode(mainWindow)).toBeVisible()
+    await expect(meter(mainWindow)).toContainText('break in')
   })
 
   test.afterAll(async ({ mainWindow }) => {
@@ -41,10 +44,7 @@ test.describe('Slay Mode rest', () => {
   test('a due break: the pill, Start, the break screen, ⏎ back to slaying', async ({
     mainWindow
   }) => {
-    await mainWindow.keyboard.press('ControlOrMeta+Shift+S')
-    await expect(slayMode(mainWindow)).toBeVisible()
     // Just opened: a whole Pomodoro to go.
-    await expect(meter(mainWindow)).toContainText('break in')
     await expect(pill(mainWindow)).toHaveCount(0)
 
     // Half an hour of slaying in the log: the 25 min are up.
@@ -75,14 +75,16 @@ test.describe('Slay Mode rest', () => {
     await expect(meter(mainWindow)).toContainText('break in')
     await expect(pill(mainWindow)).toHaveCount(0)
 
-    const log = await mainWindow.evaluate(
-      (s) => window.getTrpcVanillaClient().rest.log.list.query({ since: s }),
-      since
-    )
-    const taken = log.filter((e) => e.kind === 'break')
-    expect(taken).toHaveLength(1)
-    expect(taken[0]).toMatchObject({ reason: 'clock', breakId: offered || null })
-    expect(taken[0].end).not.toBeNull()
+    // Enter closes the screen immediately. The hub persists the end asynchronously.
+    await expect
+      .poll(async () => {
+        const log = await mainWindow.evaluate(
+          (s) => window.getTrpcVanillaClient().rest.log.list.query({ since: s }),
+          since
+        )
+        return log.filter((e) => e.kind === 'break')
+      })
+      .toMatchObject([{ reason: 'clock', breakId: offered || null, end: expect.any(Number) }])
   })
 
   test('the meter leads to Settings › Rest', async ({ mainWindow }) => {
@@ -126,7 +128,12 @@ test.describe('Slay Mode rest', () => {
     const db = chatDb(electronApp)
     const now = Date.now()
     const MIN = 60_000
-    // The user the hub logs rest for (the tests above wrote their log).
+    // Opening Slay Mode starts the log even when this test runs on its own.
+    await expect
+      .poll(() =>
+        mainWindow.evaluate(() => window.getTrpcVanillaClient().rest.log.list.query({ since: 0 }))
+      )
+      .not.toHaveLength(0)
     const [{ user_id: userId }] = await db.all<{ user_id: string | null }>(
       'SELECT user_id FROM rest_log ORDER BY start_at DESC LIMIT 1'
     )
