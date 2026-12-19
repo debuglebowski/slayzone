@@ -22,8 +22,8 @@
     "@slayzone/terminal-contracts": "workspace:*",
     "@slayzone/transport": "workspace:*",
     "@slayzone/ui": "workspace:*",
-    "lucide-react": "^1.74.0",
-    "sherpa-onnx-node": "2.0.1"
+    "lucide-react": "^1.76.0",
+    "sherpa-onnx-node": "2.0.2"
   },
   "peerDependencies": {
     "react": "^19.3.1"

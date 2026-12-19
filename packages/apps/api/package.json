@@ -54,7 +54,7 @@
     "@slayzone/trpc-server": "workspace:*",
     "@slayzone/usage-analytics": "workspace:*",
     "@slayzone/worktrees": "workspace:*",
-    "@trpc/server": "^11.29.0",
+    "@trpc/server": "^11.29.5",
     "better-sqlite3": "^13.2.0",
     "bufferutil": "^4.2.0",
     "express": "^5.3.0",

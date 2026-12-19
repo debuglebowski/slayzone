@@ -50,7 +50,7 @@ overrides:
   'posix>nan': '^2.30.0'
   'electron-chrome-web-store>adm-zip': '^0.6.1'
   'prosemirror-view': '^1.43.0'
-  'prosemirror-model': '^1.25.12'
+  'prosemirror-model': '^1.25.13'
   # GHSA-37g9-w4hg-h9qr (ws pong DoS): convex pins 8.21, Expo dev-middleware 7.5.13.
   'ws@7': '^7.5.14'
   'ws@8': '^8.23.0'
