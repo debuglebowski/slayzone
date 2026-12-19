@@ -19,8 +19,8 @@
     "@slayzone/transport": "workspace:*",
     "@slayzone/ui": "workspace:*",
     "@slayzone/usage-analytics": "workspace:*",
-    "convex": "^1.50.0",
-    "lucide-react": "^1.74.0"
+    "convex": "^1.51.0",
+    "lucide-react": "^1.76.0"
   },
   "peerDependencies": {
     "react": "^19.3.1"

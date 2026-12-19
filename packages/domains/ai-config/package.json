@@ -32,7 +32,7 @@
     "@slayzone/ui": "workspace:*",
     "@xyflow/react": "^13.0.2",
     "js-yaml": "^5.5.0",
-    "lucide-react": "^1.74.0",
+    "lucide-react": "^1.76.0",
     "zod": "^4.6.7",
     "zustand": "^5.1.0"
   },
