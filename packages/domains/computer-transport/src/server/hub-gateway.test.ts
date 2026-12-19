@@ -1802,13 +1802,20 @@ describe('pty.data backpressure (computer → hub)', () => {
 })
 
 describe('a terminal flood vs a keystroke ack', () => {
-  /** The hub receives `megabytes` of output, then a write is made: what reached the hub first? */
+  /** Flood the dialer synchronously, then measure how much output beats the write ack. */
   async function floodThenWrite(hub: LoopbackHub, megabytes: number) {
-    const dialer = makeDialer(hub.url, { onHubRequest: async () => ({ ok: true }) })
+    let pausedAt = 0
+    const dialer = makeDialer(hub.url, {
+      onHubRequest: async () => ({ ok: true }),
+      log: (_, meta) => {
+        if (meta?.highBytes !== undefined && typeof meta.bufferedAmount === 'number') {
+          pausedAt = meta.bufferedAmount
+        }
+      }
+    })
     dialer.start()
     await dialer.events.once('connected')
     let received = 0
-    let receivedAtAck = -1
     hub.gateway.events.on('pty.data', (p) => {
       received += p.data.length
     })
@@ -1816,19 +1823,25 @@ describe('a terminal flood vs a keystroke ack', () => {
     const chunks = (megabytes * 1024 * 1024) / chunk.length
     for (let seq = 0; seq < chunks; seq++)
       dialer.notify('pty.data', { sessionId: 's1', seq, data: chunk })
-    const started = Date.now()
     await hub.gateway.request('computer-1', HubToComputerMethods.ptyWrite, {
       sessionId: 's1',
       data: 'k'
     })
-    receivedAtAck = received
-    return { receivedAtAck, ackMs: Date.now() - started, total: chunks * chunk.length }
+    return {
+      receivedAtAck: received,
+      pausedAt,
+      chunkBytes: chunk.length,
+      total: chunks * chunk.length
+    }
   }
 
-  it("a keystroke's ack waits behind at most about the high mark of output, not the whole flood", async () => {
+  it('pauses at the socket high mark and lets the keystroke ack beat most of the flood', async () => {
     const hub = await startHub()
-    const { receivedAtAck, total } = await floodThenWrite(hub, 32)
-    expect(receivedAtAck).toBeLessThan(DEFAULT_PTY_DATA_WATERMARKS.high * 3)
+    const { receivedAtAck, pausedAt, chunkBytes, total } = await floodThenWrite(hub, 32)
+    // bufferedAmount can overshoot by one framed chunk. The hub also receives bytes
+    // already accepted by the kernel, whose TCP buffer size varies across platforms.
+    expect(pausedAt).toBeGreaterThan(DEFAULT_PTY_DATA_WATERMARKS.high)
+    expect(pausedAt).toBeLessThan(DEFAULT_PTY_DATA_WATERMARKS.high + 2 * chunkBytes)
     expect(receivedAtAck).toBeLessThan(total / 4)
   })
 
@@ -1839,7 +1852,8 @@ describe('a terminal flood vs a keystroke ack', () => {
       ;(ws as unknown as { send: typeof send }).send = (data, ...rest) =>
         send(String(data).replace(/,?"ptyDataBackpressure":true/, ''), ...rest)
     })
-    const { receivedAtAck, total } = await floodThenWrite(hub, 32)
+    const { receivedAtAck, pausedAt, total } = await floodThenWrite(hub, 32)
+    expect(pausedAt).toBe(0)
     expect(receivedAtAck).toBe(total)
   })
 })

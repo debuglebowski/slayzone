@@ -45,7 +45,8 @@ source_files() {
 # object (no `.` before the closing `]`, so `.mutate` usage is NOT flagged).
 # `useMutation(` declarations have no `[` and are excluded. A token right after a
 # quote is a string key (`OpDeps['onMutation']`), not a dep: the char before the
-# identifier must not be a quote or part of a name.
+# identifier must not be a quote or part of a name. Require a boundary after
+# Mutation too: clientMutationId (e.g. in GraphQL arguments) is a different name.
 #
 # grep exits 0 = matches, 1 = none, anything else = it failed. xargs folds every
 # non-zero batch status into one (123), so map them per batch first: "none" is
@@ -55,7 +56,7 @@ if ! CANDIDATES=$(source_files | xargs -0 sh -c '
   pattern=$1
   shift
   grep -HnE -- "$pattern" "$@" || [ "$?" -eq 1 ]
-' sh '\[([^]]*[^]'"'"'"A-Za-z0-9_$])?[A-Za-z]+Mutation[^].]*\]'); then
+' sh '\[([^]]*[^]'"'"'"A-Za-z0-9_$])?[A-Za-z]+Mutation([^].A-Za-z0-9_$][^].]*)?\]'); then
   echo "check-trpc-stable-deps: the by-name pass failed to run" >&2
   exit 2
 fi
@@ -83,7 +84,7 @@ MATCHES=""
 while IFS= read -r line; do
   [ -z "$line" ] && continue
   file=${line%%:*}
-  tokens=$(echo "$line" | grep -oE '[A-Za-z_][A-Za-z0-9_]*Mutation' | sort -u || true)
+  tokens=$(echo "$line" | grep -oE '[A-Za-z_][A-Za-z0-9_$]*' | grep -E 'Mutation$' | sort -u || true)
 
   keep=1
   if [ -n "$tokens" ]; then
