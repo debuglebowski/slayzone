@@ -70,8 +70,11 @@ test('per hub: its two kinds as switches; turning one off writes it to that hub'
     selected: true
   })
   await fireEvent(errors, 'valueChange', false)
-  await waitFor(() => expect(writes).toEqual([{ deviceId: 'dev', errors: false }]))
-  expect(screen.getByTestId(`push-errors-${homeHub.id}`).props.value).toBe(false)
+  // The fake hub can record the write before React renders the query cache update.
+  await waitFor(() => {
+    expect(writes).toEqual([{ deviceId: 'dev', errors: false }])
+    expect(screen.getByTestId(`push-errors-${homeHub.id}`).props.value).toBe(false)
+  })
 })
 
 test("the style is the phone's: written to every hub", async () => {
