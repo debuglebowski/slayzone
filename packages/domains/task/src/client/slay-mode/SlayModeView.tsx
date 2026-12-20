@@ -21,6 +21,7 @@ import {
   Hash,
   Hourglass,
   Keyboard,
+  ListChecks,
   ListEnd,
   ListRestart,
   LogOut,
@@ -1210,6 +1211,7 @@ export function SlayModeView({
             onRun={selecting ? selection.run : runAction}
             canSetAside={selecting ? !selection.busy : canSetAside}
             selectedCount={selection.selected.size}
+            onSelectTasks={data.queue.length && !selection.busy ? selection.openPicker : undefined}
             onNotNow={notNow}
             notNowCount={notNowCount}
             onClearNotNow={clearNotNowAll}
@@ -1485,6 +1487,7 @@ function SlayModeMenu({
   onRun,
   canSetAside,
   selectedCount,
+  onSelectTasks,
   onNotNow,
   notNowCount,
   onClearNotNow,
@@ -1511,6 +1514,7 @@ function SlayModeMenu({
   onRun: (action: SlayModePageAction) => void
   canSetAside: boolean
   selectedCount: number
+  onSelectTasks?: () => void
   onNotNow: () => void
   /** How many tasks are set aside (Clear not now). */
   notNowCount: number
@@ -1605,6 +1609,15 @@ function SlayModeMenu({
         <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
           Queue
         </DropdownMenuLabel>
+        <DropdownMenuItem
+          disabled={!onSelectTasks}
+          onSelect={onSelectTasks}
+          data-testid="slay-mode-select-tasks"
+        >
+          <ListChecks />
+          <span>Select tasks…</span>
+          <DropdownMenuShortcut className={key}>V</DropdownMenuShortcut>
+        </DropdownMenuItem>
         <DropdownMenuItem
           disabled={notNowCount === 0}
           onSelect={onClearNotNow}

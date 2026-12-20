@@ -228,6 +228,27 @@ function expectControl(id: string | null): void {
 describe('queue selection', () => {
   const toggleRow = (id: string) => fireEvent.click(byId(`slay-mode-queue-row-${id}`), mod)
 
+  it('opens the picker from the Slay Mode menu with the current selection', () => {
+    mount()
+    toggleRow('b')
+    fireEvent.keyDown(byId('slay-mode-menu'), { key: 'Enter' })
+    const item = screen.getByRole('menuitem', { name: /Select tasks…/ })
+    expect(within(item).getByText('V')).toBeTruthy()
+    fireEvent.click(item)
+    tick()
+    const picker = screen.getByRole('dialog', { name: 'Select queue tasks' })
+    expect(document.activeElement).toBe(within(picker).getByRole('checkbox', { name: 'a' }))
+    expect(within(picker).getByRole('checkbox', { name: 'b', checked: true })).toBeTruthy()
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('disables Select tasks in the Slay Mode menu when the queue is empty', () => {
+    mount({}, '')
+    fireEvent.keyDown(byId('slay-mode-menu'), { key: 'Enter' })
+    const item = screen.getByRole('menuitem', { name: /Select tasks…/ })
+    expect(item.getAttribute('aria-disabled')).toBe('true')
+  })
+
   it('the configured completion shortcut targets the draft and cancels if one task leaves', async () => {
     const { press, queue } = mount()
     press('v')
