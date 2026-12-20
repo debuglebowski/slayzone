@@ -89,12 +89,20 @@ describe('SlayModeQueuePanel', () => {
     renderPanel({
       queue: ['a', 'b', 'c'].map((id) => ({ task: task(id, id), since: null, reason: 'finished' })),
       working: [task('d', 'd')],
+      currentId: 'a',
       onPick,
       selection
     })
     const row = (id: string) => screen.getByTestId(`slay-mode-queue-row-${id}`)
-    expect(screen.getAllByRole('checkbox')).toHaveLength(3)
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select a' }))
+    expect(screen.queryByRole('checkbox')).toBeNull()
+    expect(row('a').getAttribute('aria-current')).toBe('true')
+    for (const id of ['a', 'b']) {
+      expect(row(id).getAttribute('aria-pressed')).toBe('true')
+      expect(row(id).classList.contains('bg-primary/15')).toBe(true)
+    }
+    expect(row('c').getAttribute('aria-pressed')).toBe('false')
+    expect(row('d').hasAttribute('aria-pressed')).toBe(false)
+    fireEvent.click(row('a'), { ctrlKey: true })
     expect(selection.toggle).toHaveBeenCalledWith('a', false)
     fireEvent.click(row('b'), { metaKey: true })
     expect(selection.toggle).toHaveBeenLastCalledWith('b', false)

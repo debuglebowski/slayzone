@@ -212,6 +212,26 @@ function expectControl(id: string | null): void {
 }
 
 describe('queue selection', () => {
+  const toggleRow = (id: string) => fireEvent.click(byId(`slay-mode-queue-row-${id}`), mod)
+
+  it('uses row highlights in the queue and checkboxes only in the picker', () => {
+    const { press } = mount()
+    const row = byId('slay-mode-queue-row-b')
+    expect(screen.queryByRole('checkbox')).toBeNull()
+    toggleRow('b')
+    expect(row.getAttribute('aria-pressed')).toBe('true')
+    expectControl('a')
+    press('v')
+    const picker = screen.getByRole('dialog')
+    const boxes = within(picker).getAllByRole('checkbox')
+    expect(boxes).toHaveLength(3)
+    expect((boxes[1] as HTMLInputElement).checked).toBe(true)
+    fireEvent.keyDown(picker, { key: 'Escape' })
+    fireEvent.click(row)
+    expect(row.getAttribute('aria-pressed')).toBe('false')
+    expectControl('b')
+  })
+
   it('Shift-click selects a range and right-click opens one snooze dialog for the group', async () => {
     mount()
     fireEvent.click(byId('slay-mode-queue-row-a'), { metaKey: true })
@@ -228,10 +248,10 @@ describe('queue selection', () => {
     expectControl('a')
   })
 
-  it('keeps only failed tasks checked for retry, without touching an unsuccessful current task', async () => {
+  it('keeps only failed tasks selected for retry, without touching an unsuccessful current task', async () => {
     const { press } = mount()
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select a' }))
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select b' }))
+    toggleRow('a')
+    toggleRow('b')
     snooze.mockImplementationOnce(async (_, until) => [
       {
         taskId: 'b',
@@ -316,8 +336,8 @@ describe('queue selection', () => {
 
   it('right-click outside a selection snoozes only the clicked row', async () => {
     mount()
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select a' }))
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select b' }))
+    toggleRow('a')
+    toggleRow('b')
     fireEvent.contextMenu(byId('slay-mode-queue-row-c'))
     fireEvent.click(screen.getByText('Snooze…'))
     expect(within(screen.getByRole('dialog')).getByText('c')).toBeTruthy()
@@ -329,8 +349,8 @@ describe('queue selection', () => {
 
   it('N from the queue leaves the open task in place if it was not selected', () => {
     const { press } = mount()
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select b' }))
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select c' }))
+    toggleRow('b')
+    toggleRow('c')
     press('n')
     expect(state().notNow).toEqual(['b', 'c'])
     expectControl('a')
@@ -341,7 +361,7 @@ describe('queue selection', () => {
 
   it('protects the shown task from unrelated shortcuts until Esc clears selection', () => {
     const { press } = mount()
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select b' }))
+    toggleRow('b')
     press('d')
     expect(done).not.toHaveBeenCalled()
     press('Escape')

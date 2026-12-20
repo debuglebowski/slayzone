@@ -426,64 +426,52 @@ function QueueRow({
         side="right"
       >
         <ContextMenuTrigger asChild>
-          <div className={cn('flex items-center rounded-md', selected && 'bg-primary/10')}>
-            {selection && (
-              <input
-                type="checkbox"
-                className="ml-1.5 size-3.5 shrink-0 cursor-pointer accent-primary"
-                aria-label={`Select ${task.title || 'Untitled'}`}
-                checked={selected}
-                disabled={selection.busy}
-                onChange={(event) =>
-                  selection.toggle(task.id, !!(event.nativeEvent as MouseEvent).shiftKey)
-                }
+          <button
+            type="button"
+            data-testid={`slay-mode-queue-row-${task.id}`}
+            data-active={active ? '' : undefined}
+            data-not-now={notNow ? '' : undefined}
+            aria-current={active ? 'true' : undefined}
+            aria-pressed={selection ? selected : undefined}
+            onClick={(event) => {
+              if (selection && (event.metaKey || event.ctrlKey || event.shiftKey))
+                selection.toggle(task.id, event.shiftKey)
+              else onPick()
+            }}
+            className={cn(
+              'flex h-8 w-full items-center gap-2 rounded-md border border-transparent px-1.5 text-left text-sm transition-colors',
+              selected
+                ? 'bg-primary/15 text-foreground hover:bg-primary/20'
+                : active
+                  ? 'bg-accent text-foreground'
+                  : 'text-muted-foreground hover:bg-accent/40 hover:text-foreground',
+              active && 'in-data-[mode=control]:border-ring/55',
+              notNow && !active && !selected && 'opacity-50'
+            )}
+          >
+            <TerminalProgressDot state={state} alwaysShow noTooltip size={8} activeSize={12} />
+            {project && (
+              <span
+                className="size-2 shrink-0 rounded-full"
+                style={{ backgroundColor: project.color }}
               />
             )}
-            <button
-              type="button"
-              data-testid={`slay-mode-queue-row-${task.id}`}
-              data-active={active ? '' : undefined}
-              data-not-now={notNow ? '' : undefined}
-              aria-current={active ? 'true' : undefined}
-              onClick={(event) => {
-                if (selection && (event.metaKey || event.ctrlKey || event.shiftKey))
-                  selection.toggle(task.id, event.shiftKey)
-                else onPick()
-              }}
-              className={cn(
-                'flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md border border-transparent px-1.5 text-left text-sm transition-colors',
-                active
-                  ? 'bg-accent text-foreground in-data-[mode=control]:border-ring/55'
-                  : 'text-muted-foreground hover:bg-accent/40 hover:text-foreground',
-                notNow && !active && 'opacity-50'
-              )}
-            >
-              <TerminalProgressDot state={state} alwaysShow noTooltip size={8} activeSize={12} />
-              {project && (
-                <span
-                  className="size-2 shrink-0 rounded-full"
-                  style={{ backgroundColor: project.color }}
-                />
-              )}
-              <span className="min-w-0 flex-1 truncate">{task.title || 'Untitled'}</span>
-              {chips && <SmartChipRow chips={chips} />}
-              {wait && (
-                <span
-                  data-testid="slay-mode-queue-row-wait"
-                  aria-label={wait.long}
-                  className="flex shrink-0 items-center gap-0.5 text-[11px] text-muted-foreground tabular-nums"
-                >
-                  <wait.Icon className="size-3" />
-                  {wait.short}
-                </span>
-              )}
-              {age && (
-                <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
-                  {age}
-                </span>
-              )}
-            </button>
-          </div>
+            <span className="min-w-0 flex-1 truncate">{task.title || 'Untitled'}</span>
+            {chips && <SmartChipRow chips={chips} />}
+            {wait && (
+              <span
+                data-testid="slay-mode-queue-row-wait"
+                aria-label={wait.long}
+                className="flex shrink-0 items-center gap-0.5 text-[11px] text-muted-foreground tabular-nums"
+              >
+                <wait.Icon className="size-3" />
+                {wait.short}
+              </span>
+            )}
+            {age && (
+              <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">{age}</span>
+            )}
+          </button>
         </ContextMenuTrigger>
       </SlayModeTip>
       <ContextMenuContent>
