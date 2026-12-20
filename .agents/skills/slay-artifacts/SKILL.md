@@ -35,6 +35,9 @@ The `--task` flag defaults to `$SLAYZONE_TASK_ID` for `create`, `upload`, and `m
   - Title defaults to the filename
   - Opens like `create`
 
+- `slay tasks artifacts open <artifactId>` — show an existing artifact in its task's artifacts panel (the panel the task already has; never a new one).
+  - Only when the user asks to see it. A saved edit already shows in the panel; don't reopen after each update
+
 - `slay tasks artifacts update <artifactId> [--title <name>] [--render-mode <mode>] [--json]` — update artifact metadata.
   - If the title changes and the file extension differs, the file is renamed on disk
 

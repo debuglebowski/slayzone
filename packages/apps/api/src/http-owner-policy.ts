@@ -107,7 +107,6 @@ const task = ref('task', 'exact')
 const taskPrefix = ref('task', 'prefix')
 const projectExact = ref('project', 'exact')
 const projectRef = ref('project', 'projectRef')
-const artifact = ref('artifact', 'exact')
 const artifactPrefix = ref('artifact', 'prefix')
 const folderPrefix = ref('artifactFolder', 'prefix')
 const tagPrefix = ref('tag', 'prefix')
@@ -320,7 +319,7 @@ export const REST_OWNER_POLICY: Record<string, HttpOwnerRule> = {
   // handler, which sees only the caller's rows (as `move`'s entryIds).
   'POST /api/artifacts/link': checked(taskPrefix('body.taskId')),
   'POST /api/artifacts/unlink': checked(taskPrefix('body.taskId')),
-  'POST /api/open-artifact/:id': checked(artifact('params.id')),
+  'POST /api/open-artifact/:id': checked(artifactPrefix('params.id')),
   'GET /api/tasks/:id/artifacts': then(checked(taskPrefix('params.id')), linkedEntries),
   'POST /api/tasks/:id/artifacts': checked(taskPrefix('params.id')),
 

@@ -446,6 +446,9 @@ The \`--task\` flag defaults to \`$SLAYZONE_TASK_ID\` for \`create\`, \`upload\`
   - Title defaults to the filename
   - Opens like \`create\`
 
+- \`slay tasks artifacts open <artifactId>\` — show an existing artifact in its task's artifacts panel (the panel the task already has; never a new one).
+  - Only when the user asks to see it. A saved edit already shows in the panel; don't reopen after each update
+
 - \`slay tasks artifacts update <artifactId> [--title <name>] [--render-mode <mode>] [--json]\` — update artifact metadata.
   - If the title changes and the file extension differs, the file is renamed on disk
 
@@ -1033,6 +1036,7 @@ A task's panels are tabs in groups, groups stacked in columns. \`slay panels lay
 
 - \`slay panels layout open <kind> [--settings <json>] [--placement <where>] [--name <name>]\` — open a panel. Kinds: \`agent\`, \`terminal\`, \`browser\`, \`web\`, \`editor\`, \`artifacts\`, \`artifact\`, \`git\`, \`processes\`, \`settings\`, \`description\`, \`subtasks\`, \`details\`.
   - \`--settings\`: \`{"url":"https://…"}\` for a web page, \`{"artifactId":"…"}\` for an artifact, \`{"provider":"codex"}\` for an agent panel
+  - \`open artifact\` adds a separate panel for one artifact. Only when the user asks for its own panel; to show an artifact, use \`slay tasks artifacts open <artifactId>\`
   - \`--placement\`: \`column[:<index>]\` (default: a new column at the end), \`tab:<group-or-panel>[:<index>]\` (a tab next to a panel), \`split:<group-or-panel>:<left|right|before|after>\`
   - An agent or terminal panel starts its own terminal. A one-per-task kind (\`settings\`, \`description\`, \`subtasks\`, \`details\`) or an artifact already in a panel is shown instead of opened twice. On the Classic layout, a kind whose panel is hidden is shown rather than opened again; once it is visible, \`open\` adds another.
 

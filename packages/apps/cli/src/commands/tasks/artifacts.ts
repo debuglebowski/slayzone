@@ -694,6 +694,27 @@ export function artifactsSubcommand(owner: ArtifactsOwner = 'task'): Command {
       }
     })
 
+  // slay tasks artifacts open <artifactId>
+  // Shows an existing artifact in its task's artifacts panel — the one the task
+  // already has, never a panel of its own (that is `slay panels layout open
+  // artifact`, for when the user asks for one). Always opens: asking is the intent.
+  if (isTask)
+    cmd
+      .command('open <artifactId>')
+      .description("Show an artifact in its task's artifacts panel")
+      .action(async (artifactId: string) => {
+        // An older hub answers `{ ok: true }` alone (and takes only a full id).
+        const { data } = await apiPost<{ ok: true; data?: { id: string; title: string } }>(
+          `/api/open-artifact/${encodeURIComponent(artifactId)}`,
+          {}
+        )
+        console.log(
+          data
+            ? `Opened: ${data.id.slice(0, 8)}  ${data.title}`
+            : `Opened: ${artifactId.slice(0, 8)}`
+        )
+      })
+
   // slay tasks artifacts update <artifactId>
   cmd
     .command('update <artifactId>')

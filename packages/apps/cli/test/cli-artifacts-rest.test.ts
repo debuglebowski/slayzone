@@ -342,6 +342,40 @@ describe.skipIf(!HAS_SLAY_BIN)('CLI artifact metadata commands → REST', () => 
     })
   })
 
+  // An existing artifact, shown in the task's own artifacts panel (never a panel of
+  // its own), named by an id prefix like every other artifact command.
+  describe('open', () => {
+    test('opens an existing artifact by id prefix, from a chat too', async () => {
+      const r = await runCli(
+        [
+          'tasks',
+          'artifacts',
+          'create',
+          'open-later.md',
+          '--task',
+          short(taskId),
+          '--json',
+          '--no-open'
+        ],
+        {
+          input: 'x'
+        }
+      )
+      const id = (JSON.parse(r.stdout) as { id: string }).id
+      expect(openRequests.has(id)).toBe(false)
+      const opened = await runCli(['tasks', 'artifacts', 'open', short(id)], {
+        envOverrides: { SLAYZONE_AGENT_SURFACE: 'chat' }
+      })
+      expect(opened.exitCode).toBe(0)
+      expect(openRequests.get(id)).toBe('open')
+    })
+    test('an unknown artifact exits 1', async () => {
+      const r = await runCli(['tasks', 'artifacts', 'open', 'ffffffff'])
+      expect(r.exitCode).toBe(1)
+      expect(r.stderr).toMatch(/not found/i)
+    })
+  })
+
   test('create exits 1 when REST is unreachable (no silent local write)', async () => {
     const r = await runCli(
       ['tasks', 'artifacts', 'create', 'orphan.md', '--task', short(taskId), '--json'],
