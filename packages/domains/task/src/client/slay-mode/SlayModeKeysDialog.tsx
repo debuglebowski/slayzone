@@ -21,7 +21,7 @@ const EDIT_TASK: Row[] = [
 
 const ON_SLAY_MODE: Row[] = [
   { keys: ['J', 'K'], label: 'Next / previous task' },
-  { keys: ['V'], label: 'Select queue tasks (↑ ↓, Space, then H or N)' },
+  { keys: ['V'], label: 'Select tasks (/ search, ↑ ↓ move, Space toggle, ⏎ select)' },
   { keys: ['A'], label: 'Acknowledge' },
   { keys: ['H'], label: 'Snooze' },
   { keys: ['B'], label: 'Blocked on… (back once it clears; acknowledges); all slain: a break' },

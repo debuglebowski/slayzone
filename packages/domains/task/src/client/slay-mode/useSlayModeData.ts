@@ -41,7 +41,7 @@ export interface SlayModeBoard {
     'id' | 'name' | 'color' | 'columns_config' | 'sort_order' | 'estimate_scale'
   >[]
   /** Every tag (the Tags condition and sort offer them); absent: none. */
-  tags?: readonly Pick<Tag, 'id' | 'name' | 'color'>[]
+  tags?: readonly Pick<Tag, 'id' | 'name' | 'color' | 'project_id'>[]
   /** Each task's tag ids; absent: no task has tags. */
   taskTags?: ReadonlyMap<string, string[]>
   /** Tasks blocked now — by hand, by a task not yet there, by a task on another hub;

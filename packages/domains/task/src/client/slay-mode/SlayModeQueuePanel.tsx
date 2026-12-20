@@ -6,7 +6,9 @@ import {
   AlarmClockOff,
   ArrowUpDown,
   Ban,
+  CheckCheck,
   ChevronDown,
+  CircleCheck,
   LayoutList,
   ListChecks,
   ListEnd,
@@ -477,14 +479,44 @@ function QueueRow({
       <ContextMenuContent>
         {selection && (
           <>
-            <ContextMenuItem disabled={selection.busy} onSelect={() => selection.snooze(task.id)}>
+            <ContextMenuItem
+              disabled={selection.busy}
+              onSelect={() => selection.run('acknowledge', task.id)}
+            >
+              <CheckCheck className="mr-2 size-3.5" />
+              <span>{count > 1 ? `Acknowledge ${count} tasks` : 'Acknowledge'}</span>
+              <span className="ml-auto pl-4 text-xs text-muted-foreground">A</span>
+            </ContextMenuItem>
+            <ContextMenuItem
+              disabled={selection.busy}
+              onSelect={() => selection.run('snooze', task.id)}
+            >
               <AlarmClock className="mr-2 size-3.5" />
               <span>{count > 1 ? `Snooze ${count} tasks…` : 'Snooze…'}</span>
               <span className="ml-auto pl-4 text-xs text-muted-foreground">H</span>
             </ContextMenuItem>
-            <ContextMenuItem disabled={selection.busy} onSelect={() => selection.notNow(task.id)}>
+            <ContextMenuItem
+              disabled={selection.busy}
+              onSelect={() => selection.run('block', task.id)}
+            >
+              <Ban className="mr-2 size-3.5" />
+              <span>{count > 1 ? `Block ${count} tasks…` : 'Block…'}</span>
+              <span className="ml-auto pl-4 text-xs text-muted-foreground">B</span>
+            </ContextMenuItem>
+            <ContextMenuItem
+              disabled={selection.busy}
+              onSelect={() => selection.run('done', task.id)}
+            >
+              <CircleCheck className="mr-2 size-3.5" />
+              <span>{count > 1 ? `Mark ${count} tasks done` : 'Mark done'}</span>
+              <span className="ml-auto pl-4 text-xs text-muted-foreground">D</span>
+            </ContextMenuItem>
+            <ContextMenuItem
+              disabled={selection.busy}
+              onSelect={() => selection.run('not-now', task.id)}
+            >
               <ListEnd className="mr-2 size-3.5" />
-              <span>{count > 1 ? `Not now · ${count} tasks` : 'Not now'}</span>
+              <span>Move to back of group</span>
               <span className="ml-auto pl-4 text-xs text-muted-foreground">N</span>
             </ContextMenuItem>
           </>

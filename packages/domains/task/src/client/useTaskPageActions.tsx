@@ -26,6 +26,7 @@ import { useTRPC, useTRPCClient } from './trpc'
 import { confirmTaskCompletion, isLinkable } from './completeOpenSubtasks'
 import { acknowledgeTasks, setTasksBlocked, snoozeTasks } from './taskActions'
 import {
+  changeTaskTags,
   landedPatches,
   type TaskChange,
   type TaskChangePatch,
@@ -425,13 +426,6 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
       )
   }
 
-  /** The task's tags become `tagIds`: the write, and the page and its query told. */
-  const writeTags = async (tagIds: string[]): Promise<void> => {
-    await trpcClient.tags.setForTask.mutate({ taskId: task.id, tagIds })
-    input.onTagsChange(tagIds)
-    void queryClient.invalidateQueries(trpc.tags.getForTask.queryFilter({ taskId: task.id }))
-  }
-
   const editField = async (
     edit: TaskFieldEdit,
     options?: TaskActionOptions
@@ -451,46 +445,19 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
         if (isCompletedStatus(edit.value, input.columns)) return setStatus(edit.value, options)
         trackTask(task.id, 'task_status_changed', { from: task.status, to: edit.value })
         return change('edit', { status: edit.value }, payload('status', edit.label))
-      case 'tags': {
-        const add = edit.value.filter((id) => !edit.initial.includes(id))
-        const remove = edit.initial.filter((id) => !edit.value.includes(id))
-        if (!add.length && !remove.length) return null
-        const read = async (): Promise<string[]> =>
-          (await trpcClient.tags.getForTask.query({ taskId: task.id })).map((tag) => tag.id)
-        // Apply the toggles to the latest assignment so a tag changed elsewhere stays put.
-        return read()
-          .then(async (before): Promise<TaskChange | null> => {
-            const added = add.filter((id) => !before.includes(id))
-            const removed = before.filter((id) => remove.includes(id))
-            if (!added.length && !removed.length) return null
-            const after = [...before.filter((id) => !removed.includes(id)), ...added]
-            await writeTags(after)
-            if (added.length) trackTask(task.id, 'tag_assigned')
-            return {
-              kind: 'edit',
-              taskId: task.id,
-              before: {},
-              after: {},
-              payload: { field: 'tags', added: added.length, removed: removed.length },
-              extra: {
-                holds: async (which) => {
-                  const expected = which === 'undo' ? after : before
-                  const current = await read()
-                  return (
-                    current.length === expected.length &&
-                    current.every((id) => expected.includes(id))
-                  )
-                },
-                undo: () => writeTags(before),
-                redo: () => writeTags(after)
-              }
-            }
+      case 'tags':
+        return changeTaskTags(task.id, edit, trpcClient, (tagIds) => {
+          input.onTagsChange(tagIds)
+          void queryClient.invalidateQueries(trpc.tags.getForTask.queryFilter({ taskId: task.id }))
+        })
+          .then((change) => {
+            if (change?.payload?.added) trackTask(task.id, 'tag_assigned')
+            return change
           })
           .catch(() => {
             toast.error("Couldn't change the task's tags")
             return null
           })
-      }
     }
   }
 

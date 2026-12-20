@@ -1,5 +1,13 @@
 import { useState } from 'react'
-import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, Textarea } from '@slayzone/ui'
+import {
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  Textarea
+} from '@slayzone/ui'
 
 /**
  * "Set blocked with comment": marks the task blocked with a reason (empty: none).
@@ -10,25 +18,28 @@ export function BlockedCommentDialog({
   open,
   onOpenChange,
   initialComment,
+  subject,
   onSubmit
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   initialComment: string | null
+  subject?: string
   /** The trimmed comment, or null when left empty. */
   onSubmit: (comment: string | null) => void
 }): React.JSX.Element {
   const [comment, setComment] = useState(initialComment ?? '')
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-sm">
+      <DialogContent instant={!!subject} className="max-w-sm">
         <DialogHeader>
-          <DialogTitle>Set blocked with comment</DialogTitle>
+          <DialogTitle>{subject ? 'Block selected tasks' : 'Set blocked with comment'}</DialogTitle>
+          {subject && <DialogDescription className="truncate">{subject}</DialogDescription>}
         </DialogHeader>
         <Textarea
           value={comment}
           onChange={(e) => setComment(e.target.value)}
-          placeholder="Why is this task blocked?"
+          placeholder={subject ? 'Reason (optional)' : 'Why is this task blocked?'}
           rows={3}
         />
         <div className="flex justify-end gap-2">

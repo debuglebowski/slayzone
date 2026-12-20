@@ -1,3 +1,4 @@
+import type { TaskTrpcClient } from '../trpc'
 import type { Task, UpdateTaskInput } from '@slayzone/task-contracts'
 
 /** The task fields an action writes, as `task.update` takes them. */
@@ -162,4 +163,45 @@ export function taskHolds(task: TaskFields, patch: TaskChangePatch): boolean {
   return keysOf(patch)
     .filter((k) => GUARDED.includes(k))
     .every((k) => same(READ[k](task), patch[k]))
+}
+
+type TagsEdit = { initial: readonly string[]; value: readonly string[] }
+
+/** Toggle only the requested tags, keeping task-specific tags and concurrent edits. */
+export async function changeTaskTags(
+  taskId: string,
+  edit: TagsEdit,
+  client: TaskTrpcClient,
+  onWrite?: (ids: string[]) => void
+): Promise<TaskChange | null> {
+  const add = edit.value.filter((id) => !edit.initial.includes(id))
+  const remove = edit.initial.filter((id) => !edit.value.includes(id))
+  if (!add.length && !remove.length) return null
+  const read = async () => (await client.tags.getForTask.query({ taskId })).map((t) => t.id)
+  const write = async (tagIds: string[]) => {
+    await client.tags.setForTask.mutate({ taskId, tagIds })
+    onWrite?.(tagIds)
+  }
+  const before = await read()
+  const added = add.filter((id) => !before.includes(id))
+  const removed = before.filter((id) => remove.includes(id))
+  if (!added.length && !removed.length) return null
+  const after = [...before.filter((id) => !removed.includes(id)), ...added]
+  await write(after)
+  return {
+    kind: 'edit',
+    taskId,
+    before: {},
+    after: {},
+    payload: { field: 'tags', added: added.length, removed: removed.length },
+    extra: {
+      holds: async (which) => {
+        const expected = which === 'undo' ? after : before
+        const current = await read()
+        return current.length === expected.length && current.every((id) => expected.includes(id))
+      },
+      undo: () => write(before),
+      redo: () => write(after)
+    }
+  }
 }

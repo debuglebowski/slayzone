@@ -5,7 +5,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BlockerWait, Task } from '@slayzone/task-contracts'
 
 const client = {
+  tags: {
+    getForTask: { query: vi.fn(async (): Promise<Array<{ id: string }>> => []) },
+    setForTask: { mutate: vi.fn(async (_input: unknown) => undefined) }
+  },
   task: {
+    updateMany: { mutate: vi.fn(async (_input: unknown): Promise<Task[]> => []) },
     getBlockerWaits: { query: vi.fn(async (): Promise<BlockerWait[]> => []) },
     setBlockerWaits: { mutate: vi.fn(async () => undefined) }
   }
@@ -23,7 +28,8 @@ vi.mock('../taskActions', async (original) => ({
   setTasksBlocked
 }))
 
-const { unblockTask, unsnoozeTask, snoozeQueueTasks } = await import('./taskWake')
+const { unblockTask, unsnoozeTask } = await import('./taskWake')
+const { applyQueueAction, snoozeQueueTasks } = await import('./queueTaskActions')
 
 afterEach(() => vi.clearAllMocks())
 
@@ -41,6 +47,66 @@ const task = (over: Partial<Task>): Task =>
   }) as Task
 
 const done = { kind: 'category', category: 'completed' } as const
+
+describe('queue actions', () => {
+  const board = { tasks: [], projects: [] }
+  it('keeps task-specific tags, skips existing assignments and rechecks them before undo', async () => {
+    const tasks = ['a', 'b'].map((id) => task({ id }))
+    client.tags.getForTask.query
+      .mockResolvedValueOnce([{ id: 'personal' }])
+      .mockResolvedValueOnce([{ id: 'shared' }])
+    const changes = await applyQueueAction(
+      tasks,
+      { kind: 'edit', field: 'tags', initial: [], value: ['shared'] },
+      board
+    )
+    expect(changes.map((c) => c.taskId)).toEqual(['a', 'b'])
+    expect(client.tags.setForTask.mutate).toHaveBeenCalledOnce()
+    expect(client.tags.setForTask.mutate).toHaveBeenCalledWith({
+      taskId: 'a',
+      tagIds: ['personal', 'shared']
+    })
+    client.tags.getForTask.query.mockResolvedValueOnce([{ id: 'shared' }, { id: 'other' }])
+    expect(await changes[0].extra?.holds?.('undo')).toBe(false)
+    await changes[0].extra?.undo()
+    expect(client.tags.setForTask.mutate).toHaveBeenLastCalledWith({
+      taskId: 'a',
+      tagIds: ['personal']
+    })
+  })
+  it('blocks with the same reason and records the hub acknowledgement for undo', async () => {
+    const tasks = ['a', 'b'].map((id) => task({ id, acknowledged: false }))
+    setTasksBlocked.mockResolvedValueOnce(
+      tasks.map((t) => ({ ...t, acknowledged: true, is_blocked: true, blocked_comment: 'Review' }))
+    )
+    const changes = await applyQueueAction(tasks, { kind: 'block', comment: 'Review' }, board)
+    expect(setTasksBlocked).toHaveBeenCalledWith(
+      ['a', 'b'],
+      { blocked: true, comment: 'Review' },
+      { client }
+    )
+    expect(changes).toHaveLength(2)
+    expect(changes[1]).toMatchObject({
+      kind: 'block',
+      before: { isBlocked: false, blockedComment: null, acknowledged: false },
+      after: { isBlocked: true, blockedComment: 'Review', acknowledged: true }
+    })
+  })
+
+  it('writes Done in a batch and preserves individual previous statuses', async () => {
+    const tasks = [task({ id: 'a', status: 'todo' }), task({ id: 'b' })]
+    client.task.updateMany.mutate.mockResolvedValueOnce(
+      tasks.map((t) => ({ ...t, status: 'done' }))
+    )
+    const changes = await applyQueueAction(tasks, { kind: 'done' }, board)
+    expect(client.task.updateMany.mutate).toHaveBeenCalledWith({
+      ids: ['a', 'b'],
+      updates: { status: 'done' }
+    })
+    expect(changes.map((c) => c.before.status)).toEqual(['todo', 'in_progress'])
+    expect(changes.every((c) => c.kind === 'done')).toBe(true)
+  })
+})
 
 describe('snoozeQueueTasks', () => {
   it('batches by hub, recording only landed changes with their original attention flags', async () => {

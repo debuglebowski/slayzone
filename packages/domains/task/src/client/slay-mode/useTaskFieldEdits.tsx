@@ -7,7 +7,7 @@ import { priorityOptions, type Task } from '@slayzone/task-contracts'
 import { parseSnoozeText } from '@slayzone/task-contracts/snooze-text'
 import { TAG_PRESETS, type Tag } from '@slayzone/tags/shared'
 import { toast, useStableCallback } from '@slayzone/ui'
-import { useTRPCClient } from '../trpc'
+import { getClientForTask, useTRPCClient } from '../trpc'
 import type { TaskFieldEdit } from '../useTaskPageActions'
 import type { TaskActionOptions } from './slayModePage'
 import { TASK_EDIT_LABEL, type TaskChange, type TaskEditField } from './taskChange'
@@ -15,12 +15,14 @@ import { TaskFieldDialog, type TaskFieldOption } from './TaskFieldDialog'
 
 export interface TaskFieldEditsInput {
   task: Task | null
+  /** Shared choices are marked current only if every selected task has that value. */
+  selection?: readonly Task[]
   active: boolean
   /** The project's statuses, in board order. */
   statusOptions: ReadonlyArray<{ value: string; label: string }>
   /** The project's estimate scale; null: estimates off (no Size). */
   estimateScale: EstimateScale | null
-  tags: readonly Tag[]
+  tags: readonly Pick<Tag, 'id' | 'name'>[]
   taskTagIds: readonly string[]
   onTagCreated: (tag: Tag) => void
   editField: (edit: TaskFieldEdit, options?: TaskActionOptions) => Promise<TaskChange | null>
@@ -144,6 +146,7 @@ export function useTaskFieldEdits(input: TaskFieldEditsInput): {
   }
 
   if (!task || !input.active) return { runs: {}, dialog: null }
+  const targets = input.selection ?? [task]
 
   const now = new Date()
   const today = startOfDay(now)
@@ -158,7 +161,7 @@ export function useTaskFieldEdits(input: TaskFieldEditsInput): {
             id: String(p.value),
             label: p.label,
             numberKey: String(p.value),
-            current: task.priority === p.value
+            current: targets.every((t) => t.priority === p.value)
           }))
           .filter((o) => matches(o.label, text))
       case 'size': {
@@ -166,12 +169,11 @@ export function useTaskFieldEdits(input: TaskFieldEditsInput): {
           id: String(o.value),
           label: o.label,
           numberKey: i < 9 ? String(i + 1) : undefined,
-          current: task.task_size_estimate === o.value
+          current: targets.every((t) => t.task_size_estimate === o.value)
         }))
-        const clear =
-          task.task_size_estimate !== null && task.task_size_estimate !== undefined
-            ? [{ id: 'clear', label: 'no size', numberKey: '0' }]
-            : []
+        const clear = targets.some((t) => t.task_size_estimate != null)
+          ? [{ id: 'clear', label: 'no size', numberKey: '0' }]
+          : []
         return [...sizes, ...clear].filter((o) => matches(o.label, text))
       }
       case 'status':
@@ -180,7 +182,7 @@ export function useTaskFieldEdits(input: TaskFieldEditsInput): {
             id: s.value,
             label: s.label,
             numberKey: i < 9 ? String(i + 1) : undefined,
-            current: task.status === s.value
+            current: targets.every((t) => t.status === s.value)
           }))
           .filter((o) => matches(o.label, text))
       case 'tags': {
@@ -203,7 +205,7 @@ export function useTaskFieldEdits(input: TaskFieldEditsInput): {
           id: toLocalIsoDate(date),
           label,
           hint: formatWeekdayDate(date),
-          current: task.due_date === toLocalIsoDate(date)
+          current: targets.every((t) => t.due_date === toLocalIsoDate(date))
         })
         const presets = [
           day('today', today),
@@ -216,12 +218,12 @@ export function useTaskFieldEdits(input: TaskFieldEditsInput): {
             ? [day(text.trim(), typed)]
             : []
         const clear =
-          task.due_date && matches('clear due date', text)
+          targets.some((t) => t.due_date) && matches('clear due date', text)
             ? [
                 {
                   id: 'clear',
                   label: 'clear due date',
-                  hint: `was ${taskFieldValue('due', task, input)}`
+                  hint: targets.length > 1 ? undefined : `was ${taskFieldValue('due', task, input)}`
                 }
               ]
             : []
@@ -237,7 +239,8 @@ export function useTaskFieldEdits(input: TaskFieldEditsInput): {
     const preset = TAG_PRESETS[0]
     const key = name.toLowerCase()
     if (!request || !preset || request.creatingTags.has(key)) return
-    const creation = trpcClient.tags.create
+    const client = input.selection ? getClientForTask(task.id) : trpcClient
+    const creation = client.tags.create
       .mutate({ name, color: preset.bg, textColor: preset.text, projectId: task.project_id })
       .then((tag) => {
         input.onTagCreated(tag)
@@ -260,12 +263,12 @@ export function useTaskFieldEdits(input: TaskFieldEditsInput): {
       case 'priority': {
         const value = Number(id)
         const label = priorityOptions.find((p) => p.value === value)?.label ?? id
-        if (value === task.priority) return
+        if (targets.every((t) => t.priority === value)) return
         return write({ field: 'priority', value, label })
       }
       case 'size': {
         const value = id === 'clear' ? null : Number(id)
-        if (value === (task.task_size_estimate ?? null)) return
+        if (targets.every((t) => value === (t.task_size_estimate ?? null))) return
         return write({
           field: 'size',
           value,
@@ -273,13 +276,13 @@ export function useTaskFieldEdits(input: TaskFieldEditsInput): {
         })
       }
       case 'status': {
-        if (id === task.status) return
+        if (targets.every((t) => t.status === id)) return
         const label = input.statusOptions.find((s) => s.value === id)?.label ?? id
         return write({ field: 'status', value: id, label })
       }
       case 'due': {
         const value = id === 'clear' ? null : id
-        if (value === task.due_date) return
+        if (targets.every((t) => t.due_date === value)) return
         return write({
           field: 'due',
           value,
@@ -321,7 +324,7 @@ export function useTaskFieldEdits(input: TaskFieldEditsInput): {
       onClose={close}
       icon={ICONS[field]}
       title={TASK_EDIT_LABEL[field]}
-      description={task.title}
+      description={targets.length > 1 ? `${targets.length} tasks` : task.title}
       placeholder={PLACEHOLDER[field]}
       options={optionsFor}
       onPick={onPick}

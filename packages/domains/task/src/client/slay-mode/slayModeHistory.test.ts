@@ -3,7 +3,7 @@ import type { Task } from '@slayzone/task-contracts'
 import { boardTaskUndo, taskUndoLog } from '../taskUndo'
 import {
   logSlayModeChange,
-  logSlayModeSnooze,
+  logSlayModeBatch,
   redoSlayMode,
   setSlayModeHistoryHost,
   undoSlayMode
@@ -91,7 +91,7 @@ test('one undo/redo for a queue snooze, checking the whole group before writing'
     after: { snoozedUntil: until },
     payload: { until }
   }))
-  const id = logSlayModeSnooze(changes, 'bulk')
+  const id = logSlayModeBatch(changes, 'bulk')
   expect(taskUndoLog.sessionEvents('bulk')).toMatchObject([
     { id, kind: 'snooze', payload: { count: 2, until } }
   ])

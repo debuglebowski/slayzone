@@ -228,9 +228,9 @@ export function logSlayModeChange(
   return id
 }
 
-/** A queue snooze is one undo step. Check every task before changing any, and remember
+/** A queue action is one undo step. Check every task before changing any, and remember
  * successful writes if another hub goes offline partway through a replay. */
-export function logSlayModeSnooze(
+export function logSlayModeBatch(
   changes: readonly TaskChange[],
   sessionId: string | undefined
 ): string | null {
@@ -241,13 +241,19 @@ export function logSlayModeSnooze(
     client: getClientForTask(change.taskId)
   }))
   const written = new Set<string>()
+  const extrasWritten = new Set<string>()
   async function replay(which: TaskUndoDirection): Promise<TaskUndoReplay> {
     const to = which === 'undo' ? 'before' : 'after'
     const from = which === 'undo' ? 'after' : 'before'
     const valid = await Promise.all(
       tasks.map(async (task) => {
         const current = await task.client.task.get.query({ id: task.taskId })
-        return current && taskHolds(current, task[written.has(task.taskId) ? to : from])
+        const check = extrasWritten.has(task.taskId) ? (which === 'undo' ? 'redo' : 'undo') : which
+        return (
+          current &&
+          taskHolds(current, task[written.has(task.taskId) ? to : from]) &&
+          (!task.extra?.holds || (await task.extra.holds(check)))
+        )
       })
     )
     if (!valid.every(Boolean)) return { stale: 'a task changed since' }
@@ -256,32 +262,43 @@ export function logSlayModeSnooze(
         if (written.has(task.taskId)) return
         if (
           which === 'redo' &&
+          task.kind !== 'edit' &&
           state.sessionId === sessionId &&
           getSlayModeState().currentId === task.taskId
         )
           setSlayModeState({ touchedId: task.taskId })
-        await task.client.task.update.mutate({ id: task.taskId, ...task[to] })
+        if (Object.keys(task[to]).length)
+          await task.client.task.update.mutate({ id: task.taskId, ...task[to] })
         written.add(task.taskId)
       })
     )
     const failed = writes.find((result) => result.status === 'rejected')
     if (failed) throw failed.reason
+    for (const task of tasks) {
+      if (!task.extra || extrasWritten.has(task.taskId)) continue
+      await task.extra[which]()
+      extrasWritten.add(task.taskId)
+    }
     written.clear()
+    extrasWritten.clear()
   }
+  const { kind, payload } = changes[0]
+  const field = kind === 'edit' ? editFieldOf(payload) : null
+  const verb = field ? TASK_EDIT_LABEL[field] : VERBS[kind]
   const count = changes.length
   const taskId = count === 1 ? changes[0].taskId : null
   const id = taskUndoLog.push(
     {
-      label: `Snooze · ${count} ${count === 1 ? 'task' : 'tasks'}`,
+      label: `${verb} · ${count} ${count === 1 ? 'task' : 'tasks'}`,
       tasks,
       undo: () => replay('undo'),
       redo: () => replay('redo'),
       afterReplay: async (which) => {
-        if (which === 'undo' && state.sessionId === sessionId)
+        if (kind !== 'edit' && which === 'undo' && state.sessionId === sessionId)
           await Promise.all(changes.map((change) => untallyUndone(sessionId, id, change)))
       }
     },
-    { sessionId, kind: 'snooze', taskId, payload: { count, until: changes[0].after.snoozedUntil } }
+    { sessionId, kind, taskId, payload: { ...payload, count } }
   )
   return id
 }

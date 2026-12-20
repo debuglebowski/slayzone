@@ -19,6 +19,20 @@ export type SlayModePageAction =
   // The task's fields (P X C # U, its ⋯ menu): each opens its dialog (`useTaskFieldEdits`).
   | TaskEditField
 
+/** The keys of the header's task actions. */
+export const ACTION_KEYS: Record<string, SlayModePageAction> = {
+  a: 'acknowledge',
+  h: 'snooze',
+  b: 'block',
+  d: 'done',
+  // The task's fields: each its dialog.
+  p: 'priority',
+  x: 'size',
+  c: 'status',
+  '#': 'tags',
+  u: 'due'
+}
+
 /** How Slay Mode runs an action. */
 export interface TaskActionOptions {
   /**

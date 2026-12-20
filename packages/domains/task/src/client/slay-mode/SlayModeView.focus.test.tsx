@@ -94,7 +94,7 @@ vi.mock('./SlayModeTriage', () => ({ SlayModeTriage: () => null }))
 vi.mock('./SlayModeHistoryPanel', () => ({ SlayModeHistoryPanel: () => null }))
 vi.mock('./SlayModeVictory', () => ({ SlayModeVictory: () => <span>All slain</span> }))
 vi.mock('./slayModeHistory', () => ({
-  logSlayModeSnooze: vi.fn(),
+  logSlayModeBatch: vi.fn(),
   logSlayModeQueueChange: vi.fn(),
   logSlayModeShow: vi.fn(),
   noteSlayModeSettings: vi.fn(),
@@ -109,13 +109,27 @@ const snooze = vi.fn(async (chosen: Task[], until: string) =>
     after: { snoozedUntil: until }
   }))
 )
-vi.mock('./taskWake', () => ({ snoozeQueueTasks: snooze }))
+vi.mock('./taskWake', () => ({}))
+const applyAction = vi.fn(async (chosen: Task[], action: { kind: string }) =>
+  chosen.map(({ id }) => ({ kind: action.kind, taskId: id, before: {}, after: {} }))
+)
+vi.mock('./queueTaskActions', () => ({ applyQueueAction: applyAction, snoozeQueueTasks: snooze }))
+vi.mock('../completeOpenSubtasks', () => ({
+  confirmTaskCompletion: async (_: unknown, options: { confirm?: () => Promise<boolean> }) => ({
+    proceed: (await options.confirm?.()) ?? true,
+    afterComplete: async () => null
+  }),
+  isLinkable: () => false
+}))
 const { SlayModeView } = await import('./SlayModeView')
 const byId = (id: string) => screen.getByTestId(id)
 const root = () => byId('slay-mode')
 const state = getSlayModeState
 const mod = process.platform === 'darwin' ? { metaKey: true } : { ctrlKey: true }
-const tasks = ['a', 'b', 'c'].map((id) => ({ id, title: id, agent_id: 'claude-chat' }) as Task)
+const tasks = ['a', 'b', 'c'].map(
+  (id) =>
+    ({ id, title: id, agent_id: 'claude-chat', status: 'in_progress', acknowledged: false }) as Task
+)
 const initial = state()
 
 beforeEach(() => {
@@ -213,6 +227,140 @@ function expectControl(id: string | null): void {
 
 describe('queue selection', () => {
   const toggleRow = (id: string) => fireEvent.click(byId(`slay-mode-queue-row-${id}`), mod)
+
+  it('the configured completion shortcut targets the draft and cancels if one task leaves', async () => {
+    const { press, queue } = mount()
+    press('v')
+    const picker = screen.getByRole('dialog')
+    fireEvent.keyDown(picker, { key: 'a', ctrlKey: true })
+    await act(async () => {
+      fireEvent.keyDown(picker, { key: 'D', shiftKey: true, ...mod })
+    })
+    expect(byId('slay-mode-confirm-title').textContent).toBe('Mark 3 tasks done?')
+    await act(async () => queue('ac'))
+    expect(screen.queryByTestId('slay-mode-confirm-title')).toBeNull()
+    expect(applyAction).not.toHaveBeenCalled()
+    expect(done).not.toHaveBeenCalled()
+  })
+
+  it('A confirms the selected group from the ordinary queue', async () => {
+    const { press } = mount()
+    toggleRow('b')
+    toggleRow('c')
+    press('a')
+    expect(byId('slay-mode-confirm-title').textContent).toBe('Acknowledge 2 tasks?')
+    await act(async () => {
+      fireEvent.click(byId('slay-mode-confirm-ok'))
+    })
+    expect(applyAction).toHaveBeenCalledWith(
+      [tasks[1], tasks[2]],
+      { kind: 'acknowledge' },
+      expect.anything()
+    )
+  })
+
+  it('Select commits checked rows, Cancel and Escape discard only the draft', () => {
+    const { press } = mount()
+    toggleRow('a')
+    for (const exit of ['Cancel', 'Escape', 'Select']) {
+      press('v')
+      const dialog = screen.getByRole('dialog')
+      expect(within(dialog).queryByRole('button', { name: /Snooze|Not now/ })).toBeNull()
+      fireEvent.click(within(dialog).getByRole('checkbox', { name: 'b' }))
+      if (exit === 'Escape') fireEvent.keyDown(dialog, { key: 'Escape' })
+      else fireEvent.click(within(dialog).getByRole('button', { name: exit }))
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(byId('slay-mode-queue-row-a').getAttribute('aria-pressed')).toBe('true')
+      expect(byId('slay-mode-queue-row-b').getAttribute('aria-pressed')).toBe(
+        String(exit === 'Select')
+      )
+    }
+    expect(snooze).not.toHaveBeenCalled()
+    expectControl('a')
+  })
+
+  it('filters the picker, preserves hidden selections and leaves typing to search', () => {
+    const { press } = mount()
+    press('v')
+    const dialog = screen.getByRole('dialog')
+    const picker = within(dialog)
+    fireEvent.click(picker.getByRole('checkbox', { name: 'a' }))
+    fireEvent.keyDown(dialog, { key: '/' })
+    const search = picker.getByRole('searchbox')
+    expect(document.activeElement).toBe(search)
+    for (const key of ['h', 'n', 'd', 'b', 'a', ' ', 'j', 'k'])
+      expect(fireEvent.keyDown(search, { key })).toBe(true)
+    fireEvent.change(search, { target: { value: 'no matches' } })
+    expect(picker.getByText(/No matching tasks/)).toBeTruthy()
+    fireEvent.change(search, { target: { value: 'B' } })
+    expect(picker.getAllByRole('checkbox')).toHaveLength(1)
+    fireEvent.keyDown(search, { key: 'ArrowDown' })
+    const b = picker.getByRole('checkbox', { name: 'b' })
+    expect(document.activeElement).toBe(b)
+    fireEvent.keyDown(b, { key: 'a', ctrlKey: true })
+    expect(picker.getByText(/2 selected/)).toBeTruthy()
+    fireEvent.keyDown(b, { key: 'Enter' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(byId('slay-mode-queue-row-b').getAttribute('aria-pressed')).toBe('true')
+    expect(byId('slay-mode-queue-row-c').getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('Block from the picker applies the same reason to checked tasks only', async () => {
+    const { press } = mount()
+    press('v')
+    const dialog = screen.getByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'b' }))
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'c' }))
+    fireEvent.keyDown(dialog, { key: 'b' })
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Review' } })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Set blocked' }))
+    })
+    expect(applyAction).toHaveBeenCalledWith(
+      [tasks[1], tasks[2]],
+      { kind: 'block', comment: 'Review' },
+      expect.anything()
+    )
+    expectControl('a')
+  })
+
+  it('D asks about the checked tasks and applies Done through the completion flow', async () => {
+    const { press } = mount()
+    press('v')
+    const dialog = screen.getByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'b' }))
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'c' }))
+    await act(async () => {
+      fireEvent.keyDown(dialog, { key: 'd' })
+    })
+    expect(byId('slay-mode-confirm-title').textContent).toContain('2 tasks')
+    expect(applyAction).not.toHaveBeenCalled()
+    await act(async () => {
+      fireEvent.click(byId('slay-mode-confirm-ok'))
+    })
+    expect(applyAction).toHaveBeenCalledWith(
+      [tasks[1], tasks[2]],
+      { kind: 'done' },
+      expect.anything()
+    )
+    expect(done).not.toHaveBeenCalled()
+  })
+
+  it('P opens a shared priority picker and updates only the selected tasks', async () => {
+    const { press } = mount()
+    toggleRow('b')
+    toggleRow('c')
+    press('p')
+    const input = within(byId('slay-mode-field-priority')).getByRole('textbox')
+    await act(async () => {
+      fireEvent.keyDown(input, { key: '2' })
+    })
+    expect(applyAction).toHaveBeenCalledWith(
+      [tasks[1], tasks[2]],
+      expect.objectContaining({ kind: 'edit', field: 'priority', value: 2 }),
+      expect.anything()
+    )
+  })
 
   it('uses row highlights in the queue and checkboxes only in the picker', () => {
     const { press } = mount()
@@ -359,11 +507,16 @@ describe('queue selection', () => {
     expectControl('b')
   })
 
-  it('protects the shown task from unrelated shortcuts until Esc clears selection', () => {
+  it('canceling group Done protects the shown task until Esc clears selection', async () => {
     const { press } = mount()
     toggleRow('b')
-    press('d')
+    await act(async () => {
+      press('d')
+    })
     expect(done).not.toHaveBeenCalled()
+    await act(async () => {
+      fireEvent.click(byId('slay-mode-confirm-cancel'))
+    })
     press('Escape')
     expect(state().open).toBe(true)
     press('d')

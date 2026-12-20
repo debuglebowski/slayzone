@@ -118,6 +118,7 @@ import {
 import { BreakPill, BreakScreen, NextEvent, RestMeter, useBreakOffer } from './SlayModeRest'
 import { smartChipsOf } from './smartChips'
 import {
+  ACTION_KEYS,
   createSlayModePageBridge,
   SlayModePageContext,
   type SlayModePageAction
@@ -231,19 +232,6 @@ const MESSAGE_FRAME = '[data-testid="slay-mode-message"]'
 /** A page with a keyboard of its own in Slay Mode's DOM (a browser view is not in it). */
 const FRAME_OWNER = 'iframe, webview'
 
-/** The keys of the header's task actions. */
-const ACTION_KEYS: Record<string, SlayModePageAction> = {
-  a: 'acknowledge',
-  h: 'snooze',
-  b: 'block',
-  d: 'done',
-  // The task's fields: each its dialog.
-  p: 'priority',
-  x: 'size',
-  c: 'status',
-  '#': 'tags',
-  u: 'due'
-}
 /** The task frame's border across (border-3, both sides): the spotlight adds it to the page's width. */
 const TASK_FRAME_BORDER_X = 6
 
@@ -674,15 +662,19 @@ export function SlayModeView({
       new Promise((answer) => {
         answerAsk(false)
         // Moved on while the action got ready to ask: not this task's to answer.
-        if (getSlayModeState().currentId !== request.taskId) return answer(false)
+        if (!request.queueIds && getSlayModeState().currentId !== request.taskId)
+          return answer(false)
         asking.current = { ...request, answer }
         setConfirming(asking.current)
       })
   )
   // The task shown changed under the question (moved on, the task left): cancelled.
+  const validAsk = confirming?.queueIds
+    ? confirming.queueIds.every((id) => queueIds.includes(id))
+    : confirming?.taskId === currentId
   useEffect(() => {
-    if (confirming && confirming.taskId !== currentId) answerAsk(false)
-  }, [confirming, currentId, answerAsk])
+    if (confirming && !validAsk) answerAsk(false)
+  }, [confirming, validAsk, answerAsk])
   useEffect(() => () => answerAsk(false), [answerAsk])
   const runAction = useStableCallback((action: SlayModePageAction): void => {
     if (!TASK_EDIT_FIELDS.some((field) => field === action)) touch()
@@ -772,10 +764,19 @@ export function SlayModeView({
     }
     if (next) goTo(next, false, 'next')
   })
-  const selection = useQueueSelection(data.queue, setAside)
+  const selection = useQueueSelection(data.queue, setAside, board, (action, tasks) =>
+    settings.confirm[action]
+      ? ask({
+          action,
+          taskId: tasks[0].id,
+          title: tasks[0].title,
+          queueIds: tasks.map((t) => t.id)
+        })
+      : Promise.resolve(true)
+  )
   const selecting = selection.selected.size > 0
   const notNow = useStableCallback((): void => {
-    if (selecting) selection.notNow()
+    if (selecting) selection.run('not-now')
     else if (currentId && canSetAside) setAside([currentId])
   })
   useEffect(() => {
@@ -865,7 +866,7 @@ export function SlayModeView({
       return take(() => currentId && openInTab(currentId))
     if (matchesShortcut(e, getKeys('slay-mode-message'))) return take(openMessage)
     if (matchesShortcut(e, getKeys('complete-close-tab')))
-      return take(() => !selecting && current && runAction('done'))
+      return take(() => (selecting ? selection.run('done') : current && runAction('done')))
 
     const plain = !e.metaKey && !e.ctrlKey && !e.altKey
     // Esc in the message window closes it — not its chat's Esc (stop the turn).
@@ -906,9 +907,7 @@ export function SlayModeView({
     if (k === 'Escape' && messageOpen) return take(closeMessage)
     if (selecting) {
       if (k === 'Escape') return take(selection.clear)
-      if (k === 'h') return take(() => selection.snooze())
-      if (k in ACTION_KEYS)
-        return take(() => showSlayModeToast('Clear selection with Esc to act on the shown task'))
+      if (k in ACTION_KEYS) return take(() => !e.repeat && selection.run(ACTION_KEYS[k]))
     }
     // ⏎ on a control of Slay Mode's reached by keyboard (Exit, a queue row, a toggle)
     // presses it. One focused by a click leaves ⏎ to Slay Mode.
@@ -1206,9 +1205,9 @@ export function SlayModeView({
               setSlayModeState({ following: true })
             }}
             onOrder={(order) => update((s) => ({ sorts: withWaitedOrder(s.sorts, order) }))}
-            fieldValues={fieldValues}
-            available={selecting ? new Set() : available}
-            onRun={runAction}
+            fieldValues={selecting ? {} : fieldValues}
+            available={selecting ? new Set(selection.busy ? [] : TASK_EDIT_FIELDS) : available}
+            onRun={selecting ? selection.run : runAction}
             canSetAside={selecting ? !selection.busy : canSetAside}
             selectedCount={selection.selected.size}
             onNotNow={notNow}
@@ -1216,8 +1215,8 @@ export function SlayModeView({
             onClearNotNow={clearNotNowAll}
             onKeys={() => setKeysOpen(true)}
             onGuide={() => setGuideOpen(true)}
-            canMarkDone={!selecting && !!current && available.has('done')}
-            onMarkDone={() => runAction('done')}
+            canMarkDone={selecting ? !selection.busy : !!current && available.has('done')}
+            onMarkDone={() => (selecting ? selection.run('done') : runAction('done'))}
             onOpenTask={() => current && openInTab(current.id)}
           />
         </div>
@@ -1402,10 +1401,10 @@ export function SlayModeView({
           />
         )}
       </div>
-      <QueueSelectionDialogs queue={data.queue} projects={board.projects} selection={selection} />
+      <QueueSelectionDialogs queue={data.queue} board={board} selection={selection} />
       <SlayModeKeysDialog open={keysOpen} onOpenChange={setKeysOpen} />
       <SlayModeConfirmDialog
-        request={confirming && confirming.taskId === currentId ? confirming : null}
+        request={validAsk ? confirming : null}
         onConfirm={confirmAction}
         onCancel={() => answerAsk(false)}
       />
@@ -1558,7 +1557,7 @@ function SlayModeMenu({
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
-          This task
+          {selectedCount ? `${selectedCount} selected` : 'This task'}
         </DropdownMenuLabel>
         {TASK_EDIT_FIELDS.map((field) => (
           <DropdownMenuItem
@@ -1581,7 +1580,7 @@ function SlayModeMenu({
           data-testid="slay-mode-not-now"
         >
           <ListEnd />
-          <span>{selectedCount ? `Not now · ${selectedCount} selected` : 'Not now'}</span>
+          <span>{selectedCount ? 'Move to back of group' : 'Not now'}</span>
           <DropdownMenuShortcut className={key}>N</DropdownMenuShortcut>
         </DropdownMenuItem>
         <DropdownMenuItem
@@ -1594,7 +1593,7 @@ function SlayModeMenu({
           {doneKeys && <DropdownMenuShortcut className={key}>{doneKeys}</DropdownMenuShortcut>}
         </DropdownMenuItem>
         <DropdownMenuItem
-          disabled={!current}
+          disabled={!current || !!selectedCount}
           onSelect={onOpenTask}
           data-testid="slay-mode-open-task"
         >

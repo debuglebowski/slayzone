@@ -16,6 +16,8 @@ export interface SlayModeConfirmRequest {
   action: SlayModeConfirmAction
   taskId: string
   title: string
+  /** While confirming a queue selection, the displayed task can be unrelated. */
+  queueIds?: readonly string[]
 }
 
 const LOOK: Record<
@@ -103,7 +105,13 @@ function ConfirmBody({
   const [dontShow, setDontShow] = useState(false)
   const ok = useRef<HTMLButtonElement>(null)
   const look = LOOK[request.action]
-  const title = look.title(request.title || 'Untitled task')
+  const count = request.queueIds?.length ?? 0
+  const title =
+    count > 1
+      ? request.action === 'done'
+        ? `Mark ${count} tasks done?`
+        : `Acknowledge ${count} tasks?`
+      : look.title(request.title || 'Untitled task')
   return (
     <AlertDialogContent
       instant
@@ -132,7 +140,13 @@ function ConfirmBody({
           >
             {title}
           </AlertDialogTitle>
-          <AlertDialogDescription className="text-[15px]">{look.text}</AlertDialogDescription>
+          <AlertDialogDescription className="text-[15px]">
+            {count > 1
+              ? request.action === 'done'
+                ? 'Moves the selected tasks to done.'
+                : 'Each task returns when its agent runs again.'
+              : look.text}
+          </AlertDialogDescription>
         </div>
       </div>
       <div className="flex items-center justify-between gap-8">

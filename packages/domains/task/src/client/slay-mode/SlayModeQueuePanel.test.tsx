@@ -82,8 +82,7 @@ describe('SlayModeQueuePanel', () => {
       toggle: vi.fn(),
       openPicker: vi.fn(),
       clear: vi.fn(),
-      snooze: vi.fn(),
-      notNow: vi.fn(),
+      run: vi.fn(),
       busy: false
     }
     renderPanel({
@@ -110,11 +109,13 @@ describe('SlayModeQueuePanel', () => {
     expect(selection.toggle).toHaveBeenLastCalledWith('c', true)
     expect(onPick).not.toHaveBeenCalled()
     fireEvent.contextMenu(row('b'))
-    fireEvent.click(await screen.findByText('Snooze 2 tasks…'))
-    expect(selection.snooze).toHaveBeenCalledWith('b')
+    expect(await screen.findByText('Block 2 tasks…')).toBeTruthy()
+    expect(screen.getByText('Mark 2 tasks done')).toBeTruthy()
+    fireEvent.click(screen.getByText('Snooze 2 tasks…'))
+    expect(selection.run).toHaveBeenCalledWith('snooze', 'b')
     fireEvent.contextMenu(row('c'))
     fireEvent.click(await screen.findByText('Snooze…'))
-    expect(selection.snooze).toHaveBeenLastCalledWith('c')
+    expect(selection.run).toHaveBeenLastCalledWith('snooze', 'c')
     fireEvent.click(row('d'))
     expect(onPick).toHaveBeenCalledWith('d')
   })

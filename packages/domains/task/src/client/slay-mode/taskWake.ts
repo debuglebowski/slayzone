@@ -1,6 +1,6 @@
 import { blockerWaitsUnmet, type BlockerMatch, type Task } from '@slayzone/task-contracts'
 import { getClientForTask, type TaskTrpcClient } from '../trpc'
-import { groupTasksByHub, setTasksBlocked, snoozeTasks } from '../taskActions'
+import { setTasksBlocked, snoozeTasks } from '../taskActions'
 import type { TaskWatch } from '../TaskWatchPicker'
 import { landedPatches, type TaskChange, type TaskChangePatch } from './taskChange'
 
@@ -72,32 +72,6 @@ async function write(
  */
 export function unsnoozeTask(task: WakeFields): Promise<TaskChange> {
   return write('unsnooze', task, { snoozedUntil: null }, () => snoozeTasks([task.id], null))
-}
-
-/** Keep successful hubs undoable even if a different hub refused its batch. */
-export async function snoozeQueueTasks(
-  tasks: readonly Task[],
-  until: string
-): Promise<TaskChange[]> {
-  const groups = groupTasksByHub(tasks.map((task) => task.id))
-  const results = await Promise.allSettled(
-    groups.map(([client, ids]) => snoozeTasks(ids, until, { client }))
-  )
-  const written = new Map(
-    results
-      .flatMap((result) => (result.status === 'fulfilled' ? result.value : []))
-      .map((t) => [t.id, t])
-  )
-  return tasks.flatMap<TaskChange>((task) => {
-    const updated = written.get(task.id)
-    if (!updated) return []
-    return {
-      kind: 'snooze',
-      taskId: task.id,
-      payload: { until: updated.snoozed_until },
-      ...landedPatches(task, { snoozedUntil: updated.snoozed_until }, updated)
-    }
-  })
 }
 
 /**
