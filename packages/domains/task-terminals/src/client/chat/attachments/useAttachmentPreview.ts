@@ -10,6 +10,8 @@ export function useAttachmentPreview(attachment: ChatAttachment) {
   const hubId = useHubId()
   const { data: path, isPending } = useQuery({
     queryKey: ['chat-attachment-path', attachment.artifactId],
+    // A computer-held path can be a data URL containing the entire file.
+    enabled: attachment.kind === 'image',
     queryFn: () => getFilePath(attachment.artifactId),
     staleTime: Infinity
   })

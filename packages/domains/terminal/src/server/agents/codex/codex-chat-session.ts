@@ -39,7 +39,7 @@ import type {
 } from '../types'
 import { getChatAttachmentReader } from '../chat-attachment-reader'
 import { withExecution } from '../event-execution'
-import { buildCodexContent } from './codex-content'
+import { buildCodexContent, restoreCodexPrompt } from './codex-content'
 import { CodexAppServerClient, CodexRpcError, type JsonRpcId } from './codex-app-server-client'
 import { CodexSubAgents, type CodexToolMapper } from './codex-sub-agents'
 import {
@@ -781,12 +781,13 @@ class CodexChatSession implements ChatSessionDriver {
       switch (item.type) {
         case 'userMessage': {
           const saved = item.clientId ? savedMessages?.get(item.clientId) : undefined
-          const text = (item.content ?? [])
+          const prompt = (item.content ?? [])
             .map((c) => {
               const t = (c as { text?: unknown } | null)?.text
               return typeof t === 'string' ? t : ''
             })
             .join('')
+          const text = restoreCodexPrompt(prompt, saved)
           out.push({
             kind: 'user-message',
             text,
@@ -1083,7 +1084,7 @@ class CodexChatSession implements ChatSessionDriver {
     const client = this.client
     const ctx = this.ctx
     if (!client || !ctx || !this.threadId) return
-    if (text.trim() === '/compact' && input.every((b) => b.type === 'text')) {
+    if (text.trim() === '/compact' && input.length === 1 && input[0].type === 'text') {
       this.startCompaction(ctx, client)
       return
     }

@@ -104,3 +104,21 @@ describe('a message with files, as it goes to the agent', () => {
     ).resolves.toEqual({ text: '![shot.png](/up/shot.png)\n\nLook', missing: 1 })
   })
 })
+
+it('Slay Mode sends terminal documents as file links', async () => {
+  const file = {
+    artifactId: 'a',
+    name: 'report.xlsx',
+    kind: 'file' as const,
+    mediaType: 'application/octet-stream' as const,
+    size: 10
+  }
+  expect(
+    await agentMessageInput(
+      'Check',
+      [file],
+      { kind: 'pty', mode: 'codex' },
+      async () => '/up/report.xlsx'
+    )
+  ).toEqual({ text: '[report.xlsx](/up/report.xlsx)\n\nCheck', missing: 0 })
+})

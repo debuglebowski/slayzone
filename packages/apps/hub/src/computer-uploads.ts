@@ -96,7 +96,7 @@ export async function uploadBytesFor(opts: UploadOptions): Promise<UploadBytes> 
 
 async function stageBytes(
   opts: UploadOptions,
-  { sha256, size }: { sha256: string; size: number },
+  { sha256, size, partOffset }: { sha256: string; size: number; partOffset?: number },
   owned?: () => void
 ): Promise<UploadBytes> {
   const owner = opts.owner
@@ -118,9 +118,15 @@ async function stageBytes(
     (uploadId !== undefined && (!owner || !/^[a-f0-9]{64}$/.test(uploadId)))
   )
     throw new Error('Invalid upload checkpoint')
+  // A multipart request releases the hub between parts. Only the computer's
+  // task-owned staging area can safely keep a checkpoint across those calls.
+  if (partOffset !== undefined && !uploadId)
+    throw new Error('Update the agent computer to upload large files.')
+  if (received < (partOffset ?? 0))
+    throw new Error('Chat upload interrupted. Attach the file again.')
   if (uploadId) owned?.()
   let offset = received
-  for await (const part of rangesOf(opts.source, received)) {
+  for await (const part of rangesOf(opts.source, received - (partOffset ?? 0))) {
     await opts.send({
       kind: 'upload.chunk',
       sha256,
@@ -163,4 +169,19 @@ export async function withUploadedBytes<T>(
   } finally {
     release()
   }
+}
+
+/** Relay one client part without keeping client files or partial state on
+ * the hub. The computer binds staging to task, route and operation. */
+export async function stageChatUploadPart(
+  opts: UploadOptions & {
+    owner: Required<NonNullable<UploadOptions['owner']>>
+    source: Uint8Array
+  },
+  part: { sha256: string; size: number; offset: number }
+): Promise<UploadBytes | null> {
+  const { sha256, size, offset } = part
+  if (!opts.bounded) throw tooLargeForComputer(size)
+  const staged = await stageBytes(opts, { sha256, size, partOffset: offset })
+  return offset + opts.source.length === size ? staged : null
 }

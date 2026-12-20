@@ -1,12 +1,7 @@
 import type { ChatAttachment } from '@slayzone/terminal-contracts'
 
-/**
- * A message with images, as it goes to an agent that takes them as paths
- * (`attachments: 'paths'`, and terminal agents): each image's file path as a markdown
- * image, one per line, then a blank line, then the text. `missing`: images whose file is
- * gone, left out.
- */
-export async function withImagePaths(
+/** Path-only agents get one Markdown link per file before the typed message. */
+export async function withAttachmentPaths(
   text: string,
   files: readonly ChatAttachment[],
   getFilePath: (artifactId: string) => Promise<string | null>
@@ -17,16 +12,19 @@ export async function withImagePaths(
   )
   const refs = resolved
     .filter((r): r is { ref: ChatAttachment; path: string } => r.path !== null)
-    .map((r) => `![${r.ref.name}](${r.path})`)
+    .map(
+      ({ ref, path }) =>
+        `${ref.kind === 'image' ? '!' : ''}[${ref.name.replace(/[\r\n]/g, ' ')}](${path})`
+    )
     .join('\n')
-  // Join only what is there: no image left means just the text.
+  // Join only what is there: no file left means just the text.
   return {
     text: [refs, text].filter(Boolean).join('\n\n'),
     missing: resolved.filter((r) => r.path === null).length
   }
 }
 
-/** The toast for images `withImagePaths` left out. */
-export function missingImagesMessage(missing: number): string {
-  return `${missing} image${missing === 1 ? '' : 's'} no longer available — skipping`
+/** The toast for files whose paths no longer resolve. */
+export function missingFilesMessage(missing: number): string {
+  return `${missing} file${missing === 1 ? '' : 's'} no longer available — skipping`
 }

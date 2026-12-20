@@ -56,9 +56,9 @@ export interface ChatCapabilities {
   /** The conversation can move between this chat and the provider's terminal UI. */
   handoff: boolean
   /**
-   * How attached files reach the agent: `blocks` — supported attachment kinds
-   * as native inputs built from artifact references at write time; `paths` —
-   * images only, as `![name](/abs/path)` lines in the text (the agent reads them).
+   * Blocks carry artifact references to the agent's computer. Native formats
+   * are sent inline, other files as local paths. Path-only agents receive
+   * Markdown links in the prompt.
    */
   attachments: 'blocks' | 'paths'
   attachmentKinds: readonly ChatAttachmentKind[]
@@ -122,7 +122,7 @@ const NONE: ChatCapabilities = {
   sessions: false,
   handoff: false,
   attachments: 'paths',
-  attachmentKinds: ['image'],
+  attachmentKinds: ['image', 'file'],
   restoreComposerState: false,
   editableQueue: false,
   filesChanged: false,
@@ -149,7 +149,7 @@ const CAPABILITIES: Record<string, ChatCapabilities> = {
     sessions: true,
     handoff: true,
     attachments: 'blocks',
-    attachmentKinds: ['image', 'pdf', 'text'],
+    attachmentKinds: ['image', 'pdf', 'text', 'file'],
     restoreComposerState: true,
     editableQueue: true,
     filesChanged: true,

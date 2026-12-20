@@ -269,7 +269,7 @@ export async function finishStoredTaskErasure(
         removed += db.prepare('DELETE FROM artifact_blobs WHERE hash=?').run(hash).changes
     }
   }).immediate()
-  for (const directory of ['artifacts', 'assets'])
+  for (const directory of ['artifacts', 'assets', 'agent-files'])
     erase(containedPath(join(root, directory), taskId))
   await eraseTaskUploads(root, taskId)
   await assertUploadsErased(root, taskId)

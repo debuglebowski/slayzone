@@ -106,7 +106,7 @@ describe('admitAttachments', () => {
     ).rejects.toThrow(/gone\.pdf/)
   })
 
-  test('Codex refuses non-image attachment kinds', async () => {
+  test('Codex refuses native PDF blocks', async () => {
     await expect(
       admitAttachments({
         tabId: 't',
@@ -183,4 +183,20 @@ describe('admitAttachments', () => {
       { type: 'message', id: 'm1', attachments: [] }
     ])
   })
+})
+
+test('Codex admits and seals a large file by reference', async () => {
+  const a = file('spreadsheet', {
+    kind: 'file',
+    mediaType: 'application/octet-stream',
+    size: 70 * MiB
+  })
+  expect(
+    await admitAttachments({
+      tabId: 't',
+      content: [block(a)],
+      lookup: lookup({ tab: async () => ({ taskId: 'task-1', mode: 'codex-chat' }) }),
+      events: []
+    })
+  ).toEqual([block({ ...a, contentHash: 'h-spreadsheet' })])
 })

@@ -197,3 +197,21 @@ test('stage: a message that could not be saved on this device rejects (the draft
   await expect(f.open().stage(input)).rejects.toThrow('Disk full')
   expect(f.deliver).not.toHaveBeenCalled()
 })
+
+test('a queued file survives a journal round-trip', () => {
+  const attachment = {
+    artifactId: 'a',
+    name: 'file.xyz',
+    kind: 'file',
+    mediaType: 'application/octet-stream',
+    size: 123
+  }
+  const saved = {
+    ...input,
+    id: 'm',
+    state: 'pending',
+    createdAt: 123,
+    content: [{ type: 'attachment', attachment }]
+  }
+  expect(parseQueuedSubmission(JSON.stringify(saved))).toEqual(saved)
+})

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { FileText, FileType2, Image as ImageIcon, X as XIcon } from 'lucide-react'
+import { File, FileText, FileType2, Image as ImageIcon, X as XIcon } from 'lucide-react'
 import { cn } from '@slayzone/ui'
 import { useArtifactUpload } from '@slayzone/editor/hooks'
 import { formatAttachmentSize, type ChatAttachment } from '@slayzone/terminal-contracts'
@@ -17,6 +17,7 @@ export function AttachmentKindIcon({
 }): React.JSX.Element {
   if (kind === 'image') return <ImageIcon className={className} />
   if (kind === 'pdf') return <FileType2 className={className} />
+  if (kind === 'file') return <File className={className} />
   return <FileText className={className} />
 }
 

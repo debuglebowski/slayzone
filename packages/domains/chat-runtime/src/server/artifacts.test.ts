@@ -1,5 +1,5 @@
-import { mkdtempSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { createHash } from 'node:crypto'
 import { expect, test } from 'vitest'
@@ -267,4 +267,44 @@ test('the hub and the computer accept the same largest piece, and the client fit
   expect(range.safeParse(['a', 0, ARTIFACT_CHUNK_MAX_BYTES]).success).toBe(true)
   expect(range.safeParse(['a', 0, ARTIFACT_CHUNK_MAX_BYTES + 1]).success).toBe(false)
   expect(DOWNLOAD_CHUNK_BYTES).toBeLessThanOrEqual(ARTIFACT_CHUNK_MAX_BYTES)
+})
+
+test('generic attachments have private, versioned agent copies, collected with their pins', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'chat-file-'))
+  const r = createComputerChatRuntime({ stateDir: dir, hubScope: 'hub', computerId: 'pc' })
+  try {
+    r.bootstrap({
+      identity: { id: 'c', taskId: 't', tabId: 'tab', mode: 'codex-chat', epoch: 1 },
+      projectId: null,
+      cwd: '/tmp',
+      revision: 1,
+      providerConfig: {},
+      defaultFlags: null,
+      env: {}
+    })
+    const bytes = Buffer.from([80, 75, 0, 237, 9])
+    const file = chatAttachmentSchema.parse({
+      artifactId: 'a',
+      name: '../odd archive.zip',
+      kind: 'file',
+      mediaType: 'application/octet-stream',
+      size: bytes.length
+    })
+    const ref = r.attachments.put('tab', file, bytes)
+    const path = await r.attachments.reader.materialize(ref)
+    expect(path).toMatch(/\.zip$/)
+    expect(dirname(path)).toBe(join(r.storage.dir, 'agent-files', 't'))
+    expect(readFileSync(path)).toEqual(bytes)
+    writeFileSync(path, 'changed')
+    expect(await r.attachments.reader.read(ref)).toEqual(bytes)
+    expect(readFileSync(await r.attachments.reader.materialize(ref))).toEqual(bytes)
+    await expect(
+      r.attachments.reader.materialize({ ...ref, artifactId: 'other' })
+    ).rejects.toThrow()
+    await r.applyTaskLifecycle('t', 'deleted', 1)
+    expect(existsSync(path)).toBe(false)
+  } finally {
+    await r.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

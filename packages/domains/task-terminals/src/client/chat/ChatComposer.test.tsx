@@ -16,9 +16,10 @@ const setAppearanceSetting = vi.fn(async (key: string, value: string) => {
   mutate({ key, value })
 })
 
+const { getFilePath } = vi.hoisted(() => ({ getFilePath: vi.fn(async () => null) }))
 // Thumbnails resolve the artifact's file path through the app's uploader.
 vi.mock('@slayzone/editor/hooks', () => ({
-  useArtifactUpload: () => ({ uploadFiles: vi.fn(), getFilePath: async () => null })
+  useArtifactUpload: () => ({ uploadFiles: vi.fn(), getFilePath })
 }))
 
 import { ChatComposer, type ChatComposerProps } from './ChatComposer'
@@ -85,6 +86,7 @@ function makeProps(over: Partial<ChatComposerProps> = {}): ChatComposerProps {
     attachments: [],
     setAttachments: vi.fn(),
     attachmentsApi: {
+      confirmation: null,
       pending: [],
       isDragging: false,
       addFiles: vi.fn(() => Promise.resolve()),
@@ -238,6 +240,30 @@ describe('ChatComposer attachments', () => {
     expect(screen.getByText(/Attaching big\.pdf/)).toBeDefined()
   })
 
+  it('does not download a non-image to show a file chip', () => {
+    getFilePath.mockClear()
+    setup({
+      attachments: [
+        att('large', 'export.zip', { kind: 'file', mediaType: 'application/octet-stream' })
+      ]
+    })
+    expect(screen.getByText('export.zip')).toBeDefined()
+    expect(getFilePath).not.toHaveBeenCalled()
+  })
+
+  it('the large-file dialog names the upload and offers cancel and attach', () => {
+    const file = new File([], 'export.zip')
+    Object.defineProperty(file, 'size', { value: 60 * 1024 * 1024 })
+    const confirmation = { largeFiles: [file], confirm: vi.fn(async () => {}), cancel: vi.fn() }
+    setup({ attachmentsApi: { ...makeProps().attachmentsApi, confirmation } })
+    expect(screen.getByRole('alertdialog').textContent).toContain('export.zip')
+    expect(screen.getByText('60 MB')).toBeDefined()
+    expect(button('Cancel')).toBeDefined()
+    fireEvent.click(button('Attach'))
+    expect(confirmation.confirm).toHaveBeenCalledOnce()
+    expect(confirmation.cancel).not.toHaveBeenCalled()
+  })
+
   it('pasting goes to the attachments hook (it decides what to take)', () => {
     setup()
     fireEvent.paste(textarea(), { clipboardData: { files: [] } })
@@ -253,10 +279,10 @@ describe('ChatComposer attachments', () => {
     expect(button('Attach files')).toBeDefined()
   })
 
-  it('Codex: image picker accepts images only', () => {
+  it('Codex: the picker accepts all files', () => {
     setup({ mode: 'codex-chat' })
     expect(button('Attach files')).toBeDefined()
-    expect(screen.getByTestId('chat-attach-input').getAttribute('accept')).toBe('image/*')
+    expect(screen.getByTestId('chat-attach-input').getAttribute('accept')).toBeNull()
   })
 })
 

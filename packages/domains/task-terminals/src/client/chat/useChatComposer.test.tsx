@@ -443,8 +443,11 @@ describe('useChatComposer handleSend guards', () => {
     type('with file')
     fireEvent.keyDown(textarea(), { key: 'Enter' })
     await act(async () => {})
-    act(() => composer.attachFailed())
-    await act(async () => composer.attachmentsSettled())
+    // A failed last upload fires both callbacks before React commits.
+    await act(async () => {
+      composer.attachFailed()
+      composer.attachmentsSettled()
+    })
     rerender({ attaching: false })
     await act(async () => {})
     expect(sendMessage).not.toHaveBeenCalled()

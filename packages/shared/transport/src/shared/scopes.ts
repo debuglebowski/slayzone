@@ -401,6 +401,7 @@ export const SCOPE_POLICY: Record<string, ProcedureScope> = {
   'artifacts.update': 'tasks',
   'artifacts.upload': 'tasks',
   'artifacts.uploadBlob': 'tasks',
+  'artifacts.uploadChatChunk': 'tasks',
   'artifacts.uploadDir': 'tasks',
   'artifacts.viewOwner': 'tasks',
   'artifacts.versionsCreate': 'tasks',

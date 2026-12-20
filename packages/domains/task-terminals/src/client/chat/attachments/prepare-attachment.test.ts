@@ -1,7 +1,7 @@
 /**
  * What the composer does with a picked / pasted / dropped file before it is
  * uploaded: check what it is (by content), convert images Claude can't take,
- * shrink images over the limits, refuse what can't be sent — with a reason.
+ * shrink images over the limits, keep everything else as a file.
  *
  * Run with: ELECTRON_RUN_AS_NODE=1 ./node_modules/.bin/electron node_modules/vitest/vitest.mjs run --config packages/shared/test-utils/vitest.harness.config.ts packages/domains/task-terminals/src/client/chat/attachments/prepare-attachment.test.ts
  */
@@ -41,7 +41,7 @@ describe('prepareAttachmentFile', () => {
     const f = file(sized(PNG_HEAD, 2000), 'shot.png', 'image/png')
     const c = codec({ width: 800, height: 600 })
     const out = await prepareAttachmentFile(f, c)
-    expect(out).toEqual({ ok: true, file: f, kind: 'image', mediaType: 'image/png' })
+    expect(out).toEqual({ file: f, kind: 'image', mediaType: 'image/png' })
     expect(c.calls).toEqual([])
   })
 
@@ -50,8 +50,8 @@ describe('prepareAttachmentFile', () => {
     const c = codec({ width: 3000, height: 1000 })
     const out = await prepareAttachmentFile(f, c)
     expect(c.calls).toEqual([{ maxDimension: 2000, type: 'image/png' }])
-    expect(out).toMatchObject({ ok: true, kind: 'image', mediaType: 'image/png' })
-    if (out.ok) expect(out.file.name).toBe('wide.png')
+    expect(out).toMatchObject({ kind: 'image', mediaType: 'image/png' })
+    expect(out.file.name).toBe('wide.png')
   })
 
   test('still too big after scaling: JPEG at lower quality, then smaller, until it fits', async () => {
@@ -61,58 +61,73 @@ describe('prepareAttachmentFile', () => {
       o.type === 'image/jpeg' && (o.quality ?? 1) <= 0.7 ? fits : 8 * 1024 * 1024
     )
     const out = await prepareAttachmentFile(f, c)
-    expect(out).toMatchObject({ ok: true, kind: 'image', mediaType: 'image/jpeg' })
-    if (out.ok) expect(out.file.name).toBe('photo.jpg')
+    expect(out).toMatchObject({ kind: 'image', mediaType: 'image/jpeg' })
+    expect(out.file.name).toBe('photo.jpg')
     expect(c.calls.at(-1)).toMatchObject({ type: 'image/jpeg', quality: 0.7 })
   })
 
-  test('BMP / AVIF are converted to PNG; HEIC is refused with a hint', async () => {
+  test('BMP / AVIF are converted to PNG; HEIC keeps its original bytes', async () => {
     const bmp = file(
       [0x42, 0x4d, 70, 0, 0, 0, 0, 0, 0, 0, 54, 0, 0, 0, 40, 0],
       'scan.bmp',
       'image/bmp'
     )
     const out = await prepareAttachmentFile(bmp, codec({ width: 10, height: 10 }))
-    expect(out).toMatchObject({ ok: true, kind: 'image', mediaType: 'image/png' })
-    if (out.ok) expect(out.file.name).toBe('scan.png')
+    expect(out).toMatchObject({ kind: 'image', mediaType: 'image/png' })
+    expect(out.file.name).toBe('scan.png')
     const heic = file(
       [0, 0, 0, 24, ...Array.from('ftypheic', (c) => c.charCodeAt(0))],
       'IMG_1.heic'
     )
     expect(await prepareAttachmentFile(heic, codec(null))).toMatchObject({
-      ok: false,
-      reason: expect.stringMatching(/HEIC/)
+      kind: 'file',
+      mediaType: 'application/octet-stream'
     })
   })
 
-  test('an image this platform cannot decode is refused', async () => {
+  test('a confirmed 55 MB image still uses native resizing within the decoder limit', async () => {
+    const f = file(PNG_HEAD, 'scan.png')
+    Object.defineProperty(f, 'size', { value: 55 * 1024 * 1024 })
+    const prepared = await prepareAttachmentFile(f, codec({ width: 3500, height: 1900 }))
+    expect(prepared.kind).toBe('image')
+    expect(prepared.file.size).toBe(1000)
+  })
+
+  test('an undecodable image stays a file', async () => {
     const f = file(sized(PNG_HEAD, 100), 'broken.png', 'image/png')
     expect(await prepareAttachmentFile(f, codec(null))).toMatchObject({
-      ok: false,
-      reason: expect.stringMatching(/broken\.png/)
+      kind: 'file',
+      mediaType: 'application/octet-stream'
     })
   })
 
   test('PDF and text: by content, with their size caps', async () => {
     expect(await prepareAttachmentFile(file('%PDF-1.7\n', 'a.pdf'), codec(null))).toMatchObject({
-      ok: true,
       kind: 'pdf',
       mediaType: 'application/pdf'
     })
     expect(await prepareAttachmentFile(file('const x = 1\n', 'x.ts'), codec(null))).toMatchObject({
-      ok: true,
       kind: 'text',
       mediaType: 'text/plain'
     })
     const big = await prepareAttachmentFile(file('a'.repeat(300 * 1024), 'big.log'), codec(null))
-    expect(big).toMatchObject({ ok: false, reason: expect.stringMatching(/@path/) })
+    expect(big).toMatchObject({ kind: 'file', mediaType: 'application/octet-stream' })
   })
 
-  test('anything else is refused with what Claude can read', async () => {
+  test('other formats keep their bytes', async () => {
     const out = await prepareAttachmentFile(
       file([0x50, 0x4b, 3, 4, 1, 2], 'report.docx'),
       codec(null)
     )
-    expect(out).toMatchObject({ ok: false, reason: expect.stringMatching(/report\.docx.*PDFs/) })
+    expect(out).toMatchObject({ kind: 'file', mediaType: 'application/octet-stream' })
   })
+})
+
+test('large files are never buffered in full to classify them', async () => {
+  const f = file('very large', 'dump.bin')
+  Object.defineProperty(f, 'size', { value: 80 * 1024 * 1024 })
+  f.arrayBuffer = async () => {
+    throw new Error('read the entire file')
+  }
+  expect(await prepareAttachmentFile(f, codec(null))).toMatchObject({ file: f, kind: 'file' })
 })

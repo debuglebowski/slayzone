@@ -2,7 +2,10 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { getClientForHub, getHubIdForTask, hubHasFeature } from '@slayzone/transport/client'
 import { toast } from '@slayzone/ui'
 import { chatCapabilitiesForMode, type ChatAttachment } from '@slayzone/terminal-contracts'
-import { missingImagesMessage, withImagePaths } from '@slayzone/task-terminals/attachment-message'
+import {
+  missingFilesMessage,
+  withAttachmentPaths
+} from '@slayzone/task-terminals/attachment-message'
 import type { AgentMessageDelivery, AgentMessageTarget } from '../../server/agent-message-router'
 import { getClientForTask } from '../trpc'
 
@@ -18,7 +21,7 @@ export interface SentMessage {
   /** Also its id in the chat agent's queue. */
   id: string
   taskId: string
-  /** As typed (no image paths). */
+  /** As typed (no file paths). */
   text: string
   /** The files sent with it. */
   attachments?: ChatAttachment[]
@@ -125,15 +128,15 @@ export function useSlayModeMessages(sessionId: string | null): SentMessage[] {
 export interface MessageFiles {
   attachments: ChatAttachment[]
   target: AgentMessageTarget
-  /** An uploaded file's path, for an agent that takes images as paths. */
+  /** An uploaded file's path, for an agent that takes files as paths. */
   getFilePath: (artifactId: string) => Promise<string | null>
 }
 
 /**
  * A message with files, as it goes to `target`: a chat that takes files gets them as
  * files (before the text); any other agent — a chat that takes paths, a terminal — the
- * images as paths in the text, as the chat composer writes them (`withImagePaths`).
- * `missing`: images whose file is gone, left out.
+ * files as paths in the text, as the chat composer writes them (`withAttachmentPaths`).
+ * `missing`: attachments whose file is gone, left out.
  */
 export async function agentMessageInput(
   text: string,
@@ -144,7 +147,7 @@ export async function agentMessageInput(
   if (attachments.length === 0) return { text, missing: 0 }
   if (target.kind === 'chat' && chatCapabilitiesForMode(target.mode).attachments === 'blocks')
     return { text, attachments, missing: 0 }
-  return withImagePaths(text, attachments, getFilePath)
+  return withAttachmentPaths(text, attachments, getFilePath)
 }
 
 /** Send `text` (and `files`) to `taskId`'s agent, logged in session `sessionId`. */
@@ -179,9 +182,9 @@ export function sendSlayModeMessage(
         files && attachments
           ? await agentMessageInput(text, attachments, files.target, files.getFilePath)
           : { text, missing: 0 }
-      if (input.missing > 0) toast(missingImagesMessage(input.missing))
+      if (input.missing > 0) toast(missingFilesMessage(input.missing))
       if (input.text.trim() === '' && !input.attachments?.length)
-        return fail('Its images are no longer available')
+        return fail('Its files are no longer available')
       const delivery = await getClientForTask(taskId).agentMessage.send.mutate({
         taskId,
         text: input.text,

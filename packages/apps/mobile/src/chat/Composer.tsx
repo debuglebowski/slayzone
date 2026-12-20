@@ -2,7 +2,7 @@
  * The composer: the `/` menu above the input while a command is being typed, the
  * messages waiting in the queue ("Up next", removable, addable to the running
  * turn — then "With agent…" until the agent reads it), the files the next message
- * carries (given back by Stop, or a photo attached with ＋; removable), and the input
+ * carries (given back by Stop, or attached with ＋; removable), and the input
  * with Send — and Stop while a turn runs (asking first when queued messages would be
  * dropped). Keyboard dictation works as in any text field.
  *
@@ -81,7 +81,7 @@ export function Composer({
   placeholder: string
   /** What the `/` menu calls the CLI's own commands: its product ("Claude Code", "Codex"). */
   cliLabel?: string
-  /** ＋: attach a photo; null = not offered. */
+  /** ＋: attach a file; null = not offered. */
   attach?: ChatAttach | null
   /** Conversation mode's mic, after ＋; null = not offered. */
   voice?: ReactNode
@@ -104,6 +104,8 @@ export function Composer({
     setAttachSheet(false)
     attach?.pick(source)
   }
+  const uploading = (attach?.uploading ?? 0) > 0
+  const sendDisabled = disabled || !composer.canSend || uploading
   const waiting = queued.length + (composer.pendingQueuedMessages?.length ?? 0)
   // Stop clears the queue too: with messages waiting, ask first.
   const stop = () => {
@@ -322,14 +324,14 @@ export function Composer({
         {attach ? (
           <Pressable
             onPress={() => setAttachSheet(true)}
-            disabled={disabled}
+            disabled={disabled || uploading}
             hitSlop={BUTTON_SLOP}
             style={[s.button, floating ? s.plusFloating : s.plus, disabled && s.off]}
             accessibilityRole="button"
-            accessibilityLabel="Attach a photo"
-            accessibilityState={{ disabled, busy: attach.uploading > 0 }}
+            accessibilityLabel="Attach files"
+            accessibilityState={{ disabled: disabled || uploading, busy: uploading }}
           >
-            {attach.uploading > 0 ? (
+            {uploading ? (
               <ActivityIndicator size="small" color={theme.mutedForeground} />
             ) : (
               <Text style={s.plusText}>＋</Text>
@@ -363,11 +365,11 @@ export function Composer({
         <Pressable
           onPress={composer.send}
           hitSlop={BUTTON_SLOP}
-          disabled={disabled || !composer.canSend}
-          style={[s.button, s.send, (disabled || !composer.canSend) && s.off]}
+          disabled={sendDisabled}
+          style={[s.button, s.send, sendDisabled && s.off]}
           accessibilityRole="button"
           accessibilityLabel={inFlight ? 'Queue message' : 'Send'}
-          accessibilityState={{ disabled: disabled || !composer.canSend }}
+          accessibilityState={{ disabled: sendDisabled }}
         >
           <Text style={s.sendText}>↑</Text>
         </Pressable>
@@ -391,6 +393,13 @@ export function Composer({
             style={s.sheetRow}
           >
             <Text style={s.sheetText}>Photo library</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => pickFrom('files')}
+            accessibilityRole="button"
+            style={s.sheetRow}
+          >
+            <Text style={s.sheetText}>Files</Text>
           </Pressable>
         </BottomSheet>
       ) : null}

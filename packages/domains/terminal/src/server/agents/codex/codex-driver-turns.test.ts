@@ -758,7 +758,49 @@ describe('native Codex images', () => {
   })
 })
 
-describe('native image history', () => {
+describe('attachment history', () => {
+  it('restores typed text when Codex combines file paths and the prompt in one block', async () => {
+    const addHistory = vi.fn()
+    const file = {
+      type: 'attachment' as const,
+      attachment: {
+        artifactId: 'zip',
+        name: 'data.zip',
+        kind: 'file' as const,
+        mediaType: 'application/octet-stream' as const,
+        size: 12
+      }
+    }
+    const prompt = 'Attached file is a dataset. Summarize it.'
+    const h = await harness(
+      { importHistory: true, addHistory, lookupUserMessages: async () => new Map([['m', [file]]]) },
+      {
+        history: [
+          {
+            id: 'turn',
+            items: [
+              {
+                type: 'userMessage',
+                id: 'provider-id',
+                clientId: 'm',
+                content: [
+                  { type: 'text', text: 'Attached file "data.zip" at "/local/file.zip"\n' + prompt }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    )
+    expect(addHistory).toHaveBeenCalledWith([
+      expect.objectContaining({
+        text: prompt,
+        content: [file, { type: 'text', text: prompt }]
+      })
+    ])
+    h.driver.dispose()
+  })
+
   it('recovers sealed refs by client id when importing a switched-to or forked thread', async () => {
     const addHistory = vi.fn()
     const content = [
@@ -838,4 +880,30 @@ it('Codex image-only input uses sniffed media type; refuses spoofed documents an
   await expect(buildCodexContent([attachment], { read: async () => huge })).rejects.toThrow(
     /too large|maximum|limit|MB/i
   )
+})
+
+it('Codex passes the agent a local path without inlining arbitrary bytes', async () => {
+  const file = {
+    artifactId: 'a',
+    contentHash: 'sealed',
+    name: 'costs.xlsx',
+    kind: 'file' as const,
+    mediaType: 'application/octet-stream' as const,
+    size: 80 * 1024 * 1024
+  }
+  const materialize = vi.fn(async () => '/agent/a.xlsx')
+  const read = vi.fn()
+  const input = await buildCodexContent([{ type: 'attachment', attachment: file }], {
+    read,
+    materialize
+  })
+  expect(input).toEqual([
+    {
+      type: 'text',
+      text: expect.stringMatching(/costs\.xlsx.*\/agent\/a\.xlsx/),
+      text_elements: []
+    }
+  ])
+  expect(materialize).toHaveBeenCalledWith(file)
+  expect(read).not.toHaveBeenCalled()
 })

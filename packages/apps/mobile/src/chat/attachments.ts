@@ -1,6 +1,5 @@
 /**
- * Files attached to a chat message (desktop attaches them; the phone shows them, sends
- * them again with a retry, and keeps them when Stop gives a message back). A message
+ * Files attached on mobile or desktop survive retries and Stop. A message
  * carries REFERENCES to task artifacts (`ChatAttachment`); the hub reads the bytes.
  */
 import {
@@ -14,7 +13,8 @@ import {
 const KIND_WORDS: Record<ChatAttachment['kind'], string> = {
   image: 'image',
   pdf: 'PDF',
-  text: 'text file'
+  text: 'text file',
+  file: 'file'
 }
 
 /** A message's blocks as desktop sends them: the files first, then the text (when any). */

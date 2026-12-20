@@ -462,8 +462,6 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
       retry: () => void storage.retry()
     })
 
-    const takesAnyFile = chatCapabilitiesForMode(mode).attachments === 'blocks'
-
     useImperativeHandle(ref, () => ({
       focus: () => composer.textareaRef.current?.focus()
     }))
@@ -1138,9 +1136,7 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
                         {/* Panel-wide drop overlay */}
                         {attachmentsApi.isDragging && (
                           <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-primary/5 ring-2 ring-inset ring-primary/60 text-sm text-primary/80">
-                            {takesAnyFile
-                              ? 'Drop files to attach (images, PDFs, text)'
-                              : 'Drop image…'}
+                            Drop files to attach
                           </div>
                         )}
 

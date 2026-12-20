@@ -53,7 +53,7 @@ describe('useChatAttachments (Claude: images, PDFs, text)', () => {
   it('checks each file, uploads what can be sent, adds it in order as a reference', async () => {
     const { hook, added } = setup('claude-chat')
     await act(() => hook.result.current.addFiles([png(), docx(), text()]))
-    expect(mocks.toast).toHaveBeenCalledWith(expect.stringMatching(/r\.docx can't be attached/))
+    expect(mocks.toast).not.toHaveBeenCalled()
     expect(added.flat()).toEqual([
       {
         artifactId: expect.stringMatching(/^art-shot\.png/),
@@ -61,6 +61,13 @@ describe('useChatAttachments (Claude: images, PDFs, text)', () => {
         kind: 'image',
         mediaType: 'image/png',
         size: PNG.length
+      },
+      {
+        artifactId: expect.stringMatching(/^art-r\.docx/),
+        name: 'r.docx',
+        kind: 'file',
+        mediaType: 'application/octet-stream',
+        size: 6
       },
       {
         artifactId: expect.stringMatching(/^art-notes\.md/),
@@ -167,20 +174,54 @@ describe('useChatAttachments (Claude: images, PDFs, text)', () => {
   })
 })
 
-describe('useChatAttachments (Codex: validated images only)', () => {
-  it('refuses non-images; validates and uploads images', async () => {
+describe('useChatAttachments (Codex)', () => {
+  it('keeps native images and attaches all other formats as original files', async () => {
     const { hook, added } = setup('codex-chat')
-    await act(() => hook.result.current.addFiles([png(), text()]))
-    expect(mocks.toast).toHaveBeenCalledWith(expect.stringMatching(/notes.md.*supported: image/))
-    expect(added.flat().map((a) => a.name)).toEqual(['shot.png'])
+    const fakeImage = new File(['plain text'], 'fake.png', { type: 'image/png' })
+    await act(() => hook.result.current.addFiles([png(), text(), docx(), fakeImage]))
+    expect(mocks.toast).not.toHaveBeenCalled()
+    expect(added.flat().map((a) => [a.name, a.kind])).toEqual([
+      ['shot.png', 'image'],
+      ['notes.md', 'file'],
+      ['r.docx', 'file'],
+      ['fake.png', 'file']
+    ])
+  })
+
+  it('asks before reading or uploading files over 50 MB and keeps a cancelled batch out', async () => {
+    const { hook, added } = setup('codex-chat')
+    const large = docx()
+    Object.defineProperty(large, 'size', { value: 50 * 1024 * 1024 + 1 })
+    const read = vi.spyOn(large, 'slice')
+    await act(() => hook.result.current.addFiles([text(), large]))
+    expect(read).not.toHaveBeenCalled()
+    expect(mocks.uploadFiles).not.toHaveBeenCalled()
+    expect(hook.result.current.confirmation?.largeFiles).toEqual([large])
+    act(() => hook.result.current.confirmation!.cancel())
+    expect(hook.result.current.confirmation).toBeNull()
+    expect(added).toEqual([])
+    expect(hook.result.current.pending).toEqual([])
+    await act(() => hook.result.current.addFiles([text(), large]))
+    await act(() => hook.result.current.confirmation!.confirm())
+    expect(added.flat().map((a) => a.name)).toEqual(['notes.md', 'r.docx'])
+    expect(hook.result.current.confirmation).toBeNull()
+  })
+
+  it('does not ask at exactly 50 MB, even for multiple files', async () => {
+    const { hook, added } = setup('codex-chat')
+    const large = docx()
+    Object.defineProperty(large, 'size', { value: 50 * 1024 * 1024 })
+    await act(() => hook.result.current.addFiles([large, large]))
+    expect(hook.result.current.confirmation).toBeNull()
+    expect(added.flat()).toHaveLength(2)
   })
 })
 
-it('Codex checks actual bytes before accepting a file named as an image', async () => {
-  const { hook, added } = setup('codex-chat')
-  await act(() =>
-    hook.result.current.addFiles([new File(['plain text'], 'fake.png', { type: 'image/png' })])
-  )
-  expect(added).toEqual([])
-  expect(mocks.uploadFiles).not.toHaveBeenCalled()
+it('path-based agents also accept dropped non-images', async () => {
+  const onAdded = vi.fn()
+  const hook = renderHook(() => useChatAttachments({ taskId: 't', mode: 'claude-code', onAdded }))
+  const e = { dataTransfer: { files: [docx()] }, preventDefault: vi.fn() }
+  await act(async () => hook.result.current.onDrop(e as unknown as React.DragEvent))
+  expect(e.preventDefault).toHaveBeenCalled()
+  expect(onAdded).toHaveBeenCalledWith([expect.objectContaining({ name: 'r.docx', kind: 'file' })])
 })

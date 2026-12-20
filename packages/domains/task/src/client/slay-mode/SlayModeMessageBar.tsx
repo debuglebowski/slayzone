@@ -15,12 +15,13 @@ import {
 import { useArtifactUpload } from '@slayzone/editor/hooks'
 import {
   AttachmentChip,
+  LargeFileConfirmation,
   UserMessageAttachments,
   useChatAttachments,
   type UseChatAttachmentsResult
 } from '@slayzone/task-terminals/client'
 import { useSessionSince, useSessionState } from '@slayzone/terminal'
-import { chatCapabilitiesForMode, type ChatAttachment } from '@slayzone/terminal-contracts'
+import type { ChatAttachment } from '@slayzone/terminal-contracts'
 import { useHubHasFeature } from '@slayzone/transport/client'
 import { TaskHubScope } from './TaskHubScope'
 import { Button, cn, getTerminalStateStyle, toast, useNow, useStableCallback } from '@slayzone/ui'
@@ -51,7 +52,7 @@ const STATUS_TIPS = {
  * Slay Mode's message window (M, ⌘O): a line to the Agent panel's task — your
  * orchestrator — without its panel. Above the composer, what you sent from here this
  * session, each with how far it got: Pending while the agent's queue holds it, Sent once
- * the agent has it, Failed with why. ⏎ sends, ⇧⏎ a new line, Esc or ✕ closes. Images
+ * the agent has it, Failed with why. ⏎ sends, ⇧⏎ a new line, Esc or ✕ closes. Files
  * (pasted, dropped on the window, or picked with 📎) go along the way the task's chat
  * composer sends them (`useChatAttachments`). No task picked yet: the window picks one
  * first. Nothing in it touches the task Slay Mode shows.
@@ -79,6 +80,7 @@ export function SlayModeMessageBar({
   const frame = (files: boolean): React.JSX.Element =>
     task ? (
       <TaskMessageWindow
+        key={task.id}
         taskId={task.id}
         title={task.title}
         log={log}
@@ -189,7 +191,13 @@ function TaskMessageWindow({
   }
   const [text, setText] = useState('')
   // ⏎ pressed while a file was attaching: the message goes once they are in.
-  const [waiting, setWaiting] = useState(false)
+  const [waiting, setWaitingState] = useState(false)
+  // Failure and settlement can arrive together before React renders again.
+  const waitingRef = useRef(false)
+  const setWaiting = (next: boolean) => {
+    waitingRef.current = next
+    setWaitingState(next)
+  }
   const inputRef = useRef<HTMLTextAreaElement>(null)
   // `attaching`: files are still uploading; `settled`: they just finished.
   const send = useStableCallback(({ attaching = false, settled = false } = {}): void => {
@@ -217,17 +225,17 @@ function TaskMessageWindow({
     },
     // Stable: an upload calls them when it ends, with this window's state by then.
     onFailed: useStableCallback(() => {
-      if (!waiting) return
+      if (!waitingRef.current) return
       setWaiting(false)
       toast('Not sent: a file could not be attached. Send again to go without it.')
     }),
     onSettled: useStableCallback(() => {
-      if (waiting) send({ settled: true })
+      if (waitingRef.current) send({ settled: true })
     })
   })
-  const takes = target ? takesFiles(target) : null
   return (
-    <MessageFrame drop={takes ? attachmentsApi : undefined}>
+    <MessageFrame drop={target ? attachmentsApi : undefined}>
+      <LargeFileConfirmation confirmation={attachmentsApi.confirmation} />
       <MessageHeader
         taskId={taskId}
         title={title}
@@ -243,9 +251,8 @@ function TaskMessageWindow({
         inputRef={inputRef}
         onSend={() => send({ attaching: attachmentsApi.pending.length > 0 })}
         files={
-          takes
+          target
             ? {
-                takes,
                 attachments,
                 onRemove: (i) => setAttachments(attachments.filter((_, idx) => idx !== i)),
                 api: attachmentsApi,
@@ -257,14 +264,6 @@ function TaskMessageWindow({
       />
     </MessageFrame>
   )
-}
-
-/** What `target` takes: any file (a chat that takes files as blocks), or images only. */
-function takesFiles(target: AgentMessageTarget): 'files' | 'images' {
-  const caps = chatCapabilitiesForMode(target.mode)
-  return target.kind === 'chat' && caps.attachments === 'blocks' && caps.attachmentKinds.length > 1
-    ? 'files'
-    : 'images'
 }
 
 /** What you sent this session, oldest first, the newest by the composer. */
@@ -343,7 +342,6 @@ function timeAgo(at: number, now: number): string {
 
 /** The composer's files: chips, what is attaching, the 📎 picker, paste. */
 interface ComposerFiles {
-  takes: 'files' | 'images'
   attachments: ChatAttachment[]
   onRemove: (index: number) => void
   api: UseChatAttachmentsResult
@@ -410,14 +408,7 @@ function MessageComposer({
       <div className="flex items-end gap-2">
         {files && (
           <>
-            <SlayModeTip
-              tip={
-                files.takes === 'files'
-                  ? 'Attach files (images, PDFs, text) — or paste or drop them'
-                  : 'Attach images — or paste or drop them'
-              }
-              wrap
-            >
+            <SlayModeTip tip="Attach files — or paste or drop them" wrap>
               <button
                 type="button"
                 aria-label="Attach files"
@@ -431,7 +422,6 @@ function MessageComposer({
             <input
               ref={fileInputRef}
               type="file"
-              accept={files.takes === 'images' ? 'image/*' : undefined}
               multiple
               hidden
               data-testid="slay-mode-message-attach-input"

@@ -2,7 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@slayzone/transport/client/pane-queries'
 import { useQueryClient } from '@tanstack/react-query'
 import { useHubId } from '@slayzone/transport/client'
-import type { ChatAttachment, ChatDraft, ChatTabState } from '@slayzone/terminal-contracts'
+import {
+  chatAttachmentSchema,
+  type ChatAttachment,
+  type ChatDraft,
+  type ChatTabState
+} from '@slayzone/terminal-contracts'
 import { useTRPC, useTRPCClient } from '../../trpc'
 
 /**
@@ -47,25 +52,7 @@ function validDraft(value: unknown): value is ChatDraft {
   return (
     typeof draft.text === 'string' &&
     Array.isArray(draft.attachments) &&
-    draft.attachments.every(
-      (file) =>
-        file &&
-        typeof file === 'object' &&
-        typeof file.artifactId === 'string' &&
-        typeof file.name === 'string' &&
-        ['image', 'pdf', 'text'].includes(file.kind) &&
-        [
-          'image/png',
-          'image/jpeg',
-          'image/gif',
-          'image/webp',
-          'application/pdf',
-          'text/plain'
-        ].includes(file.mediaType) &&
-        Number.isSafeInteger(file.size) &&
-        file.size >= 0 &&
-        (file.contentHash === undefined || typeof file.contentHash === 'string')
-    )
+    draft.attachments.every((file) => chatAttachmentSchema.safeParse(file).success)
   )
 }
 

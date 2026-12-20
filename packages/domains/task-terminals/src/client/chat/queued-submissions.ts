@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
-import type { UserContentBlock } from '@slayzone/terminal-contracts'
+import { chatAttachmentSchema, type UserContentBlock } from '@slayzone/terminal-contracts'
 
 export interface QueuedSubmissionInput {
   send: string
@@ -61,29 +61,8 @@ export function parseQueuedSubmission(raw: string): QueuedSubmission | null {
       entry.content.every((block) => {
         if (!block || typeof block !== 'object') return false
         if (block.type === 'text') return typeof block.text === 'string'
-        if (
-          block.type !== 'attachment' ||
-          !block.attachment ||
-          typeof block.attachment !== 'object'
-        )
-          return false
-        const file = block.attachment
         return (
-          typeof file.artifactId === 'string' &&
-          !!file.artifactId &&
-          typeof file.name === 'string' &&
-          ['image', 'pdf', 'text'].includes(file.kind) &&
-          [
-            'image/png',
-            'image/jpeg',
-            'image/gif',
-            'image/webp',
-            'application/pdf',
-            'text/plain'
-          ].includes(file.mediaType) &&
-          Number.isSafeInteger(file.size) &&
-          file.size >= 0 &&
-          (file.contentHash === undefined || typeof file.contentHash === 'string')
+          block.type === 'attachment' && chatAttachmentSchema.safeParse(block.attachment).success
         )
       }) &&
       Number.isFinite(entry.createdAt) &&

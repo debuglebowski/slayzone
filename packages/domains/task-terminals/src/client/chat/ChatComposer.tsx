@@ -25,6 +25,7 @@ import type {
 } from '@slayzone/terminal-contracts'
 import type { UsageSummary } from '@slayzone/terminal/client'
 import type { UseChatAttachmentsResult } from './attachments/useChatAttachments'
+import { LargeFileConfirmation } from './attachments/LargeFileConfirmation'
 import { AttachmentChip } from './attachments/AttachmentChip'
 import { ChatQueueList, type ChatQueueListProps } from './ChatQueueList'
 import { AutocompleteMenu } from './autocomplete/AutocompleteMenu'
@@ -195,8 +196,6 @@ export function ChatComposer({
   handleFastModeChange,
   fastModeChanging
 }: ChatComposerProps) {
-  // Structured providers share the picker; accepted kinds come from capabilities.
-  const canPickFiles = chatCapabilitiesForMode(mode).attachments === 'blocks'
   // Mid-turn the setting pills lock unless the provider applies them live.
   const settingsLocked = inFlight && !chatCapabilitiesForMode(mode).liveSettingsMidTurn
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -216,6 +215,7 @@ export function ChatComposer({
   return (
     <div className={`bg-background pb-1 ${hasPlanReview ? 'pt-0' : 'pt-6'}`}>
       <div data-testid="chat-composer-column" className="mx-auto w-full max-w-[60rem]">
+        <LargeFileConfirmation confirmation={attachmentsApi.confirmation} />
         {backgroundJobs}
         {notices}
         <ChatQueueList items={queuedMessages} onRemove={removeQueue} {...queueApi} />
@@ -284,44 +284,29 @@ export function ChatComposer({
                 onHover={autocomplete.setSelectedIndex}
               />
             )}
-            {canPickFiles && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={displaySessionEnded || asking}
-                  className="shrink-0 -ml-1 rounded-full p-1 text-muted-foreground enabled:hover:bg-muted/60 enabled:hover:text-foreground transition-colors disabled:opacity-50"
-                  title={
-                    asking
-                      ? 'Answers are text only'
-                      : chatCapabilitiesForMode(mode).attachmentKinds.length === 1
-                        ? 'Attach images'
-                        : 'Attach files (images, PDFs, text)'
-                  }
-                  aria-label="Attach files"
-                >
-                  <Paperclip className="size-4" />
-                </button>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept={
-                    chatCapabilitiesForMode(mode).attachmentKinds.length === 1
-                      ? 'image/*'
-                      : undefined
-                  }
-                  multiple
-                  hidden
-                  data-testid="chat-attach-input"
-                  onChange={(e) => {
-                    const files = Array.from(e.target.files ?? [])
-                    // Same file again later must fire `change` again.
-                    e.target.value = ''
-                    if (files.length > 0) void attachmentsApi.addFiles(files)
-                  }}
-                />
-              </>
-            )}
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={displaySessionEnded || asking}
+              className="shrink-0 -ml-1 rounded-full p-1 text-muted-foreground enabled:hover:bg-muted/60 enabled:hover:text-foreground transition-colors disabled:opacity-50"
+              title={asking ? 'Answers are text only' : 'Attach files'}
+              aria-label="Attach files"
+            >
+              <Paperclip className="size-4" />
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              hidden
+              data-testid="chat-attach-input"
+              onChange={(e) => {
+                const files = Array.from(e.target.files ?? [])
+                // Same file again later must fire `change` again.
+                e.target.value = ''
+                if (files.length > 0) void attachmentsApi.addFiles(files)
+              }}
+            />
             {question && (
               <textarea
                 ref={answerFieldRef}

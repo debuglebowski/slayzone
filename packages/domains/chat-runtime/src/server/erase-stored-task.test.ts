@@ -41,9 +41,16 @@ test('preparing blob inventory is captured durably before journals disappear; an
       mkdirSync(join(root, 'blobs', hash.slice(0, 2)), { recursive: true })
       writeFileSync(join(root, 'blobs', hash.slice(0, 2), hash.slice(2)), 'private body')
     }
+    for (const task of ['alice', 'bob']) {
+      const copies = join(root, 'agent-files', task)
+      mkdirSync(copies, { recursive: true })
+      writeFileSync(join(copies, 'copy.zip'), 'private body')
+    }
     prepareStoredTaskErasure(db, 'alice', root)
     rmSync(join(root, 'artifacts', '.transactions'), { recursive: true })
     await finishStoredTaskErasure(db, root, 'alice')
+    expect(existsSync(join(root, 'agent-files', 'alice'))).toBe(false)
+    expect(existsSync(join(root, 'agent-files', 'bob', 'copy.zip'))).toBe(true)
     expect(existsSync(join(root, 'blobs', mine.slice(0, 2), mine.slice(2)))).toBe(false)
     expect(existsSync(join(root, 'blobs', shared.slice(0, 2), shared.slice(2)))).toBe(true)
   } finally {

@@ -19,12 +19,17 @@ import {
 } from '@slayzone/terminal-contracts'
 import type { WireUserContentBlock } from './types'
 
-import { readAttachment, type ChatAttachmentReader } from './chat-attachment-reader'
+import {
+  attachmentPathText,
+  readAttachment,
+  type ChatAttachmentReader
+} from './chat-attachment-reader'
 
 async function toWireBlock(
   a: ChatAttachment,
   reader: ChatAttachmentReader
 ): Promise<WireUserContentBlock> {
+  if (a.kind === 'file') return { type: 'text', text: await attachmentPathText(a, reader) }
   const bytes = await readAttachment(a, reader)
   const sniff = sniffAttachment(bytes, a.name)
   if (sniff.kind === 'unsupported') throw new Error(sniff.reason)

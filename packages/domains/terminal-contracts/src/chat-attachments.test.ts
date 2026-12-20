@@ -155,3 +155,12 @@ describe('content helpers', () => {
     expect(userMessageAttachments(content)).toEqual([att()])
   })
 })
+
+test('path attachments only count towards the number of files, never the inline budget', () => {
+  const file = att({ kind: 'file', mediaType: 'application/octet-stream', size: 80 * 1024 * 1024 })
+  expect(attachmentEncodedBytes(file)).toBe(0)
+  expect(
+    conversationBudgetError(CHAT_ATTACHMENT_LIMITS.conversationMaxEncodedBytes, [file])
+  ).toBeNull()
+  expect(conversationBudgetError(0, Array(101).fill(file))).toMatch(/100 files/)
+})

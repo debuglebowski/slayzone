@@ -3,9 +3,10 @@
  * attached as task artifacts and reach the CLI as content blocks — image /
  * document (base64 PDF) / document (text) — built from the stored bytes at write
  * time. They show in the user's bubble and survive a reload. A large image is
- * scaled down (TUI parity); a file Claude can't read is refused with a reason.
+ * scaled down (TUI parity). Other formats reach the CLI as local file paths.
  * Harness + scenario API: fixtures/chat.ts, packages/shared/test-utils/fake-claude/README.md.
  */
+import { readFileSync } from 'node:fs'
 import zlib from 'node:zlib'
 import { resetApp } from '../fixtures/electron'
 import { echoTurn, expect, test } from '../fixtures/chat'
@@ -123,22 +124,26 @@ test.describe('Claude chat: attachments as content blocks', () => {
     }
   })
 
-  test('a file Claude cannot read is refused with a reason, nothing is attached', async ({
-    chat
-  }) => {
+  test('a document without a native block arrives as an intact local file', async ({ chat }) => {
     const t = await chat.openTask({
-      title: 'Chat attachment refused',
-      spawn: 'on-send',
-      scenario: { processes: [] }
+      title: 'Chat attachment as a local file',
+      scenario: { processes: [{ defaultTurn: echoTurn() }] }
     })
+    const buffer = Buffer.concat([Buffer.from('PK\u0003\u0004'), Buffer.alloc(64)])
     await t.panel.getByTestId('chat-attach-input').setInputFiles([
       {
         name: 'report.docx',
         mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-        buffer: Buffer.concat([Buffer.from('PK\u0003\u0004'), Buffer.alloc(64)])
+        buffer
       }
     ])
-    await expect(t.page.getByText(/report\.docx can't be attached/)).toBeVisible()
-    await expect(t.panel.getByTestId('chat-attachment-chip')).toHaveCount(0)
+    await expect(t.panel.getByTestId('chat-attachment-chip')).toHaveAttribute('data-kind', 'file')
+    await t.send('read the report')
+    const run = await t.run(0, (r) => r.userContents().length === 1)
+    const [file, prompt] = run.userContents()[0] as Block[]
+    const prefix = 'Attached file "report.docx" at '
+    expect(file.text).toMatch(/^Attached file "report\.docx" at ".+\.docx"\n$/)
+    expect(readFileSync(JSON.parse(file.text!.slice(prefix.length)))).toEqual(buffer)
+    expect(prompt).toEqual({ type: 'text', text: 'read the report' })
   })
 })

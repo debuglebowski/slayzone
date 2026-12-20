@@ -3,6 +3,7 @@ import {
   PINNED_MESSAGE_EXCERPT_MAX,
   PINNED_MESSAGE_KEY_MAX,
   SIDE_QUESTION_MAX_CHARS,
+  chatAttachmentSchema as commandAttachmentSchema,
   chatHistoryDisplaySchema,
   chatToolDetailInputSchema,
   isChatSupported,
@@ -105,23 +106,10 @@ const tabStateScope = z
     expectedOwnership: chatRouteSchema.optional()
   })
   .strict()
-export const chatAttachmentSchema = z
-  .object({
-    artifactId: id,
-    contentHash: z.string().max(128).optional(),
-    name: z.string().min(1).max(512),
-    kind: z.enum(['image', 'pdf', 'text']),
-    mediaType: z.enum([
-      'image/png',
-      'image/jpeg',
-      'image/gif',
-      'image/webp',
-      'application/pdf',
-      'text/plain'
-    ]),
-    size: z.number().int().nonnegative()
-  })
-  .strict()
+export const chatAttachmentSchema = commandAttachmentSchema.extend({
+  artifactId: id,
+  contentHash: z.string().max(128).optional()
+})
 export const chatContentSchema = z
   .array(
     z.discriminatedUnion('type', [

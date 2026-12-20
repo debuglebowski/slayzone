@@ -20,7 +20,7 @@ import type { TaskArtifact, ArtifactFolder } from '@slayzone/task-contracts'
 import type { HubChatOwnership, ChatComputerRequest } from '@slayzone/chat-runtime/hub'
 import type { createComputerChatServices } from './computer-chat'
 import { currentRequestAbort } from '@slayzone/platform/request-abort'
-import { withUploadedBytes } from './computer-uploads'
+import { stageChatUploadPart, withUploadedBytes, type UploadBytes } from './computer-uploads'
 
 const reads = new Set([
   'listArtifactsByTask',
@@ -395,58 +395,57 @@ export function createComputerArtifactStorage(opts: {
     }
     return result.sort((a, b) => a.order - b.order || a.created_at.localeCompare(b.created_at))
   }
+  type ChatPart = Parameters<NonNullable<ArtifactStore['uploadChatChunk']>>[0]
   async function upload(
-    data: Parameters<ArtifactStore['uploadArtifactBlob']>[1],
+    data: Parameters<ArtifactStore['uploadArtifactBlob']>[1] | ChatPart,
     useDefaultFolder = true
   ) {
-    await assertFolderResolved(data.folderId)
+    let folderId = 'offset' in data ? null : data.folderId
+    await assertFolderResolved(folderId)
     let owner = data.chatTabId
       ? await chat.relay.ensureTab(data.chatTabId)
-      : data.folderId
-        ? await location(data.folderId, true)
+      : folderId
+        ? await location(folderId, true)
         : null
-    if (!owner) return local.uploadArtifactBlob(db, data)
-    if (data.chatTabId) owner = await chat.artifactOwner(data.taskId, owner.computerId!)
-    if (owner.taskId !== data.taskId) throw new Error('Upload chat tab belongs to another task')
-    const operationId = data.operationId ?? randomUUID()
-    let folderId = data.folderId
-    if (!folderId && useDefaultFolder) {
-      const folder = (await call(
-        owner,
-        'getOrCreateFolderByName',
-        [{ taskId: data.taskId, name: 'Uploads' }],
-        `${operationId}:folder`
-      )) as ArtifactFolder
-      folderId = folder.id
+    if (!owner) {
+      if ('offset' in data) throw new Error('Chat upload has no owner')
+      return local.uploadArtifactBlob(db, data)
     }
+    if (owner.taskId !== data.taskId) throw new Error('Upload chat tab belongs to another task')
+    if (data.chatTabId) owner = await chat.artifactOwner(data.taskId, owner.computerId!)
+    const operationId = data.operationId ?? randomUUID()
     const pc = owner.computerId!
-    // The uploader's own staging and publication: cancelled with its request.
     const signal = currentRequestAbort()
-    return withUploadedBytes(
-      {
-        computerId: pc,
-        bounded: opts.boundedReads?.(pc) === true,
-        send: (body) => chat.lifecycle.request(pc, body as never, signal),
-        source: data.bytes,
-        owner: { route: { id: owner.id, epoch: owner.epoch }, operationId }
-      },
-      (bytes) =>
-        call(
+    const options = {
+      computerId: pc,
+      bounded: opts.boundedReads?.(pc) === true,
+      send: (body: unknown) => chat.lifecycle.request(pc, body as never, signal),
+      source: data.bytes,
+      owner: { route: { id: owner.id, epoch: owner.epoch }, operationId }
+    }
+    const publish = async (bytes: UploadBytes) => {
+      if (!folderId && useDefaultFolder) {
+        const folder = (await call(
           owner,
-          'uploadArtifactBlob',
-          [
-            {
-              taskId: data.taskId,
-              title: data.title,
-              folderId,
-              // Staged in chunks to a computer that takes them, else inline (FU1 S3).
-              ...bytes
-            }
-          ],
-          operationId,
-          signal
-        )
-    ) as Promise<TaskArtifact | null>
+          'getOrCreateFolderByName',
+          [{ taskId: data.taskId, name: 'Uploads' }],
+          `${operationId}:folder`
+        )) as ArtifactFolder
+        folderId = folder.id
+      }
+      return call(
+        owner,
+        'uploadArtifactBlob',
+        [{ taskId: data.taskId, title: data.title, folderId, ...bytes }],
+        operationId,
+        signal
+      ) as Promise<TaskArtifact | null>
+    }
+    if ('offset' in data) {
+      const complete = await stageChatUploadPart(options, data)
+      return complete ? publish(complete) : null
+    }
+    return withUploadedBytes(options, publish)
   }
   /**
    * Moves entries to another task, keeping their ids. The hub's rows move first
@@ -525,6 +524,7 @@ export function createComputerArtifactStorage(opts: {
       if (key === 'listArtifactsByTask') return (_db: SlayzoneDb, taskId: string) => list(taskId)
       if (key === 'listFoldersByTask')
         return (_db: SlayzoneDb, taskId: string) => list(taskId, true)
+      if (key === 'uploadChatChunk') return (part: ChatPart) => upload(part)
       if (key === 'uploadArtifactBlob')
         return (_db: SlayzoneDb, data: Parameters<ArtifactStore['uploadArtifactBlob']>[1]) =>
           upload(data)

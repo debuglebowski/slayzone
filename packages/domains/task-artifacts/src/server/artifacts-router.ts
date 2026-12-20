@@ -21,6 +21,7 @@ import { getArtifactStorage } from './artifact-storage'
 import { signalTasksChanged } from './artifacts-router-deps'
 import { listZipBytes, listZipFile } from './zip-listing'
 import { ensureViewArtifactOwner, eraseViewArtifacts, ViewBeingDeletedError } from './view-owners'
+import { CHAT_UPLOAD_PART_BYTES, type ChatUploadPart } from '../shared/chat-upload'
 import type { ArchiveListing } from '../shared/types'
 import {
   ArtifactLinkRefusedError,
@@ -106,6 +107,23 @@ const uploadBlobInput = z.object({
   chatTabId: z.string().optional(),
   operationId: z.string().optional()
 })
+const chatUploadPart = z
+  .object({
+    taskId: z.string().min(1).max(200),
+    chatTabId: z.string().min(1).max(200),
+    title: z.string().min(1).max(512),
+    operationId: z.string().min(1).max(180),
+    sha256: z.string().regex(/^[a-f0-9]{64}$/),
+    size: z.number().int().positive(),
+    offset: z.number().int().nonnegative(),
+    bytes: uploadBlobInput.shape.bytes
+  })
+  .strict()
+  .refine(
+    ({ bytes, offset, size }) =>
+      bytes.length > 0 && bytes.length <= CHAT_UPLOAD_PART_BYTES && offset + bytes.length <= size,
+    'Invalid upload range'
+  ) satisfies z.ZodType<ChatUploadPart>
 const pasteFilesInput = z.object({
   sourcePaths: z.array(z.string().min(1)),
   destTaskId: z.string(),
@@ -467,6 +485,19 @@ export const artifactsRouter = router({
       (a) => [a?.task_id]
     )
   ),
+
+  uploadChatChunk: publicProcedure.input(chatUploadPart).mutation(async ({ ctx, input }) => {
+    const upload = store(ctx.dataRoot).uploadChatChunk
+    if (!upload)
+      throw new TRPCError({
+        code: 'PRECONDITION_FAILED',
+        message: 'This hub cannot relay large chat files.'
+      })
+    return creating(
+      () => upload(input),
+      (row) => [row?.task_id]
+    )
+  }),
 
   copy: publicProcedure
     .input(

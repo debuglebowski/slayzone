@@ -27,7 +27,7 @@ import {
 } from '@slayzone/terminal-contracts'
 import { useTRPCClient } from '../trpc'
 import { useChatQueue } from './useChatQueue'
-import { missingImagesMessage, withImagePaths } from './attachments/attachment-message'
+import { missingFilesMessage, withAttachmentPaths } from './attachments/attachment-message'
 import { useAutocomplete } from './autocomplete/useAutocomplete'
 import { createSkillsSource } from './autocomplete/sources/skills'
 import { createCommandsSource } from './autocomplete/sources/commands'
@@ -207,9 +207,15 @@ export function useChatComposer({
     enabled: capabilities.promptHistory
   })
   const [historyNav, setHistoryNav] = useState<HistoryNav>(HISTORY_IDLE)
-  // A send pressed while a file was still attaching: it goes out once `attaching`
-  // clears (the effect below), with the same `/` pick and "now" it was pressed with.
-  const [waitingSend, setWaitingSend] = useState<{ text?: string; now: boolean } | null>(null)
+  // The last upload can fail and settle in the same tick. Cancellation must
+  // be visible synchronously to the settle handler, before the next render.
+  type WaitingSend = { text?: string; now: boolean } | null
+  const waitingSend = useRef<WaitingSend>(null)
+  const [sendWaiting, setSendWaiting] = useState(false)
+  const setWaitingSend = (next: WaitingSend) => {
+    waitingSend.current = next
+    setSendWaiting(next !== null)
+  }
   // The files the composer held when ↑ started browsing: back once ↑/↓ leaves
   // an entry that brought its own (a cleared draft's). Handlers only.
   const historyStashFiles = useRef<ChatAttachment[]>([])
@@ -684,10 +690,10 @@ export function useChatComposer({
         return
       }
 
-      // Materialize image attachments to abs filesystem paths and prepend to message.
+      // Materialize attachments to abs filesystem paths and prepend to message.
       if (attachments.length > 0) {
-        const withPaths = await withImagePaths(toSend, attachments, getArtifactFilePath)
-        if (withPaths.missing > 0) toast(missingImagesMessage(withPaths.missing))
+        const withPaths = await withAttachmentPaths(toSend, attachments, getArtifactFilePath)
+        if (withPaths.missing > 0) toast(missingFilesMessage(withPaths.missing))
         toSend = withPaths.text
       }
 
@@ -765,15 +771,15 @@ export function useChatComposer({
   // `onAdded`): a waiting send goes out. `setAttachments` already wrote the
   // files to `draftSnapshot`, which `handleSend` reads.
   const attachmentsSettled = useStableCallback(() => {
-    if (!waitingSend) return
-    void handleSend(waitingSend.text, { now: waitingSend.now, settled: true })
+    const send = waitingSend.current
+    if (send) void handleSend(send.text, { now: send.now, settled: true })
   })
 
   const cancelWaitingSend = useStableCallback(() => setWaitingSend(null))
   // A file failed while a send waited: hold the message — it would go out
   // without a file the user meant to send.
   const attachFailed = useStableCallback(() => {
-    if (!waitingSend) return
+    if (!waitingSend.current) return
     setWaitingSend(null)
     toast('Not sent: a file could not be attached. Send again to go without it.')
   })
@@ -1024,7 +1030,7 @@ export function useChatComposer({
     autocomplete,
     handleSend,
     /** A send was pressed while a file was attaching; it goes out once they are in. */
-    sendWaiting: waitingSend !== null,
+    sendWaiting,
     cancelWaitingSend,
     attachFailed,
     attachmentsSettled,

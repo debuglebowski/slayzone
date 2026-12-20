@@ -972,6 +972,7 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
   'artifacts.readBase64': checked(artifact('id')),
   'artifacts.upload': checked(artOwner('taskId'), owned('sourcePath')),
   'artifacts.uploadBlob': checked(artOwner('taskId'), folder('folderId')),
+  'artifacts.uploadChatChunk': checked(task('taskId'), tab('chatTabId')),
   'artifacts.copy': checked(
     artifact('artifactIds[]'),
     artOwner('destTaskId'),

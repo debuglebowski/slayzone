@@ -35,6 +35,7 @@ export {
   type PendingAttachment,
   type UseChatAttachmentsResult
 } from './chat/attachments/useChatAttachments'
+export { LargeFileConfirmation } from './chat/attachments/LargeFileConfirmation'
 export { AttachmentChip } from './chat/attachments/AttachmentChip'
 export { UserMessageAttachments } from './chat/UserMessageAttachments'
 

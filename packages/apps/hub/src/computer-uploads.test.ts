@@ -5,14 +5,18 @@
  * takes inline base64 up to its 14,000,000-char limit; over it the hub refuses BEFORE
  * encoding anything, as a "frame too large" error (REST 413, tRPC PAYLOAD_TOO_LARGE).
  */
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestHarness } from '../../../shared/test-utils/ipc-harness'
 import { createDbChatDataOps } from '@slayzone/terminal/server'
-import { createArtifactStore } from '@slayzone/task-artifacts/server'
+import {
+  artifactsRouter,
+  setArtifactStorage,
+  createArtifactStore
+} from '@slayzone/task-artifacts/server'
 import { isComputerFrameTooLarge } from '@slayzone/platform/computer-frame-limit'
 import { taskSessionStore } from './test-session-store'
 import { createFixtureChatRuntime } from '../../computer/src/project-scope.fixture'
@@ -240,4 +244,57 @@ describe('an older computer: inline, refused before encoding over its limit', ()
     expect(sent.filter((s) => s.method === 'uploadArtifactBlob')).toEqual([])
     bounded = true
   })
+})
+
+it('large chat files cross both hops in parts and only publish after the final verified chunk', async () => {
+  const dataRoot = join(dir, 'hub')
+  setArtifactStorage(dataRoot, store)
+  const caller = artifactsRouter.createCaller({ db: h.slayDb, dataRoot })
+  const bytes = Buffer.alloc(51 * 1024 * 1024 + 19, 0x80)
+  const part = 4 * 1024 * 1024
+  const input = {
+    taskId: 't',
+    title: 'large.zip',
+    chatTabId: 'tab',
+    operationId: 'large-zip',
+    size: bytes.length,
+    sha256: createHash('sha256').update(bytes).digest('hex')
+  }
+  const first = { ...input, offset: 0, bytes: bytes.subarray(0, part) }
+  await expect(caller.uploadChatChunk({ ...first, taskId: 'another' })).rejects.toThrow(
+    /another task/
+  )
+  await expect(caller.uploadChatChunk({ ...first, offset: bytes.length })).rejects.toThrow()
+  sent.length = 0
+  let artifact
+  for (let offset = 0; offset < bytes.length; offset += part) {
+    artifact = await caller.uploadChatChunk({
+      ...input,
+      offset,
+      bytes: bytes.subarray(offset, offset + part)
+    })
+    if (offset + part < bytes.length) expect(artifact).toBeNull()
+  }
+  expect(artifact?.title).toBe('large.zip')
+  expect(sent.every((s) => s.bytes <= frame)).toBe(true)
+  expect(sent.filter((s) => s.method === 'uploadArtifactBlob')).toHaveLength(1)
+  const owner = await chat.relay.ensureTab('tab')
+  const sealed = await pc.request({
+    kind: 'artifact.invoke',
+    value: {
+      route: { id: owner.id, epoch: owner.epoch },
+      method: 'seal',
+      operationId: 'seal-large',
+      args: [
+        {
+          artifactId: artifact!.id,
+          name: input.title,
+          kind: 'file',
+          mediaType: 'application/octet-stream',
+          size: bytes.length
+        }
+      ]
+    }
+  })
+  expect(sealed).toMatchObject({ contentHash: input.sha256, size: bytes.length, kind: 'file' })
 })

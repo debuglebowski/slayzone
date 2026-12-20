@@ -4,7 +4,7 @@
  * paths cannot drift.
  */
 import { z } from 'zod'
-import { CHAT_IMAGE_MEDIA_TYPES } from './chat-attachments'
+import { CHAT_ATTACHMENT_KINDS, CHAT_ATTACHMENT_MEDIA_TYPES } from './chat-attachments'
 
 /**
  * An attached file (`ChatAttachment`): a reference to an artifact of the tab's task (the
@@ -15,8 +15,8 @@ export const chatAttachmentSchema = z
     artifactId: z.string().min(1).max(200),
     contentHash: z.string().min(1).max(128).optional(),
     name: z.string().min(1).max(512),
-    kind: z.enum(['image', 'pdf', 'text']),
-    mediaType: z.enum([...CHAT_IMAGE_MEDIA_TYPES, 'application/pdf', 'text/plain']),
+    kind: z.enum(CHAT_ATTACHMENT_KINDS),
+    mediaType: z.enum(CHAT_ATTACHMENT_MEDIA_TYPES),
     size: z.number().int().nonnegative()
   })
   .strict()

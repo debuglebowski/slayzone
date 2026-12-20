@@ -36,7 +36,10 @@ jest.mock('./attach-files', () => {
     ...actual,
     attachFile: (...args: unknown[]) =>
       actual.attachFile(...args.slice(0, 4), {
-        read: () => ({ size: 2048, head: mockPng }),
+        read: (uri: string) =>
+          uri.endsWith('.zip')
+            ? { size: 54 * 1024 * 1024, head: new Uint8Array([80, 75, 3, 4, 0]) }
+            : { size: 2048, head: mockPng },
         upload: async (_target: unknown, taskId: string, file: { name: string }) => {
           mockUploads.push({ taskId, file })
           return { id: 'art-1', title: file.name }
@@ -92,7 +95,7 @@ describe('ChatSession: attaching a photo', () => {
     await openWithHub(hub)
     await screen.findByText('Send a message to start.')
     const user = userEvent.setup()
-    await user.press(screen.getByLabelText('Attach a photo'))
+    await user.press(screen.getByLabelText('Attach files'))
     await user.press(await screen.findByText('Photo library'))
     expect(await screen.findByLabelText('Remove IMG_1.png')).toBeOnTheScreen()
     expect(mockUploads).toEqual([{ taskId: TASK, file: mockPicked.files[0] }])
@@ -112,11 +115,46 @@ describe('ChatSession: attaching a photo', () => {
     ])
   })
 
+  it('Files asks before a large non-image upload and lets the user cancel', async () => {
+    mockUploads.length = 0
+    mockPicked.files = [{ uri: 'file:///tmp/archive.zip', name: 'archive.zip' }]
+    const hub = fakeHub({ tabId: TAB, taskId: TASK, session: { taskId: TASK, cwd: '/w' } })
+    await openWithHub(hub, 'codex-chat')
+    const user = userEvent.setup()
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
+    try {
+      for (const action of ['Cancel', 'Attach']) {
+        await user.press(await screen.findByLabelText('Attach files'))
+        await user.press(await screen.findByText('Files'))
+        await waitFor(() => expect(alert).toHaveBeenCalled())
+        expect(alert.mock.calls[0][1]).toMatch(/archive\.zip.*54 MB/)
+        expect(mockUploads).toEqual([])
+        const button = alert.mock.calls[0][2]?.find((b) => b.text === action)
+        expect(button).toBeDefined()
+        await act(async () => {
+          button!.onPress!()
+        })
+        alert.mockClear()
+      }
+      expect(await screen.findByLabelText('Remove archive.zip')).toBeOnTheScreen()
+      expect(mockUploads).toHaveLength(1)
+      await user.press(screen.getByLabelText('Send'))
+      await waitFor(() => expect(hub.callsTo('chat.send')).toHaveLength(1))
+      expect(hub.callsTo('chat.send')[0].message.content[0].attachment).toMatchObject({
+        kind: 'file',
+        name: 'archive.zip',
+        mediaType: 'application/octet-stream'
+      })
+    } finally {
+      alert.mockRestore()
+    }
+  })
+
   it('without the hub to upload to, there is no ＋', async () => {
     const hub = fakeHub({ tabId: TAB, taskId: TASK, session: { taskId: TASK, cwd: '/w' } })
     await open(hub)
     await screen.findByText('Send a message to start.')
-    expect(screen.queryByLabelText('Attach a photo')).toBeNull()
+    expect(screen.queryByLabelText('Attach files')).toBeNull()
   })
 })
 

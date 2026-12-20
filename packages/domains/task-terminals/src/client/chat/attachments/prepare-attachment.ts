@@ -1,16 +1,16 @@
 /**
- * A picked / pasted / dropped file, made ready to attach: what it is comes from
- * its content (`sniffAttachment`), images Claude can't take are converted, and
- * images over the limits are shrunk — as Claude Code's TUI does with pasted
- * images — before they are uploaded. Anything that can't be sent is refused
- * with a reason the composer shows.
+ * Keep supported inputs native, resizing images as needed. When a file
+ * can't go inline, preserve the original for the agent to read from disk.
  *
  * @module task-terminals/client/chat/attachments/prepare-attachment
  */
 import {
   CHAT_ATTACHMENT_LIMITS,
   attachmentEncodedBytes,
-  attachmentSizeError,
+  attachmentFormat,
+  CHAT_ATTACHMENT_KINDS,
+  CHAT_ATTACHMENT_SAMPLE_BYTES,
+  CHAT_FILE,
   sniffAttachment,
   type ChatAttachmentKind,
   type ChatAttachmentMediaType
@@ -27,12 +27,14 @@ export interface ImageCodec {
   ): Promise<Blob>
 }
 
-export type PreparedAttachment =
-  | { ok: true; file: File; kind: ChatAttachmentKind; mediaType: ChatAttachmentMediaType }
-  | { ok: false; reason: string }
+export type PreparedAttachment = {
+  file: File
+  kind: ChatAttachmentKind
+  mediaType: ChatAttachmentMediaType
+}
 
-/** Read no further than this into a file that is too big for any kind anyway. */
-const MAX_INPUT_BYTES = 64 * 1024 * 1024
+/** Keep the existing image decoder ceiling. Larger inputs still upload as files. */
+const MAX_IMAGE_DECODE_BYTES = 64 * 1024 * 1024
 /** JPEG qualities tried, in order, when an image is still too big. */
 const JPEG_QUALITIES = [0.85, 0.7, 0.55] as const
 /** Then the long side shrinks by this factor per round. */
@@ -70,7 +72,6 @@ async function shrinkImage(
   })
   if (fitsImageLimit(firstBlob.size)) {
     return {
-      ok: true,
       file: new File([firstBlob], renamed(file.name, first), { type: first }),
       kind: 'image',
       mediaType: first
@@ -81,7 +82,6 @@ async function shrinkImage(
       const blob = await codec.encode(file, { maxDimension, type: 'image/jpeg', quality })
       if (fitsImageLimit(blob.size)) {
         return {
-          ok: true,
           file: new File([blob], renamed(file.name, 'image/jpeg'), { type: 'image/jpeg' }),
           kind: 'image',
           mediaType: 'image/jpeg'
@@ -90,43 +90,43 @@ async function shrinkImage(
     }
     maxDimension = Math.floor(maxDimension * SHRINK)
   }
-  return {
-    ok: false,
-    reason: attachmentSizeError('image', file.name, Number.MAX_SAFE_INTEGER) ?? ''
-  }
+  return { file, ...CHAT_FILE }
 }
 
 export async function prepareAttachmentFile(
   file: File,
-  codec: ImageCodec
+  codec: ImageCodec,
+  kinds: readonly ChatAttachmentKind[] = CHAT_ATTACHMENT_KINDS
 ): Promise<PreparedAttachment> {
-  if (file.size > MAX_INPUT_BYTES) {
-    return { ok: false, reason: `${file.name} is too large to attach.` }
+  const original = { file, ...CHAT_FILE }
+  if (file.size > MAX_IMAGE_DECODE_BYTES) return original
+  const head = await file.slice(0, CHAT_ATTACHMENT_SAMPLE_BYTES).arrayBuffer()
+  const sniff = sniffAttachment(new Uint8Array(head), file.name)
+  if (sniff.kind !== 'image' && !(sniff.kind === 'unsupported' && sniff.convertibleImage)) {
+    return { file, ...attachmentFormat(sniff, file.size, kinds) }
   }
-  const bytes = new Uint8Array(await file.arrayBuffer())
-  const sniff = sniffAttachment(bytes, file.name)
-
-  if (sniff.kind === 'unsupported') {
-    if (!sniff.convertibleImage) return { ok: false, reason: sniff.reason }
+  if (!kinds.includes('image')) return original
+  try {
     const dims = await codec.size(file)
-    if (!dims) return { ok: false, reason: `${file.name} can't be read as an image.` }
-    return shrinkImage(file, dims, codec, true)
-  }
-
-  if (sniff.kind === 'image') {
-    const dims = await codec.size(file)
-    if (!dims) return { ok: false, reason: `${file.name} can't be read as an image.` }
-    const tooLarge = Math.max(dims.width, dims.height) > CHAT_ATTACHMENT_LIMITS.imageMaxDimension
-    if (!tooLarge && fitsImageLimit(file.size)) {
-      return { ok: true, file, kind: 'image', mediaType: sniff.mediaType }
+    if (!dims) return original
+    if (
+      sniff.kind === 'image' &&
+      Math.max(dims.width, dims.height) <= CHAT_ATTACHMENT_LIMITS.imageMaxDimension &&
+      fitsImageLimit(file.size)
+    ) {
+      return { file, kind: 'image', mediaType: sniff.mediaType }
     }
-    // Photos stay JPEG; screenshots, GIFs and WebP become PNG (lossless) first.
-    return shrinkImage(file, dims, codec, sniff.mediaType !== 'image/jpeg')
+    // Try lossless PNG first, except for photos already in JPEG format.
+    return await shrinkImage(
+      file,
+      dims,
+      codec,
+      sniff.kind !== 'image' || sniff.mediaType !== 'image/jpeg'
+    )
+  } catch {
+    // A decoder or canvas failure only prevents inline display.
+    return original
   }
-
-  const tooBig = attachmentSizeError(sniff.kind, file.name, file.size)
-  if (tooBig) return { ok: false, reason: tooBig }
-  return { ok: true, file, kind: sniff.kind, mediaType: sniff.mediaType }
 }
 
 /** The renderer's codec (Electron and browsers). */

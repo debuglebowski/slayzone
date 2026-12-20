@@ -1,12 +1,10 @@
 import { useRef, useState } from 'react'
 import { safeRandomUUID, toast, useStableCallback } from '@slayzone/ui'
-import {
-  extractFilesFromDataTransfer,
-  extractImageFilesFromDataTransfer,
-  useArtifactUpload
-} from '@slayzone/editor/hooks'
+import { extractFilesFromDataTransfer, useArtifactUpload } from '@slayzone/editor/hooks'
 import {
   CHAT_IMAGE_MEDIA_TYPES,
+  CHAT_FILE,
+  CHAT_FILE_CONFIRM_BYTES,
   chatCapabilitiesForMode,
   type ChatAttachment,
   type ChatImageMediaType
@@ -33,6 +31,11 @@ export interface UseChatAttachmentsOpts {
 }
 
 export interface UseChatAttachmentsResult {
+  confirmation: {
+    largeFiles: File[]
+    confirm: () => Promise<void>
+    cancel: () => void
+  } | null
   /** Files being checked / uploaded right now. */
   pending: PendingAttachment[]
   isDragging: boolean
@@ -51,13 +54,8 @@ function imageMediaType(type: string): ChatImageMediaType {
 }
 
 /**
- * Attaching files to a chat message: file picker, paste and drop. Each file is
- * uploaded to the task's "Uploads" folder and added as a reference.
- *
- * `attachments: 'blocks'` (Claude and Codex): any file is checked by content first
- * (`prepareAttachmentFile`: images converted/shrunk, PDFs and text checked
- * against the limits) and a file that can't be sent is refused with its reason.
- * `'paths'` (legacy providers): images only, unchecked.
+ * Picker, paste and drop all go through the same confirmation and upload.
+ * Path-only agents need originals, structured agents also take inline blocks.
  */
 export function useChatAttachments({
   taskId,
@@ -74,6 +72,7 @@ export function useChatAttachments({
     folderName: 'Uploads',
     ...(policy === 'blocks' && tabId ? { chatTabId: tabId } : {})
   })
+  const [selection, setSelection] = useState<File[] | null>(null)
   const [pending, setPending] = useState<PendingAttachment[]>([])
   // Files in flight, counted in handlers: `onSettled` fires the moment it hits 0.
   const inFlight = useRef(0)
@@ -82,28 +81,12 @@ export function useChatAttachments({
   const dragDepth = useRef(0)
 
   const attachOne = async (file: File): Promise<ChatAttachment | null> => {
-    if (policy === 'paths') {
-      const [ref] = await uploadFiles([file])
-      if (!ref) return null
-      return {
-        artifactId: ref.id,
-        name: ref.title,
-        kind: 'image',
-        mediaType: imageMediaType(file.type),
-        size: file.size
-      }
-    }
-    const prepared = await prepareAttachmentFile(file, codec)
-    if (!prepared.ok) {
-      toast(prepared.reason)
-      return null
-    }
-    if (!capabilities.attachmentKinds.includes(prepared.kind)) {
-      toast(
-        `${file.name} can't be attached to this chat; supported: ${capabilities.attachmentKinds.join(', ')}.`
-      )
-      return null
-    }
+    const prepared =
+      policy === 'blocks'
+        ? await prepareAttachmentFile(file, codec, capabilities.attachmentKinds)
+        : file.type.startsWith('image/')
+          ? { file, kind: 'image' as const, mediaType: imageMediaType(file.type) }
+          : { file, ...CHAT_FILE }
     const [ref] = await uploadFiles([prepared.file])
     if (!ref) return null
     return {
@@ -115,41 +98,29 @@ export function useChatAttachments({
     }
   }
 
-  const addFiles = useStableCallback(async (files: File[]): Promise<void> => {
-    const taken = policy === 'paths' ? files.filter((f) => f.type.startsWith('image/')) : files
-    if (taken.length === 0) return
-    const batch = taken.map((file) => ({
+  const upload = useStableCallback(async (files: File[]): Promise<void> => {
+    const batch = files.map((file) => ({
       key: safeRandomUUID(),
-      name: file.name || 'pasted image',
+      name: file.name || 'pasted file',
       file
     }))
     inFlight.current += batch.length
     setPending((prev) => [...prev, ...batch.map(({ key, name }) => ({ key, name }))])
-    const results = await Promise.all(
-      batch.map(({ key, name, file }) =>
-        attachOne(file)
-          .catch((err: unknown) => {
-            const why = err instanceof Error ? err.message : String(err)
-            toast(
-              policy === 'paths'
-                ? `Image upload failed: ${why}`
-                : `Attaching ${name} failed: ${why}`
-            )
-            return null
-          })
-          .then((attachment) => {
-            // A refused file leaves at once; an uploaded one stays pending until
-            // it is added below.
-            if (!attachment) {
-              setPending((prev) => prev.filter((p) => p.key !== key))
-              onFailed?.()
-            }
-            return attachment
-          })
-      )
-    )
+    // Keep at most one upload buffer alive per selection, in picker order.
+    const added: ChatAttachment[] = []
+    for (const { key, name, file } of batch) {
+      try {
+        const attachment = await attachOne(file)
+        if (!attachment) throw new Error('Upload did not return a file.')
+        added.push(attachment)
+      } catch (error) {
+        const why = error instanceof Error ? error.message : String(error)
+        toast(`Attaching ${name} failed: ${why}`)
+        setPending((prev) => prev.filter((p) => p.key !== key))
+        onFailed?.()
+      }
+    }
     inFlight.current -= batch.length
-    const added = results.filter((a): a is ChatAttachment => a !== null)
     if (added.length > 0) {
       // Added and no longer pending in ONE commit: nothing ever reads "nothing
       // pending" without the files in the composer.
@@ -160,8 +131,23 @@ export function useChatAttachments({
     if (inFlight.current === 0) onSettled?.()
   })
 
-  const extract = (dt: DataTransfer | null | undefined): File[] =>
-    policy === 'paths' ? extractImageFilesFromDataTransfer(dt) : extractFilesFromDataTransfer(dt)
+  const addFiles = useStableCallback(async (files: File[]) => {
+    if (!files.length) return
+    if (files.some((file) => file.size > CHAT_FILE_CONFIRM_BYTES)) {
+      setSelection(files)
+      return
+    }
+    await upload(files)
+  })
+
+  const confirmation = selection && {
+    largeFiles: selection.filter((file) => file.size > CHAT_FILE_CONFIRM_BYTES),
+    cancel: () => setSelection(null),
+    confirm: async () => {
+      setSelection(null)
+      await upload(selection)
+    }
+  }
 
   const onDragEnter = useStableCallback((e: React.DragEvent) => {
     if (!e.dataTransfer?.types.includes('Files')) return
@@ -177,7 +163,7 @@ export function useChatAttachments({
     if (dragDepth.current === 0) setIsDragging(false)
   })
   const onDrop = useStableCallback((e: React.DragEvent) => {
-    const files = extract(e.dataTransfer)
+    const files = extractFilesFromDataTransfer(e.dataTransfer)
     dragDepth.current = 0
     setIsDragging(false)
     if (files.length === 0) return
@@ -187,18 +173,24 @@ export function useChatAttachments({
   const onPaste = useStableCallback((e: React.ClipboardEvent) => {
     const clip = e.clipboardData
     // A copy from Office / Sheets carries its text AND a picture of it: the text wins.
-    if (
-      policy === 'blocks' &&
-      clip.types.includes('text/html') &&
-      clip.getData('text/plain').trim() !== ''
-    ) {
+    if (clip.types.includes('text/html') && clip.getData('text/plain').trim() !== '') {
       return
     }
-    const files = extract(clip)
+    const files = extractFilesFromDataTransfer(clip)
     if (files.length === 0) return
     e.preventDefault()
     void addFiles(files)
   })
 
-  return { pending, isDragging, addFiles, onDragEnter, onDragOver, onDragLeave, onDrop, onPaste }
+  return {
+    confirmation,
+    pending,
+    isDragging,
+    addFiles,
+    onDragEnter,
+    onDragOver,
+    onDragLeave,
+    onDrop,
+    onPaste
+  }
 }

@@ -316,6 +316,7 @@ export const TRPC_ADMIN_POLICY: Record<string, AccessClass> = {
   'artifacts.update': 'user',
   'artifacts.upload': 'user',
   'artifacts.uploadBlob': 'user',
+  'artifacts.uploadChatChunk': 'user',
   'artifacts.uploadDir': 'user',
   'artifacts.viewOwner': 'user',
   'artifacts.versionsCreate': 'user',

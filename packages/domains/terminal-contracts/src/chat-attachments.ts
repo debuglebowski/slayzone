@@ -10,7 +10,8 @@
  * @module shared/chat-attachments
  */
 
-export type ChatAttachmentKind = 'image' | 'pdf' | 'text'
+export const CHAT_ATTACHMENT_KINDS = ['image', 'pdf', 'text', 'file'] as const
+export type ChatAttachmentKind = (typeof CHAT_ATTACHMENT_KINDS)[number]
 
 /** Image formats the Messages API accepts. */
 export const CHAT_IMAGE_MEDIA_TYPES = [
@@ -20,7 +21,16 @@ export const CHAT_IMAGE_MEDIA_TYPES = [
   'image/webp'
 ] as const
 export type ChatImageMediaType = (typeof CHAT_IMAGE_MEDIA_TYPES)[number]
-export type ChatAttachmentMediaType = ChatImageMediaType | 'application/pdf' | 'text/plain'
+export const CHAT_ATTACHMENT_MEDIA_TYPES = [
+  ...CHAT_IMAGE_MEDIA_TYPES,
+  'application/pdf',
+  'text/plain',
+  'application/octet-stream'
+] as const
+export type ChatAttachmentMediaType = (typeof CHAT_ATTACHMENT_MEDIA_TYPES)[number]
+
+/** Opaque bytes stay on the agent's computer. Only the path goes into the prompt. */
+export const CHAT_FILE = { kind: 'file', mediaType: 'application/octet-stream' } as const
 
 /** A file attached to a user message: a task artifact plus what it is. */
 export interface ChatAttachment {
@@ -41,6 +51,9 @@ export interface ChatAttachment {
 }
 
 const MiB = 1024 * 1024
+
+/** Prompt before uploading an individual file above this size, before any conversion. */
+export const CHAT_FILE_CONFIRM_BYTES = 50 * MiB
 
 /**
  * Limits. Sources: the Messages API vision + PDF docs, and Claude Code's own
@@ -78,6 +91,8 @@ export type ChatAttachmentSniff =
 
 /** Bytes the content sniff reads. */
 const SNIFF_BYTES = 64 * 1024
+/** Include one extra byte so the UTF-8 decoder knows when the sample is truncated. */
+export const CHAT_ATTACHMENT_SAMPLE_BYTES = SNIFF_BYTES + 1
 
 function startsWith(b: Uint8Array, sig: ReadonlyArray<number>, at = 0): boolean {
   if (b.length < at + sig.length) return false
@@ -176,8 +191,25 @@ export function sniffAttachment(bytes: Uint8Array, name: string): ChatAttachment
   }
 }
 
-/** Size on the wire: base64 for images and PDFs, the text itself for text documents. */
+/** Use a native block when the provider can take it, otherwise keep the entire file. */
+export function attachmentFormat(
+  sniff: ChatAttachmentSniff,
+  size: number,
+  kinds: readonly ChatAttachmentKind[]
+): Pick<ChatAttachment, 'kind' | 'mediaType'> {
+  if (
+    sniff.kind === 'unsupported' ||
+    !kinds.includes(sniff.kind) ||
+    attachmentSizeError(sniff.kind, '', size) ||
+    size === 0
+  )
+    return CHAT_FILE
+  return sniff
+}
+
+/** Only inline bytes count against the provider's context budget. */
 export function attachmentEncodedBytes(a: Pick<ChatAttachment, 'kind' | 'size'>): number {
+  if (a.kind === 'file') return 0
   return a.kind === 'text' ? a.size : Math.ceil(a.size / 3) * 4
 }
 

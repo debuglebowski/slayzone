@@ -28,6 +28,7 @@ import type {
   DiffResult,
   PruneReport
 } from '../shared'
+import type { ChatUploadPart } from '../shared/chat-upload'
 import type { ArtifactSearchOptions, ArtifactSearchReport } from './search'
 // Pure node:fs/crypto path math — the blob PATH for a content hash, so a caller
 // can stream a version's bytes off disk instead of hauling them through the
@@ -125,7 +126,10 @@ export function parseFolder(row: Record<string, unknown> | undefined): ArtifactF
   }
 }
 
-export type ArtifactStore = ReturnType<typeof createArtifactStore>
+export type ArtifactStore = ReturnType<typeof createArtifactStore> & {
+  /** Only the hub's computer-backed store can relay pieces to the agent. */
+  uploadChatChunk?: (part: ChatUploadPart) => Promise<TaskArtifact | null>
+}
 
 export function createArtifactStore(dataDir: string) {
   const artifactsDir = artifactsDirOf(dataDir)

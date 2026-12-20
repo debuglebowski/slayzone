@@ -267,6 +267,7 @@ export const STORE_METHODS = {
   ],
   attachments: [
     'reader.read',
+    'reader.materialize',
     'readBlob',
     'readFor',
     'range',

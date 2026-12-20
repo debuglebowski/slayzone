@@ -110,3 +110,23 @@ describe('buildClaudeContent', () => {
     await expect(buildClaudeContent([att('img')], undefined)).rejects.toThrow(/attached files/)
   })
 })
+
+test('supplements native blocks with a sealed path and leaves the command last', async () => {
+  const file = att('zip', {
+    name: 'my archive.zip',
+    kind: 'file',
+    mediaType: 'application/octet-stream',
+    contentHash: 'sealed'
+  })
+  const out = await buildClaudeContent([{ type: 'text', text: '/review' }, file], {
+    ...reader({}),
+    materialize: async (ref) => {
+      expect(ref).toMatchObject({ artifactId: 'zip', contentHash: 'sealed' })
+      return '/agent/archive.zip'
+    }
+  })
+  expect(out).toEqual([
+    { type: 'text', text: expect.stringMatching(/my archive\.zip.*\/agent\/archive\.zip/) },
+    { type: 'text', text: '/review' }
+  ])
+})
