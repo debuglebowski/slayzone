@@ -3,12 +3,11 @@ import { useQuery } from '@slayzone/transport/client/pane-queries'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { dropdownMenuKit, MountWhenOpened, safeClipboardWriteText, toast } from '@slayzone/ui'
 import {
-  mainAgentSessionId,
+  backToTodoTarget,
   blockerWaitsUnmet,
-  canAcknowledge,
   isTaskSnoozed,
   isUnread,
-  statusStage,
+  type BackToTodoTarget,
   type BlockerMatch,
   type Task
 } from '@slayzone/task-contracts'
@@ -21,10 +20,10 @@ import type { Tag } from '@slayzone/tags/shared'
 import { CreateTagDialog } from '@slayzone/tags/client'
 import { useTrack } from '@slayzone/telemetry/client'
 import { noteMarkedUnread, useTabStore } from '@slayzone/tabs-state'
-import { useLiveSessionTaskIds, useSessionStateRaw } from '@slayzone/terminal/client'
+import { useLiveSessionTaskIds } from '@slayzone/terminal/client'
 import { useTRPC, useTRPCClient } from './trpc'
 import { confirmTaskCompletion, isLinkable } from './completeOpenSubtasks'
-import { acknowledgeTasks, setTasksBlocked, snoozeTasks } from './taskActions'
+import { backToTodoTasks, setTasksBlocked, snoozeTasks } from './taskActions'
 import {
   changeTaskTags,
   landedPatches,
@@ -92,12 +91,11 @@ export interface TaskPageActionsInput {
 export function useTaskPageActions(input: TaskPageActionsInput): {
   items: ReactNode
   dialogs: ReactNode
-  /** Acknowledges the task: Needs you → Idle (until its agent's next user turn), and
-   *  clears its unread flag (the header's Acknowledge). What it changed, once it
-   *  landed (null: it failed). */
-  acknowledge: (options?: TaskActionOptions) => Promise<TaskChange | null>
-  /** Acknowledging would move it out of Needs you (`canAcknowledge`). */
-  acknowledgeable: boolean
+  /** Back to Todo: "not now" — the task moves to its project's Todo column, read (the
+   *  header's Back to Todo). What it changed, once it landed (null: cancelled or failed). */
+  backToTodo: (options?: TaskActionOptions) => Promise<TaskChange | null>
+  /** Where Back to Todo moves it; null: not offered (the task is not started). */
+  todoTarget: BackToTodoTarget | null
   /**
    * Moves the task to its project's first completed status (done), through the same
    * gate as the status menu (open subtasks ask first). What it changed, once it landed
@@ -106,14 +104,14 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
   markDone: (options?: TaskActionOptions) => Promise<TaskChange | null>
   /**
    * Marks the task blocked or not (unblocking drops its blocked comment). With
-   * blocked, it no longer waits on you: the hub acknowledges it (`setTasksBlocked`).
+   * blocked, it no longer waits on you: the hub reads it (`setTasksBlocked`).
    * What it changed, once it landed (null: failed).
    */
   setBlocked: (blocked: boolean) => Promise<TaskChange | null>
   /**
    * The Blocked dialog (Slay Mode's B): what the task is blocked on — tasks, each until
-   * a state, and/or a note; blocked by hand, when to look again. Blocking acknowledges
-   * it when it can be, as `setBlocked` does. What it changed (null: closed without one).
+   * a state, and/or a note; blocked by hand, when to look again. Blocking reads it, as
+   * `setBlocked` does. What it changed (null: closed without one).
    * On a hub without 'blocked-until', toggles the flag as `setBlocked` does.
    */
   openBlocked: () => Promise<TaskChange | null>
@@ -139,7 +137,6 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
   // Undefined on a hub without 'agent-pause': no Pause item there.
   const pauseAgent = useAgentPause()
   const hasLiveAgent = useLiveSessionTaskIds().has(task?.id ?? '')
-  const mainState = useSessionStateRaw(task ? mainAgentSessionId(task) : '')
   const [blockerDialogOpen, setBlockerDialogOpen] = useState(false)
   const [commentDialogOpen, setCommentDialogOpen] = useState(false)
   const [tagDialogOpen, setTagDialogOpen] = useState(false)
@@ -173,15 +170,15 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
     return {
       items: null,
       dialogs: null,
-      acknowledge: async () => null,
-      acknowledgeable: false,
+      backToTodo: async () => null,
+      todoTarget: null,
       markDone: async () => null,
       setBlocked: async () => null,
       openBlocked: async () => null,
       editField: async () => null
     }
-  const acknowledgeable = canAcknowledge(task, mainState, statusStage(task.status, input.columns))
-  // Snoozed: neither unread nor unacknowledged (snooze.ts), so neither action is offered.
+  const todoTarget = input.readOnly ? null : backToTodoTarget(task.status, input.columns)
+  // Snoozed: not unread (snooze.ts), so Mark as unread is not offered.
   const unread = isUnread(task)
   const offerMarkUnread = !unread && !isTaskSnoozed(task)
 
@@ -212,7 +209,7 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
       ;(write ? write() : updateTask({ id: task.id, ...after }))
         .then((updated) => {
           input.onTaskUpdated(updated)
-          // With what the hub changed along with it (Done acknowledges): undo restores it.
+          // With what the hub changed along with it (Done reads it): undo restores it.
           const landed = landedPatches(task, after, updated)
           resolve({ kind, taskId: task.id, ...landed, payload })
         })
@@ -237,10 +234,15 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
       .catch(() => toast.error("Couldn't update the task"))
   }
 
-  const acknowledge = async (options?: TaskActionOptions): Promise<TaskChange | null> => {
+  const backToTodo = async (options?: TaskActionOptions): Promise<TaskChange | null> => {
+    if (!todoTarget) return null
     if (options?.confirm && !(await options.confirm())) return null
-    return change('acknowledge', { acknowledged: true, needsAttention: false }, undefined, () =>
-      acknowledgeTasks([task.id], actionOpts).then(first)
+    const { status } = todoTarget
+    return change(
+      'back-to-todo',
+      { status, needsAttention: false },
+      { from: task.status, to: status, label: todoTarget.label },
+      () => backToTodoTasks([task.id], () => status, actionOpts).then(first)
     )
   }
 
@@ -292,7 +294,7 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
   const markDone = (options?: TaskActionOptions): Promise<TaskChange | null> =>
     setStatus(getFirstCompletedStatus(input.columns) ?? 'done', options)
 
-  // Blocking acknowledges the task and unblocking drops its note and time: the hub's
+  // Blocking reads the task and unblocking drops its note and time: the hub's
   // rules (`setTasksBlockedOp`), so undo restores what it changed with it.
   const setBlocked = (blocked: boolean): Promise<TaskChange | null> =>
     change(blocked ? 'block' : 'unblock', { isBlocked: blocked }, undefined, () =>
@@ -391,8 +393,8 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
       blockedUntil: input.until
     }
     const payload = { blockers: input.watches.length, until: input.until }
-    // By hand: the Blocked action. On tasks: the links block it (the hub acknowledges it
-    // as they land); the note and time go with them.
+    // By hand: the Blocked action. On tasks: the links block it (the hub reads it as
+    // they land); the note and time go with them.
     const done = byHand
       ? await change('block', after, payload, () =>
           setTasksBlocked(
@@ -494,7 +496,6 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
       onUnsnooze={unsnooze}
       onOpenSnooze={input.onOpenSnooze}
       onTogglePin={input.onSetPinned ? () => input.onSetPinned?.(task.id, !task.pinned) : undefined}
-      onAcknowledge={acknowledgeable || unread ? () => void acknowledge() : undefined}
       onMarkUnread={
         offerMarkUnread
           ? () => {
@@ -595,8 +596,8 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
   return {
     items,
     dialogs,
-    acknowledge,
-    acknowledgeable,
+    backToTodo,
+    todoTarget,
     markDone,
     setBlocked,
     openBlocked,

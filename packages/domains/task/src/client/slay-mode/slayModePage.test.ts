@@ -5,22 +5,22 @@ describe('createSlayModePageBridge', () => {
   it('runs a registered action; nothing registered: false', async () => {
     const page = createSlayModePageBridge()
     const ack = vi.fn()
-    expect(page.run('acknowledge')).toBe(false)
-    page.bridge.register('acknowledge', ack)
-    expect(await page.run('acknowledge')).toBeNull()
+    expect(page.run('back-to-todo')).toBe(false)
+    page.bridge.register('back-to-todo', ack)
+    expect(await page.run('back-to-todo')).toBeNull()
     expect(ack).toHaveBeenCalledOnce()
   })
 
   it('hands back what the action changed, once it landed', async () => {
     const page = createSlayModePageBridge()
     const change = {
-      kind: 'acknowledge' as const,
+      kind: 'back-to-todo' as const,
       taskId: 't',
-      before: { acknowledged: false },
-      after: { acknowledged: true }
+      before: { status: 'in_progress' },
+      after: { status: 'todo' }
     }
-    page.bridge.register('acknowledge', async () => change)
-    expect(await page.run('acknowledge')).toBe(change)
+    page.bridge.register('back-to-todo', async () => change)
+    expect(await page.run('back-to-todo')).toBe(change)
   })
 
   it('tells the header which actions the page offers, as they come and go', () => {
@@ -40,18 +40,18 @@ describe('createSlayModePageBridge', () => {
 
   it('keeps the same snapshot while nothing changes', () => {
     const page = createSlayModePageBridge()
-    page.bridge.register('acknowledge', () => undefined)
+    page.bridge.register('back-to-todo', () => undefined)
     expect(page.available()).toBe(page.available())
   })
 
   it("a stale undo leaves the newer registration's action in place", () => {
     const page = createSlayModePageBridge()
-    const older = page.bridge.register('acknowledge', () => undefined)
+    const older = page.bridge.register('back-to-todo', () => undefined)
     const newer = vi.fn()
-    page.bridge.register('acknowledge', newer)
+    page.bridge.register('back-to-todo', newer)
     older()
-    expect(page.available().has('acknowledge')).toBe(true)
-    page.run('acknowledge')
+    expect(page.available().has('back-to-todo')).toBe(true)
+    page.run('back-to-todo')
     expect(newer).toHaveBeenCalledOnce()
   })
 

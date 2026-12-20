@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { landedPatches, taskHolds, taskPatchOf } from './taskChange'
 
 const task = {
-  acknowledged: false,
   needs_attention: true,
   is_blocked: false,
   blocked_comment: null,
@@ -12,8 +11,8 @@ const task = {
 
 describe('task changes (Slay Mode undo)', () => {
   it("reads the task's values of the fields an action writes", () => {
-    expect(taskPatchOf(task, { acknowledged: true, needsAttention: false })).toEqual({
-      acknowledged: false,
+    expect(taskPatchOf(task, { status: 'todo', needsAttention: false })).toEqual({
+      status: 'in_progress',
       needsAttention: true
     })
     expect(taskPatchOf(task, { status: 'done' })).toEqual({ status: 'in_progress' })
@@ -26,46 +25,55 @@ describe('task changes (Slay Mode undo)', () => {
   })
 
   it('holds while the task keeps what was written; the unread flag does not count', () => {
-    const acked = { ...task, acknowledged: true, needs_attention: true }
-    expect(taskHolds(acked, { acknowledged: true, needsAttention: false })).toBe(true)
-    // Its agent's next turn cleared Acknowledge: undo would overwrite that.
-    expect(taskHolds(task, { acknowledged: true, needsAttention: false })).toBe(false)
+    const moved = { ...task, status: 'todo', needs_attention: true }
+    expect(taskHolds(moved, { status: 'todo', needsAttention: false })).toBe(true)
+    // Its agent's next turn moved it back to In progress: undo would overwrite that.
+    expect(taskHolds(task, { status: 'todo', needsAttention: false })).toBe(false)
     expect(taskHolds({ ...task, status: 'done' }, { status: 'done' })).toBe(true)
     expect(taskHolds(task, { status: 'done' })).toBe(false)
   })
 
-  it("Done: the hub's acknowledging comes along, so undo restores it", () => {
-    const closed = { ...task, status: 'done', acknowledged: true, needs_attention: false }
+  it("Done: the hub's reading comes along, so undo restores it", () => {
+    const closed = { ...task, status: 'done', needs_attention: false }
     expect(landedPatches(task, { status: 'done' }, closed)).toEqual({
-      before: { status: 'in_progress', acknowledged: false, needsAttention: true },
-      after: { status: 'done', acknowledged: true, needsAttention: false }
+      before: { status: 'in_progress', needsAttention: true },
+      after: { status: 'done', needsAttention: false }
     })
   })
 
-  it('Unsnooze: the wake (unread, unacknowledged) comes along', () => {
-    const snoozed = { ...task, acknowledged: true, needs_attention: false, snoozed_until: 'x' }
-    const woke = { ...snoozed, snoozed_until: null, acknowledged: false, needs_attention: true }
+  it('Unsnooze: the wake (unread) comes along', () => {
+    const snoozed = { ...task, needs_attention: false, snoozed_until: 'x' }
+    const woke = { ...snoozed, snoozed_until: null, needs_attention: true }
     expect(landedPatches(snoozed, { snoozedUntil: null }, woke)).toEqual({
-      before: { snoozedUntil: 'x', acknowledged: true, needsAttention: false },
-      after: { snoozedUntil: null, acknowledged: false, needsAttention: true }
+      before: { snoozedUntil: 'x', needsAttention: false },
+      after: { snoozedUntil: null, needsAttention: true }
     })
   })
 
   it('a snooze its agent ended (a message reached it): undo leaves it, redo too', () => {
     const until = '2026-12-11T08:00:00.000Z'
-    const snooze = { snoozedUntil: until, acknowledged: true }
+    const snooze = { snoozedUntil: until }
     // The hub cleared the snooze as the agent's turn started (`attention.ts`).
-    const working = { ...task, snoozed_until: null, acknowledged: false, needs_attention: false }
+    const working = { ...task, snoozed_until: null, needs_attention: false }
     expect(taskHolds(working, snooze)).toBe(false)
-    expect(taskHolds({ ...working, snoozed_until: until, acknowledged: true }, snooze)).toBe(true)
+    expect(taskHolds({ ...working, snoozed_until: until }, snooze)).toBe(true)
   })
 
   it('nothing else changed: just the fields written; no row back: as written', () => {
-    const acked = { ...task, acknowledged: true, needs_attention: false }
-    const written = { acknowledged: true, needsAttention: false }
-    const expected = { before: { acknowledged: false, needsAttention: true }, after: written }
-    expect(landedPatches(task, written, acked)).toEqual(expected)
+    const moved = { ...task, status: 'todo', needs_attention: false }
+    const written = { status: 'todo', needsAttention: false }
+    const expected = { before: { status: 'in_progress', needsAttention: true }, after: written }
+    expect(landedPatches(task, written, moved)).toEqual(expected)
     expect(landedPatches(task, written, null)).toEqual(expected)
+  })
+
+  it('a row from an older hub still carries acknowledged: not a field undo knows', () => {
+    const old = { ...task, acknowledged: false } as typeof task
+    const moved = { ...old, status: 'todo', acknowledged: true } as typeof task
+    expect(landedPatches(old, { status: 'todo' }, moved)).toEqual({
+      before: { status: 'in_progress' },
+      after: { status: 'todo' }
+    })
   })
 
   it('field edits: priority, size, due date undo, and refuse once changed since', () => {

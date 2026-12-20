@@ -2,6 +2,7 @@ import type { KeyboardEvent } from 'react'
 import {
   mainAgentSessionId,
   taskAgentGroup,
+  type NeedsYouScope,
   type Task,
   type TaskStage
 } from '@slayzone/task-contracts'
@@ -69,6 +70,8 @@ export interface TaskMapProps {
   isDone: (task: Task) => boolean
   /** Where a task's status puts it (`taskStage`): Needs you leaves done and triage out. */
   stageOf: (task: Task) => TaskStage
+  /** What the Needs you rules say of a task (`taskNeedsYouScope`). */
+  scopeOf: (task: Task) => NeedsYouScope
   blockedTaskIds?: ReadonlySet<string>
   onOpenTask: (task: Task) => void
 }
@@ -77,15 +80,21 @@ export interface TaskMapProps {
 type MapProps = TaskMapProps & { needsYouIds: ReadonlySet<string> }
 
 export function TaskMap(props: TaskMapProps): React.JSX.Element {
-  const { tasks, taskById, byOrchestrator, groups, showEmpty, stageOf } = props
-  // Needs you: the agent group of each task's main agent and its sessions' blockers.
+  const { tasks, taskById, byOrchestrator, groups, showEmpty, stageOf, scopeOf } = props
+  // Needs you: the agent group of each task's main agent and its sessions' blockers, by
+  // the Needs you rules.
   const states = useTerminalStateStore((s) => s.byId)
   const agentBlocked = useBlockedTaskIds()
   const needsYouIds = new Set<string>()
   for (const t of taskById.values())
     if (
-      taskAgentGroup(t, states[mainAgentSessionId(t)], agentBlocked.has(t.id), stageOf(t)) ===
-      'needs-you'
+      taskAgentGroup(
+        t,
+        states[mainAgentSessionId(t)],
+        agentBlocked.has(t.id),
+        stageOf(t),
+        scopeOf(t)
+      ) === 'needs-you'
     )
       needsYouIds.add(t.id)
   const mapProps: MapProps = { ...props, needsYouIds }

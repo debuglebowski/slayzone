@@ -69,6 +69,7 @@ export {
 } from './archive-many.js'
 export {
   acknowledgeTasksOp,
+  backToTodoTasksOp,
   setTasksBlockedOp,
   snoozeTasksOp,
   type SetTasksBlockedInput

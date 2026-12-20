@@ -93,14 +93,15 @@ describe('SlayModeTaskActions tips', () => {
     render(
       <TooltipProvider>
         <SlayModeTaskActions
-          available={new Set(['acknowledge', 'snooze', 'block'])}
+          available={new Set(['back-to-todo', 'snooze', 'block'])}
           blocked={false}
           onRun={() => undefined}
+          todoLabel="Queued"
         />
       </TooltipProvider>
     )
-    fireEvent.focus(screen.getByRole('button', { name: 'Acknowledge' }))
-    expect(tipText()).toMatch(/^Acknowledge: .+ \(A\)$/)
+    fireEvent.focus(screen.getByRole('button', { name: 'Back to Queued' }))
+    expect(tipText()).toMatch(/^Back to Queued: .+ \(A\)$/)
     cleanup()
     render(
       <TooltipProvider>

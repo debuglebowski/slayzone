@@ -2,10 +2,10 @@ import type { SlayzoneDb } from '@slayzone/platform'
 import { updateTask } from './shared.js'
 
 /**
- * A blocked task waits on someone else, not on you: blocking it acknowledges it (read,
- * out of Needs you), and unblocking it by hand asks for you again (unread,
- * unacknowledged). The hub's own unblocking (a blocker got there, the time came —
- * `blocker-wake.ts`) does the latter itself, with why.
+ * A blocked task waits on someone else, not on you: the rules hold it out of Needs you
+ * (`blocked_now`, kept by the database's triggers, v269), and blocking it reads it;
+ * unblocking it asks for you again (unread). The hub's own unblocking (a blocker got
+ * there, the time came — `blocker-wake.ts`) does the latter itself, with why.
  */
 
 /** SQL: whether anything still blocks task `?` (bound 3 times). */
@@ -21,7 +21,7 @@ export async function isTaskBlocked(db: SlayzoneDb, taskId: string): Promise<boo
 
 /**
  * After a write that may have blocked or unblocked `taskId` (`wasBlocked`: before it):
- * newly blocked → acknowledged and read; newly unblocked → unread and unacknowledged.
+ * newly blocked → read; newly unblocked → unread.
  * Returns whether the task's row changed.
  */
 export async function settleBlockAttention(
@@ -34,8 +34,8 @@ export async function settleBlockAttention(
   await updateTask(
     db,
     blocked
-      ? { id: taskId, needsAttention: false, acknowledged: true }
-      : { id: taskId, needsAttention: true, acknowledged: false }
+      ? { id: taskId, needsAttention: false }
+      : { id: taskId, needsAttention: true }
   )
   return true
 }

@@ -97,9 +97,9 @@ const updateTaskInputObject = z
       .nullable()
       .optional(),
 
-    // Attention: the unread dot (`needs_attention`, stamped by the hub) and whether
-    // the user acknowledged the stopped agent (Needs you → Idle). CLI
-    // `--needs-attention` / `--no-needs-attention`.
+    // Attention: the unread dot (`needs_attention`, stamped by the hub). CLI
+    // `--needs-attention` / `--no-needs-attention`. `acknowledged`: retired with
+    // Acknowledge, an older app or CLI still sends it — `true` clears the dot.
     needsAttention: z.boolean().optional(),
     acknowledged: z.boolean().optional(),
 

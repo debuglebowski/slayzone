@@ -8,12 +8,15 @@ import {
   type AppBadgeTask
 } from '@slayzone/settings'
 import {
+  boardNeedsYouContext,
   mainAgentSessionId,
   isTaskSnoozed,
   statusStage,
   taskAgentGroup,
+  taskNeedsYouScope,
   type Task
 } from '@slayzone/task-contracts'
+import { useNeedsYouRules } from '@slayzone/task/client'
 import { useBlockedTaskIds, useTerminalStateStore } from '@slayzone/terminal'
 import { useShallow } from 'zustand/react/shallow'
 import type { ColumnConfig } from '@slayzone/projects-contracts'
@@ -50,7 +53,8 @@ function drawOverlay(text: string): string | null {
 
 /**
  * Drives the app icon badge (dock / taskbar) from the "App icon badge" settings:
- * tasks that need you (the Needs-you agent group — `agentGroup`, the sidebar's rule)
+ * tasks that need you (the Needs-you agent group by the Needs you rules — `agentGroup`,
+ * the sidebar's rule)
  * and idle agents (the bell's list, after dismissals). Archived and done/canceled
  * tasks never count: their stopped agents would otherwise pile up in the badge.
  * Main window only — App.tsx is its sole caller.
@@ -61,6 +65,7 @@ export function useAppBadge({
   hubIdByProject,
   defaultHubId,
   columnsByProjectId,
+  taskTags,
   openTaskIds
 }: {
   tasks: Task[]
@@ -68,12 +73,19 @@ export function useAppBadge({
   hubIdByProject: Map<string, string>
   defaultHubId: string
   columnsByProjectId: Map<string, ColumnConfig[] | null>
+  /** Each task's tag ids (a Needs you rule on tags reads them). */
+  taskTags: ReadonlyMap<string, string[]>
   /** Task ids open as tabs — for the "Only tasks open in tabs" setting. */
   openTaskIds: string[]
 }): void {
   const trpc = useTRPC()
   const all = useQuery(trpc.settings.getAll.queryOptions()).data
   const blockedTaskIds = useBlockedTaskIds()
+  const needsYouCtx = boardNeedsYouContext(
+    useNeedsYouRules(),
+    (projectId) => columnsByProjectId.get(projectId),
+    (taskId) => taskTags.get(taskId) ?? []
+  )
   // Selected from the store (not the whole state map): App re-renders only when the
   // set of tasks that need you changes.
   const needsYouIds = useTerminalStateStore(
@@ -86,7 +98,8 @@ export function useAppBadge({
               task,
               s.byId[mainAgentSessionId(task)],
               blockedTaskIds.has(task.id),
-              statusStage(task.status, columnsByProjectId.get(task.project_id))
+              statusStage(task.status, columnsByProjectId.get(task.project_id)),
+              taskNeedsYouScope(task, needsYouCtx)
             ) === 'needs-you'
         )
         .map((task) => task.id)

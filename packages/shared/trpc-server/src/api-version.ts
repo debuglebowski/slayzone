@@ -200,7 +200,11 @@ export const HUB_FEATURES = [
   /** `reports.recentSince`: the newest reports across tasks as a delta (a cursor, the
    *  reports since it, and the current refs of asked tasks). An older hub has only
    *  `reports.recent`: the app re-reads the whole page, as before. */
-  'reports-recent-delta'
+  'reports-recent-delta',
+  /** `task.backToTodo`: Back to Todo, each task to its project's Todo column, read
+   *  (ops/task-actions.ts). An older hub has none: the app moves the tasks with
+   *  `task.updateMany`, one write per target column. */
+  'back-to-todo'
 ] as const
 export type HubFeature = (typeof HUB_FEATURES)[number]
 

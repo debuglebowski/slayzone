@@ -3,7 +3,7 @@ import { formatSnoozeAt } from '@slayzone/task-contracts/snooze-time'
 import { editFieldOf, TASK_EDIT_LABEL, type TaskChange } from './taskChange'
 
 /**
- * Slay Mode's toast: a line saying what you just did (Acknowledged "Fix login"), with
+ * Slay Mode's toast: a line saying what you just did (Marked "Fix login" done), with
  * Undo when the history can take it back. One toast, always: each replaces the one on
  * screen (one id; sonner restarts its timer), so slaying fast never piles them up.
  */
@@ -47,6 +47,8 @@ export interface SlayModeToastInput {
   completed?: number
   /** Clear not now: how many tasks. */
   count?: number
+  /** Back to Todo: the column it went to, by name; absent: "Todo". */
+  target?: string
 }
 
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`
@@ -56,8 +58,8 @@ export function slayModeActionText(input: SlayModeToastInput): string {
   const t = slayModeToastTitle(input.title)
   const when = input.until ? formatSnoozeAt(new Date(input.until), input.now) : null
   switch (input.kind) {
-    case 'acknowledge':
-      return `Acknowledged ${t}`
+    case 'back-to-todo':
+      return `Moved ${t} back to ${input.target ?? 'Todo'}`
     case 'snooze':
       return when ? `Snoozed ${t} until ${when}` : `Snoozed ${t}`
     case 'unsnooze':
@@ -109,6 +111,11 @@ export function slayModeChangeText(change: TaskChange, title: string, now: Date)
   const p = change.payload ?? {}
   const base = { kind: change.kind, title, now }
   switch (change.kind) {
+    case 'back-to-todo':
+      return slayModeActionText({
+        ...base,
+        target: typeof p.label === 'string' ? p.label : undefined
+      })
     case 'snooze':
       return slayModeActionText({ ...base, until: change.after.snoozedUntil ?? null })
     case 'block':

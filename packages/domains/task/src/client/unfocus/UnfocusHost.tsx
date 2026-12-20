@@ -25,8 +25,10 @@ import { cycleTasks } from './cycleTasks'
 import { isUnfocused, refocus, toggleUnfocus, useUnfocused } from './unfocusStore'
 
 /** The keys of the task's actions: the same as Slay Mode's header. */
+/** Back to Todo is Slay Mode's alone: no key, no button here. */
+const UNFOCUS_OMITS: readonly SlayModePageAction[] = ['back-to-todo']
+
 const ACTION_KEYS: Record<string, SlayModePageAction> = {
-  a: 'acknowledge',
   h: 'snooze',
   b: 'block',
   d: 'done'
@@ -44,7 +46,7 @@ function activeTaskId(): string | null {
 
 /**
  * Unfocus outside Slay Mode (the Unfocus key, ⇧Esc): focus out of every panel; single keys
- * act on the task the window shows — A acknowledge, H snooze, B blocked, D done (its page's
+ * act on the task the window shows — H snooze, B blocked, D done (its page's
  * own actions, `slayModePage.ts`), J / K the next / previous task waiting on you (Slay Mode's
  * queue when its lab is on, else every task waiting), ⏎ or the key again back where focus
  * was, ? the keys. A click anywhere, or focus taken by something else, ends it. While
@@ -181,6 +183,7 @@ function UnfocusBar({ board }: { board: SlayModeBoard }): React.JSX.Element {
           available={available}
           blocked={blocked}
           onRun={(action) => unfocusPage.run(action)}
+          omit={UNFOCUS_OMITS}
           full
           testIdPrefix="unfocus-action"
         />
@@ -210,9 +213,8 @@ function UnfocusKeysDialog({
   unfocusKeys: string | null
 }): React.JSX.Element {
   const rows: Row[] = [
-    { keys: ['A'], label: 'Acknowledge' },
     { keys: ['H'], label: 'Snooze' },
-    { keys: ['B'], label: 'Blocked on… (back once it clears; acknowledges)' },
+    { keys: ['B'], label: 'Blocked on… (back once it clears)' },
     { keys: ['D'], label: 'Done' },
     { keys: ['J', 'K'], label: 'Next / previous task waiting on you' },
     { keys: unfocusKeys ? ['⏎', unfocusKeys] : ['⏎'], label: 'Back where you were' },

@@ -11,7 +11,8 @@ const mockResolveColumns = vi.fn()
 const updateProjectSpy = vi.fn()
 
 vi.mock('@slayzone/workflow', () => ({
-  resolveColumns: (...args: unknown[]) => mockResolveColumns(...args)
+  resolveColumns: (...args: unknown[]) => mockResolveColumns(...args),
+  isTerminalCategory: (category: string) => category === 'completed' || category === 'canceled'
 }))
 
 // tRPC tanstack layer: useTRPC returns proxy objects whose `mutationOptions`
@@ -57,7 +58,23 @@ vi.mock('@slayzone/ui', () => {
     SelectTrigger: ({ children, ...props }: React.ComponentProps<'div'>) => (
       <div {...props}>{children}</div>
     ),
-    SelectValue: () => null
+    SelectValue: () => null,
+    Checkbox: ({
+      checked,
+      onCheckedChange,
+      ...props
+    }: {
+      checked?: boolean
+      onCheckedChange: (checked: boolean) => void
+      id?: string
+    }) => (
+      <input
+        type="checkbox"
+        checked={!!checked}
+        onChange={(e) => onCheckedChange(e.target.checked)}
+        {...props}
+      />
+    )
   }
 })
 
@@ -236,6 +253,74 @@ describe('TasksGeneralTab', () => {
     values = Array.from(selects).map((el) => el.getAttribute('data-value'))
     expect(values).toContain('done')
     expect(values).not.toContain('in_progress')
+  })
+
+  describe('Move from', () => {
+    const FULL = [
+      { id: 'todo', label: 'Todo', color: 'blue', position: 0, category: 'unstarted' as const },
+      {
+        id: 'in_progress',
+        label: 'In Progress',
+        color: 'yellow',
+        position: 1,
+        category: 'started' as const
+      },
+      { id: 'review', label: 'Review', color: 'purple', position: 2, category: 'started' as const },
+      { id: 'done', label: 'Done', color: 'green', position: 3, category: 'completed' as const },
+      { id: 'canceled', label: 'Canceled', color: 'slate', position: 4, category: 'canceled' as const }
+    ]
+    const ON = { on_terminal_active: 'in_progress', on_terminal_idle: null }
+    const box = (id: string) =>
+      document.querySelector<HTMLInputElement>(`[data-testid="move-from-${id}"]`)
+    const save = async () =>
+      act(async () => {
+        fireEvent.submit(screen.getByRole('button', { name: /save/i }).closest('form')!)
+      })
+
+    beforeEach(() => mockResolveColumns.mockReturnValue(FULL))
+
+    it('lists every column but Done, Canceled and the target, all on by default', () => {
+      render(
+        <TasksGeneralTab project={makeProject({ task_automation_config: ON })} onUpdated={vi.fn()} />
+      )
+      expect(screen.getByText('Move from')).toBeDefined()
+      expect(box('todo')?.checked).toBe(true)
+      expect(box('review')?.checked).toBe(true)
+      expect(box('in_progress')).toBeNull()
+      expect(box('done')).toBeNull()
+      expect(box('canceled')).toBeNull()
+    })
+
+    it('not shown on "Do nothing"', () => {
+      render(<TasksGeneralTab project={makeProject()} onUpdated={vi.fn()} />)
+      expect(screen.queryByText('Move from')).toBeNull()
+    })
+
+    it('all on saves no list (new columns count too); one off saves the rest', async () => {
+      render(
+        <TasksGeneralTab project={makeProject({ task_automation_config: ON })} onUpdated={vi.fn()} />
+      )
+      await save()
+      expect(updateProjectSpy).toHaveBeenLastCalledWith(
+        expect.objectContaining({ taskAutomationConfig: ON })
+      )
+      fireEvent.click(box('review')!)
+      await save()
+      expect(updateProjectSpy).toHaveBeenLastCalledWith(
+        expect.objectContaining({ taskAutomationConfig: { ...ON, move_from: ['todo'] } })
+      )
+    })
+
+    it("loads the project's list", () => {
+      render(
+        <TasksGeneralTab
+          project={makeProject({ task_automation_config: { ...ON, move_from: ['review'] } })}
+          onUpdated={vi.fn()}
+        />
+      )
+      expect(box('todo')?.checked).toBe(false)
+      expect(box('review')?.checked).toBe(true)
+    })
   })
 
   describe('estimates', () => {

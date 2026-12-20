@@ -5,9 +5,18 @@
  *
  * SlayZone stays dumb: a task's facts are read from what it already has — its status
  * and its project's columns, its tags, and its agents' state (Needs you: the agent
- * group, `taskAgentGroup`). Pure; the app feeds in its board and its agents' states.
+ * group, `taskAgentGroup`, by the user's Needs you rules). Pure; the app feeds in its
+ * board, the rules and its agents' states.
  */
-import { taskAgentGroup, type AgentGroupTask, type Task } from '@slayzone/task-contracts'
+import {
+  boardNeedsYouContext,
+  taskAgentGroup,
+  taskNeedsYouScope,
+  type AgentGroupTask,
+  type NeedsYouRulesInput,
+  type NeedsYouScopeTask,
+  type Task
+} from '@slayzone/task-contracts'
 import { resolveColumns, type ColumnConfig } from '@slayzone/projects-contracts'
 import type { Space } from './spaces'
 import type { ViewBadge, ViewDef, ViewNotify, ViewTaskFilter } from './views'
@@ -30,6 +39,7 @@ export interface ViewTaskFacts {
 
 /** The task fields the facts read (`title`: only notifications show it). */
 export type ViewTaskRow = Pick<Task, 'id' | 'project_id' | 'status' | 'archived_at'> &
+  NeedsYouScopeTask &
   AgentGroupTask &
   Partial<Pick<Task, 'title' | 'main_agent_tab_id'>>
 
@@ -42,6 +52,8 @@ export interface ViewTaskSource {
   tags?: readonly { id: string; name: string }[]
   /** Task id → its tag ids. */
   taskTags?: ReadonlyMap<string, readonly string[]>
+  /** The Needs you rules and who orchestrates whom; absent: the default rules. */
+  needsYou?: NeedsYouRulesInput | null
 }
 
 /** A task's main agent state (`taskId:taskId`), or undefined without one. */
@@ -83,6 +95,11 @@ export function viewTaskFacts(
   const bugTags = new Set(
     (source.tags ?? []).filter((t) => BUG_TAG.test(t.name.trim())).map((t) => t.id)
   )
+  const needsYou = boardNeedsYouContext(
+    source.needsYou,
+    (projectId) => source.columnsByProjectId?.get(projectId) ?? null,
+    (taskId) => source.taskTags?.get(taskId) ?? []
+  )
   const out = new Map<string, ViewTaskFacts>()
   for (const t of source.tasks) {
     const column = resolved(t.project_id).find((c) => c.id === t.status)
@@ -104,6 +121,7 @@ export function viewTaskFacts(
           state as MainState,
           blockedOf(t.id),
           done ? 'done' : column?.category === 'triage' ? 'triage' : 'open',
+          taskNeedsYouScope(t, needsYou),
           now
         ) === 'needs-you'
     })

@@ -8,7 +8,6 @@ vi.mock('@slayzone/transport/client', () => ({
   useHubOwnershipStore: { getState: () => ({}) }
 }))
 vi.mock('@slayzone/task/client', () => ({
-  acknowledgeTasks: vi.fn(),
   setTasksBlocked: vi.fn(),
   snoozeTasks: vi.fn(),
   unarchiveTasks: vi.fn()

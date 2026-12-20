@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEven
 import { useWorktreeColors } from '@slayzone/worktrees/client/useWorktreeColors'
 import { useShownComputerPlaces } from './computer-places'
 import { cn, useNow } from '@slayzone/ui'
+import { useNeedsYouRules } from '@slayzone/task/client'
 import type { Task } from '@slayzone/task-contracts'
 import type { TerminalState } from '@slayzone/terminal-contracts'
 import { useBlockedTaskIds, useTerminalStateStore } from '@slayzone/terminal'
@@ -14,6 +15,7 @@ import {
 import type { SidebarViewContext } from '../types'
 import {
   agentBucket,
+  scopeOfTasks,
   stageOfTasks,
   nestSections,
   rowTimeSince,
@@ -73,8 +75,10 @@ export function TasksBlock({
   // its state (`agentGroup`). A preview (mock states) has none.
   const blockedSessions = useBlockedTaskIds()
   const blockedOf = (taskId: string): boolean => !agentStates && blockedSessions.has(taskId)
-  // A done task never needs you, one in triage only when blocked (`agentGroup`).
+  // A done task never needs you (`agentGroup`); the Needs you rules say who else may.
   const stageOf = stageOfTasks(doneTaskIds, ctx.columnsByProjectId)
+  const needsYou = useNeedsYouRules()
+  const scopeOf = scopeOfTasks(needsYou, ctx.columnsByProjectId, taskTags)
   const now = useNow(60_000)
 
   const listed = tasksForBlock(config, {
@@ -86,6 +90,7 @@ export function TasksBlock({
     openTabTaskIds: data.openTabOrder,
     doneTaskIds,
     columnsByProjectId: ctx.columnsByProjectId,
+    needsYou,
     taskTags,
     activeProjectIds: data.activeProjectIds,
     now: new Date(now)
@@ -109,6 +114,8 @@ export function TasksBlock({
       blockedOf,
       doneTaskIds,
       columnsByProjectId: ctx.columnsByProjectId,
+      taskTags,
+      needsYou,
       pinnedIds: data.pinnedSet,
       blockedIds: blockedTaskIds,
       projects: data.sortedProjects,
@@ -198,7 +205,7 @@ export function TasksBlock({
           s.tasks.flatMap((t) => {
             const mainState = stateOf(t.id, t.main_agent_tab_id ?? t.id)
             const blocked = blockedOf(t.id)
-            const bucket = agentBucket(t, mainState, blocked, stageOf(t))
+            const bucket = agentBucket(t, mainState, blocked, stageOf(t), scopeOf(t))
             const since = rowTimeSince(t, bucket)
             if (since == null) return []
             const age = {

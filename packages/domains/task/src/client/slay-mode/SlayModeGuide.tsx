@@ -117,7 +117,7 @@ function useAnswerDemo(on: boolean): AnswerView {
 /**
  * How Slay Mode works: the loop is the guide's map. The intro plays it big; then each of
  * its four steps is a page showing Slay Mode's screen, shrunk, doing just that step. On
- * the answer page you can try it: ⏎ writes, ⏎ sends, A acknowledges, H snoozes.
+ * the answer page you can try it: ⏎ writes, ⏎ sends, A back to Todo, H snoozes.
  */
 export function SlayModeGuide({
   open,
@@ -229,7 +229,7 @@ function GuideBody({
     if (k === 'Enter') {
       e.preventDefault()
       act({ type: 'write' })
-    } else if (key === 'a') act({ type: 'acknowledge' })
+    } else if (key === 'a') act({ type: 'back-to-todo' })
     else if (key === 'h') act({ type: 'snooze' })
     else if (k.length === 1) takeOver()
   })
@@ -316,7 +316,7 @@ function GuideBody({
                         </>
                       ) : shown.reply ? null : (
                         <>
-                          Or one key: <Key k="A" /> acknowledge · <Key k="H" /> snooze ·{' '}
+                          Or one key: <Key k="A" /> back to Todo · <Key k="H" /> snooze ·{' '}
                           <Key k="B" /> blocked · <Key k="D" /> done
                         </>
                       )}

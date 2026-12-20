@@ -10,8 +10,11 @@ import type { SidebarViewContext } from '../types'
 
 vi.mock('@slayzone/task/client', async () => {
   const { LayoutGrid } = await import('lucide-react')
+  const { defaultNeedsYouRules } = await import('@slayzone/task-contracts')
+  const needsYou = { rules: defaultNeedsYouRules(), isOrchestrated: () => false }
   return {
     configureView: vi.fn(),
+    useNeedsYouRules: () => needsYou,
     VIEW_ICON: new Proxy({}, { get: () => LayoutGrid }),
     VIEW_TASK_FILTER_LABEL: {}
   }
@@ -78,15 +81,22 @@ describe('ViewsBlock', () => {
     const [one, two] = store.getState().views.map((v) => v.id)
     store.getState().updateView(one, { badge: 'needs' })
     store.getState().updateView(two, { badge: 'off' })
-    const row = (id: string, acknowledged: boolean) => ({
+    const row = (id: string, status: string) => ({
       id,
       project_id: 'p',
-      status: 'in_progress',
+      status,
       archived_at: null,
-      acknowledged
+      priority: 3,
+      parent_id: null
     })
-    // Finished, unseen: needs you. Running: no. Stopped, seen: no. No agent, seen: no.
-    const tasks = [row('t0', false), row('t1', false), row('t2', true), row('t3', true)]
+    // The default rules: stopped In progress needs you. Running: no. Stopped or no agent
+    // in Todo: no.
+    const tasks = [
+      row('t0', 'in_progress'),
+      row('t1', 'in_progress'),
+      row('t2', 'todo'),
+      row('t3', 'todo')
+    ]
     render(
       <ViewsBlock
         block={newBlock('views', { id: 'b5', showTitle: false, config: { counts: true } })}

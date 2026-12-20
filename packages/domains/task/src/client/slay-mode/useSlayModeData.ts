@@ -17,8 +17,9 @@ import {
   type WaitingTask
 } from '@slayzone/tabs-state'
 import {
-  isAcknowledged,
+  boardNeedsYouContext,
   isTaskSnoozed,
+  taskNeedsYouScope,
   taskStage,
   triageTasks,
   type Task
@@ -27,6 +28,7 @@ import type { RestState } from '@slayzone/rest'
 import type { Tag } from '@slayzone/tags/shared'
 import { useTaskBlockers, useTerminalStateStore } from '@slayzone/terminal'
 import { useNow } from '@slayzone/ui'
+import { useNeedsYouRules } from '../needs-you/useNeedsYouRules'
 import { useBoardReports } from '../views/useBoardReports'
 import { useSlayMode } from './slayModeStore'
 
@@ -83,7 +85,7 @@ export interface SlayModeData {
   /** Tasks whose agent is working now (every project). */
   workingCount: number
   /**
-   * The Inbox: tasks in triage (not yet accepted, not snoozed) of Slay Mode's projects,
+   * Triage: tasks in triage (not yet accepted, not snoozed) of Slay Mode's projects,
    * newest first (`triageTasks`) — what Triage mode walks.
    */
   inbox: Task[]
@@ -97,7 +99,7 @@ export interface SlayModeData {
 
 /**
  * What Slay Mode shows and counts, read live: the board, every agent's state and what
- * blocks it (Needs you: agent state only), the open tabs and, when the rules ask, who
+ * blocks it (Needs you: by the Needs you rules), the open tabs and, when the rules ask, who
  * orchestrates whom. Rules: `@slayzone/tabs-state`
  * `slay-mode.ts`.
  */
@@ -114,6 +116,8 @@ export function useSlayModeData(
   const states = useTerminalStateStore((s) => s.byId)
   // Agents blocked on a question / permission: they wait on you whatever their state.
   const blockers = useTaskBlockers()
+  // Which tasks can need you at all (Settings › Needs you).
+  const needsYou = useNeedsYouRules()
   const reports = useBoardReports({
     digest: false,
     controls: (want.controls ?? true) && usesControlled(settings)
@@ -139,12 +143,18 @@ export function useSlayModeData(
     const timer = window.setTimeout(() => setWokeAt(Date.now()), delay)
     return () => window.clearTimeout(timer)
   }, [wakeAt, now])
+  const needsYouCtx = boardNeedsYouContext(
+    needsYou,
+    (projectId) => columnsOf.get(projectId),
+    (taskId) => board.taskTags?.get(taskId) ?? NO_TAGS
+  )
   const waitingInput = {
     tasks: board.tasks,
     stateOf,
     blockers,
     blockedIds: board.blockedTaskIds,
     stageOf: (t: Task) => taskStage(t.status, columnsOf.get(t.project_id), isClosed(t)),
+    scopeOf: (t: Task) => taskNeedsYouScope(t, needsYouCtx),
     now
   }
   const waiting = waitingTasks(waitingInput)
@@ -198,9 +208,9 @@ export function useSlayModeData(
       openIds,
       doneIds,
       closed: (id) => byId.has(id) && closed(id),
-      // Dealt with: done, archived or canceled, its agent working again (answered), or
-      // acknowledged. Snoozed is put away for later, not dealt with (though it counts as
-      // acknowledged for the group, `isAcknowledged`).
+      // A task that stopped waiting was dealt with: done, archived or canceled, its agent
+      // working again (answered), or out of Needs you by your hand (back to Todo, blocked,
+      // out of the rules). Snoozed is put away for later, not dealt with.
       settled: (id) => {
         const t = byId.get(id)
         return (
@@ -208,7 +218,7 @@ export function useSlayModeData(
           (!!t.archived_at ||
             isClosed(t) ||
             isAgentRunning(stateOf(id)) ||
-            (isAcknowledged(t) && !isTaskSnoozed(t)))
+            !isTaskSnoozed(t, now))
         )
       }
     }

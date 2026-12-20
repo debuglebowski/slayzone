@@ -12,6 +12,7 @@ import {
   type ViewTaskFilter,
   type ViewTaskSource
 } from '@slayzone/tabs-state'
+import { useNeedsYouRules } from '../needs-you/useNeedsYouRules'
 
 /** What a view's panels know of their view (ViewPage provides it). */
 export interface ViewPanelContext {
@@ -83,10 +84,11 @@ export function useViewTaskFilter(): ViewRowFilter {
       : NO_STATES
   )
   const blocked = useBlockedTaskIds()
+  const needsYou = useNeedsYouRules()
   if (!view || (view.projectIds.length === 0 && view.taskFilters.length === 0)) return PASS_ALL
   const facts = source
     ? viewTaskFacts(
-        source,
+        { ...source, needsYou },
         (taskId, tabId = taskId) => states[`${taskId}:${tabId}`],
         (taskId) => blocked.has(taskId)
       )
@@ -99,22 +101,29 @@ export function useViewTaskFilter(): ViewRowFilter {
 type SinceFields = Partial<
   Pick<
     Task,
-    'needs_attention_at' | 'agent_state_at' | 'last_interaction_at' | 'created_at' | 'accepted_at'
+    | 'needs_attention'
+    | 'needs_attention_at'
+    | 'agent_state_at'
+    | 'last_interaction_at'
+    | 'untouched'
+    | 'created_at'
+    | 'accepted_at'
   >
 >
 
 /**
  * Since when (epoch ms) each task of the view's board needs you, if it does now (Needs
- * you: the agent group, agent state only); null when it does not. Unknown tasks: null.
+ * you: the agent group by the Needs you rules); null when it does not. Unknown tasks: null.
  * When it began: `needsYouSince` (flagged unread, else its agent's last change), else now.
  */
 export function useViewWaitingSince(): (taskId: string) => number | null {
   const source = use(ViewBoardContext)
   const states = useTerminalStateStore((s) => s.byId)
   const blocked = useBlockedTaskIds()
+  const needsYou = useNeedsYouRules()
   // Fresh each minute at least: a task stays waiting from the same moment.
   const now = useNow(60_000)
-  const since = waitingSinceOf(source, states, blocked, now)
+  const since = waitingSinceOf(source && { ...source, needsYou }, states, blocked, now)
   return (taskId) => since.get(taskId) ?? null
 }
 
@@ -137,11 +146,11 @@ function waitingSinceOf(
     if (!facts.get(t.id)?.needsYou) continue
     const row = t as ViewTaskRow & SinceFields
     const at = needsYouSince({
-      needs_attention: row.needs_attention,
+      needs_attention: row.needs_attention ?? false,
       needs_attention_at: row.needs_attention_at ?? null,
       agent_state_at: row.agent_state_at ?? null,
       last_interaction_at: row.last_interaction_at ?? null,
-      untouched: row.untouched,
+      untouched: row.untouched ?? false,
       accepted_at: row.accepted_at ?? null,
       created_at: row.created_at ?? ''
     })

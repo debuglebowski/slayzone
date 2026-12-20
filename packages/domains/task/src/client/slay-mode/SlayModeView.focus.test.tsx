@@ -128,7 +128,7 @@ const state = getSlayModeState
 const mod = process.platform === 'darwin' ? { metaKey: true } : { ctrlKey: true }
 const tasks = ['a', 'b', 'c'].map(
   (id) =>
-    ({ id, title: id, agent_id: 'claude-chat', status: 'in_progress', acknowledged: false }) as Task
+    ({ id, title: id, agent_id: 'claude-chat', status: 'in_progress', project_id: 'p1' }) as Task
 )
 const initial = state()
 
@@ -264,18 +264,18 @@ describe('queue selection', () => {
     expect(done).not.toHaveBeenCalled()
   })
 
-  it('A confirms the selected group from the ordinary queue', async () => {
+  it('A (Back to Todo) confirms the selected group from the ordinary queue', async () => {
     const { press } = mount()
     toggleRow('b')
     toggleRow('c')
     press('a')
-    expect(byId('slay-mode-confirm-title').textContent).toBe('Acknowledge 2 tasks?')
+    expect(byId('slay-mode-confirm-title').textContent).toBe('Move 2 tasks back to Todo?')
     await act(async () => {
       fireEvent.click(byId('slay-mode-confirm-ok'))
     })
     expect(applyAction).toHaveBeenCalledWith(
       [tasks[1], tasks[2]],
-      { kind: 'acknowledge' },
+      { kind: 'back-to-todo' },
       expect.anything()
     )
   })

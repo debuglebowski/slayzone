@@ -6,13 +6,13 @@ export type { TaskChange, TaskChangePatch } from './taskChange'
 
 /**
  * Between Slay Mode and the task page it shows: Slay Mode's header holds the task's
- * actions — Acknowledge (A), Snooze (H), Blocked (B), Done (D) — and they run the page's
- * own: its acknowledge, its snooze dialog, its blocked flag, its move to done. The page
- * registers each while it applies (its own Acknowledge and Snooze stay hidden while
+ * actions — Back to Todo (A), Snooze (H), Blocked (B), Done (D) — and they run the page's
+ * own: its move back to Todo, its snooze dialog, its blocked flag, its move to done. The
+ * page registers each while it applies (its own Back to Todo and Snooze stay hidden while
  * Slay Mode holds the page); Slay Mode shows the button and runs it.
  */
 export type SlayModePageAction =
-  | 'acknowledge'
+  | 'back-to-todo'
   | 'snooze'
   | 'block'
   | 'done'
@@ -21,7 +21,7 @@ export type SlayModePageAction =
 
 /** The keys of the header's task actions. */
 export const ACTION_KEYS: Record<string, SlayModePageAction> = {
-  a: 'acknowledge',
+  a: 'back-to-todo',
   h: 'snooze',
   b: 'block',
   d: 'done',

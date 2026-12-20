@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_REST_SETTINGS } from '@slayzone/rest'
+import type { NeedsYouScope } from '@slayzone/task-contracts'
 import {
   DEFAULT_SLAY_MODE_SETTINGS,
   needsYouSince,
@@ -90,63 +91,51 @@ const rules = (
 })
 
 describe('waitReason', () => {
-  const unacked = {
-    needs_attention: false,
-    acknowledged: false,
-    snoozed_until: null
-  }
-  it('a done task never waits on you, blocked or not', () => {
-    expect(waitReason(unacked, 'idle', false, 'done')).toBeNull()
-    expect(waitReason(unacked, 'error', 'permission', 'done')).toBeNull()
+  const IN: NeedsYouScope = { stopped: true, asking: true }
+  const ASKING_ONLY: NeedsYouScope = { stopped: false, asking: true }
+  const OUT: NeedsYouScope = { stopped: false, asking: false }
+  const t = { needs_attention: false, snoozed_until: null, is_blocked: false }
+
+  it('a done task never waits on you, asking or not', () => {
+    expect(waitReason(t, 'idle', false, IN, 'done')).toBeNull()
+    expect(waitReason(t, 'error', 'permission', IN, 'done')).toBeNull()
   })
 
-  it('a task in triage waits on no one until accepted, unless an agent of it asks', () => {
-    const fresh = { ...unacked, untouched: true }
+  it('outside the Needs you rules a stop waits on no one; an agent asking where they let it', () => {
     for (const state of ['idle', 'error', 'dead', undefined, 'background', 'hibernated'])
-      expect(waitReason(fresh, state, false, 'triage'), String(state)).toBeNull()
-    expect(waitReason(fresh, 'idle', 'question', 'triage')).toBe('asks')
-    expect(waitReason(fresh, 'idle', 'permission', 'triage')).toBe('permission')
+      expect(waitReason(t, state, false, ASKING_ONLY), String(state)).toBeNull()
+    expect(waitReason(t, 'idle', 'question', ASKING_ONLY)).toBe('asks')
+    expect(waitReason(t, 'idle', 'permission', ASKING_ONLY)).toBe('permission')
+    expect(waitReason(t, 'idle', 'question', OUT)).toBeNull()
   })
 
   it('a blocker wins (a question before a permission), then an error, then a stop', () => {
-    expect(waitReason({ needs_attention: true, snoozed_until: null }, 'error', true)).toBe('asks')
-    expect(waitReason({ ...unacked, acknowledged: true }, 'running', 'question')).toBe('asks')
-    expect(waitReason({ ...unacked, acknowledged: true }, 'running', 'permission')).toBe(
-      'permission'
-    )
-    expect(waitReason(unacked, 'error', false)).toBe('error')
-    expect(waitReason(unacked, 'idle', false)).toBe('finished')
-    expect(waitReason(unacked, 'idle', null)).toBe('finished')
+    expect(waitReason({ ...t, needs_attention: true }, 'error', true, IN)).toBe('asks')
+    expect(waitReason(t, 'running', 'question', IN)).toBe('asks')
+    expect(waitReason(t, 'running', 'permission', IN)).toBe('permission')
+    expect(waitReason(t, 'error', false, IN)).toBe('error')
+    expect(waitReason(t, 'idle', false, IN)).toBe('finished')
+    expect(waitReason(t, 'idle', null, IN)).toBe('finished')
   })
 
   it('a stop with subagents or background jobs still running is background work', () => {
-    expect(waitReason(unacked, 'background', false)).toBe('background')
+    expect(waitReason(t, 'background', false, IN)).toBe('background')
   })
 
-  it('an acknowledged stop is not waiting on you; unread alone does not decide', () => {
+  it('unread alone does not decide', () => {
     for (const state of ['idle', 'error', 'background'])
-      expect(
-        waitReason({ needs_attention: true, acknowledged: true, snoozed_until: null }, state, false)
-      ).toBeNull()
-    // An older hub (no `acknowledged`): NOT unread stands in for it.
-    expect(waitReason({ needs_attention: true, snoozed_until: null }, 'idle', false)).toBe(
-      'finished'
-    )
-    expect(waitReason({ needs_attention: false, snoozed_until: null }, 'idle', false)).toBeNull()
+      expect(waitReason({ ...t, needs_attention: true }, state, false, OUT)).toBeNull()
+    expect(waitReason({ ...t, needs_attention: false }, 'idle', false, IN)).toBe('finished')
   })
 
-  it('a snoozed task waits on no one, blocked or not, until it wakes', () => {
-    const snoozed = {
-      ...unacked,
-      needs_attention: true,
-      snoozed_until: '2099-01-01T00:00:00Z'
-    }
+  it('a snoozed task waits on no one, asking or not, until it wakes', () => {
+    const snoozed = { ...t, needs_attention: true, snoozed_until: '2099-01-01T00:00:00Z' }
     for (const state of ['idle', 'error', 'background', 'running'])
       for (const blocked of [false, true, 'permission' as const])
-        expect(waitReason(snoozed, state, blocked)).toBeNull()
-    expect(waitReason({ ...snoozed, snoozed_until: '2020-01-01T00:00:00Z' }, 'idle', false)).toBe(
-      'finished'
-    )
+        expect(waitReason(snoozed, state, blocked, IN)).toBeNull()
+    expect(
+      waitReason({ ...snoozed, snoozed_until: '2020-01-01T00:00:00Z' }, 'idle', false, IN)
+    ).toBe('finished')
   })
 
   it('SLAY_MODE_REASONS lists the reasons in the order it tries them', () => {
@@ -160,31 +149,28 @@ describe('waitReason', () => {
     ])
   })
 
-  it('a paused agent is a stopped one: finished, until acknowledged', () => {
-    expect(waitReason(unacked, 'hibernated', false)).toBe('finished')
+  it('a paused agent is a stopped one: finished', () => {
+    expect(waitReason(t, 'hibernated', false, IN)).toBe('finished')
   })
 
   it('a working agent is not waiting on you', () => {
-    for (const state of ['running', 'starting'])
-      expect(waitReason(unacked, state, false)).toBeNull()
+    for (const state of ['running', 'starting']) expect(waitReason(t, state, false, IN)).toBeNull()
   })
 
-  it('no live agent, not acknowledged: its agent stopped (finished)', () => {
-    for (const state of ['dead', undefined])
-      expect(waitReason(unacked, state, false)).toBe('finished')
-    for (const state of ['dead', undefined])
-      expect(waitReason({ ...unacked, acknowledged: true }, state, false)).toBeNull()
+  it('no live agent in the rules: on you (finished)', () => {
+    for (const state of ['dead', undefined]) expect(waitReason(t, state, false, IN)).toBe('finished')
+    for (const state of ['dead', undefined]) expect(waitReason(t, state, false, OUT)).toBeNull()
   })
 
   it('a new task nobody touched yet is new, whatever its agent does at its prompt', () => {
-    const fresh = { ...unacked, untouched: true }
+    const fresh = { ...t, untouched: true }
     for (const state of ['idle', 'dead', undefined, 'background', 'hibernated'])
-      expect(waitReason(fresh, state, false), String(state)).toBe('new')
-    expect(waitReason(fresh, 'running', false)).toBeNull()
+      expect(waitReason(fresh, state, false, IN), String(state)).toBe('new')
+    expect(waitReason(fresh, 'running', false, IN)).toBeNull()
     // A blocker or a crash says more.
-    expect(waitReason(fresh, 'idle', 'question')).toBe('asks')
-    expect(waitReason(fresh, 'error', false)).toBe('error')
-    expect(waitReason({ ...fresh, acknowledged: true }, 'idle', false)).toBeNull()
+    expect(waitReason(fresh, 'idle', 'question', IN)).toBe('asks')
+    expect(waitReason(fresh, 'error', false, IN)).toBe('error')
+    expect(waitReason(fresh, 'idle', false, OUT)).toBeNull()
   })
 })
 
@@ -220,6 +206,12 @@ describe('waitingTasks', () => {
     d: 'idle',
     e: 'background'
   }
+  // The default Needs you rules, in short: In progress needs you when stopped; an agent
+  // asking needs you anywhere.
+  const scopeOf = (t: SlayModeTask): NeedsYouScope => ({
+    stopped: t.status === 'in_progress',
+    asking: true
+  })
   const input = (tasks: SlayModeTask[], blockers: Record<string, SlayModeBlocker> = {}) => ({
     tasks,
     stateOf: (id: string) => states[id],
@@ -230,24 +222,28 @@ describe('waitingTasks', () => {
         : t.status === 'inbox'
           ? ('triage' as const)
           : ('open' as const),
+    scopeOf,
     now: 0
   })
 
-  it('leaves out tasks in triage (not accepted yet), unless an agent of it asks', () => {
-    const fresh = { acknowledged: false, untouched: true, status: 'inbox' }
+  it('takes every task in triage as new (since it was created); an agent asking says more', () => {
+    const fresh = { untouched: true, status: 'inbox', created_at: '2026-01-02T00:00:00Z' }
     const out = waitingTasks(input([task('a', fresh), task('c', fresh)], { c: 'question' }))
-    expect(out.map((w) => [w.task.id, w.reason])).toEqual([['c', 'asks']])
+    expect(out.map((w) => [w.task.id, w.reason, w.since])).toEqual([
+      ['a', 'new', Date.parse('2026-01-02T00:00:00Z')],
+      ['c', 'asks', Date.parse('2026-01-02T00:00:00Z')]
+    ])
   })
 
   it('every task waiting on you, with why and since when', () => {
     const out = waitingTasks(
       input(
         [
-          task('a', { agent_state_at: 1, acknowledged: false }),
+          task('a', { agent_state_at: 1 }),
           task('b'),
-          task('c', { agent_state_at: 2, acknowledged: false }),
-          task('d', { acknowledged: true }),
-          task('e', { acknowledged: false })
+          task('c', { agent_state_at: 2 }),
+          task('d', { status: 'todo' }),
+          task('e')
         ],
         { b: 'question' }
       )
@@ -260,9 +256,9 @@ describe('waitingTasks', () => {
     ])
   })
 
-  it("an agent blocked on a question or permission waits on you, whatever it's acknowledged", () => {
+  it('an agent blocked on a question or permission waits on you, in any column', () => {
     const out = waitingTasks(
-      input([task('b'), task('d', { acknowledged: true })], { b: 'question', d: 'permission' })
+      input([task('b'), task('d', { status: 'todo' })], { b: 'question', d: 'permission' })
     )
     expect(out.map((w) => [w.task.id, w.reason])).toEqual([
       ['b', 'asks'],
@@ -270,21 +266,23 @@ describe('waitingTasks', () => {
     ])
   })
 
-  it('leaves out snoozed tasks, even blocked ones', () => {
-    const snoozed = {
-      snoozed_until: '2099-01-01T00:00:00Z',
-      acknowledged: false
-    }
-    const out = waitingTasks(input([task('a', snoozed), task('b', snoozed)], { b: 'question' }))
+  it('leaves out snoozed tasks, even asking ones, triage ones too', () => {
+    const snoozed = { snoozed_until: '2099-01-01T00:00:00Z' }
+    const out = waitingTasks(
+      input(
+        [task('a', snoozed), task('b', snoozed), task('f', { ...snoozed, status: 'inbox' })],
+        { b: 'question' }
+      )
+    )
     expect(out).toEqual([])
   })
 
   it('leaves out a snoozed task until its snooze lapses', () => {
     const now = Date.parse('2026-06-01T12:00:00Z')
     const tasks = [
-      task('a', { agent_state_at: 1, acknowledged: false, snoozed_until: '2026-06-01T13:00:00Z' }),
+      task('a', { agent_state_at: 1, snoozed_until: '2026-06-01T13:00:00Z' }),
       task('b', { snoozed_until: '2026-06-01T13:00:00Z' }),
-      task('c', { agent_state_at: 2, acknowledged: false, snoozed_until: '2026-06-01T11:00:00Z' })
+      task('c', { agent_state_at: 2, snoozed_until: '2026-06-01T11:00:00Z' })
     ]
     expect(waitingTasks({ ...input(tasks, { b: 'question' }), now }).map((w) => w.task.id)).toEqual(
       ['c']
@@ -295,13 +293,13 @@ describe('waitingTasks', () => {
     ).toEqual(['a', 'b', 'c'])
   })
 
-  it('leaves out blocked tasks (by hand or by a task) until unblocked, unless their agent asks', () => {
-    const unacked = { acknowledged: false }
+  it('leaves out blocked tasks (by hand, by a task) until unblocked, unless their agent asks', () => {
     const tasks = [
-      task('a', { ...unacked, is_blocked: true }),
+      task('a', { is_blocked: true }),
       task('b', { is_blocked: true }),
-      task('c', unacked),
-      task('d', unacked)
+      task('c'),
+      task('d'),
+      task('g', { blocked_now: true })
     ]
     const out = waitingTasks({
       ...input(tasks, { b: 'question' }),
@@ -344,6 +342,7 @@ describe('snoozedAndBlockedTasks', () => {
         blockers: new Map(Object.entries(over.blockers ?? {})),
         blockedIds: new Set(over.blockedIds ?? []),
         stageOf,
+        scopeOf: (t) => ({ stopped: t.status !== 'todo', asking: true }),
         now: NOW
       },
       over.rules ?? rules(),
@@ -388,6 +387,13 @@ describe('snoozedAndBlockedTasks', () => {
   it('whatever their agent does: a running one is still out of the queue', () => {
     expect(run([task('a', { snoozed_until: later(1) })], { states: { a: 'running' } })).toEqual({
       snoozed: ['a'],
+      blocked: []
+    })
+  })
+
+  it('leaves out what the Needs you rules would leave out once back', () => {
+    expect(run([task('a', { snoozed_until: later(1), status: 'todo' })])).toEqual({
+      snoozed: [],
       blocked: []
     })
   })
@@ -812,21 +818,26 @@ describe('settings', () => {
       historyKeepDays: 0,
       spotlight: false,
       slide: 'vertical',
-      confirm: { acknowledge: true, done: true },
+      confirm: { backToTodo: true, done: true },
       taskFocus: 'unfocused'
     })
     expect(parseSlayModeSettings('{"spotlight": true}').spotlight).toBe(true)
-    // Asking before Acknowledge / Done: on unless turned off ("Don't show again").
+    // Asking before Back to Todo / Done: on unless turned off ("Don't show again").
     expect(parseSlayModeSettings('{"confirm": {"done": false}}').confirm).toEqual({
-      acknowledge: true,
+      backToTodo: true,
       done: false
     })
-    expect(parseSlayModeSettings('{"confirm": {"acknowledge": "no", "x": false}}').confirm).toEqual(
+    expect(parseSlayModeSettings('{"confirm": {"backToTodo": "no", "x": false}}').confirm).toEqual(
       {
-        acknowledge: true,
+        backToTodo: true,
         done: true
       }
     )
+    // Acknowledge's answer, kept before Back to Todo took its place, carries over.
+    expect(parseSlayModeSettings('{"confirm": {"acknowledge": false}}').confirm).toEqual({
+      backToTodo: false,
+      done: true
+    })
     expect(parseSlayModeSettings('{"slide": "horizontal"}').slide).toBe('horizontal')
     expect(parseSlayModeSettings('{"slide": "off"}').slide).toBe('off')
     // Tasks start focused only when set so; anything else: unfocused.

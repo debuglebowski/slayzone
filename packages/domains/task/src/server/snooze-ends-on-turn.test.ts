@@ -21,14 +21,11 @@ afterAll(() => h.cleanup())
 interface Row {
   snoozed_until: string | null
   needs_attention: number
-  acknowledged: number
   is_blocked: number
 }
 const rowOf = (id: string): Row =>
   h.db
-    .prepare(
-      'SELECT snoozed_until, needs_attention, acknowledged, is_blocked FROM tasks WHERE id = ?'
-    )
+    .prepare('SELECT snoozed_until, needs_attention, is_blocked FROM tasks WHERE id = ?')
     .get(id) as Row
 
 function project(): string {
@@ -41,14 +38,10 @@ function project(): string {
 
 const IN_AN_HOUR = new Date(Date.now() + 3_600_000).toISOString()
 
-/** A task, acknowledged, snoozed for an hour. */
+/** A read task, snoozed for an hour. */
 async function snoozedTask(): Promise<string> {
   const t = await createTaskOp(h.slayDb, { projectId: project(), title: 't' }, NOOP_DEPS)
-  await updateTaskOp(
-    h.slayDb,
-    { id: t!.id, acknowledged: true, snoozedUntil: IN_AN_HOUR },
-    NOOP_DEPS
-  )
+  await updateTaskOp(h.slayDb, { id: t!.id, snoozedUntil: IN_AN_HOUR }, NOOP_DEPS)
   return t!.id
 }
 
@@ -63,14 +56,14 @@ describe('a message to a snoozed task’s agent ends its snooze', () => {
     expect(await handleAttentionTransition(h.slayDb, main(id), 'running', 'idle', USER_TURN)).toBe(
       true
     )
-    expect(rowOf(id)).toMatchObject({ snoozed_until: null, needs_attention: 0, acknowledged: 0 })
+    expect(rowOf(id)).toMatchObject({ snoozed_until: null, needs_attention: 0 })
   })
 
-  test('then its turn ending puts it in Needs you: unread, not acknowledged', async () => {
+  test('then its turn ending marks it unread', async () => {
     const id = await snoozedTask()
     await handleAttentionTransition(h.slayDb, main(id), 'running', 'idle', USER_TURN)
     await handleAttentionTransition(h.slayDb, main(id), 'idle', 'running', USER_TURN)
-    expect(rowOf(id)).toMatchObject({ snoozed_until: null, needs_attention: 1, acknowledged: 0 })
+    expect(rowOf(id)).toMatchObject({ snoozed_until: null, needs_attention: 1 })
   })
 
   test('whoever sent it: a claude turn with no typed input counts too', async () => {
@@ -87,7 +80,7 @@ describe('a message to a snoozed task’s agent ends its snooze', () => {
     })
     expect(rowOf(id).snoozed_until).toBe(IN_AN_HOUR)
     await handleAttentionTransition(h.slayDb, main(id), 'idle', 'running', USER_TURN)
-    expect(rowOf(id)).toMatchObject({ snoozed_until: null, needs_attention: 1, acknowledged: 0 })
+    expect(rowOf(id)).toMatchObject({ snoozed_until: null, needs_attention: 1 })
   })
 
   test('a spawn settle (no real turn) leaves it snoozed', async () => {

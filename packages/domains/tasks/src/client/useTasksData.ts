@@ -239,8 +239,7 @@ function toUpdateTaskFields(updates: Partial<Task>) {
     isBlocked: updates.is_blocked,
     blockedComment: updates.blocked_comment,
     blockedUntil: updates.blocked_until,
-    needsAttention: updates.needs_attention,
-    acknowledged: updates.acknowledged
+    needsAttention: updates.needs_attention
   }
 }
 

@@ -15,7 +15,6 @@ vi.mock('@slayzone/transport/client', () => ({
   useHubOwnershipStore: { getState: () => ({ noteTaskHub: vi.fn() }) }
 }))
 vi.mock('@slayzone/task/client', () => ({
-  acknowledgeTasks: vi.fn(),
   setTasksBlocked: vi.fn(),
   snoozeTasks: vi.fn(),
   unarchiveTasks: (ids: string[]) => unarchiveTasks(ids)
@@ -29,11 +28,10 @@ const before = {
   is_blocked: false,
   blocked_comment: null,
   snoozed_until: null,
-  acknowledged: false,
   needs_attention: true
 } as unknown as Task
-/** Blocking as the hub wrote it: blocked, and acknowledged along with it. */
-const written = { ...before, is_blocked: true, acknowledged: true, needs_attention: false }
+/** Blocking as the hub wrote it: blocked, and read along with it. */
+const written = { ...before, is_blocked: true, needs_attention: false }
 
 function setup(tasks = [before]) {
   const log = createTaskUndoLog()
@@ -71,7 +69,7 @@ function setup(tasks = [before]) {
 }
 
 const BLOCK: TaskEdit = { action: { kind: 'blocked', blocked: true } }
-const restore = { is_blocked: false, acknowledged: false, needs_attention: true }
+const restore = { is_blocked: false, needs_attention: true }
 
 test('undoing a block restores what the hub changed with it', async () => {
   const { result, log, contextMenuUpdate } = setup()

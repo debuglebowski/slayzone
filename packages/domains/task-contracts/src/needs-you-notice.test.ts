@@ -1,68 +1,73 @@
 import { describe, expect, test } from 'vitest'
 import type { TerminalState } from '@slayzone/terminal-contracts'
 import { needsYouNoticeKind, needsYouVerdict } from './needs-you-notice'
+import type { NeedsYouScope } from './needs-you-rules'
 
 const NOW = Date.parse('2026-12-09T12:00:00Z')
 const LATER = '2026-12-09T13:00:00.000Z'
 
-const unacked = {
-  acknowledged: false,
+const IN: NeedsYouScope = { stopped: true, asking: true }
+const ASKING_ONLY: NeedsYouScope = { stopped: false, asking: true }
+const OUT: NeedsYouScope = { stopped: false, asking: false }
+
+const task = {
   needs_attention: false,
   snoozed_until: null,
+  is_blocked: false,
+  blocked_now: false,
   archived_at: null
 }
-const acked = { ...unacked, acknowledged: true }
 
 describe('needsYouVerdict: in Needs you, out of it, or held while the main agent is not live', () => {
-  test('in: the shared group says Needs you (a stop not acknowledged, or any blocker)', () => {
+  test('in: the shared group says Needs you (a stop the rules hold for, or an agent asking)', () => {
     for (const s of ['idle', 'error', 'background'] as TerminalState[])
-      expect(needsYouVerdict(unacked, s, false, 'open', NOW)).toBe('in')
-    expect(needsYouVerdict(acked, 'running', true, 'open', NOW)).toBe('in')
-    expect(needsYouVerdict(acked, undefined, true, 'open', NOW)).toBe('in')
+      expect(needsYouVerdict(task, s, false, 'open', IN, NOW)).toBe('in')
+    expect(needsYouVerdict(task, 'running', true, 'open', ASKING_ONLY, NOW)).toBe('in')
+    expect(needsYouVerdict(task, undefined, true, 'open', ASKING_ONLY, NOW)).toBe('in')
   })
 
-  test('out: acknowledged, or the main agent working with nothing blocking', () => {
-    expect(needsYouVerdict(acked, 'idle', false, 'open', NOW)).toBe('out')
-    expect(needsYouVerdict(acked, undefined, false, 'open', NOW)).toBe('out')
-    expect(needsYouVerdict(unacked, 'running', false, 'open', NOW)).toBe('out')
+  test('out: outside the rules, or the main agent working with nothing asking', () => {
+    expect(needsYouVerdict(task, 'idle', false, 'open', ASKING_ONLY, NOW)).toBe('out')
+    expect(needsYouVerdict(task, undefined, false, 'open', OUT, NOW)).toBe('out')
+    expect(needsYouVerdict(task, 'running', false, 'open', IN, NOW)).toBe('out')
+    expect(needsYouVerdict(task, 'idle', true, 'open', OUT, NOW)).toBe('out')
   })
 
-  test('out: a new task nobody touched yet tells no one (untouched), unless blocked', () => {
-    const fresh = { ...unacked, untouched: true }
+  test('out: a new task nobody touched yet tells no one (untouched), unless an agent asks', () => {
+    const fresh = { ...task, untouched: true }
     for (const s of [undefined, 'starting', 'idle', 'error', 'dead'] as Array<
       TerminalState | undefined
     >)
-      expect(needsYouVerdict(fresh, s, false, 'open', NOW), String(s)).toBe('out')
-    expect(needsYouVerdict(fresh, 'idle', true, 'open', NOW)).toBe('in')
+      expect(needsYouVerdict(fresh, s, false, 'open', IN, NOW), String(s)).toBe('out')
+    expect(needsYouVerdict(fresh, 'idle', true, 'open', IN, NOW)).toBe('in')
   })
 
-  test('out: in triage (not accepted yet), unless blocked; done even blocked', () => {
-    for (const s of [undefined, 'starting', 'idle', 'error', 'hibernated', 'dead'] as Array<
-      TerminalState | undefined
-    >)
-      expect(needsYouVerdict(unacked, s, false, 'triage', NOW), String(s)).toBe('out')
-    expect(needsYouVerdict(unacked, 'idle', true, 'triage', NOW)).toBe('in')
-    expect(needsYouVerdict(unacked, 'idle', true, 'done', NOW)).toBe('out')
+  test('out: done, even asking', () => {
+    expect(needsYouVerdict(task, 'idle', true, 'done', IN, NOW)).toBe('out')
   })
 
-  test('out: snoozed (even blocked), archived, or gone', () => {
-    const snoozed = { ...unacked, snoozed_until: LATER }
-    expect(needsYouVerdict(snoozed, 'idle', true, 'open', NOW)).toBe('out')
-    expect(needsYouVerdict({ ...unacked, archived_at: LATER }, 'idle', true, 'open', NOW)).toBe(
+  test('out: snoozed (even asking), blocked (unless asking), archived, or gone', () => {
+    const snoozed = { ...task, snoozed_until: LATER }
+    expect(needsYouVerdict(snoozed, 'idle', true, 'open', IN, NOW)).toBe('out')
+    const blocked = { ...task, blocked_now: true }
+    expect(needsYouVerdict(blocked, 'idle', false, 'open', IN, NOW)).toBe('out')
+    expect(needsYouVerdict(blocked, undefined, false, 'open', IN, NOW)).toBe('out')
+    expect(needsYouVerdict(blocked, 'idle', true, 'open', IN, NOW)).toBe('in')
+    expect(needsYouVerdict({ ...task, archived_at: LATER }, 'idle', true, 'open', IN, NOW)).toBe(
       'out'
     )
-    expect(needsYouVerdict(null, 'idle', true, 'open', NOW)).toBe('out')
+    expect(needsYouVerdict(null, 'idle', true, 'open', IN, NOW)).toBe('out')
   })
 
-  test('held: unacknowledged while the main agent is unknown, starting, hibernated or gone', () => {
+  test('held: in the rules while the main agent is unknown, starting, hibernated or gone', () => {
     for (const s of [undefined, 'starting', 'hibernated', 'dead'] as Array<
       TerminalState | undefined
     >)
-      expect(needsYouVerdict(unacked, s, false, 'open', NOW)).not.toBe('out')
-    expect(needsYouVerdict(unacked, undefined, false, 'open', NOW)).toBe('held')
-    expect(needsYouVerdict(unacked, 'starting', false, 'open', NOW)).toBe('held')
+      expect(needsYouVerdict(task, s, false, 'open', IN, NOW)).not.toBe('out')
+    expect(needsYouVerdict(task, undefined, false, 'open', IN, NOW)).toBe('held')
+    expect(needsYouVerdict(task, 'starting', false, 'open', IN, NOW)).toBe('held')
     // Its agent exited: still Needs you, but no news of the user's to tell or withdraw.
-    expect(needsYouVerdict(unacked, 'dead', false, 'open', NOW)).toBe('held')
+    expect(needsYouVerdict(task, 'dead', false, 'open', IN, NOW)).toBe('held')
   })
 })
 

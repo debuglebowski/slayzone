@@ -1,11 +1,18 @@
 import { boardTaskUndo } from '@slayzone/task/client/taskUndo'
 import { useEffect } from 'react'
 import { LayoutList } from 'lucide-react'
-import { taskStage, type Task, type TaskStage } from '@slayzone/task-contracts'
+import {
+  boardNeedsYouContext,
+  taskNeedsYouScope,
+  taskStage,
+  type NeedsYouScope,
+  type Task,
+  type TaskStage
+} from '@slayzone/task-contracts'
 import type { Project } from '@slayzone/projects-contracts'
 import type { Tag } from '@slayzone/tags/shared'
 import { isKnownStatus, isTerminalStatus, resolveColumns } from '@slayzone/workflow'
-import { useBoardReports } from '@slayzone/task/client'
+import { useBoardReports, useNeedsYouRules } from '@slayzone/task/client'
 import { useActiveTaskIds } from '@slayzone/terminal'
 import { useDialogStore } from '@slayzone/dialogs'
 import { cn, SlotPortal, toast } from '@slayzone/ui'
@@ -37,6 +44,8 @@ import { useViewTasks } from './viewTasks'
  * the card properties agents' reports feed. Its settings are the panel instance's
  * (`settings.board`), not Home's.
  */
+const NO_TAGS: readonly string[] = []
+
 export interface ViewTasksBoardProps {
   /** The app's one board data (never a second load). */
   data: UseTasksDataReturn
@@ -232,6 +241,14 @@ export function ViewTasksBoard({
     isTerminalStatus(t.status, projectById.get(t.project_id)?.columns_config)
   const stageOf = (t: Task): TaskStage =>
     taskStage(t.status, projectById.get(t.project_id)?.columns_config, isDone(t))
+  // What the Needs you rules say of each task (the map's Needs you).
+  const needsYou = useNeedsYouRules()
+  const needsYouCtx = boardNeedsYouContext(
+    needsYou,
+    (projectId) => projectById.get(projectId)?.columns_config,
+    (taskId) => data.taskTags.get(taskId) ?? NO_TAGS
+  )
+  const scopeOf = (t: Task): NeedsYouScope => taskNeedsYouScope(t, needsYouCtx)
 
   const shared = {
     tasks: displayTasks,
@@ -299,6 +316,7 @@ export function ViewTasksBoard({
               projectColor={(id) => projectById.get(id)?.color}
               isDone={isDone}
               stageOf={stageOf}
+              scopeOf={scopeOf}
               blockedTaskIds={data.blockedTaskIds}
               onOpenTask={onOpenTask}
             />

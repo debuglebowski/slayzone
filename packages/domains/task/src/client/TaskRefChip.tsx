@@ -6,15 +6,14 @@ import {
   mainAgentSessionId,
   isStatusReportType,
   statusLine,
-  taskAgentGroup,
-  taskStage,
   type Task
 } from '@slayzone/task-contracts'
 import type { TerminalState } from '@slayzone/terminal-contracts'
-import { useBlockedTaskIds, useSessionStateRaw } from '@slayzone/terminal/client'
+import { useSessionStateRaw } from '@slayzone/terminal/client'
 import { HubScope } from '@slayzone/transport/client'
 import { getColumnById } from '@slayzone/workflow'
 import { useTRPC } from './trpc'
+import { useTaskInNeedsYou } from './needs-you/useTaskInNeedsYou'
 
 /**
  * A task reference as a chip (`@slayzone/refs`): the task's state as a dot and its title,
@@ -59,18 +58,15 @@ export function resolveTaskRef(ref: string, tasks: readonly Task[]): Task | null
   return id ? (tasks.find((t) => t.id === id) ?? null) : null
 }
 
+const NO_TAGS: readonly string[] = []
+
 function useTaskChipState(task: Task, projects: readonly Project[]): TaskChipState {
   const agent = useSessionStateRaw(mainAgentSessionId(task))
-  const blocked = useBlockedTaskIds().has(task.id)
   const columns = projects.find((p) => p.id === task.project_id)?.columns_config
   const done = isCompletedStatus(task.status, columns)
-  return taskChipState({
-    // Needs you: the agent group (agent state only).
-    waiting:
-      taskAgentGroup(task, agent, blocked, taskStage(task.status, columns, done)) === 'needs-you',
-    agent,
-    done
-  })
+  // Needs you: by the Needs you rules (a chip knows no task's tags: a tag rule reads none).
+  const waiting = useTaskInNeedsYou(task, columns, NO_TAGS)
+  return taskChipState({ waiting, agent, done })
 }
 
 export interface TaskRefChipProps {

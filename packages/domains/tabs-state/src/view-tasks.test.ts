@@ -19,20 +19,16 @@ import {
 import { newBlock, type Space } from './spaces'
 import { defaultViews, type ViewDef } from './views'
 
-const task = (
-  id: string,
-  project_id: string,
-  status: string,
-  archived_at: string | null = null,
-  acknowledged = true
-) => ({
+const task = (id: string, project_id: string, status: string, archived_at: string | null = null) => ({
   id,
   project_id,
   status,
   archived_at,
-  acknowledged,
-  needs_attention: !acknowledged,
-  snoozed_until: null
+  priority: 3,
+  parent_id: null,
+  needs_attention: false,
+  snoozed_until: null,
+  is_blocked: false
 })
 
 /** A project whose own columns name a review column differently and finish in "Shipped". */
@@ -45,12 +41,12 @@ const CUSTOM: ColumnConfig[] = [
 
 const source: ViewTaskSource = {
   tasks: [
-    // Its agent stopped and the user has not seen it: Needs you.
-    task('ask', 'p1', 'in_progress', null, false),
+    // In progress, its agent stopped: Needs you (the default rules).
+    task('ask', 'p1', 'in_progress'),
     task('run', 'p1', 'todo'),
     task('rev', 'p1', 'review'),
     task('bug', 'p2', 'todo'),
-    task('done', 'p1', 'done', null, false),
+    task('done', 'p1', 'done'),
     task('archived', 'p1', 'todo', '2026-01-01T00:00:00Z'),
     task('qa', 'p3', 'qa'),
     task('shipped', 'p3', 'shipped'),
@@ -106,7 +102,8 @@ describe('task facts', () => {
     expect(facts.get('done')).toMatchObject({ done: true, needsYou: false, running: false })
     expect(facts.get('archived')).toMatchObject({ done: true })
     // A project's own columns: a column named review, completed and canceled ones.
-    expect(facts.get('qa')).toMatchObject({ inReview: true, done: false, bug: true })
+    // A started column with no agent: Needs you (the default rules).
+    expect(facts.get('qa')).toMatchObject({ inReview: true, done: false, bug: true, needsYou: true })
     expect(facts.get('shipped')).toMatchObject({ done: true })
     expect(facts.get('dropped')).toMatchObject({ done: true })
   })
@@ -116,15 +113,32 @@ describe('task facts', () => {
     expect(bare.get('x')).toMatchObject({ needsYou: false, bug: false, running: false })
   })
 
-  it('no agent, not acknowledged (a new task): needs you', () => {
-    const fresh = viewTaskFacts({ tasks: [task('x', 'p1', 'todo', null, false)] }, () => undefined)
+  it('no agent in In progress: needs you; in Todo: not (the default rules)', () => {
+    const fresh = viewTaskFacts(
+      { tasks: [task('x', 'p1', 'in_progress'), task('y', 'p1', 'todo')] },
+      () => undefined
+    )
     expect(fresh.get('x')).toMatchObject({ needsYou: true, running: false })
+    expect(fresh.get('y')).toMatchObject({ needsYou: false, running: false })
+  })
+
+  it('reads the rules it is given', () => {
+    const rules = { op: 'and' as const, items: [{ field: 'column' as const, op: 'is' as const, values: ['unstarted'] }] }
+    const f = viewTaskFacts(
+      {
+        tasks: [task('x', 'p1', 'in_progress'), task('y', 'p1', 'todo')],
+        needsYou: { rules, isOrchestrated: () => false }
+      },
+      () => 'idle'
+    )
+    expect(f.get('x')?.needsYou).toBe(false)
+    expect(f.get('y')?.needsYou).toBe(true)
   })
 
   it('a snoozed task never needs you until it wakes', () => {
     const now = Date.parse('2026-12-10T12:00:00Z')
     const snoozed = {
-      ...task('z', 'p1', 'todo', null, false),
+      ...task('z', 'p1', 'in_progress'),
       snoozed_until: '2026-12-11T00:00:00Z'
     }
     const f = viewTaskFacts(
@@ -144,7 +158,7 @@ describe('task filters', () => {
     const shown = (taskFilters: ViewDef['taskFilters']) =>
       ids(all.filter((f) => viewShowsTask(view({ taskFilters }), f)))
     expect(shown([])).toEqual(ids(all))
-    expect(shown(['needs'])).toEqual(['ask', 'rev'])
+    expect(shown(['needs'])).toEqual(['ask', 'qa', 'rev'])
     expect(shown(['running'])).toEqual(['bug', 'rev', 'run'])
     expect(shown(['review'])).toEqual(['qa', 'rev'])
     expect(shown(['bugs'])).toEqual(['bug', 'qa'])
@@ -184,7 +198,7 @@ describe('task filters', () => {
 
 describe('sidebar badge', () => {
   it('Needs you counts its tasks in Needs you; All tasks the open ones; Off nothing', () => {
-    expect(viewBadgeCount(view({ badge: 'needs' }), facts)).toBe(2)
+    expect(viewBadgeCount(view({ badge: 'needs' }), facts)).toBe(3)
     // Not done: everything but done, archived, shipped and dropped.
     expect(viewBadgeCount(view({ badge: 'all' }), facts)).toBe(5)
     expect(viewBadgeCount(view({ badge: 'off' }), facts)).toBe(0)
@@ -197,7 +211,7 @@ describe('sidebar badge', () => {
     expect(viewBadgeCount(view({ badge: 'all', taskFilters: ['bugs'] }), facts)).toBe(2)
     expect(viewBadgeCount(view({ badge: 'needs', projectIds: ['p2'] }), facts)).toBe(0)
     expect(viewBadgeCount(view({ badge: 'needs', projectIds: ['p1'] }), facts)).toBe(2)
-    expect(viewBadgeCount(view({ badge: 'needs', taskFilters: ['needs'] }), facts)).toBe(2)
+    expect(viewBadgeCount(view({ badge: 'needs', taskFilters: ['needs'] }), facts)).toBe(3)
     expect(viewBadgeCount(view({ badge: 'needs', taskFilters: ['running'] }), facts)).toBe(1)
     expect(
       viewBadgeCount(view({ badge: 'all', taskFilters: ['running'], projectIds: ['p1'] }), facts)
@@ -205,7 +219,7 @@ describe('sidebar badge', () => {
   })
 
   it("a card's summary: who needs you and what runs", () => {
-    expect(viewSummaryCounts(view({}), all)).toEqual({ needsYou: 2, running: 3 })
+    expect(viewSummaryCounts(view({}), all)).toEqual({ needsYou: 3, running: 3 })
     expect(viewSummaryCounts(view({ projectIds: ['p2'] }), all)).toEqual({
       needsYou: 0,
       running: 1

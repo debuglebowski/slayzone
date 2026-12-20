@@ -2,7 +2,8 @@
 /**
  * Notify me: what is there on the first read is history; each new report notifies at
  * most once, through a view that wants it (Everything); a task entering Needs you
- * (agent state) notifies through a Needs you view; what people write and what is on
+ * (the default Needs you rules: a started task whose agent stopped) notifies through a
+ * Needs you view; what people write and what is on
  * screen stay quiet.
  */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -49,11 +50,13 @@ const row = (id: string) => ({
   id,
   title: `Task ${id}`,
   project_id: 'p1',
-  status: 'todo',
+  status: 'in_progress',
+  priority: 3,
+  parent_id: null,
   archived_at: null,
-  acknowledged: false,
   needs_attention: true,
-  snoozed_until: null
+  snoozed_until: null,
+  is_blocked: false
 })
 const board = { tasks: [row('t1'), row('t2')] }
 
@@ -69,6 +72,8 @@ function setup() {
   const t = createTrpcTest({
     procedures: {
       'hub.describe': () => ({ features: ['task-reports'] }),
+      // No Needs you rules saved: the default ones.
+      'settings.get': () => null,
       'reports.recent': () => [...recent].reverse()
     }
   })

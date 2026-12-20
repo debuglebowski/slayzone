@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import type { Task } from '@slayzone/task-contracts'
+import type { NeedsYouRulesInput, NeedsYouScope, Task } from '@slayzone/task-contracts'
 import type { TerminalState } from '@slayzone/terminal-contracts'
 import { _setTrpcClientSingleton } from '@slayzone/transport/client'
 import {
@@ -13,6 +13,7 @@ import {
 } from '@slayzone/tabs-state'
 import {
   agentBucket,
+  scopeOfTasks,
   stageOfTasks,
   byNeedsYouSince,
   groupByAgent,
@@ -60,56 +61,52 @@ const task = (id: string, extra: Partial<Task> = {}): Task =>
     ...extra
   }) as Task
 
+/** What the rules say of a task (`needsYouScope`): in when stopped and when asking; only
+ *  when asking; never. */
+const IN: NeedsYouScope = { stopped: true, asking: true }
+const ASKING_ONLY: NeedsYouScope = { stopped: false, asking: true }
+const OUT: NeedsYouScope = { stopped: false, asking: false }
+
 describe('agent buckets', () => {
-  const unacked = (id: string, extra: Partial<Task> = {}) =>
-    task(id, { acknowledged: false, ...extra })
-  test('a main agent not working (or none) needs you until acknowledged; running/starting run', () => {
+  test('a main agent not working (or none) needs you where the rules say; running/starting run', () => {
     for (const s of ['idle', 'error', 'background', 'hibernated'] as TerminalState[]) {
-      expect(agentBucket(unacked('a'), s, false, 'open')).toBe('needs-you')
-      expect(agentBucket(task('a', { acknowledged: true }), s, false, 'open')).toBe('idle')
+      expect(agentBucket(task('a'), s, false, 'open', IN)).toBe('needs-you')
+      expect(agentBucket(task('a'), s, false, 'open', ASKING_ONLY)).toBe('idle')
     }
     for (const s of ['running', 'starting'] as TerminalState[])
-      expect(agentBucket(unacked('a'), s, false, 'open')).toBe('running')
+      expect(agentBucket(task('a'), s, false, 'open', IN)).toBe('running')
     // No live agent: a new task, or its agent gone.
     for (const s of [undefined, 'dead'] as Array<TerminalState | undefined>) {
-      expect(agentBucket(unacked('a'), s, false, 'open')).toBe('needs-you')
-      expect(agentBucket(task('a', { acknowledged: true }), s, false, 'open')).toBe('none')
+      expect(agentBucket(task('a'), s, false, 'open', IN)).toBe('needs-you')
+      expect(agentBucket(task('a'), s, false, 'open', ASKING_ONLY)).toBe('none')
     }
   })
 
-  test('unread alone no longer decides the bucket', () => {
-    expect(
-      agentBucket(task('a', { needs_attention: true, acknowledged: true }), 'idle', false, 'open')
-    ).toBe('idle')
-    expect(
-      agentBucket(
-        task('a', { needs_attention: true, acknowledged: true }),
-        'hibernated',
-        false,
-        'open'
-      )
-    ).toBe('idle')
-    // An older hub sends no `acknowledged`: NOT unread stands in for it.
-    expect(agentBucket(task('a', { needs_attention: true }), 'idle', false, 'open')).toBe(
-      'needs-you'
+  test('unread alone does not decide the bucket', () => {
+    expect(agentBucket(task('a', { needs_attention: true }), 'idle', false, 'open', ASKING_ONLY)).toBe(
+      'idle'
     )
-    expect(agentBucket(task('a'), 'idle', false, 'open')).toBe('idle')
+    expect(
+      agentBucket(task('a', { needs_attention: true }), 'hibernated', false, 'open', ASKING_ONLY)
+    ).toBe('idle')
   })
 
   test('a done task never needs you: a stop reads idle, a blocker nothing', () => {
-    expect(agentBucket(task('a', { acknowledged: false }), 'idle', false, 'done')).toBe('idle')
-    expect(agentBucket(task('a', { acknowledged: false }), 'error', true, 'done')).toBe('idle')
-    expect(agentBucket(task('a', { acknowledged: false }), 'running', true, 'done')).toBe('running')
+    expect(agentBucket(task('a'), 'idle', false, 'done', IN)).toBe('idle')
+    expect(agentBucket(task('a'), 'error', true, 'done', IN)).toBe('idle')
+    expect(agentBucket(task('a'), 'running', true, 'done', IN)).toBe('running')
   })
 
-  test('a blocker (question, permission, open ask) needs you whatever the state', () => {
+  test('a blocker (question, permission, open ask) needs you whatever the state, if the rules take asks', () => {
     for (const s of ['running', 'idle', 'hibernated', undefined] as Array<
       TerminalState | undefined
     >)
-      expect(agentBucket(task('a', { acknowledged: true }), s, true, 'open')).toBe('needs-you')
+      expect(agentBucket(task('a'), s, true, 'open', ASKING_ONLY)).toBe('needs-you')
+    expect(agentBucket(task('a'), 'idle', true, 'open', OUT)).toBe('idle')
+    expect(agentBucket(task('a'), 'running', true, 'open', OUT)).toBe('running')
   })
 
-  test('groups come in bucket order, empty ones left out', () => {
+  test('groups come in bucket order, empty ones left out (the default rules)', () => {
     const states: Record<string, TerminalState> = {
       r: 'running',
       i: 'idle',
@@ -124,7 +121,7 @@ describe('agent buckets', () => {
         task('n'),
         task('r'),
         task('b'),
-        unacked('u', { needs_attention: true })
+        task('u', { status: 'in_progress', needs_attention: true })
       ],
       (id) => states[id],
       (id) => id === 'b'
@@ -164,23 +161,24 @@ describe('recent', () => {
 })
 
 describe('needs you', () => {
-  test('only the Needs-you group: acknowledged idle and running left out, blocked in; archived and done left out', () => {
+  test('only the Needs-you group: stopped outside the rules and running left out, blocked in; archived and done left out', () => {
     const states: Record<string, TerminalState> = {
       idle: 'idle',
-      acked: 'idle',
+      todo: 'idle',
       run: 'running',
       asks: 'running',
       gone: 'idle',
       done: 'idle'
     }
+    const started = { status: 'in_progress' }
     const list = needsYouTasks(
       [
-        task('idle', { acknowledged: false }),
-        task('acked', { acknowledged: true, needs_attention: true }),
-        task('run', { acknowledged: false }),
-        task('asks', { acknowledged: true }),
-        task('gone', { acknowledged: false, archived_at: '2026-01-01' }),
-        task('done', { acknowledged: false })
+        task('idle', started),
+        task('todo', { needs_attention: true }),
+        task('run', started),
+        task('asks'),
+        task('gone', { ...started, archived_at: '2026-01-01' }),
+        task('done', started)
       ],
       (id) => states[id],
       new Set(['done']),
@@ -190,11 +188,28 @@ describe('needs you', () => {
     expect(list.map((t) => t.id)).toEqual(['idle', 'asks'])
   })
 
-  test('a snoozed task is not in Needs you — stopped, unacknowledged, unread or blocked', () => {
-    const snoozed = {
-      snoozed_until: '2099-01-01T00:00:00Z',
-      acknowledged: false
-    }
+  test('the rules given decide (`scopeOf`): here Todo, not In progress', () => {
+    const todoOnly = scopeOfTasks(
+      {
+        rules: { op: 'and', items: [{ field: 'column', op: 'is', values: ['unstarted'] }] },
+        isOrchestrated: () => false
+      },
+      undefined
+    )
+    const list = needsYouTasks(
+      [task('todo'), task('prog', { status: 'in_progress' })],
+      () => 'idle',
+      undefined,
+      'in-place',
+      undefined,
+      undefined,
+      todoOnly
+    )
+    expect(list.map((t) => t.id)).toEqual(['todo'])
+  })
+
+  test('a snoozed task is not in Needs you — stopped, unread or blocked', () => {
+    const snoozed = { snoozed_until: '2099-01-01T00:00:00Z', status: 'in_progress' }
     const list = needsYouTasks(
       [
         task('stopped', snoozed),
@@ -208,20 +223,20 @@ describe('needs you', () => {
       (id) => id === 'blocked'
     )
     expect(list.map((t) => t.id)).toEqual(['woke'])
-    expect(agentBucket(task('a', snoozed), 'idle', false, 'open')).toBe('idle')
+    expect(agentBucket(task('a', snoozed), 'idle', false, 'open', IN)).toBe('idle')
   })
 
-  test('a task in triage is not in Needs you until accepted, unless an agent of it is blocked', () => {
+  test('a task in triage or Todo is not in Needs you by the default rules, unless an agent of it asks', () => {
     const columns = new Map([
       [
         'p1',
         [
-          { id: 'inbox', label: 'Inbox', color: 'gray', position: 0, category: 'triage' as const },
+          { id: 'inbox', label: 'Triage', color: 'gray', position: 0, category: 'triage' as const },
           { id: 'todo', label: 'Todo', color: 'blue', position: 1, category: 'unstarted' as const }
         ]
       ]
     ])
-    const fresh = { acknowledged: false, untouched: true, status: 'inbox' }
+    const fresh = { untouched: true, status: 'inbox' }
     const list = needsYouTasks(
       [task('new', fresh), task('asks', fresh), task('accepted', { ...fresh, status: 'todo' })],
       () => undefined,
@@ -230,19 +245,19 @@ describe('needs you', () => {
       (id) => id === 'asks',
       columns
     )
-    expect(list.map((t) => t.id).sort()).toEqual(['accepted', 'asks'])
-    expect(agentBucket(task('a', fresh), undefined, false, 'triage')).toBe('none')
+    expect(list.map((t) => t.id)).toEqual(['asks'])
     expect(
       groupByAgent(
         [task('new', fresh)],
         () => undefined,
         undefined,
-        stageOfTasks(undefined, columns)
+        stageOfTasks(undefined, columns),
+        scopeOfTasks(null, columns)
       ).map((g) => g.key)
     ).toEqual(['none'])
   })
 
-  test('only Needs you waits on you (Idle is acknowledged)', () => {
+  test('only Needs you waits on you', () => {
     expect([...WAITING_BUCKETS]).toEqual(['needs-you'])
   })
 })
@@ -254,22 +269,25 @@ describe('needs you order', () => {
     idleNever: 'idle',
     err: 'error'
   }
-  // Every agent stopped (idle unless named); unread ones from an older hub are not acknowledged.
+  // Every agent stopped (idle unless named), every task In progress (the default rules).
   const list = (tasks: Task[]) =>
-    needsYouTasks(tasks, (id) => states[id] ?? 'idle').map((t) => t.id)
+    needsYouTasks(
+      tasks.map((t) => ({ ...t, status: 'in_progress' })),
+      (id) => states[id] ?? 'idle'
+    ).map((t) => t.id)
 
-  test('newest first by when each started waiting on you; unacknowledged idle among them', () => {
+  test('newest first by when each started waiting on you; unread and not among them', () => {
     expect(
       list([
-        task('idleOld', { acknowledged: false, last_interaction_at: 100 }),
+        task('idleOld', { last_interaction_at: 100 }),
         task('unreadOld', {
           needs_attention: true,
           needs_attention_at: 200,
           last_interaction_at: 900
         }),
-        task('idleNever', { acknowledged: false }),
-        task('err', { acknowledged: false, last_interaction_at: 300 }),
-        task('idleNew', { acknowledged: false, last_interaction_at: 500 }),
+        task('idleNever'),
+        task('err', { last_interaction_at: 300 }),
+        task('idleNew', { last_interaction_at: 500 }),
         task('unreadNew', { needs_attention: true, needs_attention_at: 400 })
       ])
     ).toEqual(['idleNew', 'unreadNew', 'err', 'unreadOld', 'idleOld', 'idleNever'])
@@ -385,9 +403,25 @@ const legacyConfig = (patch: Record<string, unknown> = {}): TasksBlockConfig => 
 
 describe('Tasks block', () => {
   const config = legacyConfig
-  // A stopped agent needs you until acknowledged: `err` and `unread` (an older row's
-  // unread stands in for "not acknowledged") are stopped and not acknowledged; `idle`
-  // is acknowledged.
+  // The Needs you rules here: a task tagged `waits`, or an agent asking. `err` and
+  // `unread` (tagged, stopped) need you; `idle` (stopped, untagged) is Idle, `prog` (no
+  // agent, untagged) has none.
+  const needsYou: NeedsYouRulesInput = {
+    rules: {
+      op: 'or',
+      items: [
+        { field: 'tags', op: 'is', values: ['waits'] },
+        { field: 'asks', op: 'is', values: [] }
+      ]
+    },
+    isOrchestrated: () => false
+  }
+  const taskTags = new Map([
+    ['todo1', ['bug']],
+    ['prog', ['ui', 'bug']],
+    ['err', ['waits']],
+    ['unread', ['waits']]
+  ])
   const states: Record<string, TerminalState> = {
     run: 'running',
     idle: 'idle',
@@ -401,7 +435,7 @@ describe('Tasks block', () => {
     task('done', { status: 'done', order: 4 }),
     task('run', { status: 'in_progress', order: 5, project_id: 'p2' }),
     task('idle', { order: 6 }),
-    task('err', { order: 7, acknowledged: false }),
+    task('err', { order: 7 }),
     task('unread', { needs_attention: true, order: 8 }),
     task('pin', { order: 9, pin_order: 1 }),
     task('arch', { archived_at: '2026-01-01', order: 10 }),
@@ -414,10 +448,8 @@ describe('Tasks block', () => {
     sessionTaskIds: new Set(),
     openTabTaskIds: ['idle', 'done', 'todo2'],
     doneTaskIds: new Set(['done']),
-    taskTags: new Map([
-      ['todo1', ['bug']],
-      ['prog', ['ui', 'bug']]
-    ]),
+    taskTags,
+    needsYou,
     activeProjectIds: new Set(['p2']),
     ...patch
   })
@@ -451,7 +483,7 @@ describe('Tasks block', () => {
     expect(ids(withTemp)).toContain('tmp')
   })
 
-  test('needs: the Needs-you group only (acknowledged idle left out); filters narrow it', () => {
+  test('needs: the Needs-you group only (idle outside the rules left out); filters narrow it', () => {
     expect(ids(config({ show: 'needs' }))).toEqual(['err', 'unread'])
     // Manual: newest first; another sort still applies.
     const stamped = input({
@@ -491,14 +523,19 @@ describe('Tasks block', () => {
     expect(ids(config({ projects: [] }))).toEqual([])
   })
 
-  test('a done task never needs you: Idle when stopped unacknowledged, out of a Needs-you list', () => {
+  test('a done task never needs you: Idle when stopped inside the rules, out of a Needs-you list', () => {
     const st: Record<string, TerminalState> = { ...states, done: 'idle' }
-    const withUnackedDone = tasks.map((t) => (t.id === 'done' ? { ...t, acknowledged: false } : t))
-    const i = input({ tasks: withUnackedDone, stateOf: (id) => st[id] })
+    const withUnackedDone = tasks
+    const i = input({
+      stateOf: (id) => st[id],
+      taskTags: new Map([...taskTags, ['done', ['waits']]])
+    })
     const c = config({ groupBy: 'agent', show: 'all' })
     const sections = Object.fromEntries(
       sectionsForBlock(tasksForBlock(c, i), c, {
         stateOf: (id) => st[id],
+        needsYou,
+        taskTags,
         doneTaskIds: i.doneTaskIds,
         pinnedIds: new Set(),
         projects: [],
@@ -509,7 +546,17 @@ describe('Tasks block', () => {
     expect(sections.idle).toContain('done')
     // A list of what needs you leaves it out, with or without a "not done" condition.
     expect(ids(config({ show: 'needs' }), i)).toEqual(['err', 'unread'])
-    expect(needsYouTasks(withUnackedDone, (id) => st[id], i.doneTaskIds)).not.toContainEqual(
+    expect(
+      needsYouTasks(
+        withUnackedDone,
+        (id) => st[id],
+        i.doneTaskIds,
+        'top',
+        undefined,
+        undefined,
+        scopeOfTasks(needsYou, undefined, i.taskTags)
+      )
+    ).not.toContainEqual(
       expect.objectContaining({ id: 'done' })
     )
   })
@@ -534,6 +581,8 @@ describe('Tasks block', () => {
       return Object.fromEntries(
         sectionsForBlock(tasksForBlock(c, i), c, {
           stateOf: (id) => st[id],
+          needsYou,
+          taskTags,
           pinnedIds: new Set(),
           projects: [],
           now: new Date()
@@ -559,6 +608,8 @@ describe('Tasks block', () => {
       const c = config(patch)
       return sectionsForBlock(tasksForBlock(c, input()), c, {
         stateOf: (id) => states[id],
+        needsYou,
+        taskTags,
         pinnedIds: new Set(['pin']),
         projects: [
           { id: 'p2', name: 'Two', color: '#000' },
@@ -607,6 +658,8 @@ describe('Tasks block', () => {
       const stateOf = (id: string) => more[id] ?? states[id]
       return sectionsForBlock(tasksForBlock(c, input({ stateOf })), c, {
         stateOf,
+        needsYou,
+        taskTags,
         pinnedIds: new Set(['pin']),
         blockedIds,
         projects: [
@@ -657,7 +710,7 @@ describe('Tasks block', () => {
           display: { ...separate(true), treeShowSnoozed: true, treeGroupSnoozed: true }
         })
       const tasks = [
-        task('unread', { needs_attention: true }),
+        task('unread', { needs_attention: true, status: 'in_progress' }),
         task('snoozedUnread', { needs_attention: true, snoozed_until: '2027-01-01T00:00:00Z' }),
         task('tmp', { is_temporary: true })
       ]
@@ -695,6 +748,8 @@ describe('Tasks block', () => {
       expect(
         sectionsForBlock(tasksForBlock(c, input()), c, {
           stateOf: (id) => states[id],
+          needsYou,
+          taskTags,
           pinnedIds: new Set(['run']),
           projects: [],
           now: new Date()
@@ -703,6 +758,8 @@ describe('Tasks block', () => {
       const all = config({ display: separate(true) })
       const sections = sectionsForBlock(tasksForBlock(all, input()), all, {
         stateOf: (id) => states[id],
+        needsYou,
+        taskTags,
         pinnedIds: new Set(['pin']),
         projects: [],
         now: new Date()
@@ -870,11 +927,11 @@ describe('Tasks block: sub-tasks nested under their parent', () => {
 
 describe('Tasks block: order, limit and filters on every show', () => {
   const config = legacyConfig
-  // Three todo tasks whose every order disagrees with the others. `a` (idle) and `c`
-  // (errored) are stopped and not acknowledged: they need you.
+  // Three tasks whose every order disagrees with the others. `a` (idle) and `c`
+  // (errored) are stopped In progress: they need you (the default rules).
   const tasks = [
     task('a', {
-      acknowledged: false,
+      status: 'in_progress',
       title: 'Charlie',
       priority: 3,
       order: 1,
@@ -893,7 +950,7 @@ describe('Tasks block: order, limit and filters on every show', () => {
       last_interaction_at: 300
     }),
     task('c', {
-      acknowledged: false,
+      status: 'in_progress',
       title: 'Bravo',
       priority: 2,
       order: 3,

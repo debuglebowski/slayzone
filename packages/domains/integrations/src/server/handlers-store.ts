@@ -519,9 +519,7 @@ async function upsertTaskFromIssue(
     status: linearStateToTaskStatus(issue.state.type, projectColumns),
     priority: linearPriorityToLocal(issue.priority),
     assignee: issue.assignee?.name ?? null,
-    externalUpdatedAt: issue.updatedAt,
-    // Issues the user imports by hand, in bulk: they start out of Needs you.
-    acknowledged: true
+    externalUpdatedAt: issue.updatedAt
   })
   if (!task) throw new Error('Failed to create imported Linear task')
   return { outcome: 'created', taskId: task.id }
@@ -620,9 +618,7 @@ async function upsertTaskFromGitHubIssue(
     status: githubStateToLocal(issue.state, projectColumns),
     priority: 3,
     assignee: issue.assignee?.login ?? null,
-    externalUpdatedAt: issue.updatedAt,
-    // Issues the user imports by hand, in bulk: they start out of Needs you.
-    acknowledged: true
+    externalUpdatedAt: issue.updatedAt
   })
   if (!task) throw new Error('Failed to create imported GitHub task')
   return { outcome: 'created', taskId: task.id }
@@ -686,9 +682,7 @@ async function upsertTaskFromNormalizedIssue(
     status: localStatus,
     priority: 3,
     assignee: issue.assignee?.name ?? null,
-    externalUpdatedAt: issue.updatedAt,
-    // Issues the user imports by hand, in bulk: they start out of Needs you.
-    acknowledged: true
+    externalUpdatedAt: issue.updatedAt
   })
   if (!task) throw new Error(`Failed to create imported ${adapter.provider} task`)
   return { outcome: 'created', taskId: task.id }

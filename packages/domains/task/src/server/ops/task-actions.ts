@@ -1,10 +1,11 @@
 import type { SlayzoneDb } from '@slayzone/platform'
+import { getTodoStatus, parseColumnsConfig } from '@slayzone/projects-contracts'
 import type { Task, UpdateTaskInput } from '@slayzone/task-contracts'
 import { InvalidTaskUpdateError, type OpDeps } from './shared.js'
 import { updateManyTasksOp } from './update-many.js'
 
 /**
- * The task actions the user takes by name — Acknowledge, Blocked, Snooze — each ONE op
+ * The task actions the user takes by name — Back to Todo, Blocked, Snooze — each ONE op
  * every entry point calls (the app's buttons, menus, keys and Slay Mode, mobile, the CLI,
  * REST, MCP), single or bulk alike. What each does to the rest of the task (attention,
  * unread, the time a block lifts) is `updateTask`'s rules, so no caller assembles it.
@@ -20,13 +21,53 @@ const run = (
   deps: Deps
 ): Promise<Task[]> => updateManyTasksOp(db, { ids: [...new Set(ids)], updates }, deps as OpDeps)
 
-/** Acknowledge: Needs you → Idle (until the main agent's next real turn), read. */
+/**
+ * Retired Acknowledge (an older app's button, `task.acknowledge`): reads the tasks — the
+ * unread dot goes, a new task is no longer new — no more; the same as the retired
+ * `acknowledged: true` flag (`updateTask`). Whether a task needs you is the Needs you
+ * rules' to say (task-contracts needs-you-rules.ts); "not now" is Back to Todo, Snooze or
+ * Blocked.
+ */
 export async function acknowledgeTasksOp(
   db: SlayzoneDb,
   input: { ids: string[] },
   deps: Deps
 ): Promise<Task[]> {
-  return run(db, input.ids, { acknowledged: true, needsAttention: false }, deps)
+  return run(db, input.ids, { acknowledged: true }, deps)
+}
+
+/**
+ * Back to Todo: "not now" for a task in Needs you. Each task moves to its project's Todo
+ * column (`getTodoStatus`: an unstarted column, else the backlog), and is read — the user
+ * touched it. Unknown ids are skipped. Answers the tasks in the order of the ids.
+ */
+export async function backToTodoTasksOp(
+  db: SlayzoneDb,
+  input: { ids: string[] },
+  deps: Deps
+): Promise<Task[]> {
+  const ids = [...new Set(input.ids)]
+  if (ids.length === 0) return []
+  const rows = await db.all<{ id: string; columns_config: string | null }>(
+    `SELECT t.id, p.columns_config FROM tasks t JOIN projects p ON p.id = t.project_id
+     WHERE t.id IN (${ids.map(() => '?').join(', ')})`,
+    ids
+  )
+  const byTarget = new Map<string, string[]>()
+  for (const r of rows) {
+    const target = getTodoStatus(parseColumnsConfig(r.columns_config))
+    byTarget.set(target, [...(byTarget.get(target) ?? []), r.id])
+  }
+  const moved = new Map<string, Task>()
+  for (const [status, group] of byTarget)
+    for (const task of await run(
+      db,
+      group,
+      { status, needsAttention: false, untouched: false },
+      deps
+    ))
+      moved.set(task.id, task)
+  return ids.flatMap((id) => moved.get(id) ?? [])
 }
 
 export interface SetTasksBlockedInput {
@@ -39,7 +80,8 @@ export interface SetTasksBlockedInput {
 }
 
 /**
- * Blocked by hand, or not. Blocking acknowledges the task; unblocking asks for you again
+ * Blocked by hand, or not. Blocking reads the task (the rules hold a blocked task out of
+ * Needs you, `blocked_now`); unblocking asks for you again
  * and drops the note and the time with the block (`updateTask`). Links (blocked by
  * other tasks) are `writeBlockerLinks`.
  */

@@ -1,7 +1,7 @@
 /**
  * Snooze waking on the hub (snooze.ts in @slayzone/task-contracts has the rule): a task
  * whose snooze is cleared — by the user, or by the hub's scheduler when it runs out —
- * wakes unread (stamped now) and unacknowledged, in one write.
+ * wakes unread (stamped now), in one write.
  * Run with: vitest (packages/shared/test-utils/vitest.harness.config.ts).
  */
 import crypto from 'node:crypto'
@@ -20,12 +20,11 @@ interface Row {
   snoozed_until: string | null
   needs_attention: number
   needs_attention_at: number | null
-  acknowledged: number
 }
 const rowOf = (id: string): Row =>
   h.db
     .prepare(
-      'SELECT snoozed_until, needs_attention, needs_attention_at, acknowledged FROM tasks WHERE id = ?'
+      'SELECT snoozed_until, needs_attention, needs_attention_at FROM tasks WHERE id = ?'
     )
     .get(id) as Row
 
@@ -37,27 +36,20 @@ function project(): string {
   return id
 }
 
-/** A read, acknowledged task snoozed until `until` (its stored flags as `flags` say). */
+/** A read task snoozed until `until` (its stored flags as `flags` say). */
 async function snoozedTask(
   until: string,
   flags: {
     needs_attention?: number
     needs_attention_at?: number | null
-    acknowledged?: number
   } = {}
 ): Promise<string> {
   const t = await createTaskOp(h.slayDb, { projectId: project(), title: 't' }, NOOP_DEPS)
   h.db
     .prepare(
-      'UPDATE tasks SET snoozed_until = ?, needs_attention = ?, needs_attention_at = ?, acknowledged = ? WHERE id = ?'
+      'UPDATE tasks SET snoozed_until = ?, needs_attention = ?, needs_attention_at = ? WHERE id = ?'
     )
-    .run(
-      until,
-      flags.needs_attention ?? 0,
-      flags.needs_attention_at ?? null,
-      flags.acknowledged ?? 1,
-      t!.id
-    )
+    .run(until, flags.needs_attention ?? 0, flags.needs_attention_at ?? null, t!.id)
   return t!.id
 }
 
@@ -65,17 +57,15 @@ const FUTURE = '2099-01-01T00:00:00.000Z'
 const PAST = '2020-01-01T00:00:00.000Z'
 
 describe('updateTask: clearing a snooze wakes the task', () => {
-  test('unsnoozed by hand: unread from now, unacknowledged, snooze cleared', async () => {
+  test('unsnoozed by hand: unread from now, snooze cleared', async () => {
     const id = await snoozedTask(FUTURE)
     const before = Date.now()
     const t = await updateTaskOp(h.slayDb, { id, snoozedUntil: null }, NOOP_DEPS)
     const row = rowOf(id)
     expect(row.snoozed_until).toBeNull()
     expect(row.needs_attention).toBe(1)
-    expect(row.acknowledged).toBe(0)
     expect(row.needs_attention_at).toBeGreaterThanOrEqual(before)
     expect(t?.needs_attention).toBe(true)
-    expect(t?.acknowledged).toBe(false)
   })
 
   test('already unread before the snooze: stamped again, at the wake', async () => {
@@ -96,8 +86,7 @@ describe('updateTask: clearing a snooze wakes the task', () => {
       NOOP_DEPS
     )
     expect(rowOf(resnoozed)).toMatchObject({
-      needs_attention: 0,
-      acknowledged: 1
+      needs_attention: 0
     })
 
     const renamed = await snoozedTask(FUTURE)
@@ -110,7 +99,7 @@ describe('updateTask: clearing a snooze wakes the task', () => {
     const never = await snoozedTask(FUTURE)
     h.db.prepare('UPDATE tasks SET snoozed_until = NULL WHERE id = ?').run(never)
     await updateTaskOp(h.slayDb, { id: never, snoozedUntil: null }, NOOP_DEPS)
-    expect(rowOf(never)).toMatchObject({ needs_attention: 0, acknowledged: 1 })
+    expect(rowOf(never)).toMatchObject({ needs_attention: 0 })
   })
 
   test('closing a snoozed task clears the snooze without waking it', async () => {
@@ -118,15 +107,13 @@ describe('updateTask: clearing a snooze wakes the task', () => {
     await updateTaskOp(h.slayDb, { id, status: 'done' }, NOOP_DEPS)
     expect(rowOf(id)).toMatchObject({
       snoozed_until: null,
-      needs_attention: 0,
-      acknowledged: 1
+      needs_attention: 0
     })
     const both = await snoozedTask(FUTURE)
     await updateTaskOp(h.slayDb, { id: both, status: 'done', snoozedUntil: null }, NOOP_DEPS)
     expect(rowOf(both)).toMatchObject({
       snoozed_until: null,
-      needs_attention: 0,
-      acknowledged: 1
+      needs_attention: 0
     })
   })
 
@@ -134,13 +121,12 @@ describe('updateTask: clearing a snooze wakes the task', () => {
     const id = await snoozedTask(FUTURE)
     await updateTaskOp(
       h.slayDb,
-      { id, snoozedUntil: null, needsAttention: false, acknowledged: true },
+      { id, snoozedUntil: null, needsAttention: false },
       NOOP_DEPS
     )
     expect(rowOf(id)).toMatchObject({
       snoozed_until: null,
-      needs_attention: 0,
-      acknowledged: 1
+      needs_attention: 0
     })
   })
 })
@@ -188,8 +174,7 @@ describe('createSnoozeWaker: the hub wakes snoozes as they run out', () => {
     expect(woken.flat()).not.toContain(soon)
     expect(rowOf(expired)).toMatchObject({
       snoozed_until: null,
-      needs_attention: 1,
-      acknowledged: 0
+      needs_attention: 1
     })
     expect(rowOf(soon).snoozed_until).not.toBeNull()
     // Waits for the nearest snooze (other tests' snoozes are far later).
@@ -216,7 +201,7 @@ describe('createSnoozeWaker: the hub wakes snoozes as they run out', () => {
     timers.fire()
     await waker.idle()
     expect(woken).toEqual([a])
-    expect(rowOf(a)).toMatchObject({ needs_attention: 1, acknowledged: 0 })
+    expect(rowOf(a)).toMatchObject({ needs_attention: 1 })
     expect(rowOf(b).snoozed_until).not.toBeNull()
     expect(timers.only().ms).toBe(4_000)
     waker.stop()

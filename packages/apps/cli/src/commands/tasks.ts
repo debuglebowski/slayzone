@@ -216,11 +216,8 @@ export function tasksCommand(): Command {
     .option('--no-pr', "Unlink the task's pull request")
     .option('--issue <url>', 'Link the issue the task works on')
     .option('--no-issue', "Unlink the task's issue")
-    .option(
-      '--needs-attention',
-      'Flag the task as needing you: unread and not acknowledged (Needs you while its agent is stopped)'
-    )
-    .option('--no-needs-attention', 'Acknowledge the task: clears unread, Needs you → Idle')
+    .option('--needs-attention', 'Mark the task unread (its card shows the unread dot)')
+    .option('--no-needs-attention', 'Mark the task read (clears the unread dot)')
     .option(
       '--force',
       'With a done/canceled --status: complete even while an agent of the task is mid-reply (completion stops every agent)'

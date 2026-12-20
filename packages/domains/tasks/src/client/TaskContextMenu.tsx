@@ -16,16 +16,12 @@ import {
   safeClipboardWriteText
 } from '@slayzone/ui'
 import {
-  mainAgentSessionId,
-  canAcknowledge,
   isTaskSnoozed,
   isUnread,
   needsAttentionAtAfter,
-  statusStage,
   type Task,
   type TaskStatus
 } from '@slayzone/task-contracts'
-import { useSessionStateRaw } from '@slayzone/terminal'
 import type { Project } from '@slayzone/projects-contracts'
 import type { ColumnConfig } from '@slayzone/projects-contracts'
 import type { Tag } from '@slayzone/tags/shared'
@@ -94,14 +90,10 @@ export function TaskContextMenu({
   const viewOnly = useIsTaskViewOnly(task.id)
   const readOnly = readOnlyProp || viewOnly
   const { trackTask } = useTrack()
-  // Acknowledge: offered while the stopped main agent still needs you, or the task is
-  // unread (it clears that too). Mark as unread: whenever it isn't unread — it sets the
-  // dot only, never the group. A snoozed task is neither (snooze.ts): it offers neither;
-  // waking makes it unread and unacknowledged anyway.
-  const mainState = useSessionStateRaw(mainAgentSessionId(task))
+  // Mark as unread: whenever it isn't unread — it sets the dot only, never Needs you (the
+  // rules'). A snoozed task is not unread (snooze.ts) and offers none: waking makes it
+  // unread anyway.
   const unread = isUnread(task)
-  const offerAcknowledge =
-    canAcknowledge(task, mainState, statusStage(task.status, columns)) || unread
   const offerMarkUnread = !unread && !isTaskSnoozed(task)
   const [archiveDialogOpen, setArchiveDialogOpen] = useState(false)
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
@@ -140,7 +132,7 @@ export function TaskContextMenu({
     setMoveTargetId(projectId)
   }
 
-  // Acknowledge, Blocked and Snooze run through their shared client functions, which
+  // Blocked and Snooze run through their shared client functions, which
   // record their own telemetry (`taskActions` of @slayzone/task/client).
   const runAction = (action: BoardTaskAction): void => onUpdateTask(task.id, { action })
 
@@ -171,8 +163,6 @@ export function TaskContextMenu({
 
   // Blocked handlers
   const handleToggleBlocked = (): void => runAction({ kind: 'blocked', blocked: !task.is_blocked })
-
-  const handleAcknowledge = (): void => runAction({ kind: 'acknowledge' })
 
   const handleMarkUnread = (): void => {
     trackTask(task.id, 'task_marked_unread')
@@ -208,7 +198,6 @@ export function TaskContextMenu({
       onUnsnooze={handleUnsnooze}
       onOpenSnooze={() => setSnoozeOpen(true)}
       onTogglePin={onTogglePin}
-      onAcknowledge={offerAcknowledge ? handleAcknowledge : undefined}
       onMarkUnread={offerMarkUnread ? handleMarkUnread : undefined}
       onShutdownAgent={onShutdownAgent}
       onPauseAgent={onPauseAgent}

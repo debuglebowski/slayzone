@@ -47,9 +47,9 @@ export interface UpdateOpts {
   /** The task's orchestrator (id or prefix); false (`--no-controlled-by`) clears it. */
   controlledBy?: string | false
   /**
-   * true (`--needs-attention`): unread and not acknowledged, so the task stands in
-   * Needs you while its main agent is stopped. false (`--no-needs-attention`): the
-   * app's Acknowledge — unread cleared, acknowledged (Idle).
+   * The unread dot: true (`--needs-attention`) marks the task unread, false
+   * (`--no-needs-attention`) read. Whether it stands in Needs you is the user's Needs you
+   * rules' to say, not this flag's.
    */
   needsAttention?: boolean
 }
@@ -165,11 +165,8 @@ export async function updateAction(idPrefix: string | undefined, opts: UpdateOpt
   if (typeof opts.assignee === 'string') body.assigneeUser = opts.assignee
   else if (opts.assignee === false) body.assigneeUser = null
   if (opts.permanent) body.isTemporary = false
-  // Both flags in one write, the same pair the app's Mark unread / Acknowledge set.
-  if (opts.needsAttention !== undefined) {
-    body.needsAttention = opts.needsAttention
-    body.acknowledged = !opts.needsAttention
-  }
+  // The app's Mark unread / Mark read.
+  if (opts.needsAttention !== undefined) body.needsAttention = opts.needsAttention
   // An agent switch on the hub: stops the live agent, clears conversations (task.switchMode).
   if (opts.agent !== undefined) body.agentId = opts.agent
 

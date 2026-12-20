@@ -139,6 +139,7 @@ export {
   archiveTaskIfIdleOp,
   archiveTasksOp,
   acknowledgeTasksOp,
+  backToTodoTasksOp,
   setTasksBlockedOp,
   snoozeTasksOp,
   type SetTasksBlockedInput,
@@ -254,6 +255,7 @@ export {
   taskStageOfRow,
   type AttentionGate
 } from './attention'
+export { needsYouScopeOf, needsYouScopesOf } from './needs-you-scopes'
 export { createAgentFacts, type AgentFacts, type BlockerEdge } from './agent-facts'
 export { createSnoozeWaker, MAX_TIMER_MS, type SnoozeWaker } from './snooze-wake'
 export { setSnoozeAgentFacts, type SnoozeAgentFactsReader } from './snooze-condition'

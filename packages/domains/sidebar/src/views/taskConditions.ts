@@ -1,8 +1,12 @@
 import {
+  boardNeedsYouContext,
   isTaskSnoozed,
   taskAgentGroup,
+  taskNeedsYouScope,
   taskStage,
   type AgentGroup,
+  type NeedsYouRulesInput,
+  type NeedsYouScope,
   type Task,
   type TaskStage
 } from '@slayzone/task-contracts'
@@ -30,16 +34,39 @@ export type AgentBucket = AgentGroup
  *  over its sessions: a question, permission prompt, elicitation). */
 export type BlockedOf = (taskId: string) => boolean
 
-/** A task's agent group, by its main agent's state, whether anything blocks it and
- *  where its status puts it (`TaskStage`: a done task never needs you, one in triage
- *  only when blocked). */
+/** A task's agent group, by its main agent's state, whether anything blocks it, where
+ *  its status puts it (`TaskStage`: a done task never needs you) and what the Needs you
+ *  rules say of it (`scope`, {@link ScopeOf}). */
 export function agentBucket(
   task: Task,
   mainState: TerminalState | undefined,
   blocked: boolean | undefined,
-  stage: TaskStage
+  stage: TaskStage,
+  scope: NeedsYouScope
 ): AgentBucket {
-  return taskAgentGroup(task, mainState, blocked ?? false, stage)
+  return taskAgentGroup(task, mainState, blocked ?? false, stage, scope)
+}
+
+/** What the Needs you rules say of a task (`needsYouScope`). */
+export type ScopeOf = (task: Task) => NeedsYouScope
+
+const NO_TAGS: readonly string[] = []
+
+/**
+ * {@link ScopeOf} from the rules (`needsYou`; absent: the default rules, nothing
+ * orchestrated), each project's columns and the tasks' tags.
+ */
+export function scopeOfTasks(
+  needsYou: NeedsYouRulesInput | null | undefined,
+  columnsByProjectId: ColumnsByProjectId | undefined,
+  taskTags?: ReadonlyMap<string, string[]>
+): ScopeOf {
+  const ctx = boardNeedsYouContext(
+    needsYou,
+    (projectId) => columnsByProjectId?.get(projectId),
+    (taskId) => taskTags?.get(taskId) ?? NO_TAGS
+  )
+  return (task) => taskNeedsYouScope(task, ctx)
 }
 
 /** Where a task's status puts it (`taskStage`). */
@@ -73,8 +100,12 @@ export interface ConditionInput {
   /** Open task tabs (`TaskListInput.openTabTaskIds` as a set when absent). */
   openTabSet?: ReadonlySet<string>
   doneTaskIds?: ReadonlySet<string>
-  /** Each project's columns: a task in a triage column is in no Needs you (`agentGroup`). */
+  /** Each project's columns: where a task's status puts it (`taskStage`) and the Needs
+   *  you rules' column kind. */
   columnsByProjectId?: ColumnsByProjectId
+  /** The Needs you rules and who is orchestrated; absent: the default rules, nothing
+   *  orchestrated. */
+  needsYou?: NeedsYouRulesInput | null
   /** Tasks with a live agent session (the "live" condition). */
   sessionTaskIds?: ReadonlySet<string>
   taskTags?: ReadonlyMap<string, string[]>
@@ -102,7 +133,8 @@ function valuesOf(c: TaskCondition, task: Task, input: ConditionInput): readonly
           task,
           input.stateOf(task.id, task.main_agent_tab_id ?? task.id),
           input.blockedOf?.(task.id),
-          stageOfTasks(input.doneTaskIds, input.columnsByProjectId)(task)
+          stageOfTasks(input.doneTaskIds, input.columnsByProjectId)(task),
+          scopeOfTasks(input.needsYou, input.columnsByProjectId, input.taskTags)(task)
         )
       ]
     default:

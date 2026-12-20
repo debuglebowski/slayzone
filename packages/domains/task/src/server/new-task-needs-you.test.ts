@@ -1,9 +1,8 @@
 /**
- * A new task stands in Needs you until the user acknowledges it or starts a real turn
- * of its agent (`agentGroup`, @slayzone/task-contracts): it is created unacknowledged
- * and `untouched`. Untouched: nothing to read (no unread dot), nothing to tell a phone,
- * Slay Mode's reason "New". An integration's bulk import (its first sync, a manual
- * import) starts acknowledged instead.
+ * A new task is `untouched` until the user touches it (closes or blocks it, sends it back
+ * to Todo) or starts a real turn of its agent: nothing to read (no unread dot), nothing
+ * to tell a phone, Slay Mode's reason "New". Imported tasks start the same way. Whether
+ * it needs you is the Needs you rules' to say (@slayzone/task-contracts).
  * Run with: vitest (packages/shared/test-utils/vitest.harness.config.ts).
  */
 import crypto from 'node:crypto'
@@ -21,13 +20,10 @@ afterAll(() => h.cleanup())
 
 interface Row {
   needs_attention: number
-  acknowledged: number
   untouched: number
 }
 const rowOf = (id: string): Row =>
-  h.db
-    .prepare('SELECT needs_attention, acknowledged, untouched FROM tasks WHERE id = ?')
-    .get(id) as Row
+  h.db.prepare('SELECT needs_attention, untouched FROM tasks WHERE id = ?').get(id) as Row
 
 function project(): string {
   const pid = crypto.randomUUID()
@@ -44,18 +40,19 @@ async function newTask(): Promise<string> {
 
 const main = (id: string): string => `${id}:${id}`
 
-describe('a new task starts in Needs you', () => {
-  test('created unacknowledged and untouched, not unread', async () => {
+describe('a new task starts untouched', () => {
+  test('created untouched, not unread', async () => {
     const id = await newTask()
-    expect(rowOf(id)).toEqual({ needs_attention: 0, acknowledged: 0, untouched: 1 })
+    expect(rowOf(id)).toEqual({ needs_attention: 0, untouched: 1 })
   })
 
-  test('the parsed task carries it', async () => {
+  test('the parsed task carries it, and no retired acknowledged', async () => {
     const t = await createTaskOp(h.slayDb, { projectId: project(), title: 't' }, NOOP_DEPS)
-    expect(t).toMatchObject({ acknowledged: false, untouched: true, needs_attention: false })
+    expect(t).toMatchObject({ untouched: true, needs_attention: false })
+    expect(t).not.toHaveProperty('acknowledged')
   })
 
-  test('an import says which: a bulk import starts acknowledged, a later one in Needs you', async () => {
+  test('an imported task starts untouched too, bulk or later', async () => {
     const base = {
       projectId: project(),
       title: 'i',
@@ -65,10 +62,8 @@ describe('a new task starts in Needs you', () => {
       assignee: null,
       externalUpdatedAt: new Date().toISOString()
     }
-    const bulk = await createImportedTaskOp(h.slayDb, { ...base, acknowledged: true })
-    expect(rowOf(bulk!.id)).toEqual({ needs_attention: 0, acknowledged: 1, untouched: 0 })
-    const later = await createImportedTaskOp(h.slayDb, { ...base, acknowledged: false })
-    expect(rowOf(later!.id)).toEqual({ needs_attention: 0, acknowledged: 0, untouched: 1 })
+    const imported = await createImportedTaskOp(h.slayDb, base)
+    expect(rowOf(imported!.id)).toEqual({ needs_attention: 0, untouched: 1 })
   })
 })
 
@@ -78,23 +73,23 @@ describe('untouched: what takes a new task out of it', () => {
     const gate = { hasUserInput: false, mode: 'codex' }
     await handleAttentionTransition(h.slayDb, main(id), 'running', 'starting', gate)
     await handleAttentionTransition(h.slayDb, main(id), 'idle', 'running', gate)
-    expect(rowOf(id)).toEqual({ needs_attention: 0, acknowledged: 0, untouched: 1 })
+    expect(rowOf(id)).toEqual({ needs_attention: 0, untouched: 1 })
   })
 
   test('a real turn of its main agent: no longer untouched; its end is unread as any', async () => {
     const id = await newTask()
     const gate = { hasUserInput: true, mode: 'codex' }
     await handleAttentionTransition(h.slayDb, main(id), 'running', 'idle', gate)
-    expect(rowOf(id)).toEqual({ needs_attention: 0, acknowledged: 0, untouched: 0 })
+    expect(rowOf(id)).toEqual({ needs_attention: 0, untouched: 0 })
     await handleAttentionTransition(h.slayDb, main(id), 'idle', 'running', gate)
-    expect(rowOf(id)).toEqual({ needs_attention: 1, acknowledged: 0, untouched: 0 })
+    expect(rowOf(id)).toEqual({ needs_attention: 1, untouched: 0 })
   })
 
   test('a blocker on it is news: unread, still untouched', async () => {
     const id = await newTask()
     const edge = { taskId: id, mainState: 'idle', before: false, after: true, live: true } as const
     expect(await handleBlockerTransition(h.slayDb, edge)).toBe(true)
-    expect(rowOf(id)).toEqual({ needs_attention: 1, acknowledged: 0, untouched: 1 })
+    expect(rowOf(id)).toEqual({ needs_attention: 1, untouched: 1 })
   })
 
   test("another tab's agent never touches it", async () => {
@@ -104,15 +99,15 @@ describe('untouched: what takes a new task out of it', () => {
     expect(rowOf(id).untouched).toBe(1)
   })
 
-  test('Acknowledge: out of Needs you, no longer untouched', async () => {
+  test("an older app's Acknowledge (the retired flag): read, no longer untouched", async () => {
     const id = await newTask()
     await updateTaskOp(h.slayDb, { id, acknowledged: true }, NOOP_DEPS)
-    expect(rowOf(id)).toEqual({ needs_attention: 0, acknowledged: 1, untouched: 0 })
+    expect(rowOf(id)).toEqual({ needs_attention: 0, untouched: 0 })
   })
 
-  test('closing it (done) acknowledges it, so no longer untouched', async () => {
+  test('closing it (done): no longer untouched', async () => {
     const id = await newTask()
     await updateTaskOp(h.slayDb, { id, status: 'done' }, NOOP_DEPS)
-    expect(rowOf(id)).toMatchObject({ acknowledged: 1, untouched: 0 })
+    expect(rowOf(id)).toMatchObject({ untouched: 0 })
   })
 })

@@ -393,8 +393,12 @@ export function safeJsonParse(value: unknown): unknown {
 }
 
 // Parse JSON columns from DB row
-export function parseTask(row: Record<string, unknown> | undefined): Task | null {
-  if (!row) return null
+export function parseTask(input: Record<string, unknown> | undefined): Task | null {
+  if (!input) return null
+  // `acknowledged` (v247) is retired: the Needs you rules decide (task-contracts
+  // needs-you-rules.ts). Left off the task, so an older app reading it falls back to
+  // its own "not unread" instead of a value nothing keeps any more.
+  const { acknowledged: _retired, ...row } = input
   const providerConfig: ProviderConfig =
     (safeJsonParse(row.provider_config) as ProviderConfig) ?? {}
   // The hub keeps no task path (§9 Phase 7e, v211): a client reads the paths from
@@ -424,10 +428,10 @@ export function parseTask(row: Record<string, unknown> | undefined): Task | null
     loop_config: safeJsonParse(row.loop_config),
     is_temporary: Boolean(row.is_temporary),
     is_blocked: Boolean(row.is_blocked),
+    blocked_now: Boolean(row.blocked_now),
     active_artifact_id: (row.active_artifact_id as string) ?? null,
     artifacts_sidebar: safeJsonParse(row.artifacts_sidebar),
     needs_attention: Boolean(row.needs_attention),
-    acknowledged: Boolean(row.acknowledged ?? !row.needs_attention),
     untouched: Boolean(row.untouched),
     unblocked_by: parseSnoozeWokeBy(row.unblocked_by),
     blocker_match: row.blocker_match === 'any' ? 'any' : 'all',
@@ -1884,16 +1888,17 @@ export async function updateTask(db: SlayzoneDb, input: UpdateTaskInput): Promis
   }
   // Clearing a snooze the task had wakes it (`snooze.ts`, @slayzone/task-contracts): the
   // user unsnoozing it, or the hub's scheduler when it runs out (`snooze-wake.ts`). It
-  // wakes unread, stamped now, and unacknowledged — in this same write. Closing the task
-  // (done, canceled) is no wake; a flag the caller sets itself wins.
+  // wakes unread, stamped now — in this same write. Closing the task (done, canceled) is
+  // no wake; a flag the caller sets itself wins.
   const closing =
     normalizedStatusForWrite !== undefined &&
     isTerminalStatus(normalizedStatusForWrite, targetColumns)
   const wakes =
     !!existing && !closing && wakesFromSnooze({ snoozed_until: existing.snoozed_until }, data)
-  // Blocking a task by hand acknowledges it (it waits on someone else, not on you);
-  // unblocking it asks for you again — unless a link or a task on another hub still
-  // blocks it either way (`block-attention.ts`). A flag the caller sets itself wins.
+  // Blocking a task by hand reads it (it waits on someone else, not on you; the rules hold
+  // a blocked task out, `blocked_now`); unblocking it asks for you again, unread — unless
+  // a link or a task on another hub still blocks it either way (`block-attention.ts`). A
+  // flag the caller sets itself wins.
   const blockFlips =
     !!existing &&
     data.isBlocked !== undefined &&
@@ -1903,28 +1908,16 @@ export async function updateTask(db: SlayzoneDb, input: UpdateTaskInput): Promis
     fields.push('needs_attention = ?', 'needs_attention_at = ?')
     values.push(data.isBlocked ? 0 : 1, data.isBlocked ? null : Date.now())
   }
-  if (blockFlips && data.acknowledged === undefined) {
-    fields.push('acknowledged = ?')
-    values.push(data.isBlocked ? 1 : 0)
-  }
   if (wakes && data.needsAttention === undefined) {
     fields.push('needs_attention = ?', 'needs_attention_at = ?')
     values.push(1, Date.now())
   }
-  if (wakes && data.acknowledged === undefined) {
-    fields.push('acknowledged = ?')
-    values.push(0)
-  }
-  // Closing a task (done, canceled) acknowledges it: it is no longer relevant, so it
-  // leaves Needs you, its unread dot goes, and its phone push is withdrawn with it.
-  // A flag the caller sets itself wins.
+  // Closing a task (done, canceled): it is no longer relevant, so its unread dot goes (it
+  // leaves Needs you by being done, and its phone push is withdrawn with it). A flag the
+  // caller sets itself wins.
   if (closing && data.needsAttention === undefined) {
     fields.push('needs_attention = ?', 'needs_attention_at = ?')
     values.push(0, null)
-  }
-  if (closing && data.acknowledged === undefined) {
-    fields.push('acknowledged = ?')
-    values.push(1)
   }
   if (data.needsAttention !== undefined) {
     fields.push('needs_attention = ?')
@@ -1938,21 +1931,23 @@ export async function updateTask(db: SlayzoneDb, input: UpdateTaskInput): Promis
     )
     values.push(data.needsAttention ? Date.now() : null)
   }
-  if (data.acknowledged !== undefined) {
-    fields.push('acknowledged = ?')
-    values.push(data.acknowledged ? 1 : 0)
+  // Retired Acknowledge (an older app, the REST/CLI flag): `true` only reads the task —
+  // whether it needs you is the rules' to say. `false` does nothing.
+  if (data.acknowledged === true && data.needsAttention === undefined) {
+    fields.push('needs_attention = ?', 'needs_attention_at = ?')
+    values.push(0, null)
   }
-  // A new task is untouched until acknowledged (by the user, or by closing it) or its
-  // main agent runs a real turn (`attention.ts`). Set back only by accepting it from
-  // triage: new again, into Needs you, since now.
+  // A new task is untouched until the user touches it (read by hand, closed, blocked) or
+  // its main agent runs a real turn (`attention.ts`). Set back only by accepting it from
+  // triage: new again, since now.
   if (data.acceptedFromTriage) {
-    fields.push('untouched = 1', 'acknowledged = 0', 'accepted_at = ?')
+    fields.push('untouched = 1', 'accepted_at = ?')
     values.push(Date.now())
   } else if (
     data.untouched === false ||
     data.acknowledged === true ||
-    (closing && data.acknowledged === undefined) ||
-    (blockFlips && data.isBlocked === true && data.acknowledged === undefined)
+    closing ||
+    (blockFlips && data.isBlocked === true)
   )
     fields.push('untouched = 0')
   if (data.devUrlToastDismissed !== undefined) {

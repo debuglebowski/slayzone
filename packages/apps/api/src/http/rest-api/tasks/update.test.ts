@@ -350,37 +350,41 @@ describe('PATCH /api/tasks/:id', () => {
     expect(res.status).toBe(400)
   })
 
-  test('needsAttention + acknowledged: Needs you (unread, stamped) and back (CLI --needs-attention)', async () => {
+  test('needsAttention: unread (stamped) and read (CLI --needs-attention)', async () => {
     const id = seedTask()
-    h.db.prepare('UPDATE tasks SET acknowledged = 1, needs_attention = 0 WHERE id = ?').run(id)
+    h.db.prepare('UPDATE tasks SET needs_attention = 0 WHERE id = ?').run(id)
     notifyCount = 0
     const flagOf = () =>
-      h.db
-        .prepare('SELECT needs_attention, needs_attention_at, acknowledged FROM tasks WHERE id = ?')
-        .get(id) as {
+      h.db.prepare('SELECT needs_attention, needs_attention_at FROM tasks WHERE id = ?').get(id) as {
         needs_attention: number
         needs_attention_at: number | null
-        acknowledged: number
       }
-    const on = await rest.request<{
-      ok: boolean
-      data: { needs_attention: boolean; acknowledged: boolean }
-    }>('PATCH', `/api/tasks/${id}`, { needsAttention: true, acknowledged: false })
+    const on = await rest.request<{ ok: boolean; data: { needs_attention: boolean } }>(
+      'PATCH',
+      `/api/tasks/${id}`,
+      { needsAttention: true }
+    )
     expect(on.status).toBe(200)
     expect(on.body.data.needs_attention).toBe(true)
-    expect(on.body.data.acknowledged).toBe(false)
+    expect(on.body.data).not.toHaveProperty('acknowledged')
     expect(flagOf().needs_attention).toBe(1)
     expect(flagOf().needs_attention_at).toEqual(expect.any(Number))
-    expect(flagOf().acknowledged).toBe(0)
     // The hub's normal write: every client hears it.
     expect(notifyCount).toBeGreaterThanOrEqual(1)
 
-    const off = await rest.request('PATCH', `/api/tasks/${id}`, {
-      needsAttention: false,
-      acknowledged: true
-    })
+    const off = await rest.request('PATCH', `/api/tasks/${id}`, { needsAttention: false })
     expect(off.status).toBe(200)
-    expect(flagOf()).toEqual({ needs_attention: 0, needs_attention_at: null, acknowledged: 1 })
+    expect(flagOf()).toEqual({ needs_attention: 0, needs_attention_at: null })
+  })
+
+  test("acknowledged (retired: an older CLI still sends it): true reads the task", async () => {
+    const id = seedTask()
+    h.db.prepare('UPDATE tasks SET needs_attention = 1, untouched = 1 WHERE id = ?').run(id)
+    const res = await rest.request('PATCH', `/api/tasks/${id}`, { acknowledged: true })
+    expect(res.status).toBe(200)
+    expect(
+      h.db.prepare('SELECT needs_attention, untouched FROM tasks WHERE id = ?').get(id)
+    ).toEqual({ needs_attention: 0, untouched: 0 })
   })
 
   test('400: needsAttention / acknowledged must be booleans', async () => {

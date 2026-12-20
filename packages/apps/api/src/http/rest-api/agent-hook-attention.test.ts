@@ -176,15 +176,15 @@ describe('POST /api/agent-hook → handleAttentionTransition', () => {
     expect(readFlag(id)).toBe(1)
   })
 
-  test('a claude turn the agent starts by itself clears Acknowledge', async () => {
+  test('a claude turn the agent starts by itself: the task is no longer untouched', async () => {
     const id = seedTask()
     currentState = 'idle'
     hasUserInput = false
     expect(await postHook(id, 'PreToolUse', { tool_name: 'Bash' })).toBe(200)
-    const row = h.db.prepare('SELECT acknowledged FROM tasks WHERE id = ?').get(id) as {
-      acknowledged: number
+    const row = h.db.prepare('SELECT untouched FROM tasks WHERE id = ?').get(id) as {
+      untouched: number
     }
-    expect(row.acknowledged).toBe(0)
+    expect(row.untouched).toBe(0)
   })
 
   test('Stop hook WITHOUT user input, gated mode → flag stays 0 (boot/banner gate)', async () => {

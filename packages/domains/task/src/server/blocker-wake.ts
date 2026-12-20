@@ -21,7 +21,7 @@ interface LinkRow {
  * link whose blocker got there — or was deleted or archived — is marked met (`met_at`;
  * it stays met); for a task unblocked by the first one there (`blocker_match` 'any'),
  * its other links with it. A task whose last link just cleared, and that is not blocked by hand
- * or by a task on another hub, is unblocked: unread and unacknowledged, with why
+ * or by a task on another hub, is unblocked: unread, with why
  * (`unblocked_by`) — unless every link that cleared predates self-clearing links
  * (`added_at` null), which clear quietly. Returns the tasks whose row changed.
  */
@@ -94,11 +94,11 @@ export async function clearMetBlockers(
 }
 
 /**
- * The task is no longer blocked (the hub saw to it): unread and unacknowledged, why
+ * The task is no longer blocked (the hub saw to it): unread, why
  * (`unblocked_by`), and the note and fallback time of what blocked it gone with the block.
  */
 async function unblocked(db: SlayzoneDb, taskId: string, by: TaskUnblockedBy): Promise<void> {
-  await updateTask(db, { id: taskId, needsAttention: true, acknowledged: false })
+  await updateTask(db, { id: taskId, needsAttention: true })
   await db.run(
     'UPDATE tasks SET unblocked_by = ?, blocked_comment = NULL, blocked_until = NULL WHERE id = ?',
     [JSON.stringify(by), taskId]

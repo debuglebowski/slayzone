@@ -124,19 +124,18 @@ describe('triageTaskOp', () => {
     expect(historyOf(id).map((e) => e.summary)).toEqual(['Accepted from triage'])
   })
 
-  test('accept: new again — unacknowledged and untouched (into Needs you), since now', async () => {
+  test('accept: new again — untouched, since now', async () => {
     const p = project()
     const id = await inTriage(p)
-    // Looked at while in triage: acknowledged, its agent ran a turn (no longer untouched).
-    h.db.prepare('UPDATE tasks SET acknowledged = 1, untouched = 0 WHERE id = ?').run(id)
+    // Looked at while in triage: its agent ran a turn (no longer untouched).
+    h.db.prepare('UPDATE tasks SET untouched = 0 WHERE id = ?').run(id)
     const before = Date.now()
     const t = await triageTaskOp(h.slayDb, { id, action: 'accept' }, NOOP_DEPS)
-    expect(t.acknowledged).toBe(false)
     expect(t.untouched).toBe(true)
     expect(t.accepted_at).toBeGreaterThanOrEqual(before)
   })
 
-  test('decline and duplicate leave it acknowledged-as-was (never into Needs you)', async () => {
+  test('decline and duplicate: never accepted', async () => {
     const p = project()
     const id = await inTriage(p)
     const t = await triageTaskOp(h.slayDb, { id, action: 'decline' }, NOOP_DEPS)

@@ -17,7 +17,12 @@ import { CSS } from '@dnd-kit/utilities'
 import { MoreHorizontal, Pencil, Plus } from 'lucide-react'
 import { cn, useNow } from '@slayzone/ui'
 import { triageTasks } from '@slayzone/task-contracts'
-import { configureView, VIEW_ICON, VIEW_TASK_FILTER_LABEL } from '@slayzone/task/client'
+import {
+  configureView,
+  useNeedsYouRules,
+  VIEW_ICON,
+  VIEW_TASK_FILTER_LABEL
+} from '@slayzone/task/client'
 import type { TerminalState } from '@slayzone/terminal-contracts'
 import { useBlockedTaskIds, useTerminalStateStore } from '@slayzone/terminal'
 import {
@@ -513,6 +518,7 @@ function ViewsBlockOn({ block, host, ctx, agentStates }: ViewsBlockProps): React
   // Blockers (an agent on a question / permission) put a task in Needs you whatever its
   // state (`agentGroup`). A preview (mock states) has none.
   const blockedSessions = useBlockedTaskIds()
+  const needsYou = useNeedsYouRules()
   const facts =
     counts || cards
       ? viewTaskFacts(
@@ -520,7 +526,8 @@ function ViewsBlockOn({ block, host, ctx, agentStates }: ViewsBlockProps): React
             tasks: ctx.tasks,
             columnsByProjectId: ctx.columnsByProjectId,
             tags: ctx.tags,
-            taskTags: ctx.taskTags
+            taskTags: ctx.taskTags,
+            needsYou
           },
           mainStateOf(agentStates ?? liveStates),
           (taskId) => !agentStates && blockedSessions.has(taskId)

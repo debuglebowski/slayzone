@@ -14,11 +14,13 @@ import { useStableCallback } from '@slayzone/ui'
 import { useTRPCClient } from '../trpc'
 import { showDesktopNotification } from './desktopNotification'
 import { useHubReports, type HubReport } from './hubReports'
+import { useNeedsYouRules } from '../needs-you/useNeedsYouRules'
 
 /**
  * Notify me (docs/plans/spaces-and-views.md, "Views"): a desktop notification when a
  * task of a view enters Needs you (Needs you: its agent finished its turn, stopped on an
- * error, or waits for an answer or a permission — the agent group, agent state only), or
+ * error, or waits for an answer or a permission, as the Needs you rules say — never a
+ * report), or
  * when an agent reports anything (Everything), for a task in the view's projects and
  * task filters. One notification per event, through the first view (sidebar order) that
  * wants it; what people write themselves never notifies.
@@ -74,6 +76,7 @@ export function ViewNotifier({ board }: { board: ViewTaskSource | null }): null 
   // Agent states matter only to Needs you notifications; otherwise a stable empty map.
   const states = useTerminalStateStore((s) => (wantsNeeds ? s.byId : NO_STATES))
   const blocked = useBlockedTaskIds()
+  const needsYou = useNeedsYouRules()
   const trpcClient = useTRPCClient()
   const seen = useRef(new Map<string, Seen>())
   const notified = useRef(new Set<string>())
@@ -85,7 +88,7 @@ export function ViewNotifier({ board }: { board: ViewTaskSource | null }): null 
     const stateOf = (taskId: string, tabId = taskId): TerminalState | undefined =>
       states[`${taskId}:${tabId}`]
     const facts = board
-      ? viewTaskFacts(board, stateOf, (taskId) => blocked.has(taskId), now)
+      ? viewTaskFacts({ ...board, needsYou }, stateOf, (taskId) => blocked.has(taskId), now)
       : new Map<string, never>()
     const fresh: Candidate[] = []
 

@@ -3,19 +3,23 @@ import { reportsOnlyRealTurns, type TerminalState } from '@slayzone/terminal-con
 import { parseColumnsConfig } from '@slayzone/projects-contracts'
 import {
   agentGroup,
+  heldScope,
+  OUT_OF_NEEDS_YOU,
   statusStage,
   type AgentGroupFacts,
+  type NeedsYouScope,
   type TaskStage
 } from '@slayzone/task-contracts'
 import type { BlockerEdge } from './agent-facts.js'
+import { needsYouScopeOf } from './needs-you-scopes.js'
 import { updateTask } from './ops/shared.js'
 
 /**
- * Maintains a task's `needs_attention` (the UNREAD dot) and `acknowledged` (the
- * manual Needs you → Idle) in response to agent state and blocker transitions. Neither
- * decides the agent group by itself — `agentGroup` (`@slayzone/task-contracts`) does,
- * from the main agent's state, `acknowledged`, the blockers and the stage (done, in
- * triage, open).
+ * Maintains a task's `needs_attention` (the UNREAD dot) in response to agent state and
+ * blocker transitions. It does not decide the agent group — `agentGroup`
+ * (`@slayzone/task-contracts`) does, from the main agent's state, the blockers, the
+ * stage (done or open) and what the Needs you rules say of the task (`needsYouScopeOf`:
+ * its owner's rules; snoozed and blocked tasks held, `heldScope`).
  *
  * THE RULE: every task that enters Needs you is marked unread. A stop of the main
  * agent or a blocker appearing that moves the task into Needs you sets the flag
@@ -38,9 +42,9 @@ import { updateTask } from './ops/shared.js'
  *   finished a turn), whatever the group.
  * - `* → running`: clear the flag (work resumed; transient idle blip should
  *   not leave a stale amber indicator behind).
- * - Renderer also clears it on opening the task, on a rise while the task is the
- *   active tab (unless the user marked it unread), and on Acknowledge. Reading never
- *   takes a task out of Needs you; Acknowledge does.
+ * - Renderer also clears it on opening the task, and on a rise while the task is the
+ *   active tab (unless the user marked it unread). Reading never takes a task out of
+ *   Needs you; the rules (and moving the task, snoozing, blocking it) do.
  *
  * `background` (main agent done, background subagents still working) counts as a
  * WORKING origin but is NOT a clearing destination:
@@ -50,22 +54,15 @@ import { updateTask } from './ops/shared.js'
  *   - Clearing: only the MAIN agent resuming (`→ running`) means "you no longer
  *     need to look at this". Background helper work must never erase the cue.
  *
- * Acknowledged (MAIN session only — `taskId` or `taskId:taskId`):
- * - `* → running` in a real turn: clear it, so the next stop puts the task back in
- *   Needs you. Otherwise (a spawn settle, a resume of a gated agent) it stays.
- * - A real turn ending (a stop in a real turn): clear it too. A turn's running
- *   edge can come before its input mark (a chat's first message: the CLI's own
- *   turn-started beats the outbox's), so the end is where a user turn is sure to
- *   be seen — a user turn's stop of the main agent always needs you.
- * - Other tabs' agents and background work (`→ background`) never touch it.
- *
- * Untouched (MAIN session only): the first real turn — its start or, as above, its
- * end — clears it, for good.
+ * Untouched (MAIN session only — `taskId` or `taskId:taskId`): the first real turn — its
+ * start or its end — clears it, for good. A turn's running edge can come before its
+ * input mark (a chat's first message: the CLI's own turn-started beats the outbox's), so
+ * the end is where a user turn is sure to be seen.
  *
  * Snooze (MAIN session only): a message reaching the task's agent ends it, whoever sent
  * it (the user, another agent, an automation, the hub) — a real turn's start or, as
  * above, its end clears `snoozed_until`. Working, the task shows as running; its turn
- * ending puts it in Needs you (unread, not acknowledged: the wake, `snooze.ts` in
+ * ending puts it in Needs you, as the rules say (unread: the wake, `snooze.ts` in
  * @slayzone/task-contracts). A block stays: what it waits on is not the agent.
  *
  * Turn time estimates (MAIN session only): `* → running` in a real turn moves the next
@@ -101,19 +98,16 @@ export async function handleAttentionTransition(
 
   if (newState === 'running') {
     const clearUnread = !!row.needs_attention
-    const clearAck = isMain && realTurn && !!row.acknowledged
     const clearUntouched = isMain && realTurn && !!row.untouched
     const clearSnooze = isMain && realTurn && !!row.snoozed_until
     // The wait its next turn estimate was said for is over: that turn starts now.
     const nextTurn = isMain && realTurn ? row.next_turn_time_estimate_minutes : null
-    if (!clearUnread && !clearAck && !clearUntouched && !clearSnooze && nextTurn == null)
-      return false
+    if (!clearUnread && !clearUntouched && !clearSnooze && nextTurn == null) return false
     await updateTask(db, {
       id: taskId,
       // Working: not unread (a wake would mark it; its turn's end does).
       ...(clearUnread || clearSnooze ? { needsAttention: false } : {}),
       ...(clearSnooze ? { snoozedUntil: null } : {}),
-      ...(clearAck ? { acknowledged: false } : {}),
       ...(clearUntouched ? { untouched: false } : {}),
       ...(nextTurn != null
         ? {
@@ -126,38 +120,36 @@ export async function handleAttentionTransition(
   }
 
   // Only a working agent settling counts: a comeback (out of dead, starting,
-  // hibernated, …) never marks, nor clears the acknowledgement.
+  // hibernated, …) never marks.
   const working = oldState === 'running' || oldState === 'background'
   if (!working) return false
   // The turn ended (only subagents left is not the end yet: `→ background`).
   const turnEnded = newState === 'idle' || newState === 'error'
-  const clearAck = isMain && realTurn && turnEnded && !!row.acknowledged
   const clearUntouched = isMain && realTurn && turnEnded && !!row.untouched
   // A turn whose running edge came before its input mark: its end clears the snooze.
   const clearSnooze = isMain && realTurn && turnEnded && !!row.snoozed_until
   // The turn its time estimate was for is over.
   const clearCurrentTurnEstimate = isMain && turnEnded && row.current_turn_time_estimate_at != null
-  const acknowledged = !!row.acknowledged && !clearAck
   const untouched = !!row.untouched && !clearUntouched
   const stage = stageOf(row)
-  const entered =
-    isMain &&
-    !untouched &&
-    entersNeedsYou(
-      { mainState: oldState, acknowledged: !!row.acknowledged, blocked, stage },
-      { mainState: newState, acknowledged, blocked, stage }
+  let entered = false
+  if (isMain && !untouched) {
+    // The task as it stands after this write: a turn ending clears its snooze.
+    const scope = await scopeOf(db, taskId, clearSnooze ? { ...row, snoozed_until: null } : row)
+    entered = entersNeedsYou(
+      { mainState: oldState, blocked, scope, stage },
+      { mainState: newState, blocked, scope, stage }
     )
+  }
   // Unread: the task entered Needs you (the rule), or any agent of it ended a real turn.
   const setUnread = !row.needs_attention && (entered || (turnEnded && realTurn))
-  if (!setUnread && !clearAck && !clearUntouched && !clearSnooze && !clearCurrentTurnEstimate)
-    return false
+  if (!setUnread && !clearUntouched && !clearSnooze && !clearCurrentTurnEstimate) return false
 
   await updateTask(db, {
     id: taskId,
-    // Woken (`updateTask`): unread and not acknowledged. Already unread keeps its stamp.
+    // Woken (`updateTask`): unread. Already unread keeps its stamp.
     ...(setUnread || clearSnooze ? { needsAttention: true } : {}),
     ...(clearSnooze ? { snoozedUntil: null } : {}),
-    ...(clearAck ? { acknowledged: false } : {}),
     ...(clearUntouched ? { untouched: false } : {}),
     ...(clearCurrentTurnEstimate ? { currentTurnTimeEstimateAt: null } : {})
   })
@@ -168,8 +160,8 @@ export async function handleAttentionTransition(
  * A blocker appeared or went (`AgentFacts.noteWaiting`): a task it brings into Needs
  * you is marked unread. A comeback's blocker (`live: false` — a restart, resume or
  * respawn re-announcing the one it had) is not new: no mark. A new task nobody touched
- * yet stands in Needs you with nothing to read: a blocker on it is news, so it counts
- * as an entry. True if it marked.
+ * yet has nothing to read where it stands: a blocker on it is news, so it counts as an
+ * entry. True if it marked.
  */
 export async function handleBlockerTransition(
   db: SlayzoneDb,
@@ -179,16 +171,15 @@ export async function handleBlockerTransition(
   if (!edge.live || edge.before || !edge.after) return false
   const row = await readAttentionRow(db, edge.taskId)
   if (!row || row.needs_attention) return false
-  const acknowledged = !!row.acknowledged || !!row.untouched
   const stage = stageOf(row)
   const mainState = mainStateFor
     ? mainStateFor(edge.taskId, row.main_agent_tab_id ?? edge.taskId)
     : edge.mainState
-  const entered = entersNeedsYou(
-    { mainState, acknowledged, blocked: false, stage },
-    { mainState, acknowledged, blocked: true, stage }
-  )
-  if (!entered) return false
+  const scope = await scopeOf(db, edge.taskId, row)
+  const wasIn =
+    !row.untouched && agentGroup({ mainState, blocked: false, scope, stage }) === 'needs-you'
+  const isIn = agentGroup({ mainState, blocked: true, scope, stage }) === 'needs-you'
+  if (wasIn || !isIn) return false
   await updateTask(db, { id: edge.taskId, needsAttention: true })
   return true
 }
@@ -198,11 +189,25 @@ function entersNeedsYou(before: AgentGroupFacts, after: AgentGroupFacts): boolea
   return agentGroup(before) !== 'needs-you' && agentGroup(after) === 'needs-you'
 }
 
+/** What the rules say of the task, held while it is snoozed or blocked (`heldScope`). */
+async function scopeOf(db: SlayzoneDb, taskId: string, row: AttentionRow): Promise<NeedsYouScope> {
+  const scope = (await needsYouScopeOf(db, taskId)) ?? OUT_OF_NEEDS_YOU
+  return heldScope(
+    {
+      snoozed_until: row.snoozed_until,
+      is_blocked: !!row.is_blocked,
+      blocked_now: !!row.blocked_now
+    },
+    scope
+  )
+}
+
 interface AttentionRow {
   main_agent_tab_id: string | null
   needs_attention: number
-  acknowledged: number
   untouched: number
+  is_blocked: number
+  blocked_now: number
   snoozed_until: string | null
   next_turn_time_estimate_minutes: number | null
   current_turn_time_estimate_at: number | null
@@ -213,7 +218,7 @@ interface AttentionRow {
 async function readAttentionRow(db: SlayzoneDb, taskId: string): Promise<AttentionRow | undefined> {
   return (await db
     .prepare(
-      `SELECT t.main_agent_tab_id, t.needs_attention, t.acknowledged, t.untouched, t.snoozed_until, t.next_turn_time_estimate_minutes, t.current_turn_time_estimate_at, t.status,
+      `SELECT t.main_agent_tab_id, t.needs_attention, t.untouched, t.is_blocked, t.blocked_now, t.snoozed_until, t.next_turn_time_estimate_minutes, t.current_turn_time_estimate_at, t.status,
               p.columns_config
        FROM tasks t LEFT JOIN projects p ON p.id = t.project_id WHERE t.id = ?`
     )

@@ -208,6 +208,7 @@ export async function createProject(
     path: host ? null : prepared.path,
     defaultComputerId: computerId,
     columnsConfigJson: prepared.columnsConfigJson,
+    taskAutomationConfigJson: prepared.taskAutomationConfigJson,
     createdAt: prepared.createdAt,
     updatedAt: prepared.updatedAt,
     ownerUserId

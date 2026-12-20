@@ -65,7 +65,7 @@ export {
   getSharingRouterDeps,
   type SharingRouterDeps
 } from './sharing-router-deps'
-export { handleTerminalStateChange } from './task-automation'
+export { createTaskAutomation, type TaskAutomation } from './task-automation'
 export {
   ACCESS_ROLES,
   accessRoleOf,

@@ -1,4 +1,4 @@
-import { AGENT_GROUPS, type Task } from '@slayzone/task-contracts'
+import { AGENT_GROUPS, type NeedsYouRulesInput, type Task } from '@slayzone/task-contracts'
 import type { TerminalState } from '@slayzone/terminal-contracts'
 import {
   ACTIVE_PROJECTS,
@@ -9,16 +9,26 @@ import {
 } from '@slayzone/tabs-state'
 import {
   agentBucket,
+  scopeOfTasks,
   selectTasks,
   stageOfTasks,
   type AgentBucket,
   type BlockedOf,
   type ColumnsByProjectId,
   type ConditionInput,
+  type ScopeOf,
   type StageOf
 } from './taskConditions'
 
-export { agentBucket, stageOfTasks, type AgentBucket, type BlockedOf, type StageOf }
+export {
+  agentBucket,
+  scopeOfTasks,
+  stageOfTasks,
+  type AgentBucket,
+  type BlockedOf,
+  type ScopeOf,
+  type StageOf
+}
 import {
   BLOCKED_GROUP_KEY,
   groupTreeRows,
@@ -40,6 +50,7 @@ export const AGENT_BUCKETS: ReadonlyArray<{ key: AgentBucket; label: string }> =
 
 const NOT_BLOCKED: BlockedOf = () => false
 const ALL_OPEN: StageOf = () => 'open'
+const DEFAULT_SCOPE: ScopeOf = scopeOfTasks(null, undefined)
 
 export interface ListGroup<K extends string = string> {
   key: K
@@ -52,7 +63,8 @@ export function groupByAgent(
   tasks: readonly Task[],
   stateOf: (taskId: string, tabId?: string) => TerminalState | undefined,
   blockedOf: BlockedOf = NOT_BLOCKED,
-  stageOf: StageOf = ALL_OPEN
+  stageOf: StageOf = ALL_OPEN,
+  scopeOf: ScopeOf = DEFAULT_SCOPE
 ): ListGroup<AgentBucket>[] {
   const byBucket = new Map<AgentBucket, Task[]>()
   for (const t of tasks) {
@@ -60,7 +72,8 @@ export function groupByAgent(
       t,
       stateOf(t.id, t.main_agent_tab_id ?? t.id),
       blockedOf(t.id),
-      stageOf(t)
+      stageOf(t),
+      scopeOf(t)
     )
     const list = byBucket.get(b) ?? []
     list.push(t)
@@ -156,13 +169,14 @@ export function orderWaiting(tasks: readonly Task[], arrivals: TasksArrivals): T
   return [...newestFirst.filter((t) => needsYouSince(t) == null), ...known]
 }
 
-/** Agent buckets of tasks waiting on you: Needs you (Idle is acknowledged). */
+/** Agent buckets of tasks waiting on you: Needs you (Idle: the rules leave it out). */
 export const WAITING_BUCKETS: ReadonlySet<string> = new Set<AgentBucket>(['needs-you'])
 
 /**
- * Tasks waiting for the user (the Needs-you group: blocked, or a stopped main agent not
- * yet acknowledged), placed by when each started waiting on you as `arrivals` says
- * (top: newest first). From every project; archived and done left out.
+ * Tasks waiting for the user (the Needs-you group: blocked, or stopped where the Needs
+ * you rules say so, `scopeOf`; absent: the default rules), placed by when each started
+ * waiting on you as `arrivals` says (top: newest first). From every project; archived and
+ * done left out.
  */
 export function needsYouTasks(
   tasks: readonly Task[],
@@ -170,15 +184,21 @@ export function needsYouTasks(
   doneTaskIds?: ReadonlySet<string>,
   arrivals: TasksArrivals = 'top',
   blockedOf: BlockedOf = NOT_BLOCKED,
-  columnsByProjectId?: ColumnsByProjectId
+  columnsByProjectId?: ColumnsByProjectId,
+  scopeOf: ScopeOf = scopeOfTasks(null, columnsByProjectId)
 ): Task[] {
   const stageOf = stageOfTasks(doneTaskIds, columnsByProjectId)
   const waiting = tasks.filter(
     (t) =>
       !t.archived_at &&
       !doneTaskIds?.has(t.id) &&
-      agentBucket(t, stateOf(t.id, t.main_agent_tab_id ?? t.id), blockedOf(t.id), stageOf(t)) ===
-        'needs-you'
+      agentBucket(
+        t,
+        stateOf(t.id, t.main_agent_tab_id ?? t.id),
+        blockedOf(t.id),
+        stageOf(t),
+        scopeOf(t)
+      ) === 'needs-you'
   )
   return orderWaiting(waiting, arrivals)
 }
@@ -281,12 +301,15 @@ function orderTasks(list: Task[], config: TasksBlockConfig, input: TaskListInput
       const attention: Task[] = []
       const idle: Task[] = []
       const rest: Task[] = []
+      const stageOf = stageOfTasks(input.doneTaskIds, input.columnsByProjectId)
+      const scopeOf = scopeOfTasks(input.needsYou, input.columnsByProjectId, input.taskTags)
       for (const t of orderTreeRows(list, 'manual', 'asc')) {
         const b = agentBucket(
           t,
           input.stateOf(t.id, t.main_agent_tab_id ?? t.id),
           input.blockedOf?.(t.id),
-          stageOfTasks(input.doneTaskIds, input.columnsByProjectId)(t)
+          stageOf(t),
+          scopeOf(t)
         )
         if (b === 'needs-you') attention.push(t)
         else if (b === 'idle') idle.push(t)
@@ -395,8 +418,13 @@ export interface SectionInput {
   blockedOf?: BlockedOf
   /** Done tasks: never in Needs you. */
   doneTaskIds?: ReadonlySet<string>
-  /** Each project's columns: a task in triage is in no Needs you (`agentGroup`). */
+  /** Each project's columns: where a task's status puts it and the Needs you rules'
+   *  column kind. */
   columnsByProjectId?: ColumnsByProjectId
+  /** Tags per task, for the Needs you rules. */
+  taskTags?: ReadonlyMap<string, string[]>
+  /** The Needs you rules and who is orchestrated; absent: the default rules. */
+  needsYou?: NeedsYouRulesInput | null
   pinnedIds: ReadonlySet<string>
   blockedIds?: ReadonlySet<string>
   /** Projects in sidebar order, for project sections. */
@@ -596,7 +624,8 @@ function restSections(
         tasks,
         input.stateOf,
         input.blockedOf,
-        stageOfTasks(input.doneTaskIds, input.columnsByProjectId)
+        stageOfTasks(input.doneTaskIds, input.columnsByProjectId),
+        scopeOfTasks(input.needsYou, input.columnsByProjectId, input.taskTags)
       ).map((g) => ({
         key: g.key,
         kind: 'agent',

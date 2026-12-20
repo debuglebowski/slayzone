@@ -697,9 +697,7 @@ async function createLocalTaskFromNormalizedIssue(
   db: SlayzoneDb,
   adapter: ProviderAdapter,
   projectId: string,
-  issue: NormalizedIssue,
-  /** Start out of Needs you: a bulk import (`CreateImportedTaskInput.acknowledged`). */
-  acknowledged: boolean
+  issue: NormalizedIssue
 ): Promise<string> {
   const columns = await getProjectColumns(db, projectId)
   const category = adapter.remoteStatusToCategory({
@@ -717,8 +715,7 @@ async function createLocalTaskFromNormalizedIssue(
     status,
     priority,
     assignee: issue.assignee?.name ?? null,
-    externalUpdatedAt: issue.updatedAt,
-    acknowledged
+    externalUpdatedAt: issue.updatedAt
   })
   if (!task) throw new Error(`Failed to create imported ${adapter.provider} task`)
   return task.id
@@ -937,10 +934,6 @@ async function discoverIssues(
 
   let cursor: string | null = null
   let discovered = 0
-  // The mapping's first discovery brings in what was already there, in bulk: those
-  // start acknowledged. An issue that arrives later starts in Needs you, as any new task.
-  const firstSync = mapping.last_discovery_at == null
-
   // Build groupId: Linear=teamId, GitHub=owner/repo
   let groupId = mapping.external_team_id
   if (mapping.provider === 'github' && mapping.external_repo_owner && mapping.external_repo_name) {
@@ -968,8 +961,7 @@ async function discoverIssues(
           db,
           adapter,
           mapping.project_id,
-          issue,
-          firstSync
+          issue
         )
         const externalKey = adapter.buildExternalKey(issue)
         const linkId = await createExternalLink(

@@ -7,7 +7,7 @@ import { snoozeWakeNotices, unblockBody, unblockNotices } from './snooze-wake-no
  * (`snoozeWakeNotices`), and for each task the hub unblocked — its blockers got
  * there, or its time ran out — saying why (`unblockNotices`). Waking and
  * unblocking themselves — clearing the snooze or link, making the task unread and
- * unacknowledged — are the hub's (`snooze-wake.ts`, `blocker-wake.ts` in @slayzone/task),
+ * in Needs you — are the hub's (`snooze-wake.ts`, `blocker-wake.ts` in @slayzone/task),
  * whether or not any window is open; this window only says so. One tag per task, so several windows show
  * one notification.
  */

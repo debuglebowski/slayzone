@@ -41,7 +41,7 @@ const stored = (state: SnoozeWatchState): string | null =>
  * when links are given and every one is met at once (the task would not be blocked).
  * `match`: when the task is unblocked — all its links met, or the first one (with 'any',
  * one met at once meets them all; `refuseMet` refuses it). One transaction; then the
- * task blocked by it is acknowledged, or unblocked by it asks for you again
+ * task blocked by it is read, or unblocked by it asks for you again
  * (`block-attention.ts`). Returns every task whose row changed (the blocked task,
  * blockers gained or lost).
  */

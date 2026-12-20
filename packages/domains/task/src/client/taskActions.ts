@@ -4,11 +4,11 @@ import { trackForHub } from '@slayzone/telemetry/client'
 import { getClientForTask, type TaskTrpcClient } from './trpc'
 
 /**
- * The task actions the user takes by name — Acknowledge, Blocked, Snooze, Archive — one
+ * The task actions the user takes by name — Back to Todo, Blocked, Snooze, Archive — one
  * call each for every entry point in the app (Slay Mode, the task page and its menus, the
  * context and bulk menus, the board's keys and drags, the palette, the sidebar), single
  * or bulk alike. Each reaches the hub that owns each task, runs that hub's one op for it
- * (`task.acknowledge` / `setBlocked` / `snooze` / `archive`), records the one telemetry
+ * (`task.backToTodo` / `setBlocked` / `snooze` / `archive`), records the one telemetry
  * event, and answers the tasks as written — with what the hub changed along with it
  * (attention, unread), so an undo restores exactly that.
  *
@@ -38,8 +38,12 @@ export function groupTasksByHub(
   return [...groups]
 }
 
-const hasActions = (client: TaskTrpcClient): Promise<boolean> =>
-  hubHasFeature(client as unknown as Parameters<typeof hubHasFeature>[0], 'task-actions')
+const hasFeature = (
+  client: TaskTrpcClient,
+  feature: 'task-actions' | 'back-to-todo'
+): Promise<boolean> =>
+  hubHasFeature(client as unknown as Parameters<typeof hubHasFeature>[0], feature)
+const hasActions = (client: TaskTrpcClient): Promise<boolean> => hasFeature(client, 'task-actions')
 
 /** Runs the action per hub (`named` there, else `fallback` fields via `updateMany`). */
 async function perHub(
@@ -62,16 +66,41 @@ async function perHub(
 /** Telemetry about a task goes to the hub that owns it (`useTrack().trackTask`). */
 const hubOf = (taskId: string): string | null => getHubIdForTask(taskId) ?? null
 
-/** Acknowledge: Needs you → Idle (until the main agent's next real turn), read. */
-export async function acknowledgeTasks(
+/**
+ * Back to Todo: "not now" — each task moves to its project's Todo column
+ * (`getTodoStatus`), read. `todoStatusOf` names that column for a hub without
+ * 'back-to-todo', which gets the same fields through `task.updateMany`.
+ */
+export async function backToTodoTasks(
   ids: string[],
+  todoStatusOf: (taskId: string) => string,
   opts: TaskActionOptions = {}
 ): Promise<Task[]> {
-  const tasks = await perHub(ids, opts, (c, hubIds) => c.task.acknowledge.mutate({ ids: hubIds }), {
-    acknowledged: true,
-    needsAttention: false
-  })
-  for (const t of tasks) trackForHub(hubOf(t.id), 'task_acknowledged')
+  const results = await Promise.all(
+    groupTasksByHub(ids, opts.client).map(async ([client, hubIds]) => {
+      if (await hasFeature(client, 'back-to-todo'))
+        return client.task.backToTodo.mutate({ ids: hubIds }) as Promise<Task[]>
+      const byStatus = new Map<string, string[]>()
+      for (const id of hubIds) {
+        const status = todoStatusOf(id)
+        byStatus.set(status, [...(byStatus.get(status) ?? []), id])
+      }
+      return (
+        await Promise.all(
+          [...byStatus].map(
+            ([status, group]) =>
+              client.task.updateMany.mutate({
+                ids: group,
+                updates: { status, acknowledged: true, needsAttention: false }
+              }) as Promise<Task[]>
+          )
+        )
+      ).flat()
+    })
+  )
+  const written = new Map(results.flat().map((t) => [t.id, t]))
+  const tasks = ids.flatMap((id) => written.get(id) ?? [])
+  for (const t of tasks) trackForHub(hubOf(t.id), 'task_back_to_todo')
   return tasks
 }
 
@@ -85,8 +114,9 @@ export interface BlockedChange {
 }
 
 /**
- * Blocked by hand, or not. Blocking acknowledges the task; unblocking asks for you again
- * and drops the note and the time with the block (the hub's rules).
+ * Blocked by hand, or not. Blocking reads the task (the Needs you rules hold a blocked
+ * task out); unblocking asks for you again and drops the note and the time with the block
+ * (the hub's rules).
  */
 export async function setTasksBlocked(
   ids: string[],

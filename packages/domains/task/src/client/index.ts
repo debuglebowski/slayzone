@@ -144,6 +144,7 @@ export { showDesktopNotification, type DesktopNotice } from './views/desktopNoti
 export { VIEW_ICON, VIEW_TASK_FILTER_LABEL } from './views/viewIcons'
 export { useHubReports, type HubReport } from './views/hubReports'
 export { useBoardReports, type BoardReports } from './views/useBoardReports'
+export { useNeedsYouRules, useNeedsYouRulesSetting } from './needs-you/useNeedsYouRules'
 export { acrossHubsTasksChanged } from './views/acrossHubs'
 export { TASK_TAB_PLACE, type AgentPlace } from './agentPlace'
 export {
@@ -186,7 +187,7 @@ export {
   useSlayModeButton
 } from './slay-mode/slayModeStore'
 export {
-  acknowledgeTasks,
+  backToTodoTasks,
   setTasksBlocked,
   snoozeTasks,
   archiveTasks,

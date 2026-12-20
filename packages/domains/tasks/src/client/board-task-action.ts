@@ -1,10 +1,5 @@
 import type { Task } from '@slayzone/task-contracts'
-import {
-  acknowledgeTasks,
-  setTasksBlocked,
-  snoozeTasks,
-  type BlockedChange
-} from '@slayzone/task/client'
+import { setTasksBlocked, snoozeTasks, type BlockedChange } from '@slayzone/task/client'
 
 /**
  * A task action the user takes by name, as the board's menus, keys and drags ask for
@@ -12,7 +7,6 @@ import {
  * `taskActions`), which runs the hub's one op for it and answers the tasks as written.
  */
 export type BoardTaskAction =
-  | { kind: 'acknowledge' }
   | ({ kind: 'blocked' } & BlockedChange)
   | { kind: 'snooze'; until: string | null }
 
@@ -34,8 +28,6 @@ function isBoardTaskAction(value: unknown): value is BoardTaskAction {
 /** Runs the action on `ids` (one hub's tasks, or several): the tasks as written. */
 export function runBoardTaskAction(ids: string[], action: BoardTaskAction): Promise<Task[]> {
   switch (action.kind) {
-    case 'acknowledge':
-      return acknowledgeTasks(ids)
     case 'blocked': {
       const { kind: _kind, ...change } = action
       return setTasksBlocked(ids, change)
@@ -51,8 +43,6 @@ export function runBoardTaskAction(ids: string[], action: BoardTaskAction): Prom
  */
 export function optimisticPatchOf(action: BoardTaskAction): Partial<Task> {
   switch (action.kind) {
-    case 'acknowledge':
-      return { acknowledged: true, needs_attention: false, needs_attention_at: null }
     case 'blocked':
       return action.blocked
         ? {
@@ -72,7 +62,6 @@ const ACTION_FIELDS = [
   'blocked_comment',
   'blocked_until',
   'snoozed_until',
-  'acknowledged',
   'needs_attention'
 ] as const satisfies readonly (keyof Task)[]
 

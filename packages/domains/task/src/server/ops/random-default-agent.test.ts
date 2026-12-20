@@ -67,8 +67,7 @@ test('random: imported and triaged (external) tasks pick from the pool too', asy
     status: 'todo',
     priority: 3,
     assignee: null,
-    externalUpdatedAt: new Date().toISOString(),
-    acknowledged: true
+    externalUpdatedAt: new Date().toISOString()
   })
   expect(imported?.agent_id).toBe('codex')
   const external = await createTaskOp(

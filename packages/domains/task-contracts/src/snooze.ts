@@ -17,16 +17,15 @@ import type { Task } from './types'
  * A snooze waits for a time (`snoozed_until`). Waiting for other tasks to reach a state
  * is blocking, not snoozing (`blocker-wait.ts`): the states it waits for are defined
  * here. While a task is snoozed ({@link isTaskSnoozed}) it is
- * just snoozed: NEITHER unread (the dot, `needs_attention`) NOR unacknowledged (Needs
- * you). Both are masked, not erased: the hub keeps maintaining the stored flags, nothing
- * reads them until the task wakes. A blocker (a question or permission prompt) does not
- * pull a snoozed task into Needs you either — the user asked not to be bothered until
- * then.
+ * just snoozed: NEITHER unread (the dot, `needs_attention`) NOR in Needs you, whatever
+ * the Needs you rules say (`isTaskHeld`). The dot is masked, not erased: the hub keeps
+ * maintaining it, nothing reads it until the task wakes. A blocker (a question or
+ * permission prompt) does not pull a snoozed task into Needs you either — the user asked
+ * not to be bothered until then.
  *
  * Waking — the time runs out (the hub's scheduler, `snooze-wake.ts` in
- * `@slayzone/task`), or the user unsnoozes it — gives the task
- * BOTH: unread, stamped now, and unacknowledged ({@link snoozeWakePatch}), so it lands
- * in Needs you with its dot. Every wake is one write, the hub's `updateTask` clearing a
+ * `@slayzone/task`), or the user unsnoozes it — makes the task unread, stamped now
+ * ({@link snoozeWakePatch}): back in Needs you, with its dot, where the rules hold. Every wake is one write, the hub's `updateTask` clearing a
  * snooze the task had ({@link wakesFromSnooze}).
  *
  * A message reaching its agent ends a snooze too, whoever sent it (`attention.ts` in
@@ -179,18 +178,16 @@ export function isUnread(
   return !!task.needs_attention && !isTaskSnoozed(task, now)
 }
 
-/** The row a task wakes to (`now`: epoch ms): unread from now, unacknowledged, not snoozed. */
+/** The row a task wakes to (`now`: epoch ms): unread from now, not snoozed. */
 export function snoozeWakePatch(now: number): {
   snoozed_until: null
   needs_attention: true
   needs_attention_at: number
-  acknowledged: false
 } {
   return {
     snoozed_until: null,
     needs_attention: true,
-    needs_attention_at: now,
-    acknowledged: false
+    needs_attention_at: now
   }
 }
 

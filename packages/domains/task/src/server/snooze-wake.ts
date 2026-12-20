@@ -7,7 +7,7 @@ import { clearMetBlockers, liftLapsedBlocks } from './blocker-wake.js'
  * The hub wakes snoozed tasks as their snooze runs out — one authority, whether or not
  * any client is open (it was a timer in each desktop window: no window, no wake; two
  * windows, two). Waking is `updateTask` clearing the snooze, the same write as the user
- * unsnoozing the task, which also makes it unread and unacknowledged (`snooze.ts` in
+ * unsnoozing the task, which also makes it unread (`snooze.ts` in
  * @slayzone/task-contracts).
  *
  * Each look also clears "blocked by" links whose blockers got there, and lifts blocks

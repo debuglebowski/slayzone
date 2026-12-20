@@ -203,6 +203,14 @@ export function getDefaultStatus(columns: ColumnConfig[] | null | undefined): st
   return match?.id ?? getFirstNonTerminalStatus(columns)
 }
 
+/**
+ * Where Back to Todo puts a task: the project's first Todo-kind column (`unstarted`),
+ * else its backlog, else where a new task lands (`getDefaultStatus`).
+ */
+export function getTodoStatus(columns: ColumnConfig[] | null | undefined): string {
+  return getStatusByCategories(['unstarted', 'backlog'], columns) ?? getDefaultStatus(columns)
+}
+
 /** The project's triage column (its first), or null when it has none. */
 export function getTriageStatus(columns: ColumnConfig[] | null | undefined): string | null {
   return getStatusByCategory('triage', columns)

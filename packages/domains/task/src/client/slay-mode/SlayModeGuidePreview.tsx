@@ -3,7 +3,7 @@ import {
   AlarmClock,
   ArrowUp,
   Asterisk,
-  CheckCheck,
+  CornerUpLeft,
   ChevronDown,
   ChevronRight,
   CircleCheck,
@@ -160,7 +160,7 @@ export interface GuidePreviewAnswer {
   reply: GuideReply | null
   onDraft: (text: string) => void
   onWrite: () => void
-  onDeal: (kind: 'acknowledge' | 'snooze') => void
+  onDeal: (kind: 'back-to-todo' | 'snooze') => void
   inputRef: Ref<HTMLTextAreaElement>
 }
 
@@ -325,8 +325,8 @@ export function SlayModeGuidePreview({
       )}
       {answer && reply && reply.kind !== 'text' && (
         <div className="absolute bottom-10 left-1/2 -translate-x-1/2 animate-in rounded-lg bg-popover px-3 py-1.5 text-xs text-popover-foreground shadow-lg ring-1 ring-border fade-in slide-in-from-bottom-1">
-          {reply.kind === 'acknowledge'
-            ? 'Acknowledged — off your list'
+          {reply.kind === 'back-to-todo'
+            ? 'Moved back to Todo — off your list'
             : 'Snoozed — back in 30 min'}
         </div>
       )}
@@ -342,8 +342,8 @@ interface ScreenProps {
   dim: 'task' | 'around' | 'header'
   /** Your reply, sent: the agent works on. */
   reply?: string
-  /** Acknowledged or snoozed. */
-  dealt?: 'acknowledge' | 'snooze'
+  /** Moved back to Todo or snoozed. */
+  dealt?: 'back-to-todo' | 'snooze'
   /** The task's row cut from the queue (slain). */
   cut?: boolean
   slain?: number
@@ -494,7 +494,7 @@ function TaskHeader({
   live
 }: {
   page: DemoPage
-  dealt?: 'acknowledge' | 'snooze'
+  dealt?: 'back-to-todo' | 'snooze'
   live?: GuidePreviewAnswer
 }): React.JSX.Element {
   const project = projectOf(page.project)
@@ -524,16 +524,16 @@ function TaskHeader({
             <button
               type="button"
               tabIndex={-1}
-              data-testid="slay-mode-guide-acknowledge"
-              onClick={() => live?.onDeal('acknowledge')}
+              data-testid="slay-mode-guide-back-to-todo"
+              onClick={() => live?.onDeal('back-to-todo')}
               className={cn(
                 deal,
                 'bg-warning/10 text-warning hover:bg-warning/15',
-                dealt === 'acknowledge' && 'ring-1 ring-current'
+                dealt === 'back-to-todo' && 'ring-1 ring-current'
               )}
             >
-              <CheckCheck className="size-3.5" />
-              Acknowledge
+              <CornerUpLeft className="size-3.5" />
+              Back to Todo
               {keyHint('A')}
             </button>
             <button

@@ -191,7 +191,8 @@ import { panelDetail } from './layout/header/panelDetail'
 import { PanelSettingsDialog, panelSettingsLabel } from './panels/PanelSettingsDialog'
 import { LayoutSubmenu } from './layout/header/LayoutMenu'
 import { TaskMenu, type WindowAction } from './layout/header/TaskMenu'
-import { AcknowledgeButton } from './layout/header/AcknowledgeButton'
+import { BackToTodoButton } from './layout/header/BackToTodoButton'
+import { useTaskInNeedsYou } from './needs-you/useTaskInNeedsYou'
 import { SnoozeButton } from './layout/header/SnoozeButton'
 import {
   useInSlayMode,
@@ -2900,7 +2901,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     })
   /** A snooze written from the dialog: Slay Mode hears what it changed. */
   // `from`: the task as it was before the write. With what the hub changed along with it
-  // (unsnoozing wakes the task: unread, unacknowledged), so undo restores that too.
+  // (unsnoozing wakes the task: unread), so undo restores that too.
   const snoozed = (kind: 'snooze' | 'unsnooze', from: Task, updated: Task | null): void => {
     if (!task || !updated) return settleSnooze(null)
     settleSnooze({
@@ -2927,21 +2928,24 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     )
   }
 
-  // Acknowledge: while the stopped agent still needs you (Needs you → Idle). Opening
-  // the task already cleared its unread mark.
-  const showAcknowledge = !!task && taskActions.acknowledgeable && canEdit && !embedded
-  // Shown by Slay Mode: its header holds Acknowledge and Snooze (A, H), not this page —
-  // Snooze for any task you may edit, the queue's tasks waiting on a question too. In a
-  // tab, the page that owns the task keys offers the same to the unfocused keys (⇧Esc).
+  // Back to Todo and Snooze: while the task needs you ("not now"), Back to Todo for a
+  // started task (`todoTarget`). Opening the task already cleared its unread mark.
+  const inNeedsYou = useTaskInNeedsYou(task, project?.columns_config, taskTagIds)
+  const showNotNow = !!task && inNeedsYou && canEdit && !embedded
+  const todoTarget = showNotNow ? taskActions.todoTarget : null
+  // Shown by Slay Mode: its header holds Back to Todo and Snooze (A, H), not this page —
+  // Back to Todo for any started task you may edit, Snooze for any task you may edit, the
+  // queue's tasks waiting on a question too. In a tab, the page that owns the task keys
+  // offers the same to the unfocused keys (⇧Esc).
   useSlayModePageAction(
-    'acknowledge',
-    showAcknowledge ? taskActions.acknowledge : null,
+    'back-to-todo',
+    !!task && canEdit && !embedded && taskActions.todoTarget ? taskActions.backToTodo : null,
     shortcutActive
   )
   const slayModeEditable = !!task && canEdit && !embedded
   useSlayModePageAction('snooze', slayModeEditable ? snoozeForSlayMode : null, shortcutActive)
   // Blocked (B) opens the Blocked dialog: what the task is blocked on (tasks, a note,
-  // when to look again); blocking also acknowledges, so the task stops waiting.
+  // when to look again); blocking also reads it, so the task stops waiting.
   useSlayModePageAction('block', slayModeEditable ? taskActions.openBlocked : null, shortcutActive)
   useSlayModePageAction(
     'done',
@@ -3061,13 +3065,16 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     }
     return null
   }
-  const markReadButton =
-    showAcknowledge && !inSlayMode ? (
-      <AcknowledgeButton onAcknowledge={() => void taskActions.acknowledge()} />
+  const backToTodoButton =
+    todoTarget && !inSlayMode ? (
+      <BackToTodoButton
+        target={todoTarget.label}
+        onBackToTodo={() => void taskActions.backToTodo()}
+      />
     ) : null
-  // Snooze, beside Acknowledge (shown with it): the other way to deal with the task for now.
+  // Snooze, beside Back to Todo: the other way to deal with the task for now.
   const snoozeButton =
-    showAcknowledge && !inSlayMode ? <SnoozeButton snooze={task} onOpen={openSnooze} /> : null
+    showNotNow && !inSlayMode ? <SnoozeButton snooze={task} onOpen={openSnooze} /> : null
   const titleRowPanels = (
     <div className="flex items-center gap-1 min-w-0">
       <GroupToggles
@@ -3741,16 +3748,16 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
                 taskHeaderPanelAlign === 'left' && 'flex-row-reverse'
               )}
             >
-              {/* Acknowledge + Snooze, set apart from the computer chip by the tabs' dot
-                    (on the title's side of it in either alignment; one pair, so Acknowledge
-                    stays first in both). */}
-              {markReadButton && (
+              {/* Back to Todo + Snooze, set apart from the computer chip by the tabs' dot
+                    (on the title's side of it in either alignment; one pair, so Back to
+                    Todo stays first in both). */}
+              {snoozeButton && (
                 <div className="flex shrink-0 items-center gap-1">
-                  {markReadButton}
+                  {backToTodoButton}
                   {snoozeButton}
                 </div>
               )}
-              {markReadButton && (
+              {snoozeButton && (
                 <span
                   aria-hidden
                   className="size-1 shrink-0 rounded-full bg-muted-foreground/6 mx-1.5"

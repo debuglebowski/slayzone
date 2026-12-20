@@ -4,7 +4,6 @@ import type { Task, UpdateTaskInput } from '@slayzone/task-contracts'
 /** The task fields an action writes, as `task.update` takes them. */
 export type TaskChangePatch = Pick<
   UpdateTaskInput,
-  | 'acknowledged'
   | 'needsAttention'
   | 'isBlocked'
   | 'blockedComment'
@@ -42,7 +41,7 @@ export function editFieldOf(
  */
 export interface TaskChange {
   /** `edit`: a field set by hand (payload `{ field: TaskEditField, to }`, `to` shown). */
-  kind: 'acknowledge' | 'snooze' | 'unsnooze' | 'block' | 'unblock' | 'done' | 'edit'
+  kind: 'back-to-todo' | 'snooze' | 'unsnooze' | 'block' | 'unblock' | 'done' | 'edit'
   taskId: string
   before: TaskChangePatch
   after: TaskChangePatch
@@ -61,7 +60,6 @@ export interface TaskChange {
 
 type TaskFields = Pick<
   Task,
-  | 'acknowledged'
   | 'needs_attention'
   | 'is_blocked'
   | 'blocked_comment'
@@ -73,8 +71,6 @@ type TaskFields = Pick<
 
 /** Each patch field's value on `task` (the row's name for it). */
 const READ: { readonly [K in keyof Required<TaskChangePatch>]: (t: TaskFields) => unknown } = {
-  // A hub too old to send it: NOT unread, as the column was backfilled.
-  acknowledged: (t) => t.acknowledged ?? !t.needs_attention,
   needsAttention: (t) => t.needs_attention,
   isBlocked: (t) => t.is_blocked,
   blockedComment: (t) => t.blocked_comment,
@@ -91,7 +87,6 @@ const same = (a: unknown, b: unknown): boolean =>
 
 /** The row's column each patch field reads (`READ`). */
 const COLUMN: { readonly [K in keyof Required<TaskChangePatch>]: keyof TaskFields } = {
-  acknowledged: 'acknowledged',
   needsAttention: 'needs_attention',
   isBlocked: 'is_blocked',
   blockedComment: 'blocked_comment',
@@ -116,8 +111,8 @@ export function taskPatchOf(task: TaskFields, after: TaskChangePatch): TaskChang
 
 /**
  * What a write changed, as undo and redo need it: the fields written, plus any the hub
- * changed along with them (closing a task acknowledges it; waking or unblocking one asks
- * for you again). `before`: `task`'s values; `after`: the written row's (`updated`).
+ * changed along with them (closing a task reads it; waking or unblocking one asks for
+ * you again). `before`: `task`'s values; `after`: the written row's (`updated`).
  * No row back: the fields written alone.
  */
 export function landedPatches(
@@ -145,7 +140,6 @@ export function landedPatches(
  * holds. The unread flag is left out — opening the task clears it by itself.
  */
 const GUARDED: ReadonlyArray<keyof TaskChangePatch> = [
-  'acknowledged',
   'isBlocked',
   'snoozedUntil',
   'status',
@@ -156,7 +150,7 @@ const GUARDED: ReadonlyArray<keyof TaskChangePatch> = [
 
 /**
  * Whether `task` still holds what `patch` wrote: false once something else changed it
- * (its agent's next turn cleared Acknowledge, it was moved on elsewhere) — undoing then
+ * (its agent's next turn moved it to In progress, it was moved on elsewhere) — undoing then
  * would overwrite that.
  */
 export function taskHolds(task: TaskFields, patch: TaskChangePatch): boolean {

@@ -75,8 +75,8 @@ describe('answering on the answer page', () => {
     expect(guideAnswer(writing, { type: 'back' })).toEqual(idle)
   })
 
-  it('A acknowledges and H snoozes, when not writing', () => {
-    expect(guideAnswer(idle, { type: 'acknowledge' }).reply).toEqual({ kind: 'acknowledge' })
+  it('A back to Todo and H snoozes, when not writing', () => {
+    expect(guideAnswer(idle, { type: 'back-to-todo' }).reply).toEqual({ kind: 'back-to-todo' })
     expect(guideAnswer(idle, { type: 'snooze' }).reply).toEqual({ kind: 'snooze' })
   })
 })

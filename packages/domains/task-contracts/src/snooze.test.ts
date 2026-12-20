@@ -1,18 +1,20 @@
 import { describe, expect, test } from 'vitest'
 import type { TerminalState } from '@slayzone/terminal-contracts'
-import { canAcknowledge, isAcknowledged, taskAgentGroup } from './agent-group'
+import { isTaskHeld, taskAgentGroup } from './agent-group'
+import type { NeedsYouScope } from './needs-you-rules'
 import { isTaskSnoozed, isUnread, nextSnoozeWake, snoozeWakePatch, wakesFromSnooze } from './snooze'
 
 const NOW = Date.parse('2026-12-09T12:00:00Z')
 const LATER = '2026-12-09T13:00:00.000Z'
 const EARLIER = '2026-12-09T11:00:00.000Z'
 
-/** A stopped, unacknowledged, unread task: Needs you with the Unread dot. */
+/** A task the Needs you rules hold for, unread: Needs you with the Unread dot once stopped. */
 const unseen = {
   needs_attention: true,
-  acknowledged: false,
-  snoozed_until: null
+  snoozed_until: null,
+  is_blocked: false
 }
+const IN: NeedsYouScope = { stopped: true, asking: true }
 
 describe('isTaskSnoozed', () => {
   test('snoozed while snoozed_until is ahead of now; not once it passed or without one', () => {
@@ -26,7 +28,7 @@ describe('isTaskSnoozed', () => {
   })
 })
 
-describe('while snoozed a task is just snoozed: neither unread nor unacknowledged', () => {
+describe('while snoozed a task is just snoozed: neither unread nor in Needs you', () => {
   const snoozed = { ...unseen, snoozed_until: LATER }
 
   test('unread is masked', () => {
@@ -35,52 +37,46 @@ describe('while snoozed a task is just snoozed: neither unread nor unacknowledge
     expect(isUnread({ ...snoozed, snoozed_until: EARLIER }, NOW)).toBe(true)
   })
 
-  test('counts as acknowledged, so a stopped agent is Idle, not Needs you', () => {
-    expect(isAcknowledged(snoozed, NOW)).toBe(true)
+  test('held, so a stopped agent is Idle, not Needs you', () => {
+    expect(isTaskHeld(snoozed, NOW)).toBe(true)
     for (const s of ['idle', 'error', 'background'] as const) {
-      expect(taskAgentGroup(unseen, s, false, 'open', NOW)).toBe('needs-you')
-      expect(taskAgentGroup(snoozed, s, false, 'open', NOW)).toBe('idle')
+      expect(taskAgentGroup(unseen, s, false, 'open', IN, NOW)).toBe('needs-you')
+      expect(taskAgentGroup(snoozed, s, false, 'open', IN, NOW)).toBe('idle')
     }
   })
 
   test('a blocker does not pull a snoozed task into Needs you (snooze wins)', () => {
     const states: Array<TerminalState | undefined> = ['running', 'idle', 'hibernated', undefined]
     for (const s of states) {
-      expect(taskAgentGroup(snoozed, s, true, 'open', NOW)).not.toBe('needs-you')
-      expect(taskAgentGroup(unseen, s, true, 'open', NOW)).toBe('needs-you')
+      expect(taskAgentGroup(snoozed, s, true, 'open', IN, NOW)).not.toBe('needs-you')
+      expect(taskAgentGroup(unseen, s, true, 'open', IN, NOW)).toBe('needs-you')
     }
   })
 
   test('the agent still shows where it stands (running, paused = idle, no agent)', () => {
-    expect(taskAgentGroup(snoozed, 'running', false, 'open', NOW)).toBe('running')
-    expect(taskAgentGroup(snoozed, 'hibernated', false, 'open', NOW)).toBe('idle')
-    expect(taskAgentGroup(snoozed, undefined, false, 'open', NOW)).toBe('none')
-  })
-
-  test('nothing to acknowledge', () => {
-    expect(canAcknowledge(unseen, 'idle', 'open', NOW)).toBe(true)
-    expect(canAcknowledge(snoozed, 'idle', 'open', NOW)).toBe(false)
+    expect(taskAgentGroup(snoozed, 'running', false, 'open', IN, NOW)).toBe('running')
+    expect(taskAgentGroup(snoozed, 'hibernated', false, 'open', IN, NOW)).toBe('idle')
+    expect(taskAgentGroup(snoozed, undefined, false, 'open', IN, NOW)).toBe('none')
   })
 
   test('an expired snooze (not yet woken by the hub) masks nothing', () => {
     const expired = { ...unseen, snoozed_until: EARLIER }
-    expect(taskAgentGroup(expired, 'idle', false, 'open', NOW)).toBe('needs-you')
-    expect(canAcknowledge(expired, 'idle', 'open', NOW)).toBe(true)
+    expect(taskAgentGroup(expired, 'idle', false, 'open', IN, NOW)).toBe('needs-you')
+    expect(isTaskHeld(expired, NOW)).toBe(false)
   })
 })
 
 describe('waking', () => {
-  test('wakes to unread (stamped now) and unacknowledged, snooze cleared', () => {
+  test('wakes to unread (stamped now), snooze cleared', () => {
     expect(snoozeWakePatch(NOW)).toEqual({
       snoozed_until: null,
       needs_attention: true,
-      needs_attention_at: NOW,
-      acknowledged: false
+      needs_attention_at: NOW
     })
-    const read = { ...unseen, needs_attention: false, acknowledged: true }
+    const read = { ...unseen, needs_attention: false, snoozed_until: LATER }
     const woken = { ...read, ...snoozeWakePatch(NOW) }
     expect(isUnread(woken, NOW)).toBe(true)
-    expect(taskAgentGroup(woken, 'idle', false, 'open', NOW)).toBe('needs-you')
+    expect(taskAgentGroup(woken, 'idle', false, 'open', IN, NOW)).toBe('needs-you')
   })
 
   test('an update wakes the task when it clears a snooze the task had', () => {

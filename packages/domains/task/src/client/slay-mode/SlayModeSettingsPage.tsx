@@ -456,7 +456,7 @@ export function SlayModeSettingsPage(): React.JSX.Element {
 }
 
 const CONFIRM_LABELS: Record<SlayModeConfirmAction, string> = {
-  acknowledge: 'Acknowledge',
+  backToTodo: 'Back to Todo',
   done: 'Done'
 }
 

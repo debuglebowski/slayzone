@@ -8,6 +8,7 @@ import {
   ArrowRight,
   Ban,
   CheckCheck,
+  CornerUpLeft,
   ChevronRight,
   CircleDot,
   CircleCheck,
@@ -549,6 +550,8 @@ function Pill({
 }
 
 const LOOK: Record<SlayModeHistoryEntry['kind'], { icon: ReactNode; tone: string }> = {
+  'back-to-todo': { icon: <CornerUpLeft className="size-3" />, tone: 'text-chart-1' },
+  // Retired with Acknowledge: older sessions' entries.
   acknowledge: { icon: <CheckCheck className="size-3" />, tone: 'text-chart-1' },
   snooze: { icon: <AlarmClock className="size-3" />, tone: 'text-warning' },
   unsnooze: { icon: <AlarmClockOff className="size-3" />, tone: 'text-muted-foreground' },
@@ -567,6 +570,8 @@ const LOOK: Record<SlayModeHistoryEntry['kind'], { icon: ReactNode; tone: string
 function verb(entry: SlayModeHistoryEntry): string {
   const p = entry.payload ?? {}
   switch (entry.kind) {
+    case 'back-to-todo':
+      return `Back to ${typeof p.label === 'string' ? p.label : 'Todo'}`
     case 'acknowledge':
       return 'Acknowledged'
     case 'snooze':

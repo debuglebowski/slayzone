@@ -222,7 +222,7 @@ import {
 } from '@slayzone/task/server'
 import { PR_MERGE_MARKS_DONE_SETTING, type TasksChange } from '@slayzone/task-contracts'
 import {
-  handleTerminalStateChange,
+  createTaskAutomation,
   relocateProjectIcons,
   setProjectComputerResolver,
   setProjectFolderHost,
@@ -305,6 +305,7 @@ import {
   parseAgentStartupMode,
   warmPoolEnabled,
   isSessionBlocked,
+  reportsOnlyRealTurns,
   type TerminalState
 } from '@slayzone/terminal-contracts'
 import type { AgentId } from '@slayzone/terminal-contracts'
@@ -1036,12 +1037,12 @@ export function composeServer(opts: {
   })
   ptyEvents.on('waiting-on', (sessionId) => void needsYou.check([sessionId.split(':')[0]]))
 
-  onGlobalStateChange(async (sessionId, newState, oldState) => {
-    agentFacts.noteState(sessionId, newState, oldState)
-    // A project's "move when the agent starts / stops": the same update a person's move
-    // goes through. Into a completed column it is a mark done (agents stopped, tab
-    // closed), forced as before: the agent that triggered it has just changed state.
-    await handleTerminalStateChange(db, sessionId, newState, oldState, (taskId, status) =>
+  // A project's "move when the agent starts / stops": the same update a person's move
+  // goes through. Into a completed column it is a mark done (agents stopped, tab
+  // closed), forced as before: the agent that triggered it has just changed state.
+  const taskAutomation = createTaskAutomation({
+    db,
+    setStatus: (taskId, status) =>
       updateOrCompleteTaskOp(
         db,
         { id: taskId, status },
@@ -1052,11 +1053,22 @@ export function composeServer(opts: {
         },
         { force: true }
       )
+  })
+
+  onGlobalStateChange(async (sessionId, newState, oldState) => {
+    agentFacts.noteState(sessionId, newState, oldState)
+    // A project's "move when the agent starts / stops" (`createTaskAutomation`): the
+    // start moves only on a real turn, the same gate as the attention flags below.
+    await taskAutomation.onStateChange(
+      sessionId,
+      newState,
+      oldState,
+      hasSessionUserInput(sessionId) || reportsOnlyRealTurns(getSessionMode(sessionId))
     )
 
     // Attention flags (`attention.ts`): a stop entering Needs you, or a real turn
-    // ending, marks the task unread; the main agent starting a real turn clears
-    // acknowledged. Only a real turn counts: one after user input, or any turn of an
+    // ending, marks the task unread; the main agent's first real turn clears
+    // untouched. Only a real turn counts: one after user input, or any turn of an
     // agent that reports only real turns (claude, whose states come from its hooks /
     // stream — `reportsOnlyRealTurns`), so a spawn/banner settle never does. The
     // renderer clears unread when the user navigates into the task.
@@ -1888,12 +1900,12 @@ export function composeServer(opts: {
     })
   }
   notifyEvents.on('tasks-changed', syncChatLifecycle)
-  // A task write or report (acknowledged, snoozed, archived, an ask opened or answered…)
-  // may move a task in or out of Needs you: its phones follow (needs-you-watch.ts).
+  // A task write (moved, tagged, snoozed, blocked, archived…) may move a task in or out
+  // of Needs you: its phones follow (needs-you-watch.ts).
   notifyEvents.on('tasks-changed', (change) => void needsYou.check(change?.taskIds))
   // Snoozed tasks wake here, as their snooze runs out — one authority, with or without
-  // a client open (snooze-wake.ts). A woken task is unread and unacknowledged: Needs
-  // you. Boot wakes what ran out while the hub was down; every task write looks again
+  // a client open (snooze-wake.ts). A woken task is unread, and back in Needs
+  // you if the rules hold for it. Boot wakes what ran out while the hub was down; every task write looks again
   // for the nearest snooze (a snooze set, changed or cleared).
   const snoozeWaker = createSnoozeWaker({
     db,

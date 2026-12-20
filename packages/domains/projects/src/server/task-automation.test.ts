@@ -1,15 +1,22 @@
 /**
- * Task automation integration tests
- * Tests handleTerminalStateChange: auto-moves tasks based on terminal state + project config
+ * Task automation integration tests: `createTaskAutomation` auto-moves tasks on their
+ * agents' state changes, as their project's config says. "When Agent starts working"
+ * moves only on a real turn (`realTurn`, the hub's own gate: user input, or an agent that
+ * reports only real turns), from the columns "Move from" names.
+ * Run with: vitest (packages/shared/test-utils/vitest.harness.config.ts).
  */
 import { afterAll, describe, expect, test } from 'vitest'
 import { createTestHarness } from '../../../../shared/test-utils/ipc-harness.js'
-import { handleTerminalStateChange } from './task-automation.js'
+import { createTaskAutomation } from './task-automation.js'
 
 const h = await createTestHarness()
 
 function seedProject(
-  config: { on_terminal_active: string | null; on_terminal_idle: string | null } | null
+  config: {
+    on_terminal_active: string | null
+    on_terminal_idle: string | null
+    move_from?: string[] | null
+  } | null
 ): string {
   const id = crypto.randomUUID()
   const columns = JSON.stringify([
@@ -63,12 +70,17 @@ async function setStatus(taskId: string, status: string): Promise<void> {
   h.db.prepare('UPDATE tasks SET status = ? WHERE id = ?').run(status, taskId)
 }
 
+const auto = createTaskAutomation({ db: h.slayDb, setStatus })
+/** A state change; a real turn unless said otherwise. */
+const change = (sessionId: string, newState: string, oldState: string, realTurn = true) =>
+  auto.onStateChange(sessionId, newState, oldState, realTurn)
+
 describe('task automation: state change triggers', () => {
   test('running triggers on_terminal_active status change', async () => {
     resetNotify()
     const projId = seedProject({ on_terminal_active: 'in_progress', on_terminal_idle: null })
     const taskId = seedTask(projId, 'todo')
-    await handleTerminalStateChange(h.slayDb, `${taskId}:0`, 'running', 'idle', setStatus)
+    await change(`${taskId}:0`, 'running', 'idle')
     expect(getStatus(taskId)).toBe('in_progress')
     expect(notifyCalls).toBe(1)
     // Through the hub's one task update.
@@ -79,7 +91,7 @@ describe('task automation: state change triggers', () => {
     resetNotify()
     const projId = seedProject({ on_terminal_active: null, on_terminal_idle: 'review' })
     const taskId = seedTask(projId, 'in_progress')
-    await handleTerminalStateChange(h.slayDb, `${taskId}:0`, 'idle', 'running', setStatus)
+    await change(`${taskId}:0`, 'idle', 'running')
     expect(getStatus(taskId)).toBe('review')
     expect(notifyCalls).toBe(1)
   })
@@ -88,9 +100,9 @@ describe('task automation: state change triggers', () => {
     resetNotify()
     const projId = seedProject({ on_terminal_active: 'in_progress', on_terminal_idle: 'review' })
     const taskId = seedTask(projId, 'todo')
-    await handleTerminalStateChange(h.slayDb, `${taskId}:0`, 'running', 'idle', setStatus)
+    await change(`${taskId}:0`, 'running', 'idle')
     expect(getStatus(taskId)).toBe('in_progress')
-    await handleTerminalStateChange(h.slayDb, `${taskId}:0`, 'idle', 'running', setStatus)
+    await change(`${taskId}:0`, 'idle', 'running')
     expect(getStatus(taskId)).toBe('review')
     expect(notifyCalls).toBe(2)
   })
@@ -101,7 +113,7 @@ describe('task automation: non-triggering state changes', () => {
     resetNotify()
     const projId = seedProject({ on_terminal_active: 'in_progress', on_terminal_idle: 'review' })
     const taskId = seedTask(projId, 'todo')
-    await handleTerminalStateChange(h.slayDb, `${taskId}:0`, 'idle', 'starting', setStatus)
+    await change(`${taskId}:0`, 'idle', 'starting')
     expect(getStatus(taskId)).toBe('todo')
     expect(notifyCalls).toBe(0)
   })
@@ -110,7 +122,7 @@ describe('task automation: non-triggering state changes', () => {
     resetNotify()
     const projId = seedProject({ on_terminal_active: 'in_progress', on_terminal_idle: 'review' })
     const taskId = seedTask(projId, 'in_progress')
-    await handleTerminalStateChange(h.slayDb, `${taskId}:0`, 'error', 'running', setStatus)
+    await change(`${taskId}:0`, 'error', 'running')
     expect(getStatus(taskId)).toBe('in_progress')
     expect(notifyCalls).toBe(0)
   })
@@ -119,7 +131,7 @@ describe('task automation: non-triggering state changes', () => {
     resetNotify()
     const projId = seedProject({ on_terminal_active: 'in_progress', on_terminal_idle: 'review' })
     const taskId = seedTask(projId, 'in_progress')
-    await handleTerminalStateChange(h.slayDb, `${taskId}:0`, 'dead', 'running', setStatus)
+    await change(`${taskId}:0`, 'dead', 'running')
     expect(getStatus(taskId)).toBe('in_progress')
     expect(notifyCalls).toBe(0)
   })
@@ -128,7 +140,7 @@ describe('task automation: non-triggering state changes', () => {
     resetNotify()
     const projId = seedProject({ on_terminal_active: 'in_progress', on_terminal_idle: null })
     const taskId = seedTask(projId, 'todo')
-    await handleTerminalStateChange(h.slayDb, `${taskId}:0`, 'running', 'idle', setStatus)
+    await change(`${taskId}:0`, 'running', 'idle')
     expect(getStatus(taskId)).toBe('in_progress')
   })
 
@@ -136,7 +148,7 @@ describe('task automation: non-triggering state changes', () => {
     resetNotify()
     const projId = seedProject({ on_terminal_active: 'in_progress', on_terminal_idle: null })
     const taskId = seedTask(projId, 'todo')
-    await handleTerminalStateChange(h.slayDb, `${taskId}:0`, 'running', 'starting', setStatus)
+    await change(`${taskId}:0`, 'running', 'starting')
     expect(getStatus(taskId)).toBe('in_progress')
   })
 
@@ -144,7 +156,7 @@ describe('task automation: non-triggering state changes', () => {
     resetNotify()
     const projId = seedProject({ on_terminal_active: null, on_terminal_idle: 'review' })
     const taskId = seedTask(projId, 'in_progress')
-    await handleTerminalStateChange(h.slayDb, `${taskId}:0`, 'idle', 'error', setStatus)
+    await change(`${taskId}:0`, 'idle', 'error')
     expect(getStatus(taskId)).toBe('in_progress')
     expect(notifyCalls).toBe(0)
   })
@@ -153,7 +165,7 @@ describe('task automation: non-triggering state changes', () => {
     resetNotify()
     const projId = seedProject({ on_terminal_active: 'in_progress', on_terminal_idle: 'review' })
     const taskId = seedTask(projId, 'todo')
-    await handleTerminalStateChange(h.slayDb, `${taskId}:0`, 'dead', 'idle', setStatus)
+    await change(`${taskId}:0`, 'dead', 'idle')
     expect(getStatus(taskId)).toBe('todo')
     expect(notifyCalls).toBe(0)
   })
@@ -164,7 +176,7 @@ describe('task automation: no-op cases', () => {
     resetNotify()
     const projId = seedProject({ on_terminal_active: 'in_progress', on_terminal_idle: null })
     const taskId = seedTask(projId, 'in_progress')
-    await handleTerminalStateChange(h.slayDb, `${taskId}:0`, 'running', 'idle', setStatus)
+    await change(`${taskId}:0`, 'running', 'idle')
     expect(getStatus(taskId)).toBe('in_progress')
     expect(notifyCalls).toBe(0)
   })
@@ -173,7 +185,7 @@ describe('task automation: no-op cases', () => {
     resetNotify()
     const projId = seedProject(null)
     const taskId = seedTask(projId, 'todo')
-    await handleTerminalStateChange(h.slayDb, `${taskId}:0`, 'running', 'idle', setStatus)
+    await change(`${taskId}:0`, 'running', 'idle')
     expect(getStatus(taskId)).toBe('todo')
     expect(notifyCalls).toBe(0)
   })
@@ -182,7 +194,7 @@ describe('task automation: no-op cases', () => {
     resetNotify()
     const projId = seedProject({ on_terminal_active: null, on_terminal_idle: 'review' })
     const taskId = seedTask(projId, 'todo')
-    await handleTerminalStateChange(h.slayDb, `${taskId}:0`, 'running', 'idle', setStatus)
+    await change(`${taskId}:0`, 'running', 'idle')
     expect(getStatus(taskId)).toBe('todo')
     expect(notifyCalls).toBe(0)
   })
@@ -190,7 +202,7 @@ describe('task automation: no-op cases', () => {
   test('task not found does not throw', async () => {
     resetNotify()
     seedProject({ on_terminal_active: 'in_progress', on_terminal_idle: null })
-    await handleTerminalStateChange(h.slayDb, 'nonexistent-task:0', 'running', 'idle', setStatus)
+    await change('nonexistent-task:0', 'running', 'idle')
     expect(notifyCalls).toBe(0)
   })
 
@@ -204,7 +216,7 @@ describe('task automation: no-op cases', () => {
       )
       .run(taskId, 'nonexistent-project', 'Orphan', 'todo')
     h.db.pragma('foreign_keys = ON')
-    await handleTerminalStateChange(h.slayDb, `${taskId}:0`, 'running', 'idle', setStatus)
+    await change(`${taskId}:0`, 'running', 'idle')
     expect(getStatus(taskId)).toBe('todo')
     expect(notifyCalls).toBe(0)
   })
@@ -215,7 +227,7 @@ describe('task automation: sessionId parsing', () => {
     resetNotify()
     const projId = seedProject({ on_terminal_active: 'in_progress', on_terminal_idle: null })
     const taskId = seedTask(projId, 'todo')
-    await handleTerminalStateChange(h.slayDb, `${taskId}:0`, 'running', 'idle', setStatus)
+    await change(`${taskId}:0`, 'running', 'idle')
     expect(getStatus(taskId)).toBe('in_progress')
   })
 
@@ -223,7 +235,7 @@ describe('task automation: sessionId parsing', () => {
     resetNotify()
     const projId = seedProject({ on_terminal_active: 'in_progress', on_terminal_idle: null })
     const taskId = seedTask(projId, 'todo')
-    await handleTerminalStateChange(h.slayDb, taskId, 'running', 'idle', setStatus)
+    await change(taskId, 'running', 'idle')
     expect(getStatus(taskId)).toBe('in_progress')
   })
 
@@ -231,7 +243,7 @@ describe('task automation: sessionId parsing', () => {
     resetNotify()
     const projId = seedProject({ on_terminal_active: 'in_progress', on_terminal_idle: null })
     const taskId = seedTask(projId, 'todo')
-    await handleTerminalStateChange(h.slayDb, `${taskId}:sub:extra`, 'running', 'idle', setStatus)
+    await change(`${taskId}:sub:extra`, 'running', 'idle')
     expect(getStatus(taskId)).toBe('in_progress')
   })
 })
@@ -246,7 +258,7 @@ describe('task automation: edge cases', () => {
       )
       .run(projId, 'BadJSON', '#ff0000', '/tmp/bad', '{not valid json')
     const taskId = seedTask(projId, 'todo')
-    await handleTerminalStateChange(h.slayDb, `${taskId}:0`, 'running', 'idle', setStatus)
+    await change(`${taskId}:0`, 'running', 'idle')
     expect(getStatus(taskId)).toBe('todo')
     expect(notifyCalls).toBe(0)
   })
@@ -255,10 +267,10 @@ describe('task automation: edge cases', () => {
     resetNotify()
     const projId = seedProject({ on_terminal_active: 'in_progress', on_terminal_idle: null })
     const taskId = seedTask(projId, 'todo')
-    await handleTerminalStateChange(h.slayDb, `${taskId}:0`, 'running', 'idle', setStatus)
+    await change(`${taskId}:0`, 'running', 'idle')
     expect(getStatus(taskId)).toBe('in_progress')
     expect(notifyCalls).toBe(1)
-    await handleTerminalStateChange(h.slayDb, `${taskId}:1`, 'running', 'idle', setStatus)
+    await change(`${taskId}:1`, 'running', 'idle')
     expect(getStatus(taskId)).toBe('in_progress')
     expect(notifyCalls).toBe(1)
   })
@@ -267,7 +279,7 @@ describe('task automation: edge cases', () => {
     resetNotify()
     const projId = seedProject({ on_terminal_active: 'in_progress', on_terminal_idle: null })
     const taskId = seedTask(projId, 'done')
-    await handleTerminalStateChange(h.slayDb, `${taskId}:0`, 'running', 'idle', setStatus)
+    await change(`${taskId}:0`, 'running', 'idle')
     expect(getStatus(taskId)).toBe('done')
     expect(notifyCalls).toBe(0)
   })
@@ -300,9 +312,79 @@ describe('task automation: edge cases', () => {
         JSON.stringify({ on_terminal_active: 'in_progress', on_terminal_idle: null })
       )
     const taskId = seedTask(projId, 'canceled')
-    await handleTerminalStateChange(h.slayDb, `${taskId}:0`, 'running', 'idle', setStatus)
+    await change(`${taskId}:0`, 'running', 'idle')
     expect(getStatus(taskId)).toBe('canceled')
     expect(notifyCalls).toBe(0)
+  })
+})
+
+describe('"When Agent starts working": a real turn, from the "Move from" columns', () => {
+  const cfg = { on_terminal_active: 'in_progress', on_terminal_idle: null }
+
+  test('no real turn (a spawn or resume settle, opening the task): no move', async () => {
+    resetNotify()
+    const taskId = seedTask(seedProject(cfg), 'todo')
+    await change(`${taskId}:${taskId}`, 'running', 'starting', false)
+    await change(`${taskId}:${taskId}`, 'idle', 'running', false)
+    expect(getStatus(taskId)).toBe('todo')
+    expect(notifyCalls).toBe(0)
+  })
+
+  test('a turn whose start came before its input mark (a chat\'s first message): moved at its end', async () => {
+    resetNotify()
+    const taskId = seedTask(seedProject(cfg), 'todo')
+    const sid = `${taskId}:${taskId}`
+    await change(sid, 'running', 'idle', false)
+    expect(getStatus(taskId)).toBe('todo')
+    await change(sid, 'idle', 'running', true)
+    expect(getStatus(taskId)).toBe('in_progress')
+  })
+
+  test('a turn whose start moved it: its end leaves where the user put it since', async () => {
+    resetNotify()
+    const taskId = seedTask(seedProject(cfg), 'todo')
+    const sid = `${taskId}:${taskId}`
+    await change(sid, 'running', 'idle')
+    expect(getStatus(taskId)).toBe('in_progress')
+    h.db.prepare("UPDATE tasks SET status = 'todo' WHERE id = ?").run(taskId)
+    await change(sid, 'idle', 'running')
+    expect(getStatus(taskId)).toBe('todo')
+  })
+
+  test('the late move never overrides "When Agent becomes idle"', async () => {
+    resetNotify()
+    const projId = seedProject({ on_terminal_active: 'in_progress', on_terminal_idle: 'review' })
+    const taskId = seedTask(projId, 'review')
+    const sid = `${taskId}:${taskId}`
+    await change(sid, 'running', 'idle', false)
+    await change(sid, 'idle', 'running', true)
+    expect(getStatus(taskId)).toBe('review')
+  })
+
+  test('Review moves back to In progress; Triage and Backlog too (default columns)', async () => {
+    resetNotify()
+    const projId = crypto.randomUUID()
+    h.db
+      .prepare(
+        'INSERT INTO projects (id, name, color, path, task_automation_config) VALUES (?, ?, ?, ?, ?)'
+      )
+      .run(projId, 'Defaults', '#000', '/tmp/d', JSON.stringify(cfg))
+    for (const from of ['review', 'inbox', 'backlog']) {
+      const taskId = seedTask(projId, from)
+      await change(taskId, 'running', 'idle')
+      expect(getStatus(taskId), from).toBe('in_progress')
+    }
+  })
+
+  test('"Move from" leaves a column out', async () => {
+    resetNotify()
+    const projId = seedProject({ ...cfg, move_from: ['todo'] })
+    const review = seedTask(projId, 'review')
+    const todo = seedTask(projId, 'todo')
+    await change(review, 'running', 'idle')
+    await change(todo, 'running', 'idle')
+    expect(getStatus(review)).toBe('review')
+    expect(getStatus(todo)).toBe('in_progress')
   })
 })
 

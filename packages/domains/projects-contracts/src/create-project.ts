@@ -1,5 +1,6 @@
 import type { ColumnConfig } from './types'
 import { validateColumns } from './columns'
+import { defaultTaskAutomationConfig } from './task-automation'
 // The narrow subpath, not the `@slayzone/ui` barrel: this file is isomorphic
 // (also imported server-side), and the barrel re-exports the whole React
 // component kit — this subpath is a handful of side-effect-free functions.
@@ -44,6 +45,8 @@ export interface PreparedProjectCreate {
   path: string | null
   columnsConfig: ColumnConfig[] | null
   columnsConfigJson: string | null
+  /** "When Agent starts working": on, to the first started column (`defaultTaskAutomationConfig`). */
+  taskAutomationConfigJson: string | null
   createdAt: string
   updatedAt: string
 }
@@ -54,6 +57,7 @@ export function prepareProjectCreate(input: PrepareProjectCreateInput): Prepared
   const color = normalizeProjectColor(input.color)
   const path = typeof input.path === 'string' ? input.path.trim() || null : (input.path ?? null)
   const now = new Date().toISOString()
+  const automation = defaultTaskAutomationConfig(columnsConfig)
 
   return {
     id: safeRandomUUID(),
@@ -62,6 +66,7 @@ export function prepareProjectCreate(input: PrepareProjectCreateInput): Prepared
     path,
     columnsConfig,
     columnsConfigJson: columnsConfig ? JSON.stringify(columnsConfig) : null,
+    taskAutomationConfigJson: automation ? JSON.stringify(automation) : null,
     createdAt: now,
     updatedAt: now
   }

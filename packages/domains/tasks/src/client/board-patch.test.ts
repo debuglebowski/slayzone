@@ -238,20 +238,20 @@ describe('patchMirrorTasks (three-way: keep pending optimistic edits)', () => {
   })
 
   it("a row the server already confirmed is no pending edit: the server's later value wins", () => {
-    // The board saw `acknowledged: false`. The user acknowledged: the write's answer
-    // (`acknowledged: true`) went into the mirror. The hub cleared it again before the
-    // write's own event arrived, so one event carries both: the board's copy and the
-    // server's both read false. The mirror's true is the server's own, already undone.
-    const b = t('b', { acknowledged: false } as Partial<Task>)
+    // The board saw `pinned: false`. The user pinned it: the write's answer
+    // (`pinned: true`) went into the mirror. The hub cleared it again before the write's
+    // own event arrived, so one event carries both: the board's copy and the server's
+    // both read false. The mirror's true is the server's own, already undone.
+    const b = t('b', { pinned: false })
     const prev = board([b])
-    const confirmed = t('b', { acknowledged: true } as Partial<Task>)
-    const remote = t('b', { acknowledged: false, needs_attention: true } as Partial<Task>)
+    const confirmed = t('b', { pinned: true })
+    const remote = t('b', { pinned: false, needs_attention: true })
     const next = patchBoardRows(prev, ['b'], { tasks: [remote], taskTags: {}, blockedTaskIds: [] })!
     const settled = (row: Task): boolean => row === confirmed
     expect(patchMirrorTasks([confirmed], ['b'], prev, next, settled)[0]).toBe(remote)
     // Without the server's word for it the mirror's value is a pending edit: kept.
     expect(patchMirrorTasks([confirmed], ['b'], prev, next)[0]).toMatchObject({
-      acknowledged: true,
+      pinned: true,
       needs_attention: true
     })
   })

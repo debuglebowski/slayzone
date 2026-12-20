@@ -447,6 +447,13 @@ export const taskRouter = router({
 
   // The task actions taken by name — one op each, single or bulk (ops/task-actions.ts).
   // Each answers the tasks as written: undo restores what the hub changed with it.
+  backToTodo: publicProcedure
+    .input(z.object({ ids: z.array(z.string()).min(1) }))
+    .mutation(async ({ ctx, input }) =>
+      withWorkspaces(ctx, await asBadRequest(() => ops().backToTodoTasksOp(ctx.db, input, deps())))
+    ),
+
+  // Retired Acknowledge: an older app's button still calls it; it only reads the tasks.
   acknowledge: publicProcedure
     .input(z.object({ ids: z.array(z.string()).min(1) }))
     .mutation(async ({ ctx, input }) =>

@@ -418,7 +418,7 @@ export function setSlayModeHistoryHost(next: SlayModeHistoryHost | null): void {
 }
 
 const VERBS: Record<TaskChange['kind'], string> = {
-  acknowledge: 'Acknowledge',
+  'back-to-todo': 'Back to Todo',
   snooze: 'Snooze',
   unsnooze: 'Unsnooze',
   block: 'Blocked',

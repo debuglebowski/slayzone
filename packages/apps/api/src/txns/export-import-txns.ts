@@ -111,6 +111,15 @@ function tableColumns(db: Database, table: string): Set<string> {
   return cols
 }
 
+/**
+ * Columns the database keeps itself (triggers), never taken from a bundle: what they
+ * hold depends on rows the bundle may not carry (`tasks.blocked_now`: its blockers,
+ * v269), so they are worked out here as the rows land.
+ */
+const DERIVED_COLUMNS: Readonly<Record<string, ReadonlySet<string>>> = {
+  tasks: new Set(['blocked_now'])
+}
+
 function insertRow(
   db: Database,
   table: string,
@@ -145,7 +154,8 @@ function insertRow(
   // Only this schema's columns: a bundle from another version may name columns this
   // one dropped (e.g. the `*_conversation_id` columns, robustness plan §9).
   const known = tableColumns(db, table)
-  const cols = Object.keys(remapped).filter((c) => known.has(c))
+  const derived = DERIVED_COLUMNS[table]
+  const cols = Object.keys(remapped).filter((c) => known.has(c) && !derived?.has(c))
   const quotedCols = cols.map((c) => (RESERVED_COLUMNS.has(c) ? `"${c}"` : c)).join(', ')
   const placeholders = cols.map(() => '?').join(', ')
   db.prepare(`INSERT INTO ${table} (${quotedCols}) VALUES (${placeholders})`).run(

@@ -190,9 +190,22 @@ test('projects router: first project gets sort_order 0', async () => {
   expect((await caller.create({ name: 'First', color: '#111111' })).sort_order).toBe(0)
 })
 
-test('projects router: task_automation_config null default / set / both / clear / round-trip / no-op preserve', async () => {
+test('projects router: task_automation_config default / set / both / clear / round-trip / no-op preserve', async () => {
+  // A new project moves a task its agent starts on to its first started column.
   expect(
     (await caller.create({ name: 'AutoDefault', color: '#000000' })).task_automation_config
+  ).toEqual({ on_terminal_active: 'in_progress', on_terminal_idle: null })
+  expect(
+    (
+      await caller.create({
+        name: 'AutoDefaultNone',
+        color: '#000000',
+        columnsConfig: [
+          { id: 'todo', label: 'Todo', color: 'blue', position: 0, category: 'unstarted' },
+          { id: 'done', label: 'Done', color: 'green', position: 1, category: 'completed' }
+        ]
+      })
+    ).task_automation_config
   ).toBeNull()
 
   const set = await caller.create({ name: 'AutoSet', color: '#111111' })
@@ -292,6 +305,25 @@ test('projects router: task_automation_config stale-reference cleanup', async ()
   const cUpdated = await caller.update({ id: c.id, columnsConfig: dropToTodoDone })
   expect(cUpdated.task_automation_config!.on_terminal_active).toBeNull()
   expect(cUpdated.task_automation_config!.on_terminal_idle).toBeNull()
+
+  // "Move from": a removed column leaves the list
+  const m = await caller.create({ name: 'StaleMoveFrom', color: '#9a0000', columnsConfig: startCols })
+  await caller.update({
+    id: m.id,
+    taskAutomationConfig: {
+      on_terminal_active: 'doing',
+      on_terminal_idle: null,
+      move_from: ['review', 'gone']
+    }
+  })
+  expect(
+    (
+      await caller.update({
+        id: m.id,
+        columnsConfig: [...startCols, { id: 'qa', label: 'QA', color: 'gray', position: 3, category: 'started' }]
+      })
+    ).task_automation_config!.move_from
+  ).toEqual(['review'])
 
   // partial: keep valid 'todo', drop 'doing'
   const d = await caller.create({

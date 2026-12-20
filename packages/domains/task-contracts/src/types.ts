@@ -918,6 +918,13 @@ export interface Task {
    * older hub has no column.
    */
   blocked_until?: string | null
+  /**
+   * Anything blocks the task now: the flag set by hand (`is_blocked`), a "blocked by"
+   * link still waiting, a task on another hub. Kept by the hub (`settleBlockedNow`),
+   * never sent by a client. A blocked task waits on that, not on you (`isTaskHeld`).
+   * Optional: an older hub has no column (read `is_blocked` then).
+   */
+  blocked_now?: boolean
   // Pull request
   pr_url: string | null
   /** The issue the task works on (an issue tracker URL). Optional: an older hub has no column. */
@@ -936,36 +943,25 @@ export interface Task {
   repo_name: string | null
   // External link (populated via JOIN)
   linear_url: string | null
-  // UNREAD flag (the name predates the split from `acknowledged`) — drives the amber
-  // "Unread" dot/badge only; it does NOT decide the task's agent group (see
-  // `agentGroup`, agent-group.ts). Set automatically when an agent PTY transitions
-  // running → idle|error after a user turn, OR manually via the task context menu
-  // ("Mark as unread"). Cleared by "Acknowledge" (task header / context menu), or
-  // when the user navigates into the task (makes it the active tab), NOT while it
-  // merely stays active, so a manual "Mark as unread" persists until the next open.
+  // UNREAD flag — drives the amber "Unread" dot/badge only; it does NOT decide the
+  // task's agent group (the Needs you rules do: `agentGroup`, agent-group.ts). Set
+  // automatically when an agent PTY transitions running → idle|error after a user turn,
+  // OR manually via the task context menu ("Mark as unread"). Cleared when the user
+  // navigates into the task (makes it the active tab), NOT while it merely stays
+  // active, so a manual "Mark as unread" persists until the next open.
   needs_attention: boolean
   /**
-   * The user acknowledged the task's stopped main agent: the task sits in "Idle"
-   * instead of "Needs you" (`agentGroup`). Set by "Acknowledge"; cleared by the hub
-   * when the main agent starts a new user turn (→ running), so its next stop needs
-   * you again. Optional: an older hub has no column — read it with
-   * `isAcknowledged` (absent = NOT unread, how the column was backfilled).
-   */
-  acknowledged?: boolean
-  /**
-   * A new task nobody touched yet: created unacknowledged (so in Needs you), and
-   * neither acknowledged since nor a real turn of its main agent run. It has nothing
-   * to read (never unread for it), tells no phone, and Slay Mode names it "New". Set
-   * by the hub at create, cleared by it; never sent by a client. Optional: an older
-   * hub has no column (absent: not untouched). Accepting a task from triage sets it
-   * again (`accepted_at`).
+   * A new task nobody touched yet: no real turn of its main agent run since it was
+   * created (or accepted from triage). It has nothing to read (never unread for it),
+   * tells no phone, and Slay Mode names it "New". Set by the hub at create, cleared by
+   * it; never sent by a client. Optional: an older hub has no column (absent: not
+   * untouched). Accepting a task from triage sets it again (`accepted_at`).
    */
   untouched?: boolean
   /**
    * Epoch ms the task was last accepted from triage (null: never). Accepting makes it
-   * new again (unacknowledged, untouched: into Needs you); its "New" wait counts from
-   * here. Set by the hub's triage op, never sent by a client. Optional: an older hub
-   * has no column.
+   * new again (untouched); its "New" wait counts from here. Set by the hub's triage op,
+   * never sent by a client. Optional: an older hub has no column.
    */
   accepted_at?: number | null
   /**
@@ -1178,17 +1174,19 @@ export interface UpdateTaskInput {
   parentId?: string | null
   // Unread flag `needs_attention` (true = set, false = clear)
   needsAttention?: boolean
-  // `acknowledged` (true = the user acknowledged the stopped agent, false = clear)
+  /**
+   * Retired with Acknowledge (the Needs you rules replaced it): an older app or CLI
+   * still sends it; `true` clears the unread dot, `false` does nothing.
+   */
   acknowledged?: boolean
   /**
    * Clear `untouched` (the main agent ran a real turn). Server-only (the hub's
-   * attention handler); not in the API schema. Acknowledging clears it as well.
+   * attention handler); not in the API schema.
    */
   untouched?: false
   /**
-   * Accepted from triage: the task becomes new again — unacknowledged and untouched
-   * (into Needs you), `accepted_at` stamped now. Server-only (the hub's triage op); not
-   * in the API schema.
+   * Accepted from triage: the task becomes new again — untouched, `accepted_at` stamped
+   * now. Server-only (the hub's triage op); not in the API schema.
    */
   acceptedFromTriage?: true
   // Persisted dismissal of the dev-server URL detected toast (per task)

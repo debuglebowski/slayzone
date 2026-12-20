@@ -6849,6 +6849,100 @@ export const migrations: Migration[] = [
           );
       `)
     }
+  },
+  {
+    // `blocked_now`: whether anything blocks the task — by hand (`is_blocked`), a link
+    // still waiting (`task_dependencies` without `met_at`), a task on another hub
+    // (`task_remote_blockers`, `blocked_by`). A blocked task waits on someone else, so the
+    // Needs you rules hold it out (task-contracts agent-group.ts `heldScope`); this
+    // replaces blocking acknowledging it. Backfilled, then kept by triggers on every write
+    // that can change it, so no write path can forget it.
+    version: 269,
+    up: (db) => {
+      const blocked = (id: string): string => `(
+          (SELECT is_blocked FROM tasks WHERE id = ${id}) = 1
+          OR EXISTS (SELECT 1 FROM task_dependencies
+                      WHERE blocks_task_id = ${id} AND met_at IS NULL)
+          OR EXISTS (SELECT 1 FROM task_remote_blockers
+                      WHERE task_id = ${id} AND role = 'blocked_by'))`
+      const settle = (id: string): string =>
+        `UPDATE tasks SET blocked_now = ${blocked(id)} WHERE id = ${id};`
+      db.exec(`
+        ALTER TABLE tasks ADD COLUMN blocked_now INTEGER NOT NULL DEFAULT 0;
+        UPDATE tasks AS t SET blocked_now = ${blocked('t.id')};
+
+        CREATE TRIGGER tasks_blocked_now_insert AFTER INSERT ON tasks
+        WHEN NEW.is_blocked = 1 BEGIN ${settle('NEW.id')} END;
+        CREATE TRIGGER tasks_blocked_now_by_hand AFTER UPDATE OF is_blocked ON tasks
+        WHEN OLD.is_blocked IS NOT NEW.is_blocked BEGIN ${settle('NEW.id')} END;
+
+        CREATE TRIGGER task_deps_blocked_now_insert AFTER INSERT ON task_dependencies
+        BEGIN ${settle('NEW.blocks_task_id')} END;
+        CREATE TRIGGER task_deps_blocked_now_update AFTER UPDATE OF met_at, blocks_task_id
+        ON task_dependencies BEGIN ${settle('OLD.blocks_task_id')} ${settle('NEW.blocks_task_id')} END;
+        CREATE TRIGGER task_deps_blocked_now_delete AFTER DELETE ON task_dependencies
+        BEGIN ${settle('OLD.blocks_task_id')} END;
+
+        CREATE TRIGGER task_remote_blockers_blocked_now_insert AFTER INSERT ON task_remote_blockers
+        WHEN NEW.role = 'blocked_by' BEGIN ${settle('NEW.task_id')} END;
+        CREATE TRIGGER task_remote_blockers_blocked_now_update AFTER UPDATE ON task_remote_blockers
+        BEGIN ${settle('OLD.task_id')} ${settle('NEW.task_id')} END;
+        CREATE TRIGGER task_remote_blockers_blocked_now_delete AFTER DELETE ON task_remote_blockers
+        WHEN OLD.role = 'blocked_by' BEGIN ${settle('OLD.task_id')} END;
+      `)
+    }
+  },
+  {
+    // "When Agent starts working" on for the projects there already are: every project
+    // still on "Do nothing" (no task automation, or none for the start) gets its first
+    // started column — In progress with the default columns — the default a new project
+    // now starts with (projects-contracts `defaultTaskAutomationConfig`). Its "When Agent
+    // becomes idle" stays. A deliberate "Do nothing" can't be told apart from the old
+    // default; the user switches it back in Project settings. Unreadable configs and
+    // projects without a started column are left alone.
+    version: 270,
+    up: (db) => {
+      const firstStarted = (raw: string | null): string | null => {
+        let columns: unknown = null
+        try {
+          columns = raw === null ? null : JSON.parse(raw)
+        } catch {
+          columns = null
+        }
+        // No or unreadable columns: the default ones.
+        if (!Array.isArray(columns)) return 'in_progress'
+        const started = columns
+          .filter(
+            (c): c is { id: string; position: number } =>
+              !!c && c.category === 'started' && typeof c.id === 'string'
+          )
+          .sort(
+            (a, b) =>
+              (Number(a.position) || 0) - (Number(b.position) || 0) || a.id.localeCompare(b.id)
+          )
+        return started[0]?.id ?? null
+      }
+      const rows = db
+        .prepare('SELECT id, columns_config, task_automation_config FROM projects')
+        .all() as { id: string; columns_config: string | null; task_automation_config: string | null }[]
+      const write = db.prepare('UPDATE projects SET task_automation_config = ? WHERE id = ?')
+      for (const row of rows) {
+        let config: Record<string, unknown> = { on_terminal_active: null, on_terminal_idle: null }
+        if (row.task_automation_config !== null) {
+          try {
+            const parsed: unknown = JSON.parse(row.task_automation_config)
+            if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) continue
+            config = parsed as Record<string, unknown>
+          } catch {
+            continue
+          }
+        }
+        if (config.on_terminal_active) continue
+        const target = firstStarted(row.columns_config)
+        if (!target) continue
+        write.run(JSON.stringify({ ...config, on_terminal_active: target }), row.id)
+      }
+    }
   }
 ]
 

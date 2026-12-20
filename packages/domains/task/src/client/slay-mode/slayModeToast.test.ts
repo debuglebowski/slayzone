@@ -28,7 +28,8 @@ describe('Slay Mode action toasts: the text', () => {
   it('says what each action did', () => {
     const text = (kind: Parameters<typeof slayModeActionText>[0]['kind'], extra = {}) =>
       slayModeActionText({ kind, title: 'Fix login', now: NOW, ...extra })
-    expect(text('acknowledge')).toBe('Acknowledged "Fix login"')
+    expect(text('back-to-todo')).toBe('Moved "Fix login" back to Todo')
+    expect(text('back-to-todo', { target: 'Queued' })).toBe('Moved "Fix login" back to Queued')
     expect(text('unsnooze')).toBe('Unsnoozed "Fix login"')
     expect(text('unblock')).toBe('Unblocked "Fix login"')
     expect(text('done')).toBe('Marked "Fix login" done')
@@ -117,11 +118,11 @@ describe('Slay Mode action toasts: one at a time', () => {
 
   it('every toast replaces the last (one id), brief, with Undo when offered', () => {
     const undo = vi.fn()
-    showSlayModeToast('Acknowledged "A"', { undo })
+    showSlayModeToast('Snoozed "A"', { undo })
     showSlayModeToast('Skipped "B"')
     expect(toast).toHaveBeenCalledTimes(2)
     const [[text1, opts1], [text2, opts2]] = toast.mock.calls
-    expect(text1).toBe('Acknowledged "A"')
+    expect(text1).toBe('Snoozed "A"')
     expect(opts1.id).toBe(SLAY_MODE_TOAST_ID)
     expect(opts2.id).toBe(SLAY_MODE_TOAST_ID)
     expect(opts1.action.label).toBe('Undo')

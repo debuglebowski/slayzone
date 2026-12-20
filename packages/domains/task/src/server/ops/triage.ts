@@ -17,8 +17,8 @@ export const TRIAGE_TASK_NOT_FOUND = 'TRIAGE_TASK_NOT_FOUND'
 /**
  * One triage action on a task in triage (triage.ts in task-contracts):
  * - accept: to the project's default column (`getDefaultStatus`: past triage), snooze
- *   cleared, and new again — unacknowledged and untouched (`accepted_at` now): out of
- *   triage it enters Needs you (`agentGroup`), its "New" wait counted from here;
+ *   cleared, and new again — untouched (`accepted_at` now): out of triage the Needs you
+ *   rules judge it (`agentGroup`), its "New" wait counted from here;
  * - decline: to its canceled column (`getCanceledStatus`), the optional reason kept;
  * - duplicate: canceled, linked to the task it duplicates (which must exist here);
  * - snooze: stays in triage, hidden from the Triage view until `until` (in the future).
@@ -56,7 +56,7 @@ export async function triageTaskOp(
   const extra: Partial<TriagedPayload> = {}
   switch (input.action) {
     case 'accept':
-      // New again: unacknowledged and untouched, so it enters Needs you from now.
+      // New again: untouched, its wait counted from now.
       patch = { status: getDefaultStatus(columns), snoozedUntil: null, acceptedFromTriage: true }
       break
     case 'decline':

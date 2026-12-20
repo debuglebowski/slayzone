@@ -1,6 +1,6 @@
 /**
  * attention-push: when a task enters Needs you (the hub's `needs-you-watch.ts`: a turn
- * ended unacknowledged, or a blocker), the phones of the person whose agent it is get
+ * ended where the Needs you rules hold, or a blocker), the phones of the person whose agent it is get
  * one notification through the push service; as it leaves Needs you they are told to
  * drop it. Tested against the in-memory harness DB and a fake push client.
  */

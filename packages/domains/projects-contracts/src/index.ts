@@ -1,6 +1,7 @@
 export * from './types'
 export * from './columns'
 export * from './create-project'
+export * from './task-automation'
 export * from './resolve-repo'
 export * from './placements'
 export * from './estimates'

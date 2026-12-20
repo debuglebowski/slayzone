@@ -6,7 +6,7 @@ import {
   AlarmClockOff,
   ArrowUpDown,
   Ban,
-  CheckCheck,
+  CornerUpLeft,
   ChevronDown,
   CircleCheck,
   LayoutList,
@@ -481,10 +481,10 @@ function QueueRow({
           <>
             <ContextMenuItem
               disabled={selection.busy}
-              onSelect={() => selection.run('acknowledge', task.id)}
+              onSelect={() => selection.run('back-to-todo', task.id)}
             >
-              <CheckCheck className="mr-2 size-3.5" />
-              <span>{count > 1 ? `Acknowledge ${count} tasks` : 'Acknowledge'}</span>
+              <CornerUpLeft className="mr-2 size-3.5" />
+              <span>{count > 1 ? `Back to Todo: ${count} tasks` : 'Back to Todo'}</span>
               <span className="ml-auto pl-4 text-xs text-muted-foreground">A</span>
             </ContextMenuItem>
             <ContextMenuItem

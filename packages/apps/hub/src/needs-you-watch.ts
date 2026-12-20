@@ -1,8 +1,10 @@
 import type { SlayzoneDb } from '@slayzone/platform'
-import { taskStageOfRow } from '@slayzone/task/server'
+import { needsYouScopesOf, taskStageOfRow } from '@slayzone/task/server'
 import {
+  isTaskHeld,
   needsYouNoticeKind,
   needsYouVerdict,
+  OUT_OF_NEEDS_YOU,
   type NeedsYouNoticeKind,
   type NeedsYouTask
 } from '@slayzone/task-contracts'
@@ -17,9 +19,15 @@ import {
  * (`taskAgentGroup` via `needsYouVerdict`, `@slayzone/task-contracts`), evaluated here
  * from what the hub holds: the main agent's state and every session's blockers
  * (`awaitingUser` + `waitingOn`, the session registry: terminal and chat, local and on
- * computers) — agent state only, never a report — and the task row (acknowledged,
- * snoozed, archived, deleted). It reports the edges — a task ENTERING Needs you, a task LEAVING
+ * computers) — agent state only, never a report — the task row (snoozed, blocked,
+ * archived, deleted) and what its person's Needs you rules say of it
+ * (`needsYouScopesOf`). It reports the edges — a task ENTERING Needs you, a task LEAVING
  * it — once each; the phone notifications follow them (`@slayzone/push`).
+ *
+ * Only news enters loudly: an agent stopping or asking, or the task waking (its snooze
+ * or block over). A task the rules take in for another reason — the user moving it to
+ * another column, tagging it, changing the rules — joins quietly: the user did it, so
+ * there is nothing to tell them. Leaving is always reported (a notice may stand).
  *
  * The caller runs {@link NeedsYouWatch.check} on every change that can move a task: a
  * state change (after the attention flags are written), a waiting-on change, a task
@@ -28,10 +36,10 @@ import {
  * `held` verdicts (the main agent not live: no session, starting, hibernated) keep what
  * the task had, so an agent resuming never re-enters nor leaves.
  *
- * Boot: what stands in Needs you or is held is seeded, telling no one, as is every task
- * not acknowledged (its agent not back yet). So a hub restart re-tells nothing, and a
- * leave after it is still reported (`onSeed` names them: whoever told phones about them
- * before the restart may need to withdraw it).
+ * Boot: every open task is judged and what stands in Needs you or is held is seeded,
+ * telling no one (its agent may not be back yet). So a hub restart re-tells nothing, and
+ * a leave after it is still reported (`onSeed` names them: whoever told phones about
+ * them before the restart may need to withdraw it).
  */
 export interface NeedsYouSession {
   sessionId: string
@@ -59,8 +67,9 @@ export interface NeedsYouWatch {
 interface TaskRow {
   id: string
   main_agent_tab_id: string | null
-  acknowledged: number | null
   untouched: number | null
+  is_blocked: number
+  blocked_now: number | null
   needs_attention: number
   snoozed_until: string | null
   archived_at: string | null
@@ -92,7 +101,7 @@ export function createNeedsYouWatch(deps: {
   const inside = new Set<string>()
 
   async function rowsOf(ids: readonly string[] | undefined): Promise<Map<string, TaskRow>> {
-    const cols = `t.id, t.main_agent_tab_id, t.acknowledged, t.untouched, t.needs_attention, t.snoozed_until,
+    const cols = `t.id, t.main_agent_tab_id, t.untouched, t.is_blocked, t.blocked_now, t.needs_attention, t.snoozed_until,
       t.archived_at,
       t.status, p.columns_config`
     const from = 'tasks t LEFT JOIN projects p ON p.id = t.project_id'
@@ -105,18 +114,23 @@ export function createNeedsYouWatch(deps: {
           )
       : await deps.db.all<TaskRow>(
           `SELECT ${cols} FROM ${from}
-            WHERE t.deleted_at IS NULL AND t.archived_at IS NULL AND t.acknowledged = 0`
+            WHERE t.deleted_at IS NULL AND t.archived_at IS NULL`
         )
     return new Map(rows.map((r) => [r.id, r]))
   }
 
   const asTask = (r: TaskRow): NeedsYouTask => ({
-    acknowledged: r.acknowledged === null ? undefined : !!r.acknowledged,
     untouched: !!r.untouched,
-    needs_attention: !!r.needs_attention,
+    is_blocked: !!r.is_blocked,
+    blocked_now: r.blocked_now === null ? undefined : !!r.blocked_now,
     snoozed_until: r.snoozed_until,
     archived_at: r.archived_at
   })
+
+  /** What an entry can be news of, as last judged: the agent, and whether it was held. */
+  const lastSeen = new Map<string, string>()
+  const seenKey = (mainState: TerminalState | undefined, blocked: boolean, held: boolean) =>
+    `${mainState ?? '-'}|${blocked ? 1 : 0}|${held ? 1 : 0}`
 
   /** Each task's verdict, with what an entry tells. */
   async function evaluate(ids: readonly string[] | undefined) {
@@ -125,6 +139,7 @@ export function createNeedsYouWatch(deps: {
       ? [...new Set(ids)]
       : [...new Set([...inside, ...sessions.map((s) => taskIdOf(s.sessionId))])]
     const rows = await rowsOf(candidates)
+    const scopes = await needsYouScopesOf(deps.db, [...rows.keys()])
     const t = now()
     return candidates.map((taskId) => {
       const own = sessions.filter((s) => taskIdOf(s.sessionId) === taskId)
@@ -133,15 +148,19 @@ export function createNeedsYouWatch(deps: {
       const mainState = own.find((s) => tabIdOf(s.sessionId) === mainTabId)?.state
       const blockedSession = own.find((s) => isSessionBlocked(s))
       const blocked = !!blockedSession
+      const task = row ? asTask(row) : null
+      const seen = seenKey(mainState, blocked, !!task && isTaskHeld(task, t))
       return {
         taskId,
         verdict: needsYouVerdict(
-          row ? asTask(row) : null,
+          task,
           mainState,
           blocked,
           row ? taskStageOfRow(row) : 'open',
+          scopes.get(taskId) ?? OUT_OF_NEEDS_YOU,
           t
         ),
+        seen,
         entry: {
           taskId,
           tabId: blockedSession ? tabIdOf(blockedSession.sessionId) : mainTabId,
@@ -152,21 +171,28 @@ export function createNeedsYouWatch(deps: {
   }
 
   async function seed(): Promise<void> {
-    // Every task not acknowledged (its agent may not be back yet) and every task with a
-    // live session (one may be blocked on the user): what stands in Needs you, or is
-    // held, after a restart.
-    const unacked = [...(await rowsOf(undefined)).keys()]
+    // Every open task (its agent may not be back yet) and every task with a live session
+    // (one may be blocked on the user): what stands in Needs you, or is held, after a
+    // restart.
+    const open = [...(await rowsOf(undefined)).keys()]
     const live = (await deps.sessions()).map((s) => taskIdOf(s.sessionId))
-    const verdicts = await evaluate([...new Set([...unacked, ...live])])
-    for (const v of verdicts) if (v.verdict !== 'out') inside.add(v.taskId)
+    const verdicts = await evaluate([...new Set([...open, ...live])])
+    for (const v of verdicts) {
+      lastSeen.set(v.taskId, v.seen)
+      if (v.verdict !== 'out') inside.add(v.taskId)
+    }
     if (inside.size > 0) deps.onSeed?.([...inside])
   }
 
   async function run(ids: readonly string[] | undefined): Promise<void> {
-    for (const { taskId, verdict, entry } of await evaluate(ids)) {
+    for (const { taskId, verdict, entry, seen } of await evaluate(ids)) {
+      const before = lastSeen.get(taskId)
+      lastSeen.set(taskId, seen)
       if (verdict === 'in' && !inside.has(taskId)) {
         inside.add(taskId)
-        deps.onEnter(entry)
+        // News only: its agent or its hold changed (or it is new to the watch). The rules
+        // taking it in as it stood (a move, a tag, new rules) is the user's own doing.
+        if (before !== seen) deps.onEnter(entry)
       } else if (verdict === 'out' && inside.has(taskId)) {
         inside.delete(taskId)
         deps.onLeave(taskId)

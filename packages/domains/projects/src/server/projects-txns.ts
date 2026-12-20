@@ -1,6 +1,10 @@
 import type { Database } from 'better-sqlite3'
 import type { TxnSigOf } from '@slayzone/platform'
-import type { ColumnConfig, WorkflowCategory } from '@slayzone/projects-contracts'
+import type {
+  ColumnConfig,
+  TaskAutomationConfig,
+  WorkflowCategory
+} from '@slayzone/projects-contracts'
 import {
   DEFAULT_ESTIMATE_SCALE,
   getDefaultStatus,
@@ -261,6 +265,8 @@ export interface CreateProjectTxnParams {
   /** The project's default computer; null = none chosen. */
   defaultComputerId: string | null
   columnsConfigJson: string | null
+  /** The project's task automation (a new project's default: `prepareProjectCreate`). */
+  taskAutomationConfigJson: string | null
   createdAt: string
   updatedAt: string
   /** The creating user (hub-auth id), or null on a hub without login. Required,
@@ -303,8 +309,8 @@ export const projectsTxns = {
         )
         .get() as { sort_order: number }
       const stmt = db.prepare(`
-        INSERT INTO projects (id, name, color, path, default_computer_id, columns_config, sort_order, created_at, updated_at, owner_user_id, estimate_scale)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO projects (id, name, color, path, default_computer_id, columns_config, task_automation_config, sort_order, created_at, updated_at, owner_user_id, estimate_scale)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `)
       stmt.run(
         p.id,
@@ -313,6 +319,7 @@ export const projectsTxns = {
         p.path,
         p.defaultComputerId,
         p.columnsConfigJson,
+        p.taskAutomationConfigJson,
         nextOrder,
         p.createdAt,
         p.updatedAt,
@@ -339,10 +346,9 @@ export const projectsTxns = {
             .get(p.id) as Record<string, unknown> | undefined
           if (projRow?.task_automation_config) {
             try {
-              const cfg = JSON.parse(projRow.task_automation_config as string) as {
-                on_terminal_active: string | null
-                on_terminal_idle: string | null
-              }
+              const cfg = JSON.parse(
+                projRow.task_automation_config as string
+              ) as TaskAutomationConfig
               const validIds = new Set(cols.map((c) => c.id))
               let changed = false
               if (cfg.on_terminal_active && !validIds.has(cfg.on_terminal_active)) {
@@ -351,6 +357,11 @@ export const projectsTxns = {
               }
               if (cfg.on_terminal_idle && !validIds.has(cfg.on_terminal_idle)) {
                 cfg.on_terminal_idle = null
+                changed = true
+              }
+              const moveFrom = cfg.move_from?.filter((id) => validIds.has(id))
+              if (moveFrom && moveFrom.length !== cfg.move_from?.length) {
+                cfg.move_from = moveFrom
                 changed = true
               }
               if (changed)

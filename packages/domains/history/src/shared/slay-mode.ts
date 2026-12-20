@@ -1,8 +1,8 @@
 /**
- * Slay Mode's history: what happened in each session — the tasks you acknowledged,
+ * Slay Mode's history: what happened in each session — the tasks you sent back to Todo,
  * snoozed, blocked, finished, the tasks shown as you moved through the queue, the tasks
  * slain — kept per user on the hub (`slay_mode_sessions`, `slay_mode_events`), every
- * session, until the retention setting drops it. The actions you took (Acknowledge,
+ * session, until the retention setting drops it. The actions you took (Back to Todo,
  * Snooze, Blocked, Done) undo and redo, newest first, in the session they were taken in.
  *
  * No task content is kept: an entry holds the task's id, never its title (the panel
@@ -12,6 +12,8 @@
 /** What an entry records. */
 export const SLAY_MODE_HISTORY_KINDS = [
   // Your actions on the task shown (the header's A H B D): these undo.
+  'back-to-todo',
+  // Retired with Acknowledge: older sessions' entries, still shown; no longer written.
   'acknowledge',
   'snooze',
   'unsnooze',

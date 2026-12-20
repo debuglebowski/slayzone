@@ -1,15 +1,9 @@
 import { useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { useTabStore, type WaitingTask, type SlayModeConfirmAction } from '@slayzone/tabs-state'
-import {
-  canAcknowledge,
-  mainAgentSessionId,
-  statusStage,
-  type Task
-} from '@slayzone/task-contracts'
+import { backToTodoTarget, type Task } from '@slayzone/task-contracts'
 import { formatSnoozeAt } from '@slayzone/task-contracts/snooze-time'
 import { useStableCallback } from '@slayzone/ui'
-import { useTerminalStateStore } from '@slayzone/terminal'
 import { getFirstCompletedStatus } from '@slayzone/projects-contracts'
 import { confirmTaskCompletion, isLinkable, type CompletionGate } from '../completeOpenSubtasks'
 import { BlockedCommentDialog } from '../BlockedCommentDialog'
@@ -38,7 +32,7 @@ export function useQueueSelection(
 ) {
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set())
   const [dialog, setDialog] = useState<
-    'picker' | Exclude<QueueShortcut, 'not-now' | 'done' | 'acknowledge'> | null
+    'picker' | Exclude<QueueShortcut, 'not-now' | 'done' | 'back-to-todo'> | null
   >(null)
   const [busy, setBusy] = useState(false)
   const anchor = useRef<string | null>(null)
@@ -81,16 +75,11 @@ export function useQueueSelection(
     if (!tasks.length || tasks.length !== ids.size) return
     const columns = (task: Task) =>
       board.projects.find((p) => p.id === task.project_id)?.columns_config
-    if (action.kind === 'acknowledge') {
-      const states = useTerminalStateStore.getState().byId
-      if (
-        tasks.some(
-          (t) =>
-            !canAcknowledge(t, states[mainAgentSessionId(t)], statusStage(t.status, columns(t)))
-        )
-      )
-        return showSlayModeToast('Some selected tasks cannot be acknowledged')
-      if (!(await confirm('acknowledge', tasks))) return
+    if (action.kind === 'back-to-todo') {
+      // Only a started task goes back (`backToTodoTarget`).
+      if (tasks.some((t) => !backToTodoTarget(t.status, columns(t))))
+        return showSlayModeToast('Some selected tasks are not started')
+      if (!(await confirm('backToTodo', tasks))) return
     }
     let gate: CompletionGate | undefined
     if (action.kind === 'done') {
@@ -162,7 +151,7 @@ export function useQueueSelection(
       snooze: 'Snoozed',
       block: 'Blocked',
       done: 'Marked done',
-      acknowledge: 'Acknowledged',
+      'back-to-todo': 'Moved back',
       edit: 'Updated'
     }[action.kind]
     const when =
@@ -193,7 +182,7 @@ export function useQueueSelection(
       onNotNow(stillWaiting(ids).map((t) => t.id))
       return clear()
     }
-    if (action === 'acknowledge' || action === 'done') return submit({ kind: action }, ids)
+    if (action === 'back-to-todo' || action === 'done') return submit({ kind: action }, ids)
     setDialog(action)
   }
   return {

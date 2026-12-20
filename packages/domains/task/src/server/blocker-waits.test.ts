@@ -36,19 +36,18 @@ const projectId = (() => {
   return id
 })()
 
-/** A read, acknowledged task in `todo`. */
+/** A read task in `todo`. */
 async function task(title = 't'): Promise<string> {
   const t = await createTaskOp(h.slayDb, { projectId, title, status: 'todo' }, NOOP_DEPS)
-  h.db.prepare('UPDATE tasks SET needs_attention = 0, acknowledged = 1 WHERE id = ?').run(t!.id)
+  h.db.prepare('UPDATE tasks SET needs_attention = 0 WHERE id = ?').run(t!.id)
   return t!.id
 }
 const move = (id: string, status: string) => updateTaskOp(h.slayDb, { id, status }, NOOP_DEPS)
 const unread = (id: string) =>
   h.db
-    .prepare('SELECT needs_attention, acknowledged, unblocked_by FROM tasks WHERE id = ?')
+    .prepare('SELECT needs_attention, unblocked_by FROM tasks WHERE id = ?')
     .get(id) as {
     needs_attention: number
-    acknowledged: number
     unblocked_by: string | null
   }
 const blocked = async (id: string) => (await getAllBlockedTaskIdsOp(h.slayDb)).includes(id)
@@ -157,7 +156,7 @@ describe('the hub clears blockers', () => {
     await move(c, 'done')
     await w.look()
     expect(await blocked(b)).toBe(false)
-    expect(unread(b)).toMatchObject({ needs_attention: 1, acknowledged: 0 })
+    expect(unread(b)).toMatchObject({ needs_attention: 1 })
     expect(JSON.parse(unread(b).unblocked_by!)).toEqual({
       at: expect.any(Number),
       reason: 'met',
@@ -289,14 +288,13 @@ describe('a block by hand that lifts at a time', () => {
   const state = (id: string) =>
     h.db
       .prepare(
-        'SELECT is_blocked, blocked_comment, blocked_until, needs_attention, acknowledged, unblocked_by FROM tasks WHERE id = ?'
+        'SELECT is_blocked, blocked_comment, blocked_until, needs_attention, unblocked_by FROM tasks WHERE id = ?'
       )
       .get(id) as {
       is_blocked: number
       blocked_comment: string | null
       blocked_until: string | null
       needs_attention: number
-      acknowledged: number
       unblocked_by: string | null
     }
   const iso = (msFromNow: number) => new Date(Date.now() + msFromNow).toISOString()
@@ -337,8 +335,7 @@ describe('a block by hand that lifts at a time', () => {
       is_blocked: 0,
       blocked_comment: null,
       blocked_until: null,
-      needs_attention: 1,
-      acknowledged: 0
+      needs_attention: 1
     })
     expect(JSON.parse(state(b).unblocked_by!)).toEqual({
       at: expect.any(Number),
@@ -412,19 +409,19 @@ describe('unblocked by the hub: the note goes with the block', () => {
   })
 })
 
-describe('blocking acknowledges, unblocking by hand asks for you again', () => {
-  /** An unread, unacknowledged task: it stands in Needs you. */
+describe('blocking reads it, unblocking by hand asks for you again', () => {
+  /** An unread task. */
   const waiting = async (): Promise<string> => {
     const id = await task()
-    h.db.prepare('UPDATE tasks SET needs_attention = 1, acknowledged = 0 WHERE id = ?').run(id)
+    h.db.prepare('UPDATE tasks SET needs_attention = 1 WHERE id = ?').run(id)
     return id
   }
 
-  test('a blocker added: acknowledged and read', async () => {
+  test('a blocker added: read', async () => {
     const a = await task()
     const b = await waiting()
     await addBlockerOp(h.slayDb, b, a)
-    expect(unread(b)).toMatchObject({ needs_attention: 0, acknowledged: 1 })
+    expect(unread(b)).toMatchObject({ needs_attention: 0 })
   })
 
   test('a blocker already there blocks nothing: left as it was', async () => {
@@ -432,15 +429,15 @@ describe('blocking acknowledges, unblocking by hand asks for you again', () => {
     const b = await waiting()
     await move(a, 'done')
     await addBlockerOp(h.slayDb, b, a)
-    expect(unread(b)).toMatchObject({ needs_attention: 1, acknowledged: 0 })
+    expect(unread(b)).toMatchObject({ needs_attention: 1 })
   })
 
-  test('blocked by hand: acknowledged; unblocked by hand: unread again', async () => {
+  test('blocked by hand: read; unblocked by hand: unread again', async () => {
     const b = await waiting()
     await updateTaskOp(h.slayDb, { id: b, isBlocked: true }, NOOP_DEPS)
-    expect(unread(b)).toMatchObject({ needs_attention: 0, acknowledged: 1 })
+    expect(unread(b)).toMatchObject({ needs_attention: 0 })
     await updateTaskOp(h.slayDb, { id: b, isBlocked: false }, NOOP_DEPS)
-    expect(unread(b)).toMatchObject({ needs_attention: 1, acknowledged: 0 })
+    expect(unread(b)).toMatchObject({ needs_attention: 1 })
   })
 
   test('the last blocker removed: unread again; one of two: still blocked, still read', async () => {
@@ -449,9 +446,9 @@ describe('blocking acknowledges, unblocking by hand asks for you again', () => {
     const b = await task()
     await setBlockersOp(h.slayDb, b, [a, c])
     await removeBlockerOp(h.slayDb, b, a)
-    expect(unread(b)).toMatchObject({ needs_attention: 0, acknowledged: 1 })
+    expect(unread(b)).toMatchObject({ needs_attention: 0 })
     await removeBlockerOp(h.slayDb, b, c)
-    expect(unread(b)).toMatchObject({ needs_attention: 1, acknowledged: 0 })
+    expect(unread(b)).toMatchObject({ needs_attention: 1 })
   })
 
   test('the flag lifted while a blocker still waits: still blocked, nothing changes', async () => {
@@ -460,7 +457,7 @@ describe('blocking acknowledges, unblocking by hand asks for you again', () => {
     await addBlockerOp(h.slayDb, b, a)
     await updateTaskOp(h.slayDb, { id: b, isBlocked: true }, NOOP_DEPS)
     await updateTaskOp(h.slayDb, { id: b, isBlocked: false }, NOOP_DEPS)
-    expect(unread(b)).toMatchObject({ needs_attention: 0, acknowledged: 1 })
+    expect(unread(b)).toMatchObject({ needs_attention: 0 })
   })
 
   test('the popover clearing every wait: unread again', async () => {
@@ -468,7 +465,7 @@ describe('blocking acknowledges, unblocking by hand asks for you again', () => {
     const b = await task()
     await setBlockerWaitsOp(h.slayDb, b, [{ blockerTaskId: a }])
     await setBlockerWaitsOp(h.slayDb, b, [])
-    expect(unread(b)).toMatchObject({ needs_attention: 1, acknowledged: 0 })
+    expect(unread(b)).toMatchObject({ needs_attention: 1 })
   })
 })
 

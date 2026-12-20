@@ -1,5 +1,5 @@
 /**
- * The task actions taken by name — Acknowledge, Blocked, Snooze, Archive — one op each,
+ * The task actions taken by name — Back to Todo, Blocked, Snooze, Archive — one op each,
  * which every entry point calls (app, mobile, CLI, REST, MCP). What each does to the
  * rest of the task (attention, the note, the time a block lifts, the tab) is the op's.
  * Run with: vitest (packages/shared/test-utils/vitest.harness.config.ts).
@@ -11,7 +11,12 @@ import { archiveTaskIfIdleOp, archiveTasksOp } from './ops/archive-many.js'
 import { archiveTaskOp } from './ops/archive.js'
 import { createTaskOp } from './ops/create.js'
 import { configureTaskRuntimeAdapters, InvalidTaskUpdateError } from './ops/shared.js'
-import { acknowledgeTasksOp, setTasksBlockedOp, snoozeTasksOp } from './ops/task-actions.js'
+import {
+  acknowledgeTasksOp,
+  backToTodoTasksOp,
+  setTasksBlockedOp,
+  snoozeTasksOp
+} from './ops/task-actions.js'
 
 const NOOP_DEPS = { ipcMain: undefined, onMutation: undefined }
 
@@ -25,11 +30,11 @@ configureTaskRuntimeAdapters({
   worktreeRootForTask: async () => null
 })
 
-const project = (): string => {
+const project = (columns?: unknown): string => {
   const pid = crypto.randomUUID()
   h.db
-    .prepare('INSERT INTO projects (id, name, color, path) VALUES (?, ?, ?, ?)')
-    .run(pid, `P-${pid.slice(0, 4)}`, '#000', '/tmp/p')
+    .prepare('INSERT INTO projects (id, name, color, path, columns_config) VALUES (?, ?, ?, ?, ?)')
+    .run(pid, `P-${pid.slice(0, 4)}`, '#000', '/tmp/p', columns ? JSON.stringify(columns) : null)
   return pid
 }
 const newTask = async (projectId: string, parentId?: string): Promise<string> =>
@@ -39,8 +44,9 @@ const newTask = async (projectId: string, parentId?: string): Promise<string> =>
     NOOP_DEPS
   ))!.id
 type Row = {
+  status: string
   needs_attention: number
-  acknowledged: number
+  untouched: number
   is_blocked: number
   blocked_comment: string | null
   blocked_until: string | null
@@ -50,27 +56,74 @@ type Row = {
 const row = (id: string): Row =>
   h.db
     .prepare(
-      'SELECT needs_attention, acknowledged, is_blocked, blocked_comment, blocked_until, snoozed_until, archived_at FROM tasks WHERE id = ?'
+      'SELECT status, needs_attention, untouched, is_blocked, blocked_comment, blocked_until, snoozed_until, archived_at FROM tasks WHERE id = ?'
     )
     .get(id) as Row
 const needsYou = (id: string) =>
-  h.db.prepare('UPDATE tasks SET needs_attention = 1, acknowledged = 0 WHERE id = ?').run(id)
+  h.db.prepare('UPDATE tasks SET needs_attention = 1 WHERE id = ?').run(id)
+const setStatus = (id: string, status: string) =>
+  h.db.prepare('UPDATE tasks SET status = ? WHERE id = ?').run(status, id)
 const ahead = (ms: number) => new Date(Date.now() + ms).toISOString()
 
-describe('acknowledgeTasksOp', () => {
-  test('Needs you → acknowledged, for every id', async () => {
+describe('acknowledgeTasksOp (retired: an older app or CLI)', () => {
+  test('only reads the task, for every id', async () => {
     const pid = project()
     const [a, b] = [await newTask(pid), await newTask(pid)]
-    needsYou(a)
-    needsYou(b)
+    for (const id of [a, b]) {
+      setStatus(id, 'in_progress')
+      needsYou(id)
+    }
     const tasks = await acknowledgeTasksOp(h.slayDb, { ids: [a, b, a] }, NOOP_DEPS)
     expect(tasks.map((t) => t.id).sort()).toEqual([a, b].sort())
-    for (const id of [a, b]) expect(row(id)).toMatchObject({ needs_attention: 0, acknowledged: 1 })
+    for (const id of [a, b])
+      expect(row(id)).toMatchObject({ status: 'in_progress', needs_attention: 0, untouched: 0 })
+  })
+})
+
+describe('backToTodoTasksOp', () => {
+  test("moves each task to its project's Todo column, and reads it", async () => {
+    const pid = project()
+    const [a, b] = [await newTask(pid), await newTask(pid)]
+    setStatus(a, 'in_progress')
+    setStatus(b, 'review')
+    needsYou(a)
+    const tasks = await backToTodoTasksOp(h.slayDb, { ids: [a, b, a] }, NOOP_DEPS)
+    expect(tasks.map((t) => t.id).sort()).toEqual([a, b].sort())
+    for (const id of [a, b])
+      expect(row(id)).toMatchObject({ status: 'todo', needs_attention: 0, untouched: 0 })
+  })
+
+  test('each project its own Todo: an unstarted column, else the backlog', async () => {
+    const custom = project([
+      { id: 'later', label: 'Later', color: 'gray', position: 0, category: 'backlog' },
+      { id: 'queued', label: 'Queued', color: 'blue', position: 1, category: 'unstarted' },
+      { id: 'doing', label: 'Doing', color: 'yellow', position: 2, category: 'started' },
+      { id: 'shipped', label: 'Shipped', color: 'green', position: 3, category: 'completed' }
+    ])
+    const noTodo = project([
+      { id: 'later', label: 'Later', color: 'gray', position: 0, category: 'backlog' },
+      { id: 'doing', label: 'Doing', color: 'yellow', position: 1, category: 'started' },
+      { id: 'shipped', label: 'Shipped', color: 'green', position: 2, category: 'completed' }
+    ])
+    const [a, b] = [await newTask(custom), await newTask(noTodo)]
+    setStatus(a, 'doing')
+    setStatus(b, 'doing')
+    await backToTodoTasksOp(h.slayDb, { ids: [a, b] }, NOOP_DEPS)
+    expect(row(a).status).toBe('queued')
+    expect(row(b).status).toBe('later')
+  })
+
+  test('an unknown id is skipped, the rest still move', async () => {
+    const id = await newTask(project())
+    setStatus(id, 'in_progress')
+    const tasks = await backToTodoTasksOp(h.slayDb, { ids: ['nope', id] }, NOOP_DEPS)
+    expect(tasks.map((t) => t.id)).toEqual([id])
+    expect(row(id).status).toBe('todo')
   })
 })
 
 describe('setTasksBlockedOp', () => {
-  test('blocking writes note and time, and acknowledges', async () => {
+  test('blocking writes note and time, and reads the task', async () => {
     const id = await newTask(project())
     needsYou(id)
     const until = ahead(3_600_000)
@@ -84,7 +137,7 @@ describe('setTasksBlockedOp', () => {
       blocked_comment: 'waiting on Bo',
       blocked_until: until,
       needs_attention: 0,
-      acknowledged: 1
+      untouched: 0
     })
   })
 
@@ -100,8 +153,7 @@ describe('setTasksBlockedOp', () => {
       is_blocked: 0,
       blocked_comment: null,
       blocked_until: null,
-      needs_attention: 1,
-      acknowledged: 0
+      needs_attention: 1
     })
   })
 
@@ -147,9 +199,9 @@ describe('snoozeTasksOp', () => {
   test('unsnooze wakes the task: Needs you', async () => {
     const id = await newTask(project())
     await snoozeTasksOp(h.slayDb, { ids: [id], until: ahead(3_600_000) }, NOOP_DEPS)
-    await acknowledgeTasksOp(h.slayDb, { ids: [id] }, NOOP_DEPS)
+    h.db.prepare('UPDATE tasks SET needs_attention = 0 WHERE id = ?').run(id)
     await snoozeTasksOp(h.slayDb, { ids: [id], until: null }, NOOP_DEPS)
-    expect(row(id)).toMatchObject({ snoozed_until: null, needs_attention: 1, acknowledged: 0 })
+    expect(row(id)).toMatchObject({ snoozed_until: null, needs_attention: 1 })
   })
 })
 

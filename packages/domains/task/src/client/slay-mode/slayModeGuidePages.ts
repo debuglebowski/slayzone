@@ -90,7 +90,7 @@ export const GUIDE_PAGES: readonly GuidePage[] = [
       { shortcut: 'unfocus' },
       ' comes back. Enough with one key? ',
       k('A'),
-      ' acknowledges, ',
+      ' back to Todo, ',
       k('H'),
       ' snoozes, ',
       k('B'),
@@ -161,7 +161,7 @@ export function queueAges(n: number, gaps: readonly number[]): string[] {
 
 export type GuideReply =
   | { kind: 'text'; text: string }
-  | { kind: 'acknowledge' }
+  | { kind: 'back-to-todo' }
   | { kind: 'snooze' }
 
 /** The answer page: writing (the keys are the task's) and what you answered. */
@@ -174,7 +174,7 @@ export type GuideAnswerEvent =
   | { type: 'write' }
   | { type: 'send'; text: string }
   | { type: 'back' }
-  | { type: 'acknowledge' }
+  | { type: 'back-to-todo' }
   | { type: 'snooze' }
 
 export function guideAnswer(state: GuideAnswer, event: GuideAnswerEvent): GuideAnswer {
@@ -187,7 +187,7 @@ export function guideAnswer(state: GuideAnswer, event: GuideAnswerEvent): GuideA
       const text = event.text.trim()
       return text ? { writing: false, reply: { kind: 'text', text } } : state
     }
-    case 'acknowledge':
+    case 'back-to-todo':
     case 'snooze':
       return { writing: false, reply: { kind: event.type } }
   }

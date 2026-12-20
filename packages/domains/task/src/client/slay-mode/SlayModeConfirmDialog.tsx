@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react'
-import { CheckCheck, CircleCheck } from 'lucide-react'
+import { CircleCheck, CornerUpLeft } from 'lucide-react'
 import type { SlayModeConfirmAction } from '@slayzone/tabs-state'
 import {
   AlertDialog,
@@ -18,29 +18,36 @@ export interface SlayModeConfirmRequest {
   title: string
   /** While confirming a queue selection, the displayed task can be unrelated. */
   queueIds?: readonly string[]
+  /** Back to Todo: the column it moves to (one task), or the one all move to; absent:
+   *  "Todo". */
+  target?: string
 }
 
 const LOOK: Record<
   SlayModeConfirmAction,
   {
-    title: (task: string) => string
-    text: string
-    label: string
+    title: (task: string, target: string) => string
+    /** `count` tasks (2 or more). */
+    many: (count: number, target: string) => string
+    text: (target: string) => string
+    label: (target: string) => string
     icon: ReactNode
     tone: string
   }
 > = {
-  acknowledge: {
-    title: (task) => `Acknowledge “${task}”?`,
-    text: 'Off your list until its agent’s next turn.',
-    label: 'Acknowledge',
-    icon: <CheckCheck className="size-6" />,
+  backToTodo: {
+    title: (task, target) => `Move “${task}” back to ${target}?`,
+    many: (count, target) => `Move ${count} tasks back to ${target}?`,
+    text: () => 'Off your list until it is started again.',
+    label: (target) => `Back to ${target}`,
+    icon: <CornerUpLeft className="size-6" />,
     tone: 'bg-warning/10 text-warning'
   },
   done: {
     title: (task) => `Mark “${task}” done?`,
-    text: 'Moves the task to done.',
-    label: 'Done',
+    many: (count) => `Mark ${count} tasks done?`,
+    text: () => 'Moves the task to done.',
+    label: () => 'Done',
     icon: <CircleCheck className="size-6" />,
     tone: 'bg-success/10 text-success'
   }
@@ -55,7 +62,7 @@ function Kbd({ children }: { children: ReactNode }): React.JSX.Element {
 }
 
 /**
- * Asks before Acknowledge or Done runs on the task Slay Mode shows, naming the task: a
+ * Asks before Back to Todo or Done runs on the task Slay Mode shows, naming the task: a
  * key pressed as Slay Mode moves on would otherwise land on the next task unseen. ⏎
  * runs it (the action's button has focus), Esc cancels. "Don't show again" stops asking
  * for that action (Settings › Slay Mode › Confirm asks again).
@@ -106,12 +113,9 @@ function ConfirmBody({
   const ok = useRef<HTMLButtonElement>(null)
   const look = LOOK[request.action]
   const count = request.queueIds?.length ?? 0
+  const target = request.target ?? 'Todo'
   const title =
-    count > 1
-      ? request.action === 'done'
-        ? `Mark ${count} tasks done?`
-        : `Acknowledge ${count} tasks?`
-      : look.title(request.title || 'Untitled task')
+    count > 1 ? look.many(count, target) : look.title(request.title || 'Untitled task', target)
   return (
     <AlertDialogContent
       instant
@@ -144,8 +148,8 @@ function ConfirmBody({
             {count > 1
               ? request.action === 'done'
                 ? 'Moves the selected tasks to done.'
-                : 'Each task returns when its agent runs again.'
-              : look.text}
+                : 'Off your list until each is started again.'
+              : look.text(target)}
           </AlertDialogDescription>
         </div>
       </div>
@@ -174,7 +178,7 @@ function ConfirmBody({
             onClick={() => onConfirm(dontShow)}
             data-testid="slay-mode-confirm-ok"
           >
-            {look.label}
+            {look.label(target)}
             <Kbd>⏎</Kbd>
           </Button>
         </div>

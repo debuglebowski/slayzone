@@ -22,10 +22,14 @@ const snoozeTasks = vi.fn(async (_ids: string[], _until: string | null): Promise
 const setTasksBlocked = vi.fn(
   async (_ids: string[], _change: unknown, _opts?: unknown): Promise<Task[]> => []
 )
+const backToTodoTasks = vi.fn(
+  async (_ids: string[], _todoOf: (id: string) => string, _opts?: unknown): Promise<Task[]> => []
+)
 vi.mock('../taskActions', async (original) => ({
   ...(await original<object>()),
   snoozeTasks,
-  setTasksBlocked
+  setTasksBlocked,
+  backToTodoTasks
 }))
 
 const { unblockTask, unsnoozeTask } = await import('./taskWake')
@@ -36,7 +40,7 @@ afterEach(() => vi.clearAllMocks())
 const task = (over: Partial<Task>): Task =>
   ({
     id: 't1',
-    acknowledged: true,
+    project_id: 'p1',
     needs_attention: false,
     is_blocked: false,
     blocked_comment: null,
@@ -74,10 +78,15 @@ describe('queue actions', () => {
       tagIds: ['personal']
     })
   })
-  it('blocks with the same reason and records the hub acknowledgement for undo', async () => {
-    const tasks = ['a', 'b'].map((id) => task({ id, acknowledged: false }))
+  it('blocks with the same reason and records the hub reading it for undo', async () => {
+    const tasks = ['a', 'b'].map((id) => task({ id, needs_attention: true }))
     setTasksBlocked.mockResolvedValueOnce(
-      tasks.map((t) => ({ ...t, acknowledged: true, is_blocked: true, blocked_comment: 'Review' }))
+      tasks.map((t) => ({
+        ...t,
+        needs_attention: false,
+        is_blocked: true,
+        blocked_comment: 'Review'
+      }))
     )
     const changes = await applyQueueAction(tasks, { kind: 'block', comment: 'Review' }, board)
     expect(setTasksBlocked).toHaveBeenCalledWith(
@@ -88,9 +97,52 @@ describe('queue actions', () => {
     expect(changes).toHaveLength(2)
     expect(changes[1]).toMatchObject({
       kind: 'block',
-      before: { isBlocked: false, blockedComment: null, acknowledged: false },
-      after: { isBlocked: true, blockedComment: 'Review', acknowledged: true }
+      before: { isBlocked: false, blockedComment: null, needsAttention: true },
+      after: { isBlocked: true, blockedComment: 'Review', needsAttention: false }
     })
+  })
+
+  it("Back to Todo: each project's Todo column, one write per column, undone to each status", async () => {
+    const queued = {
+      id: 'p2',
+      name: 'P2',
+      color: '',
+      sort_order: 0,
+      estimate_scale: null,
+      columns_config: [
+        { id: 'later', label: 'Later', color: 'gray', position: 0, category: 'backlog' },
+        { id: 'queued', label: 'Queued', color: 'blue', position: 1, category: 'unstarted' },
+        { id: 'doing', label: 'Doing', color: 'yellow', position: 2, category: 'started' },
+        { id: 'shipped', label: 'Shipped', color: 'green', position: 3, category: 'completed' }
+      ]
+    }
+    const withColumns = { tasks: [], projects: [queued] } as never
+    const tasks = [
+      task({ id: 'a', needs_attention: true }),
+      task({ id: 'b', project_id: 'p2', status: 'doing' }),
+      task({ id: 'c', status: 'review' })
+    ]
+    backToTodoTasks.mockImplementation(async (ids, todoOf) =>
+      tasks
+        .filter((t) => ids.includes(t.id))
+        .map((t) => ({ ...t, status: todoOf(t.id), needs_attention: false }))
+    )
+    const changes = await applyQueueAction(tasks, { kind: 'back-to-todo' }, withColumns)
+    expect(backToTodoTasks).toHaveBeenCalledTimes(2)
+    expect(backToTodoTasks.mock.calls.map((c) => c[0])).toEqual([['a', 'c'], ['b']])
+    expect(changes.map((c) => [c.taskId, c.before.status, c.after.status])).toEqual([
+      ['a', 'in_progress', 'todo'],
+      ['c', 'review', 'todo'],
+      ['b', 'doing', 'queued']
+    ])
+    expect(changes[0]).toMatchObject({
+      kind: 'back-to-todo',
+      before: { needsAttention: true },
+      after: { needsAttention: false },
+      payload: { from: 'in_progress', to: 'todo', label: 'Todo' }
+    })
+    expect(changes[2].payload).toMatchObject({ to: 'queued', label: 'Queued' })
+    backToTodoTasks.mockReset()
   })
 
   it('writes Done in a batch and preserves individual previous statuses', async () => {
@@ -112,7 +164,7 @@ describe('snoozeQueueTasks', () => {
   it('batches by hub, recording only landed changes with their original attention flags', async () => {
     const until = '2099-01-01T10:00:00Z'
     const chosen = ['a', 'b', 'c'].map((id) =>
-      task({ id, needs_attention: true, acknowledged: false })
+      task({ id, needs_attention: true })
     )
     const remote = { ...client }
     getClientForTask
@@ -130,25 +182,23 @@ describe('snoozeQueueTasks', () => {
     expect(changes[0]).toMatchObject({
       kind: 'snooze',
       payload: { until },
-      before: { snoozedUntil: null, needsAttention: true, acknowledged: false },
-      after: { snoozedUntil: until, needsAttention: false, acknowledged: true }
+      before: { snoozedUntil: null, needsAttention: true },
+      after: { snoozedUntil: until, needsAttention: false }
     })
   })
 })
 
 describe('unsnoozeTask', () => {
   it('ends the snooze (the Snooze action, on its own hub); undo puts its time back with the wake', async () => {
-    // The hub wakes it: unread, unacknowledged.
-    snoozeTasks.mockResolvedValueOnce([
-      task({ snoozed_until: null, acknowledged: false, needs_attention: true })
-    ])
+    // The hub wakes it: unread.
+    snoozeTasks.mockResolvedValueOnce([task({ snoozed_until: null, needs_attention: true })])
     const change = await unsnoozeTask(task({ snoozed_until: '2099-01-01T00:00:00Z' }))
     expect(snoozeTasks).toHaveBeenCalledWith(['t1'], null)
     expect(change).toMatchObject({
       kind: 'unsnooze',
       taskId: 't1',
-      after: { snoozedUntil: null, acknowledged: false, needsAttention: true },
-      before: { snoozedUntil: '2099-01-01T00:00:00Z', acknowledged: true, needsAttention: false }
+      after: { snoozedUntil: null, needsAttention: true },
+      before: { snoozedUntil: '2099-01-01T00:00:00Z', needsAttention: false }
     })
   })
 
@@ -165,7 +215,7 @@ describe('unblockTask', () => {
     ])
     // The hub's unblock rule: note and time go with the flag; it asks for you again.
     setTasksBlocked.mockResolvedValueOnce([
-      task({ is_blocked: false, acknowledged: false, needs_attention: true })
+      task({ is_blocked: false, needs_attention: true })
     ])
     const change = await unblockTask(
       task({ is_blocked: true, blocked_comment: 'why', blocked_until: '2099-01-01T00:00:00Z' })
@@ -180,14 +230,12 @@ describe('unblockTask', () => {
       isBlocked: false,
       blockedComment: null,
       blockedUntil: null,
-      acknowledged: false,
       needsAttention: true
     })
     expect(change.before).toEqual({
       isBlocked: true,
       blockedComment: 'why',
       blockedUntil: '2099-01-01T00:00:00Z',
-      acknowledged: true,
       needsAttention: false
     })
     await change.extra?.undo()

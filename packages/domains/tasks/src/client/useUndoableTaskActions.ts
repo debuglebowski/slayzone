@@ -138,7 +138,7 @@ export function useUndoableTaskActions(mutations: TaskMutations, undo: TaskUndoA
       const action = taskActionOf(edit)
 
       // A named action: undo restores what the hub wrote, read from its answer (block
-      // also acknowledges, unsnooze asks for you again, ...). Plain fields: the fields
+      // also reads it, unsnooze asks for you again, ...). Plain fields: the fields
       // being changed.
       let written: Task[] = []
       const ok = await rawContextMenuUpdate(

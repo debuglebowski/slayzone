@@ -1,7 +1,13 @@
 import type { SlayzoneDb } from '@slayzone/platform'
-import { statusStage, taskAgentGroup, type SnoozeWatchFacts } from '@slayzone/task-contracts'
+import {
+  OUT_OF_NEEDS_YOU,
+  statusStage,
+  taskAgentGroup,
+  type SnoozeWatchFacts
+} from '@slayzone/task-contracts'
 import { parseColumnsConfig } from '@slayzone/projects-contracts'
 import type { TerminalState } from '@slayzone/terminal-contracts'
+import { needsYouScopesOf } from './needs-you-scopes.js'
 
 /**
  * What the hub knows of tasks waited for — a "blocked by" link's blocker
@@ -34,8 +40,9 @@ interface WatchedRow {
   title: string
   main_agent_tab_id: string | null
   status: string
-  acknowledged: number | null
   needs_attention: number
+  is_blocked: number
+  blocked_now: number
   snoozed_until: string | null
   columns_config: string | null
 }
@@ -52,12 +59,17 @@ export async function readSnoozeWatchFacts(
   const ids = [...new Set(taskIds)]
   if (ids.length === 0) return new Map()
   const rows = await db.all<WatchedRow>(
-    `SELECT t.id, t.title, t.main_agent_tab_id, t.status, t.acknowledged, t.needs_attention, t.snoozed_until,
+    `SELECT t.id, t.title, t.main_agent_tab_id, t.status, t.needs_attention, t.is_blocked, t.blocked_now, t.snoozed_until,
             p.columns_config
        FROM tasks t LEFT JOIN projects p ON p.id = t.project_id
       WHERE t.deleted_at IS NULL AND t.archived_at IS NULL
         AND t.id IN (${ids.map(() => '?').join(', ')})`,
     ids
+  )
+  // The agent group each task's own person sees (their Needs you rules).
+  const scopes = await needsYouScopesOf(
+    db,
+    rows.map((r) => r.id)
   )
   const facts = new Map<string, WatchedTask>()
   for (const row of rows) {
@@ -65,16 +77,24 @@ export async function readSnoozeWatchFacts(
     const mainState = agentFactsReader?.mainState(row.id, row.main_agent_tab_id ?? row.id)
     const blocked = agentFactsReader?.blocked(row.id) ?? false
     const task = {
-      acknowledged: row.acknowledged === null ? undefined : !!row.acknowledged,
-      needs_attention: !!row.needs_attention,
-      snoozed_until: row.snoozed_until
+      snoozed_until: row.snoozed_until,
+      is_blocked: !!row.is_blocked,
+      blocked_now: !!row.blocked_now
     }
+    const scope = scopes.get(row.id) ?? OUT_OF_NEEDS_YOU
     facts.set(row.id, {
       title: row.title,
       status: row.status,
       columns,
       mainState,
-      agentGroup: taskAgentGroup(task, mainState, blocked, statusStage(row.status, columns), now)
+      agentGroup: taskAgentGroup(
+        task,
+        mainState,
+        blocked,
+        statusStage(row.status, columns),
+        scope,
+        now
+      )
     })
   }
   return facts

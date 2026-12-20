@@ -19,8 +19,15 @@ export type WorktreeCopyBehavior = 'ask' | 'none' | 'all' | 'custom'
 export type WorktreeSubmoduleInit = 'auto' | 'skip'
 
 export interface TaskAutomationConfig {
+  /** "When Agent starts working": a real turn of the task's agent moves it here. */
   on_terminal_active: string | null
+  /** "When Agent becomes idle": its agent stopping moves it here. */
   on_terminal_idle: string | null
+  /**
+   * "Move from": the columns `on_terminal_active` moves tasks out of. Absent or null:
+   * every column but Done and Canceled (and new ones). Done and Canceled never move.
+   */
+  move_from?: string[] | null
 }
 
 export interface ProjectLockConfig {

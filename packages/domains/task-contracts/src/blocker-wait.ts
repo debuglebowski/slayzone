@@ -11,8 +11,8 @@ import {
  * to reach a state — by default being done, or a column, a category, where its agent
  * stands (`snooze.ts` holds the states and when one is met). The hub (`snooze-wake.ts` in @slayzone/task)
  * marks a link met when its blocker gets there (`met_at`; it stays met), and when the
- * last one clears — and the task is not blocked by hand — makes the task unread and
- * unacknowledged, recording why (`tasks.unblocked_by`). Only links not yet met block.
+ * last one clears — and the task is not blocked by hand — makes the task unread,
+ * recording why (`tasks.unblocked_by`). Only links not yet met block.
  */
 
 /** What a link waits for when none is chosen: the blocker being done. */

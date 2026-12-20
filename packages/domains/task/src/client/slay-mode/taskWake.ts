@@ -44,7 +44,6 @@ export function blockerLinksExtra(
 type WakeFields = Pick<
   Task,
   | 'id'
-  | 'acknowledged'
   | 'needs_attention'
   | 'is_blocked'
   | 'blocked_comment'
@@ -78,7 +77,7 @@ export function unsnoozeTask(task: WakeFields): Promise<TaskChange> {
  * Unblocks the task on its own hub and brings it back, as the hub does when its block
  * clears (`blocker-wake.ts`): its links still blocking dropped, then the Blocked action
  * (`setTasksBlocked`) clears the flag, note and time to lift, and — no link blocking any
- * more — makes it unread and not acknowledged: a change Slay Mode's history can undo,
+ * more — makes it unread: a change Slay Mode's history can undo,
  * links with it. Rejects when a write fails.
  */
 export async function unblockTask(task: WakeFields): Promise<TaskChange> {

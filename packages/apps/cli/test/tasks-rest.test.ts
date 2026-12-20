@@ -438,27 +438,23 @@ describe.skipIf(!HAS_SLAY_BIN)('CLI tasks update → REST', () => {
     expect(prOf()).toBeNull()
   })
 
-  test('--needs-attention puts the task in Needs you; --no-needs-attention acknowledges', async () => {
+  test('--needs-attention marks the task unread; --no-needs-attention read', async () => {
     const id = crypto.randomUUID()
     db.prepare(
-      'INSERT INTO tasks (id, project_id, title, status, priority, "order", needs_attention, acknowledged) VALUES (?, ?, ?, ?, ?, ?, 0, 1)'
+      'INSERT INTO tasks (id, project_id, title, status, priority, "order", needs_attention) VALUES (?, ?, ?, ?, ?, ?, 0)'
     ).run(id, projectId, 'Flag me', 'todo', 3, 0)
     const flags = () =>
-      db
-        .prepare('SELECT needs_attention, needs_attention_at, acknowledged FROM tasks WHERE id = ?')
-        .get(id) as {
+      db.prepare('SELECT needs_attention, needs_attention_at FROM tasks WHERE id = ?').get(id) as {
         needs_attention: number
         needs_attention_at: number | null
-        acknowledged: number
       }
     let r = await runCli(['tasks', 'update', id, '--needs-attention'])
     expect(r.exitCode).toBe(0)
     expect(flags().needs_attention).toBe(1)
     expect(flags().needs_attention_at).toEqual(expect.any(Number))
-    expect(flags().acknowledged).toBe(0)
     r = await runCli(['tasks', 'update', id, '--no-needs-attention'])
     expect(r.exitCode).toBe(0)
-    expect(flags()).toEqual({ needs_attention: 0, needs_attention_at: null, acknowledged: 1 })
+    expect(flags()).toEqual({ needs_attention: 0, needs_attention_at: null })
   })
 
   test('--issue links an issue; --no-issue unlinks', async () => {

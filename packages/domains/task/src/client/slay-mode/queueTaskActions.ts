@@ -1,13 +1,19 @@
-import { getFirstCompletedStatus } from '@slayzone/projects-contracts'
+import {
+  getColumnById,
+  getFirstCompletedStatus,
+  getTodoStatus
+} from '@slayzone/projects-contracts'
 import type { Task } from '@slayzone/task-contracts'
-import { groupTasksByHub, acknowledgeTasks, setTasksBlocked, snoozeTasks } from '../taskActions'
+import { backToTodoTasks, groupTasksByHub, setTasksBlocked, snoozeTasks } from '../taskActions'
 import { getClientForTask, type TaskTrpcClient } from '../trpc'
 import type { TaskFieldEdit } from '../useTaskPageActions'
 import { changeTaskTags, landedPatches, type TaskChange, type TaskChangePatch } from './taskChange'
 import type { SlayModeBoard } from './useSlayModeData'
 
 export type QueueWrite =
-  | { kind: 'acknowledge' }
+  /** `status`: the Todo column (`getTodoStatus`), `label` its name; absent: each task's
+   *  project's. */
+  | { kind: 'back-to-todo'; status?: string; label?: string }
   | { kind: 'block'; comment: string | null }
   | { kind: 'done'; status?: string }
   | ({ kind: 'edit' } & TaskFieldEdit)
@@ -61,27 +67,38 @@ export async function applyQueueAction(
         : (result.value ?? { kind: 'edit', taskId: tasks[index].id, before: {}, after: {} })
     )
   }
-  if (action.kind === 'done' && !action.status) {
-    const groups = new Map<string, Task[]>()
+  // Done and Back to Todo land in a column of each task's project: one write per column.
+  if ((action.kind === 'done' || action.kind === 'back-to-todo') && !action.status) {
+    const groups = new Map<string, { label?: string; tasks: Task[] }>()
     for (const task of tasks) {
       const columns = board.projects.find((p) => p.id === task.project_id)?.columns_config
-      const status = getFirstCompletedStatus(columns) ?? 'done'
+      const status =
+        action.kind === 'done'
+          ? (getFirstCompletedStatus(columns) ?? 'done')
+          : getTodoStatus(columns)
       const group = groups.get(status)
-      if (group) group.push(task)
-      else groups.set(status, [task])
+      if (group) group.tasks.push(task)
+      else
+        groups.set(status, { label: getColumnById(status, columns)?.label, tasks: [task] })
     }
     return (
       await Promise.all(
         [...groups].map(([status, group]) =>
-          applyQueueAction(group, { kind: 'done', status }, board)
+          applyQueueAction(
+            group.tasks,
+            action.kind === 'done'
+              ? { kind: 'done', status }
+              : { kind: 'back-to-todo', status, label: group.label },
+            board
+          )
         )
       )
     ).flat()
   }
   const updates: TaskChangePatch = {}
   switch (action.kind) {
-    case 'acknowledge':
-      updates.acknowledged = true
+    case 'back-to-todo':
+      updates.status = action.status
       updates.needsAttention = false
       break
     case 'block':
@@ -110,7 +127,10 @@ export async function applyQueueAction(
   return writeBatches(
     tasks,
     (client, ids) => {
-      if (action.kind === 'acknowledge') return acknowledgeTasks(ids, { client })
+      if (action.kind === 'back-to-todo') {
+        const status = action.status!
+        return backToTodoTasks(ids, () => status, { client })
+      }
       if (action.kind === 'block')
         return setTasksBlocked(ids, { blocked: true, comment: action.comment }, { client })
       return client.task.updateMany.mutate({ ids, updates }) as Promise<Task[]>
@@ -118,7 +138,12 @@ export async function applyQueueAction(
     (task, updated) => ({
       kind: action.kind,
       taskId: task.id,
-      payload: action.kind === 'edit' ? { field: action.field, to: action.label } : undefined,
+      payload:
+        action.kind === 'edit'
+          ? { field: action.field, to: action.label }
+          : action.kind === 'back-to-todo'
+            ? { from: task.status, to: action.status, label: action.label }
+            : undefined,
       ...landedPatches(task, updates, updated)
     })
   )

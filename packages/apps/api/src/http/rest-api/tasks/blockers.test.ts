@@ -101,19 +101,16 @@ describe('GET/POST/DELETE /api/tasks/:id/blockers', () => {
     expect(bad.status).toBe(400)
   })
 
-  test('blocked by a link: acknowledged; its last link removed: asks for you again', async () => {
+  test('blocked by a link: read; its last link removed: unread again', async () => {
     const e = crypto.randomUUID()
     h.db
-      .prepare(
-        'INSERT INTO tasks (id, project_id, title, needs_attention, acknowledged) VALUES (?, ?, ?, 1, 0)'
-      )
+      .prepare('INSERT INTO tasks (id, project_id, title, needs_attention) VALUES (?, ?, ?, 1)')
       .run(e, projectId, 'E')
-    const flags = () =>
-      h.db.prepare('SELECT needs_attention, acknowledged FROM tasks WHERE id = ?').get(e)
+    const flags = () => h.db.prepare('SELECT needs_attention FROM tasks WHERE id = ?').get(e)
     await rest.request('POST', `/api/tasks/${e}/blockers`, { add: [a] })
-    expect(flags()).toEqual({ needs_attention: 0, acknowledged: 1 })
+    expect(flags()).toEqual({ needs_attention: 0 })
     await rest.request('DELETE', `/api/tasks/${e}/blockers`, { clear: true })
-    expect(flags()).toEqual({ needs_attention: 1, acknowledged: 0 })
+    expect(flags()).toEqual({ needs_attention: 1 })
   })
 
   test('POST 400: self-block rejected', async () => {

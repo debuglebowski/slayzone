@@ -672,6 +672,7 @@ function App(): React.JSX.Element {
     hubIdByProject,
     defaultHubId,
     columnsByProjectId,
+    taskTags,
     openTaskIds
   })
   const idleTasks = useMemo(

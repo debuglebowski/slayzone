@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { AlarmClock, Ban, CheckCheck, CircleCheck } from 'lucide-react'
+import { AlarmClock, Ban, CircleCheck, CornerUpLeft } from 'lucide-react'
 import { cn } from '@slayzone/ui'
 import type { SlayModePageAction } from './slayModePage'
 import { SlayModeTip } from './SlayModeTip'
@@ -18,12 +18,13 @@ const ACTIONS: ReadonlyArray<{
   tone: string
 }> = [
   {
-    action: 'acknowledge',
-    testId: 'acknowledge',
-    label: 'Acknowledge',
+    action: 'back-to-todo',
+    testId: 'back-to-todo',
+    // Named for the shown task's Todo column (`todoLabel`).
+    label: 'Back to Todo',
     keyHint: 'A',
-    title: 'Acknowledge: off your list until its agent’s next turn',
-    icon: <CheckCheck className="size-3.5" />,
+    title: 'Back to Todo: not now — off your list until it is started again',
+    icon: <CornerUpLeft className="size-3.5" />,
     tone: 'bg-warning/10 text-warning hover:bg-warning/15'
   },
   {
@@ -40,7 +41,7 @@ const ACTIONS: ReadonlyArray<{
     testId: 'blocked',
     label: 'Blocked',
     keyHint: 'B',
-    title: 'Blocked: say what it waits on — tasks, a note — and acknowledge it',
+    title: 'Blocked: say what it waits on — tasks, a note — off your list until it clears',
     icon: <Ban className="size-3.5" />,
     tone: 'bg-destructive/10 text-destructive hover:bg-destructive/15 aria-pressed:bg-destructive/20 aria-pressed:ring-1 aria-pressed:ring-destructive/40'
   },
@@ -67,11 +68,17 @@ export function SlayModeTaskActions({
   available,
   blocked,
   onRun,
+  todoLabel = 'Todo',
+  omit,
   full = false,
   testIdPrefix = 'slay-mode-action'
 }: {
   /** What the shown page offers now. */
   available: ReadonlySet<SlayModePageAction>
+  /** The shown task's Todo column, as Back to Todo names it. */
+  todoLabel?: string
+  /** Actions not shown here at all (their keys do nothing here either). */
+  omit?: readonly SlayModePageAction[]
   /** The shown task is blocked: Blocked shows pressed (its dialog offers Unblock). */
   blocked: boolean
   onRun: (action: SlayModePageAction) => void
@@ -82,7 +89,13 @@ export function SlayModeTaskActions({
 }): React.JSX.Element {
   return (
     <div data-testid="slay-mode-task-actions" className="flex shrink-0 items-center gap-1">
-      {ACTIONS.map(({ action, testId, label, keyHint, shortcut, title, icon, tone }) => {
+      {ACTIONS.filter((a) => !omit?.includes(a.action)).map((def) => {
+        const { action, testId, keyHint, shortcut, icon, tone } = def
+        const label = action === 'back-to-todo' ? `Back to ${todoLabel}` : def.label
+        const title =
+          action === 'back-to-todo'
+            ? `${label}: not now — off your list until it is started again`
+            : def.title
         const pressed = action === 'block' ? blocked : undefined
         const offered = available.has(action)
         const tip = pressed ? 'Blocked: change what it waits on, or unblock' : title

@@ -11,15 +11,19 @@ import type { ExpoPushClient, ExpoPushMessage } from './expo-client'
  * {@link AttentionPush.onEntered} / {@link AttentionPush.onLeft} once per edge). So the
  * phone, the sidebar's Needs you and the app badge are told by one fact.
  *
- * ENTERED, for any reason: a turn ended and is not acknowledged (`ready`, or `error`
- * when it stopped on one) or something waits for the user's answer — a question, a
+ * ENTERED, as news: a turn ended where the user's Needs you rules hold (`ready`, or
+ * `error` when it stopped on one), the task woke (its snooze or block over), or something
+ * waits for the user's answer — a question, a
  * permission prompt, an MCP elicitation, a subagent's prompt, an open ask (`asks`:
  * "Needs your input", sent on the phone's "Ready for review" toggle). One push per
  * entry, after a short settle (`settleMs`): a task that leaves again within it (a
  * permission answered at once, a stop the agent resumes from) never buzzes the phone.
  *
- * LEFT: acknowledged, the main agent working again, the blocker answered, snoozed,
- * archived or deleted. Opening the task (unread cleared) is no leave. The phones that
+ * The user moving a task into the rules themselves (another column, a tag, new rules) is
+ * no news: no push.
+ *
+ * LEFT: moved out of the rules, the main agent working again, the blocker answered,
+ * snoozed, blocked, archived or deleted. Opening the task (unread cleared) is no leave. The phones that
  * got the push get a background push (`attention-cleared`) and drop it.
  *
  * WHO: the person whose agent it is — the tab's owner (`terminal_tabs.owner_user_id`;

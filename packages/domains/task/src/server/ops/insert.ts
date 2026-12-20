@@ -61,12 +61,6 @@ export interface TaskRowData {
   order?: number | null
   /** Who created it. Omitted: the request's acting user, else the project's owner. */
   createdByUserId?: string | null
-  /**
-   * Start acknowledged: out of Needs you (an integration's bulk import). Omitted: a new
-   * task starts unacknowledged and untouched — in Needs you until the user acknowledges
-   * it or its agent runs a real turn (`agentGroup`, @slayzone/task-contracts).
-   */
-  acknowledged?: boolean
 }
 
 const INSERT_SQL = `
@@ -77,16 +71,16 @@ const INSERT_SQL = `
     is_temporary, repo_name,
     dangerously_skip_permissions, panel_visibility, panel_sizes, panel_layout, browser_tabs,
     web_panel_urls, external_id, external_provider,
-    updated_at, "order", created_by_user_id, task_size_estimate, task_size_estimate_source, acknowledged, untouched,\n    created_by_automation_id, automation_occurrence_key
+    updated_at, "order", created_by_user_id, task_size_estimate, task_size_estimate_source, untouched,\n    created_by_automation_id, automation_occurrence_key
   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
     COALESCE(?, datetime('now')), COALESCE(?, 0),
-    COALESCE(?, (SELECT owner_user_id FROM projects WHERE id = ?)), ?, ?, ?, ?, ?, ?)
+    COALESCE(?, (SELECT owner_user_id FROM projects WHERE id = ?)), ?, ?, 1, ?, ?)
 `
 
 /**
  * Canonical task INSERT seam. All task-creation paths (in-app, importers, MCP,
- * REST + MCP subtasks) route through here. A new task starts unacknowledged and
- * untouched (in Needs you) unless the caller says `acknowledged`. Atomically inserts row + records `task.created` activity event
+ * REST + MCP subtasks) route through here. A new task starts untouched: nobody touched it
+ * yet (no phone push for it; the Needs you rules judge it like any task). Atomically inserts row + records `task.created` activity event
  * via the `task:insert-row` named transaction (runs inside the DB worker).
  *
  * Also writes the task's main terminal tab row with `agent_state = 'new'`.
@@ -135,8 +129,6 @@ export async function insertTaskRow(db: SlayzoneDb, row: TaskRowData): Promise<T
     row.projectId,
     row.taskSizeEstimate ?? null,
     row.taskSizeEstimate == null ? null : (row.taskSizeEstimateSource ?? 'user'),
-    row.acknowledged ? 1 : 0,
-    row.acknowledged ? 0 : 1,
     row.automationOrigin?.id ?? null,
     row.automationOrigin?.occurrenceKey ?? null
   ]

@@ -8,7 +8,13 @@
  * a session counts what you slew and finished (`tallySession`). The app feeds in the
  * board and the agents' states.
  */
-import { isTaskSnoozed, taskAgentGroup, type Task, type TaskStage } from '@slayzone/task-contracts'
+import {
+  isTaskSnoozed,
+  taskAgentGroup,
+  type NeedsYouScope,
+  type Task,
+  type TaskStage
+} from '@slayzone/task-contracts'
 import type { TaskLayout } from '@slayzone/task-contracts'
 import {
   isConditionGroup,
@@ -38,15 +44,15 @@ import {
 } from './slay-mode-smart'
 
 /**
- * Why a task waits on you (it is in the Needs-you agent group, `agentGroup`):
- * `asks` — an agent blocked on a question, a plan to approve or an MCP server's request
- * for input (the key predates the removal of report asks and stays: settings store it); `permission` — an agent waits for you to allow a tool;
- * `error` — its main agent stopped with an error; `new` — a new task nobody touched yet
- * (`untouched`: neither acknowledged nor a real turn of its agent), its agent at its
+ * Why a task waits on you (it is in the Needs-you agent group, `agentGroup`, or new in
+ * triage): `asks` — an agent blocked on a question, a plan to approve or an MCP server's
+ * request for input (the key predates the removal of report asks and stays: settings
+ * store it); `permission` — an agent waits for you to allow a tool; `error` — its main
+ * agent stopped with an error; `new` — a task in triage, waiting to be sorted, or a new
+ * task nobody touched yet (`untouched`: no real turn of its agent), its agent at its
  * prompt or not started; `finished` — its main agent finished its turn (or is gone);
- * `background` — it finished its turn but subagents or background jobs still run. The
- * last four until acknowledged. (A retired `idle` — an agent idle at its
- * prompt — is now acknowledged "Idle", and dropped from stored settings.)
+ * `background` — it finished its turn but subagents or background jobs still run. (A
+ * retired `idle` — an agent idle at its prompt — is dropped from stored settings.)
  */
 export type SlayModeReason = 'asks' | 'permission' | 'error' | 'new' | 'finished' | 'background'
 
@@ -332,7 +338,7 @@ export interface SlayModeSettings {
 }
 
 /** The header's actions Slay Mode asks about before running them. */
-export const SLAY_MODE_CONFIRM_ACTIONS = ['acknowledge', 'done'] as const
+export const SLAY_MODE_CONFIRM_ACTIONS = ['backToTodo', 'done'] as const
 export type SlayModeConfirmAction = (typeof SLAY_MODE_CONFIRM_ACTIONS)[number]
 
 export const isSlayModeConfirmAction = (action: string): action is SlayModeConfirmAction =>
@@ -358,7 +364,7 @@ export const DEFAULT_SLAY_MODE_SETTINGS: SlayModeSettings = {
   historyKeepDays: 0,
   spotlight: false,
   slide: 'vertical',
-  confirm: { acknowledge: true, done: true },
+  confirm: { backToTodo: true, done: true },
   taskFocus: 'unfocused'
 }
 
@@ -484,12 +490,21 @@ export function parseSlayModeSettings(raw: string | null | undefined): SlayModeS
   }
 }
 
-/** Each action asked about unless stored as off (`false`); anything else: on. */
+/**
+ * Each action asked about unless stored as off (`false`); anything else: on. Back to Todo
+ * took Acknowledge's place: the answer kept for Acknowledge carries over.
+ */
 function parseConfirm(raw: unknown): SlayModeSettings['confirm'] {
   const stored = isRecord(raw) ? raw : {}
   const d = DEFAULT_SLAY_MODE_SETTINGS.confirm
+  const backToTodo =
+    typeof stored.backToTodo === 'boolean'
+      ? stored.backToTodo
+      : typeof stored.acknowledge === 'boolean'
+        ? stored.acknowledge
+        : d.backToTodo
   return {
-    acknowledge: typeof stored.acknowledge === 'boolean' ? stored.acknowledge : d.acknowledge,
+    backToTodo,
     done: typeof stored.done === 'boolean' ? stored.done : d.done
   }
 }
@@ -546,7 +561,6 @@ export type SlayModeTask = Pick<
   | 'archived_at'
   | 'needs_attention'
   | 'needs_attention_at'
-  | 'acknowledged'
   | 'untouched'
   | 'accepted_at'
   | 'agent_state_at'
@@ -554,26 +568,28 @@ export type SlayModeTask = Pick<
   | 'created_at'
   | 'snoozed_until'
 > &
-  Partial<Pick<Task, 'blocked_until'>>
+  Partial<Pick<Task, 'blocked_until' | 'blocked_now'>>
 
 /**
  * Why a task waits on you, by the shared agent group (`agentGroup`); null when it
- * doesn't. A blocker (an agent blocked on a question / permission;
- * `true`: a blocker of unknown kind, counted a question) wins, then an unacknowledged
- * error, then a new task nobody touched yet (`new`), then any other unacknowledged
- * stop: with subagents or jobs still running (`background`) or not. Unread alone never
- * makes a task wait on you, and a snoozed one waits on no one, blocked or not
- * (`snooze.ts` in @slayzone/task-contracts). `stage`: a done task waits on no one, one
- * in triage (not accepted yet) only on a blocker.
+ * doesn't. `scope`: what the Needs you rules say of it (`taskNeedsYouScope`). A blocker
+ * (an agent blocked on a question / permission; `true`: a blocker of unknown kind,
+ * counted a question) wins, then an error, then a new task nobody touched yet (`new`),
+ * then any other stop: with subagents or jobs still running (`background`) or not.
+ * Unread alone never makes a task wait on you, and a snoozed one waits on no one,
+ * asking or not (`snooze.ts` in @slayzone/task-contracts). `stage`: a done task waits on
+ * no one. (A task in triage waits as `new` besides: {@link waitingTasks}.)
  */
 export function waitReason(
-  task: Pick<Task, 'needs_attention' | 'acknowledged' | 'snoozed_until' | 'untouched'>,
+  task: Pick<Task, 'needs_attention' | 'snoozed_until' | 'is_blocked'> &
+    Partial<Pick<Task, 'untouched' | 'blocked_now'>>,
   mainState: string | undefined,
   blocker: SlayModeBlocker | boolean | null | undefined,
+  scope: NeedsYouScope,
   stage: TaskStage = 'open'
 ): SlayModeReason | null {
   const state = mainState as Parameters<typeof taskAgentGroup>[1]
-  if (taskAgentGroup(task, state, !!blocker, stage) !== 'needs-you') return null
+  if (taskAgentGroup(task, state, !!blocker, stage, scope) !== 'needs-you') return null
   if (blocker) return blocker === 'permission' ? 'permission' : 'asks'
   if (mainState === 'error') return 'error'
   if (task.untouched) return 'new'
@@ -625,20 +641,23 @@ export interface WaitingInput<T extends SlayModeTask> {
   /** Tasks blocked by a task not yet there (the board's blocked set); the flag set by
    *  hand (`is_blocked`) counts either way. */
   blockedIds?: ReadonlySet<string>
-  /** Where a task's status puts it (`taskStage`): done and triage tasks wait on no one
-   *  (one in triage only on a blocker). */
+  /** Where a task's status puts it (`taskStage`): a done task waits on no one, one in
+   *  triage as new. */
   stageOf: (task: T) => TaskStage
+  /** What the Needs you rules say of a task (`taskNeedsYouScope`). */
+  scopeOf: (task: T) => NeedsYouScope
   /** The clock snoozes are measured against (epoch ms). */
   now: number
 }
 
 /**
  * Every task waiting on you, in board order, whatever Slay Mode's settings: the count a
- * session's "slain" is judged on. Archived and done tasks left out, ones in triage (not
- * accepted yet) unless an agent of it asks something, snoozed ones until
- * their snooze lapses (`snoozed_until` after `now`): snoozing is "not now" — and blocked
- * ones (by hand or by a task not yet there) until unblocked, unless their agent asks
- * something (a question, a permission): blocked is "not until that clears".
+ * session's "slain" is judged on. The ones in Needs you (`waitReason`), and every task in
+ * triage, waiting to be sorted (`new`, since it was created; an agent of it asking says
+ * more). Archived and done tasks left out, snoozed ones until their snooze lapses
+ * (`snoozed_until` after `now`): snoozing is "not now" — and blocked ones (by hand or by
+ * a task not yet there) until unblocked, unless their agent asks something (a question,
+ * a permission): blocked is "not until that clears".
  */
 export function waitingTasks<T extends SlayModeTask>(input: WaitingInput<T>): WaitingTask<T>[] {
   const out: WaitingTask<T>[] = []
@@ -647,11 +666,22 @@ export function waitingTasks<T extends SlayModeTask>(input: WaitingInput<T>): Wa
     if (task.archived_at || stage === 'done') continue
     if (isTaskSnoozed(task, input.now)) continue
     const blocker = input.blockers?.get(task.id) ?? null
-    if (!blocker && (task.is_blocked || input.blockedIds?.has(task.id))) continue
-    const reason = waitReason(task, input.stateOf(task.id), blocker, stage)
-    if (reason) out.push({ task, reason, since: needsYouSince(task) })
+    if (!blocker && (task.is_blocked || task.blocked_now || input.blockedIds?.has(task.id)))
+      continue
+    const reason =
+      waitReason(task, input.stateOf(task.id), blocker, input.scopeOf(task), stage) ??
+      (stage === 'triage' ? 'new' : null)
+    if (!reason) continue
+    const since = stage === 'triage' ? createdAt(task) : needsYouSince(task)
+    out.push({ task, reason, since })
   }
   return out
+}
+
+/** Epoch ms a task was created; null: unreadable. */
+function createdAt(task: Pick<Task, 'created_at'>): number | null {
+  const at = Date.parse(task.created_at)
+  return Number.isFinite(at) ? at : null
 }
 
 /** Epoch ms of an ISO time; none or unreadable: never (sorts last). */
@@ -664,9 +694,9 @@ function timeOrNever(iso: string | null | undefined): number {
  * Tasks out of the queue for now that come back on their own: snoozed (until the snooze
  * lapses or what it waits on gets there) and blocked (until what blocks it clears; an
  * agent asking still waits on you, `waitingTasks`). A task both counts as snoozed. Only
- * the ones Slay Mode would take once back (`slayModeTakes`, judged as woken: unread,
- * unacknowledged, since `now`) — so not done, archived, in triage (they wake to the
- * Inbox) or left out. Soonest back first (`snoozed_until`, `blocked_until`; none: last),
+ * the ones Slay Mode would take once back (in the Needs you rules, `slayModeTakes`,
+ * judged as woken: unread, since `now`) — so not done, archived, in triage (they wake
+ * to Triage) or left out. Soonest back first (`snoozed_until`, `blocked_until`; none: last),
  * else in board order.
  */
 export function snoozedAndBlockedTasks<T extends SlayModeTask>(
@@ -683,19 +713,24 @@ export function snoozedAndBlockedTasks<T extends SlayModeTask>(
     const isBlocked =
       !isSnoozed &&
       !input.blockers?.has(task.id) &&
-      (task.is_blocked || !!input.blockedIds?.has(task.id))
+      (task.is_blocked || !!task.blocked_now || !!input.blockedIds?.has(task.id))
     if (!isSnoozed && !isBlocked) continue
-    // As it comes back: unread, not acknowledged, nothing holding it.
+    // As it comes back: unread, nothing holding it.
     const woken: T = {
       ...task,
       snoozed_until: null,
       is_blocked: false,
+      blocked_now: false,
       needs_attention: true,
-      needs_attention_at: input.now,
-      acknowledged: false
+      needs_attention_at: input.now
     }
-    // Its agent at work comes back once it stops: judged as stopped then.
-    const reason = waitReason(woken, input.stateOf(task.id), null, stage) ?? 'finished'
+    // Its agent at work comes back once it stops: judged as stopped then. Outside the
+    // Needs you rules it doesn't come back to the queue.
+    const scope = input.scopeOf(task)
+    const reason =
+      waitReason(woken, input.stateOf(task.id), null, scope, stage) ??
+      (scope.stopped ? 'finished' : null)
+    if (!reason) continue
     if (!slayModeTakes(rules, { task: woken, reason, since: input.now }, facts)) continue
     ;(isSnoozed ? snoozed : blocked).push(task)
   }

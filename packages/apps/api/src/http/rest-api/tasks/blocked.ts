@@ -112,8 +112,8 @@ export function registerTaskBlockedRoutes(app: Express, deps: RestApiDeps): void
       const task = resolved.row
       const opDeps = { ipcMain: deps.taskBus ?? NOOP_TASK_BUS, onMutation: deps.notifyRenderer }
       const ids = [task.id]
-      // The one Blocked path (`setTasksBlockedOp`): blocking acknowledges, unblocking asks
-      // for you again and drops the note and the time (`updateTask`'s rules).
+      // The one Blocked path (`setTasksBlockedOp`): blocking reads it, unblocking marks it
+      // unread again and drops the note and the time (`updateTask`'s rules).
       const until = hasUntil
         ? body.until === null
           ? null

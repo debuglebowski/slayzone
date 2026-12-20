@@ -61,7 +61,7 @@ import {
   type SlayModeSettings,
   type SlayModeSlideStyle
 } from '@slayzone/tabs-state'
-import type { Task } from '@slayzone/task-contracts'
+import { backToTodoTarget, type Task } from '@slayzone/task-contracts'
 import { parseEstimateScale } from '@slayzone/projects-contracts'
 import {
   buildStatusOptions,
@@ -263,7 +263,7 @@ const PANEL_KEYS: Record<string, SlayModePanel> = {
  * Keys come in two modes. Every task shows on Slay Mode's (control), nothing on its page
  * focused, however you got to it — or, with Tasks start: Focused, in the task (its
  * question, chat or terminal) as it shows. On Slay Mode single keys steer: J / K, the
- * header's task actions (A acknowledge, H snooze, B blocked, D done), Q T G L the panels,
+ * header's task actions (A back to Todo, H snooze, B blocked, D done), Q T G L the panels,
  * O open the task's tab, M message your orchestrator (the Agent panel's task), ⏎ into the
  * task (or the control it has keyboard focus on), ? the shortcuts, Esc exit; the Unfocus
  * key does nothing there, and no other key reaches the task. ⌘[ ⌘] ⌘⇧O and ⌘⇧D (mark the task done) work in
@@ -297,6 +297,12 @@ export function SlayModeView({
   const emptySince = useSlayMode((s) => s.emptySince)
   const queueIds = data.queue.map((w) => w.task.id)
   const current = currentId ? (board.tasks.find((t) => t.id === currentId) ?? null) : null
+  /** The Todo column Back to Todo moves `task` to, by name (`backToTodoTarget`). */
+  const todoLabelOf = (task: Task): string | undefined =>
+    backToTodoTarget(
+      task.status,
+      board.projects.find((p) => p.id === task.project_id)?.columns_config
+    )?.label
   const nextId = nextInQueue(queueIds, currentId)
   const prevId = prevInQueue(queueIds, currentId)
   const canSetAside = !!current && queueIds.includes(current.id)
@@ -647,7 +653,7 @@ export function SlayModeView({
 
   // The header's task actions (A H B D): the shown page's own, run as you acting on it.
   // What it changed goes to the history, where Z undoes it — and its toast's Undo.
-  // Acknowledge and Done ask first, naming the task (unless turned off): a key pressed
+  // Back to Todo and Done ask first, naming the task (unless turned off): a key pressed
   // as Slay Mode moves on would otherwise land on the next task unseen. The action asks
   // when nothing else does (Done not while the Complete dialog asks: it confirms itself).
   const asking = useRef<SlayModeAsk | null>(null)
@@ -682,10 +688,17 @@ export function SlayModeView({
     const sessionId = getSlayModeState().session?.id
     const shown = current
     // The status picker only uses this confirmation when the chosen status completes the task.
-    const confirmAction = action === 'status' ? 'done' : action
+    const confirmAction =
+      action === 'status' ? 'done' : action === 'back-to-todo' ? 'backToTodo' : action
     const confirm =
       shown && isSlayModeConfirmAction(confirmAction) && settings.confirm[confirmAction]
-        ? () => ask({ action: confirmAction, taskId: shown.id, title: shown.title })
+        ? () =>
+            ask({
+              action: confirmAction,
+              taskId: shown.id,
+              title: shown.title,
+              target: todoLabelOf(shown)
+            })
         : undefined
     const ran = page.run(action, { confirm })
     if (!ran) return
@@ -765,16 +778,19 @@ export function SlayModeView({
     }
     if (next) goTo(next, false, 'next')
   })
-  const selection = useQueueSelection(data.queue, setAside, board, (action, tasks) =>
-    settings.confirm[action]
+  const selection = useQueueSelection(data.queue, setAside, board, (action, tasks) => {
+    // Back to Todo: the column, when every task goes to one of that name.
+    const targets = new Set(tasks.map(todoLabelOf))
+    return settings.confirm[action]
       ? ask({
           action,
           taskId: tasks[0].id,
           title: tasks[0].title,
-          queueIds: tasks.map((t) => t.id)
+          queueIds: tasks.map((t) => t.id),
+          target: targets.size === 1 ? [...targets][0] : undefined
         })
       : Promise.resolve(true)
-  )
+  })
   const selecting = selection.selected.size > 0
   const notNow = useStableCallback((): void => {
     if (selecting) selection.run('not-now')
@@ -1123,6 +1139,7 @@ export function SlayModeView({
                 available={available}
                 blocked={!!current.is_blocked || !!board.blockedTaskIds?.has(current.id)}
                 onRun={runAction}
+                todoLabel={todoLabelOf(current)}
               />
               <Dot />
             </>
