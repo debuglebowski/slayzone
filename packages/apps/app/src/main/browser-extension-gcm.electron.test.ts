@@ -1,5 +1,5 @@
 /**
- * `chrome.gcm` / `chrome.instanceID` for Browser panel extensions, in a REAL Electron
+ * Native messaging errors and shimmed GCM APIs for Browser panel extensions in Electron
  * with the patched electron-chrome-extensions (patches/electron-chrome-extensions@4.10.0.patch).
  *
  * Electron has no Chromium GCM driver, so these namespaces were absent and an
@@ -51,7 +51,14 @@ function writeExtension(dir: string, permissions: string[]): void {
     const viaPromise = (fn, ...args) => fn(...args).then(
       (value) => ({ value: value ?? null, rejected: null }),
       (error) => ({ value: null, rejected: error.message }));
+    const probeMessaging = chrome.runtime.getManifest().permissions.includes('tabs');
     (async () => {
+      // This profile has no tabs or other message listeners. Read Chromium's
+      // callback error on both sides of the shim's own GCM error handling.
+      if (probeMessaging) {
+        report.tabMessage = await viaCallback(chrome.tabs.sendMessage, 1, {});
+        report.afterTabMessage = chrome.runtime.lastError ?? null;
+      }
       if (report.hasGcm) {
         report.register = await viaCallback(chrome.gcm.register, ['123']);
         report.lastErrorAfterCallback = chrome.runtime.lastError ?? null;
@@ -59,6 +66,11 @@ function writeExtension(dir: string, permissions: string[]): void {
       }
       if (report.hasInstanceID) {
         report.getToken = await viaCallback(chrome.instanceID.getToken, { authorizedEntity: '123', scope: 'GCM' });
+      }
+      if (probeMessaging) {
+        report.runtimeMessage = await viaCallback(chrome.runtime.sendMessage, {});
+        report.afterRuntimeMessage = chrome.runtime.lastError ?? null;
+        report.runtimePromise = await viaPromise(chrome.runtime.sendMessage, {});
       }
       say('report', report);
     })();
@@ -70,6 +82,7 @@ interface Run {
   reports: Record<string, Record<string, unknown>>
   messages: unknown[]
   backendCalls: unknown[]
+  uncheckedErrors: string[]
 }
 
 /** Load each fixture in one Electron run; `backend` passes a `gcm` option, then pushes one message. */
@@ -153,7 +166,10 @@ app.whenReady().then(async () => {
       clearTimeout(timer)
       const line = stdout.split('\n').find((l) => l.startsWith(PREFIX))
       if (!line) return reject(new Error(`no result\n${stdout}\n${stderr.slice(-4000)}`))
-      resolve(JSON.parse(line.slice(PREFIX.length)) as Run)
+      resolve({
+        ...JSON.parse(line.slice(PREFIX.length)),
+        uncheckedErrors: stderr.split('\n').filter((s) => s.includes('Unchecked runtime.lastError'))
+      })
     })
   })
 }
@@ -162,7 +178,22 @@ afterAll(() => {
   fs.rmSync(tmp, { recursive: true, force: true })
 })
 
-describe('chrome.gcm / chrome.instanceID in extension service workers', () => {
+describe('extension service worker APIs', () => {
+  test('tabs and runtime messaging expose lastError only inside callbacks', async () => {
+    const out = await run({ messaging: ['tabs', 'nativeMessaging', 'gcm'] }, false)
+    const missing = 'Could not establish connection. Receiving end does not exist.'
+    expect(out.reports.messaging).toMatchObject({
+      tabMessage: { value: null, lastError: missing },
+      afterTabMessage: null,
+      register: { value: null, lastError: 'GCM is currently disabled.' },
+      lastErrorAfterCallback: null,
+      runtimeMessage: { value: null, lastError: missing },
+      afterRuntimeMessage: null,
+      runtimePromise: { value: null, rejected: missing }
+    })
+    expect(out.uncheckedErrors).toEqual([])
+  }, 90_000)
+
   test('without a push backend: present, and answer as Chrome with GCM disabled', async () => {
     const out = await run({ gcm: ['gcm'], plain: ['storage'] }, false)
     expect(out.reports.gcm).toMatchObject({

@@ -1,5 +1,5 @@
 diff --git a/dist/chrome-extension-api.preload.js b/dist/chrome-extension-api.preload.js
-index 67d3be4b5026069ec4ae73c1fc6e661f8a19098e..abdab1a7d8b922ce7573a44dad27431d395b897a 100644
+index 67d3be4b5026069ec4ae73c1fc6e661f8a19098e..9f898ef43cb542be5f6a16f0965b11bdfb2b244d 100644
 --- a/dist/chrome-extension-api.preload.js
 +++ b/dist/chrome-extension-api.preload.js
 @@ -55,6 +55,16 @@
@@ -46,7 +46,7 @@ index 67d3be4b5026069ec4ae73c1fc6e661f8a19098e..abdab1a7d8b922ce7573a44dad27431d
 +          try {
 +            callback(void 0);
 +          } finally {
-+            runtime.lastError = void 0;
++            delete runtime.lastError;
 +          }
 +        });
 +      };
@@ -95,7 +95,28 @@ index 67d3be4b5026069ec4ae73c1fc6e661f8a19098e..abdab1a7d8b922ce7573a44dad27431d
          notifications: {
            factory: (base) => {
              return {
-@@ -568,6 +640,20 @@
+@@ -430,8 +502,9 @@
+         },
+         runtime: {
+           factory: (base) => {
+-            return {
+-              ...base,
++            // SlayZone patch: Chromium sets lastError on the original runtime
++            // only while a callback runs. A copy hides it from the extension.
++            return Object.assign(base ?? {}, {
+               connectNative: (application) => {
+                 const port = new NativePort();
+                 const receive = port._receive.bind(port);
+@@ -444,7 +517,7 @@
+               },
+               openOptionsPage: invokeExtension2("runtime.openOptionsPage"),
+               sendNativeMessage: invokeExtension2("runtime.sendNativeMessage")
+-            };
++            });
+           }
+         },
+         storage: {
+@@ -568,6 +641,20 @@
        });
        delete globalThis.electron;
        Object.freeze(chrome);
