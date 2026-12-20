@@ -20,7 +20,7 @@ concurrency:
 jobs:
   build:
     name: Verify, build and scan
-    if: github.repository == 'debuglebowski/slayzone' && github.ref == 'refs/heads/main'
+    if: github.repository == 'debuglebowski/slayzone'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
@@ -29,6 +29,17 @@ jobs:
       run:
         working-directory: scripts/release/hub-image
     steps:
+      # Published images must be built from main, so the attestation ties every digest to a main commit.
+      # Fail loudly on other refs instead of skipping.
+      - name: Require main
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          if [ "$REF" != "refs/heads/main" ]; then
+            echo "::error::Hub images publish only from main (got $REF). Dispatch from main."
+            exit 1
+          fi
+
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
         with:
           persist-credentials: false
@@ -124,10 +135,14 @@ jobs:
   push:
     name: push the verified image
     needs: build
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
+      contents: read
       packages: write
+      id-token: write
+      attestations: write
     steps:
       - name: Fetch the verified image
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
@@ -161,3 +176,22 @@ jobs:
           [[ "$pushed" == "$WANT" ]] || { echo "::error::unexpected registry digest $pushed (expected $WANT)"; exit 1; }
           echo "$IMAGE@$pushed"
           echo "Hub $VERSION: \`$IMAGE@$pushed\`" >> "$GITHUB_STEP_SUMMARY"
+
+      # Signed build provenance (Sigstore, stored in GitHub and pushed next to the image) is the permanent
+      # record linking this digest to the main commit and run that built it. The attest action reads Docker's
+      # credentials, not skopeo's, so log in with docker for this step only.
+      - name: Log in to GHCR for the attestation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/debuglebowski/slayzone-hub
+          subject-digest: ${{ needs.build.outputs.digest }}
+          push-to-registry: true
+
+      - name: Log out of GHCR
+        if: always()
+        run: docker logout ghcr.io
