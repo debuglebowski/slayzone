@@ -2,7 +2,7 @@
 // Drive the mounted view, its store, task page claims, key handler and queue transitions.
 // Replace the app's panel contents with fields we can mount, disable and focus on cue.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { createContext, type ReactNode } from 'react'
 import {
   DEFAULT_SLAY_MODE_SETTINGS,
@@ -65,13 +65,6 @@ vi.mock('./SlayModeLayout', () => ({
     </>
   )
 }))
-vi.mock('./SlayModeQueuePanel', () => ({
-  SlayModeQueuePanel: ({ onPick }: { onPick: (id: string) => void }) => (
-    <button data-testid="pick-b" onClick={() => onPick('b')}>
-      Pick B
-    </button>
-  )
-}))
 vi.mock('./SlayModeAgentPanel', () => ({
   SlayModeAgentPanel: () => (
     <div data-chat-panel>
@@ -101,13 +94,22 @@ vi.mock('./SlayModeTriage', () => ({ SlayModeTriage: () => null }))
 vi.mock('./SlayModeHistoryPanel', () => ({ SlayModeHistoryPanel: () => null }))
 vi.mock('./SlayModeVictory', () => ({ SlayModeVictory: () => <span>All slain</span> }))
 vi.mock('./slayModeHistory', () => ({
+  logSlayModeSnooze: vi.fn(),
+  logSlayModeQueueChange: vi.fn(),
   logSlayModeShow: vi.fn(),
   noteSlayModeSettings: vi.fn(),
   setSlayModeHistoryHost: vi.fn()
 }))
 vi.mock('./slayModeToast', () => ({ showSlayModeToast: vi.fn(), slayModeActionText: vi.fn() }))
-vi.mock('./taskWake', () => ({}))
-
+const snooze = vi.fn(async (chosen: Task[], until: string) =>
+  chosen.map(({ id }) => ({
+    kind: 'snooze',
+    taskId: id,
+    before: { snoozedUntil: null },
+    after: { snoozedUntil: until }
+  }))
+)
+vi.mock('./taskWake', () => ({ snoozeQueueTasks: snooze }))
 const { SlayModeView } = await import('./SlayModeView')
 const byId = (id: string) => screen.getByTestId(id)
 const root = () => byId('slay-mode')
@@ -154,6 +156,7 @@ function mount(settings: Partial<SlayModeSettings> = {}, ids = 'abc') {
             queue,
             waiting: queue,
             working: [],
+            leftOut: [],
             closed: () => false,
             mainState: () => undefined
           } as unknown as SlayModeViewProps['data']
@@ -207,6 +210,146 @@ function expectControl(id: string | null): void {
   expect(state().mode).toBe('control')
   expect(document.activeElement?.closest('[data-slay-mode-page]')).toBeNull()
 }
+
+describe('queue selection', () => {
+  it('Shift-click selects a range and right-click opens one snooze dialog for the group', async () => {
+    mount()
+    fireEvent.click(byId('slay-mode-queue-row-a'), { metaKey: true })
+    fireEvent.click(byId('slay-mode-queue-row-c'), { shiftKey: true })
+    expect(screen.getByText('3 selected')).toBeTruthy()
+    fireEvent.contextMenu(byId('slay-mode-queue-row-b'))
+    fireEvent.click(screen.getByText('Snooze 3 tasks…'))
+    tick()
+    expect(document.activeElement).toBe(byId('snooze-input'))
+    await act(async () => {
+      fireEvent.click(byId('snooze-option-1h'))
+    })
+    expect(snooze).toHaveBeenCalledWith(tasks, expect.any(String))
+    expectControl('a')
+  })
+
+  it('keeps only failed tasks checked for retry, without touching an unsuccessful current task', async () => {
+    const { press } = mount()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select a' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select b' }))
+    snooze.mockImplementationOnce(async (_, until) => [
+      {
+        taskId: 'b',
+        kind: 'snooze',
+        before: { snoozedUntil: null },
+        after: { snoozedUntil: until }
+      }
+    ])
+    press('h')
+    await act(async () => {
+      fireEvent.click(byId('snooze-option-1h'))
+    })
+    expect(screen.getByText('1 selected')).toBeTruthy()
+    expect(state().touchedId).toBeNull()
+    press('h')
+    await act(async () => {
+      fireEvent.click(byId('snooze-option-1h'))
+    })
+    expect(snooze).toHaveBeenLastCalledWith([tasks[0]], expect.any(String))
+  })
+
+  it('V opens the ordered queue, arrows move and Space toggles without picking a task', async () => {
+    const { press } = mount()
+    expect(press('v')).toBe(true)
+    const picker = screen.getByRole('dialog')
+    const [a, b, c] = within(picker).getAllByRole('checkbox')
+    expect(document.activeElement).toBe(a)
+    const key = (key: string) => fireEvent.keyDown(document.activeElement!, { key })
+    key('ArrowDown')
+    expect(document.activeElement).toBe(b)
+    key(' ')
+    key('ArrowDown')
+    key(' ')
+    key('ArrowUp')
+    key(' ')
+    expect((b as HTMLInputElement).checked).toBe(false)
+    expect((c as HTMLInputElement).checked).toBe(true)
+    key(' ')
+    expectControl('a')
+    key('h')
+    expect(screen.getByText('2 tasks')).toBeTruthy()
+    tick()
+    expect(document.activeElement).toBe(byId('snooze-input'))
+    fireEvent.change(byId('snooze-input'), { target: { value: 'in 20 min' } })
+    await act(async () => {
+      key('Enter')
+    })
+    expect(snooze).toHaveBeenCalledWith([tasks[1], tasks[2]], expect.any(String))
+    expect(state().touchedId).toBeNull()
+    expect(screen.queryByText(/2 selected/)).toBeNull()
+  })
+
+  it('keeps selection on cancel, drops tasks that left and never adds new arrivals', async () => {
+    const { press, queue } = mount({}, 'ab')
+    press('v')
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'a', ctrlKey: true })
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'h' })
+    fireEvent.keyDown(byId('snooze-input'), { key: 'Escape' })
+    expect(snooze).not.toHaveBeenCalled()
+    queue('ac')
+    queue('abc')
+    expect(press('h')).toBe(true)
+    await act(async () => {
+      fireEvent.click(byId('snooze-option-1h'))
+    })
+    expect(snooze).toHaveBeenCalledWith([tasks[0]], expect.any(String))
+    expect(state().touchedId).toBe('a')
+  })
+
+  it('N sets selected tasks aside in queue order and skips to the next unselected task', () => {
+    const { press } = mount()
+    press('v')
+    const picker = screen.getByRole('dialog')
+    const [a, b] = within(picker).getAllByRole('checkbox')
+    fireEvent.click(b)
+    fireEvent.click(a)
+    fireEvent.keyDown(picker, { key: 'n' })
+    expect(state().notNow).toEqual(['a', 'b'])
+    expectControl('c')
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('right-click outside a selection snoozes only the clicked row', async () => {
+    mount()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select a' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select b' }))
+    fireEvent.contextMenu(byId('slay-mode-queue-row-c'))
+    fireEvent.click(screen.getByText('Snooze…'))
+    expect(within(screen.getByRole('dialog')).getByText('c')).toBeTruthy()
+    await act(async () => {
+      fireEvent.click(byId('snooze-option-1h'))
+    })
+    expect(snooze).toHaveBeenCalledWith([tasks[2]], expect.any(String))
+  })
+
+  it('N from the queue leaves the open task in place if it was not selected', () => {
+    const { press } = mount()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select b' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select c' }))
+    press('n')
+    expect(state().notNow).toEqual(['b', 'c'])
+    expectControl('a')
+    press('n')
+    expect(state().notNow).toEqual(['b', 'c', 'a'])
+    expectControl('b')
+  })
+
+  it('protects the shown task from unrelated shortcuts until Esc clears selection', () => {
+    const { press } = mount()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select b' }))
+    press('d')
+    expect(done).not.toHaveBeenCalled()
+    press('Escape')
+    expect(state().open).toBe(true)
+    press('d')
+    expect(done).toHaveBeenCalledWith('a')
+  })
+})
 
 describe('moving on without refocusing between shortcuts', () => {
   it.each(['instant', 'countdown'] as const)(
@@ -389,7 +532,7 @@ describe('taking and releasing focus', () => {
 })
 
 describe('ownership boundaries', () => {
-  it.each(['j', 'k', 'a', 'd', 's', 'q', '?', 'Escape', 'Enter'])(
+  it.each(['j', 'k', 'a', 'd', 's', 'q', 'v', 'h', 'n', '?', 'Escape', 'Enter'])(
     'while typing the task owns %s',
     (key) => {
       const { press } = mount()
@@ -563,7 +706,7 @@ describe('changes while focus is settling', () => {
   it('a queue pick from a focused chat moves to the picked chat only', async () => {
     mount({ taskFocus: 'focused' })
     tick()
-    const row = byId('pick-b')
+    const row = byId('slay-mode-queue-row-b')
     await act(async () => {
       fireEvent.pointerDown(row)
     })

@@ -24,11 +24,16 @@ export interface TaskActionOptions {
 type Updates = Omit<Partial<UpdateTaskInput>, 'id'>
 
 /** `ids` grouped by the client of their hub, in first-seen order. */
-function byHub(ids: string[], client?: TaskTrpcClient): Array<[TaskTrpcClient, string[]]> {
+export function groupTasksByHub(
+  ids: string[],
+  client?: TaskTrpcClient
+): Array<[TaskTrpcClient, string[]]> {
   const groups = new Map<TaskTrpcClient, string[]>()
   for (const id of new Set(ids)) {
     const c = client ?? getClientForTask(id)
-    groups.set(c, [...(groups.get(c) ?? []), id])
+    const group = groups.get(c)
+    if (group) group.push(id)
+    else groups.set(c, [id])
   }
   return [...groups]
 }
@@ -44,7 +49,7 @@ async function perHub(
   fallback: Updates
 ): Promise<Task[]> {
   const results = await Promise.all(
-    byHub(ids, opts.client).map(async ([client, hubIds]) =>
+    groupTasksByHub(ids, opts.client).map(async ([client, hubIds]) =>
       (await hasActions(client))
         ? named(client, hubIds)
         : (client.task.updateMany.mutate({ ids: hubIds, updates: fallback }) as Promise<Task[]>)
@@ -133,7 +138,7 @@ export async function snoozeTasks(
 export async function archiveTasks(ids: string[], opts: TaskActionOptions = {}): Promise<void> {
   const unique = [...new Set(ids)]
   await Promise.all(
-    byHub(unique, opts.client).map(([client, hubIds]) =>
+    groupTasksByHub(unique, opts.client).map(([client, hubIds]) =>
       hubIds.length === 1
         ? client.task.archive.mutate({ id: hubIds[0] })
         : client.task.archiveMany.mutate({ ids: hubIds })
@@ -145,7 +150,7 @@ export async function archiveTasks(ids: string[], opts: TaskActionOptions = {}):
 /** Unarchive tasks: back on the board (their checkouts are not restored). */
 export async function unarchiveTasks(ids: string[], opts: TaskActionOptions = {}): Promise<Task[]> {
   const tasks = await Promise.all(
-    byHub(ids, opts.client).flatMap(([client, hubIds]) =>
+    groupTasksByHub(ids, opts.client).flatMap(([client, hubIds]) =>
       hubIds.map((id) => client.task.unarchive.mutate({ id }) as Promise<Task>)
     )
   )

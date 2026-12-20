@@ -110,6 +110,11 @@ import { SlayModeTriage, type SlayModeTriageActions } from './SlayModeTriage'
 import { SlayModeLayout } from './SlayModeLayout'
 import { SlayModeMessageBar } from './SlayModeMessageBar'
 import { SlayModeQueuePanel } from './SlayModeQueuePanel'
+import {
+  QueueSelectionActions,
+  QueueSelectionDialogs,
+  useQueueSelection
+} from './SlayModeQueueSelection'
 import { BreakPill, BreakScreen, NextEvent, RestMeter, useBreakOffer } from './SlayModeRest'
 import { smartChipsOf } from './smartChips'
 import {
@@ -740,26 +745,43 @@ export function SlayModeView({
     })
   })
 
-  // Not now (N): the task shown to the back of its group, this session; on to the next.
-  const notNow = useStableCallback((): void => {
-    if (!currentId || !canSetAside) return
-    const id = currentId
-    const next = nextId ?? queueIds.find((candidate) => candidate !== id)
+  // Not now (N): keep selected tasks in queue order behind their groups. Only move
+  // the shown task along if it was one of them.
+  const setAside = useStableCallback((ids: string[]): void => {
+    const moving = new Set(ids)
+    const shown = currentId && moving.has(currentId) ? currentId : null
+    const remaining = queueIds.filter((id) => id === shown || !moving.has(id))
+    const next = shown
+      ? (nextInQueue(remaining, shown) ?? remaining.find((id) => id !== shown))
+      : null
     const before = getSlayModeState().notNow
-    setNotNow(id, true)
+    setNotNow(ids, true)
     const after = getSlayModeState().notNow
     if (after !== before) {
       const entryId = logSlayModeQueueChange({
-        taskId: id,
-        title: titleOf(id),
+        taskId: ids.length === 1 ? ids[0] : shown,
+        count: ids.length > 1 ? ids.length : undefined,
+        title: titleOf(ids[0]),
         nextId: next,
         before,
         after
       })
-      say('notnow', id, entryId ? () => void undoSlayMode(entryId) : undefined)
+      const undo = entryId ? () => void undoSlayMode(entryId) : undefined
+      if (ids.length === 1) say('notnow', ids[0], undo)
+      else showSlayModeToast(`Set aside ${ids.length} tasks`, { undo })
     }
     if (next) goTo(next, false, 'next')
   })
+  const selection = useQueueSelection(data.queue, setAside)
+  const selecting = selection.selected.size > 0
+  const notNow = useStableCallback((): void => {
+    if (selecting) selection.notNow()
+    else if (currentId && canSetAside) setAside([currentId])
+  })
+  useEffect(() => {
+    if ((mode === 'task' || triaging || rest.onBreak) && (selecting || selection.dialog))
+      selection.clear()
+  }, [mode, triaging, rest.onBreak, selecting, selection])
   // Clear not now (R): every task set aside back in line.
   const notNowCount = useSlayMode((s) => s.notNow.length)
   const clearNotNowAll = useStableCallback((): void => {
@@ -843,7 +865,7 @@ export function SlayModeView({
       return take(() => currentId && openInTab(currentId))
     if (matchesShortcut(e, getKeys('slay-mode-message'))) return take(openMessage)
     if (matchesShortcut(e, getKeys('complete-close-tab')))
-      return take(() => current && runAction('done'))
+      return take(() => !selecting && current && runAction('done'))
 
     const plain = !e.metaKey && !e.ctrlKey && !e.altKey
     // Esc in the message window closes it — not its chat's Esc (stop the turn).
@@ -882,6 +904,12 @@ export function SlayModeView({
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key
     // Esc closes the message window (its picker holds no focus) before it leaves Slay Mode.
     if (k === 'Escape' && messageOpen) return take(closeMessage)
+    if (selecting) {
+      if (k === 'Escape') return take(selection.clear)
+      if (k === 'h') return take(() => selection.snooze())
+      if (k in ACTION_KEYS)
+        return take(() => showSlayModeToast('Clear selection with Esc to act on the shown task'))
+    }
     // ⏎ on a control of Slay Mode's reached by keyboard (Exit, a queue row, a toggle)
     // presses it. One focused by a click leaves ⏎ to Slay Mode.
     if (k === 'Enter' && !inTask && target === keyboardFocus.current && target?.closest(PRESSABLE))
@@ -895,6 +923,7 @@ export function SlayModeView({
       o: () => currentId && openInTab(currentId),
       m: openMessage,
       s: toggleSpotlight,
+      v: selection.openPicker,
       // Triage mode: the Inbox, one by one.
       i: () => triage && setTriaging(true),
       n: notNow,
@@ -1087,7 +1116,8 @@ export function SlayModeView({
           />
         </div>
         <div className="window-no-drag flex min-w-0 items-center justify-end gap-1">
-          {current && !triaging && (
+          {selecting && !triaging && <QueueSelectionActions selection={selection} />}
+          {current && !triaging && !selecting && (
             <>
               <SlayModeTaskActions
                 available={available}
@@ -1177,15 +1207,16 @@ export function SlayModeView({
             }}
             onOrder={(order) => update((s) => ({ sorts: withWaitedOrder(s.sorts, order) }))}
             fieldValues={fieldValues}
-            available={available}
+            available={selecting ? new Set() : available}
             onRun={runAction}
-            canSetAside={canSetAside}
+            canSetAside={selecting ? !selection.busy : canSetAside}
+            selectedCount={selection.selected.size}
             onNotNow={notNow}
             notNowCount={notNowCount}
             onClearNotNow={clearNotNowAll}
             onKeys={() => setKeysOpen(true)}
             onGuide={() => setGuideOpen(true)}
-            canMarkDone={!!current && available.has('done')}
+            canMarkDone={!selecting && !!current && available.has('done')}
             onMarkDone={() => runAction('done')}
             onOpenTask={() => current && openInTab(current.id)}
           />
@@ -1213,6 +1244,7 @@ export function SlayModeView({
             queue: () => (
               <SlayModeQueuePanel
                 queue={data.queue}
+                selection={selection}
                 working={data.working}
                 snoozed={data.snoozed}
                 blocked={data.blocked}
@@ -1370,6 +1402,7 @@ export function SlayModeView({
           />
         )}
       </div>
+      <QueueSelectionDialogs queue={data.queue} projects={board.projects} selection={selection} />
       <SlayModeKeysDialog open={keysOpen} onOpenChange={setKeysOpen} />
       <SlayModeConfirmDialog
         request={confirming && confirming.taskId === currentId ? confirming : null}
@@ -1452,6 +1485,7 @@ function SlayModeMenu({
   available,
   onRun,
   canSetAside,
+  selectedCount,
   onNotNow,
   notNowCount,
   onClearNotNow,
@@ -1477,6 +1511,7 @@ function SlayModeMenu({
   available: ReadonlySet<SlayModePageAction>
   onRun: (action: SlayModePageAction) => void
   canSetAside: boolean
+  selectedCount: number
   onNotNow: () => void
   /** How many tasks are set aside (Clear not now). */
   notNowCount: number
@@ -1546,7 +1581,7 @@ function SlayModeMenu({
           data-testid="slay-mode-not-now"
         >
           <ListEnd />
-          <span>Not now</span>
+          <span>{selectedCount ? `Not now · ${selectedCount} selected` : 'Not now'}</span>
           <DropdownMenuShortcut className={key}>N</DropdownMenuShortcut>
         </DropdownMenuItem>
         <DropdownMenuItem

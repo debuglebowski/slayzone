@@ -3,6 +3,7 @@ import type { Task } from '@slayzone/task-contracts'
 import { boardTaskUndo, taskUndoLog } from '../taskUndo'
 import {
   logSlayModeChange,
+  logSlayModeSnooze,
   redoSlayMode,
   setSlayModeHistoryHost,
   undoSlayMode
@@ -12,14 +13,29 @@ const mocks = vi.hoisted(() => {
   let session: { id: string; startedAt: number; extendedMs: number; tally: null } | null = null
   let notify = (): void => undefined
   const task = { id: 'task', status: 'done' }
-  const write = vi.fn(async ({ status }: { status: string }) => {
-    task.status = status
-    return task
-  })
+  const queue = new Map<string, { id: string; snoozed_until: string | null }>()
+  const write = vi.fn(
+    async ({
+      id,
+      status,
+      snoozedUntil
+    }: {
+      id: string
+      status?: string
+      snoozedUntil?: string | null
+    }) => {
+      if (status !== undefined) task.status = status
+      if (snoozedUntil !== undefined) queue.get(id)!.snoozed_until = snoozedUntil
+      return queue.get(id) ?? task
+    }
+  )
   const setUndo = vi.fn(async (_input: unknown) => undefined)
   const historyWrite = vi.fn(async () => undefined)
   const client = {
-    task: { get: { query: async () => task }, update: { mutate: write } },
+    task: {
+      get: { query: async ({ id }: { id: string }) => queue.get(id) ?? task },
+      update: { mutate: write }
+    },
     history: {
       slayMode: {
         startSession: { mutate: historyWrite },
@@ -31,6 +47,7 @@ const mocks = vi.hoisted(() => {
   }
   return {
     client,
+    queue,
     task,
     write,
     setUndo,
@@ -58,6 +75,45 @@ vi.mock('./slayModeStore', () => ({
 }))
 vi.mock('./slayModeHistoryHub', () => ({ hubKeepsSlayModeHistory: async () => true }))
 vi.mock('./slayModeToast', () => ({ showSlayModeToast: vi.fn() }))
+
+test('one undo/redo for a queue snooze, checking the whole group before writing', async () => {
+  const until = '2099-01-01T10:00:00Z'
+  const { queue: rows, write } = mocks
+  write.mockClear()
+  for (const id of ['a', 'b']) rows.set(id, { id, snoozed_until: until })
+  mocks.session('bulk')
+  const show = vi.fn()
+  setSlayModeHistoryHost({ getTask: (id) => rows.get(id) as Task, show })
+  const changes = ['a', 'b'].map((taskId) => ({
+    taskId,
+    kind: 'snooze' as const,
+    before: { snoozedUntil: null },
+    after: { snoozedUntil: until },
+    payload: { until }
+  }))
+  const id = logSlayModeSnooze(changes, 'bulk')
+  expect(taskUndoLog.sessionEvents('bulk')).toMatchObject([
+    { id, kind: 'snooze', payload: { count: 2, until } }
+  ])
+  // Retry a failed undo without writing the successful half twice.
+  write.mockRejectedValueOnce(new Error('offline'))
+  await undoSlayMode()
+  expect([...rows.values()].map((t) => t.snoozed_until)).toEqual([until, null])
+  expect(taskUndoLog.target('undo')?.id).toBe(id)
+  await undoSlayMode()
+  expect([...rows.values()].map((t) => t.snoozed_until)).toEqual([null, null])
+  expect(write).toHaveBeenCalledTimes(3)
+  await redoSlayMode()
+  expect([...rows.values()].map((t) => t.snoozed_until)).toEqual([until, until])
+  rows.get('b')!.snoozed_until = '2100-01-01T00:00:00Z'
+  await undoSlayMode()
+  expect(rows.get('a')!.snoozed_until).toBe(until)
+  expect(write).toHaveBeenCalledTimes(5)
+  expect(show).not.toHaveBeenCalled()
+  mocks.session(null)
+  setSlayModeHistoryHost(null)
+  rows.clear()
+})
 
 test('board undo saves the Slay Mode row, and Slay Mode undo reaches the board entry', async () => {
   const boardUndo = vi.fn()

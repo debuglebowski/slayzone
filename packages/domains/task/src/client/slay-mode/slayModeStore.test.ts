@@ -47,6 +47,17 @@ describe('Slay Mode open across restarts', () => {
 describe('Not now (N, R): tasks set aside this session', () => {
   beforeEach(() => closeSlayMode())
 
+  it('moves a selection behind previous deferrals in queue order, without duplicates', () => {
+    openSlayMode()
+    setNotNow('b', true)
+    setNotNow('c', true)
+    setNotNow(['a', 'b'], true)
+    expect(getSlayModeState().notNow).toEqual(['c', 'a', 'b'])
+    const before = getSlayModeState().notNow
+    setNotNow(['a', 'b'], true)
+    expect(getSlayModeState().notNow).toBe(before)
+  })
+
   it('in the order set aside; again: to the back; back in line: gone', () => {
     openSlayMode()
     setNotNow('a', true)

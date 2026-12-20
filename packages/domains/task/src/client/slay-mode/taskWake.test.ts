@@ -17,9 +17,13 @@ const snoozeTasks = vi.fn(async (_ids: string[], _until: string | null): Promise
 const setTasksBlocked = vi.fn(
   async (_ids: string[], _change: unknown, _opts?: unknown): Promise<Task[]> => []
 )
-vi.mock('../taskActions', () => ({ snoozeTasks, setTasksBlocked }))
+vi.mock('../taskActions', async (original) => ({
+  ...(await original<object>()),
+  snoozeTasks,
+  setTasksBlocked
+}))
 
-const { unblockTask, unsnoozeTask } = await import('./taskWake')
+const { unblockTask, unsnoozeTask, snoozeQueueTasks } = await import('./taskWake')
 
 afterEach(() => vi.clearAllMocks())
 
@@ -37,6 +41,34 @@ const task = (over: Partial<Task>): Task =>
   }) as Task
 
 const done = { kind: 'category', category: 'completed' } as const
+
+describe('snoozeQueueTasks', () => {
+  it('batches by hub, recording only landed changes with their original attention flags', async () => {
+    const until = '2099-01-01T10:00:00Z'
+    const chosen = ['a', 'b', 'c'].map((id) =>
+      task({ id, needs_attention: true, acknowledged: false })
+    )
+    const remote = { ...client }
+    getClientForTask
+      .mockReturnValueOnce(client)
+      .mockReturnValueOnce(remote)
+      .mockReturnValueOnce(client)
+    snoozeTasks
+      .mockResolvedValueOnce(['c', 'a'].map((id) => task({ id, snoozed_until: until })))
+      .mockRejectedValueOnce(new Error('offline'))
+    const changes = await snoozeQueueTasks(chosen, until)
+    expect(snoozeTasks).toHaveBeenCalledTimes(2)
+    expect(snoozeTasks).toHaveBeenCalledWith(['a', 'c'], until, { client })
+    expect(snoozeTasks).toHaveBeenCalledWith(['b'], until, { client: remote })
+    expect(changes.map((c) => c.taskId)).toEqual(['a', 'c'])
+    expect(changes[0]).toMatchObject({
+      kind: 'snooze',
+      payload: { until },
+      before: { snoozedUntil: null, needsAttention: true, acknowledged: false },
+      after: { snoozedUntil: until, needsAttention: false, acknowledged: true }
+    })
+  })
+})
 
 describe('unsnoozeTask', () => {
   it('ends the snooze (the Snooze action, on its own hub); undo puts its time back with the wake', async () => {

@@ -228,15 +228,75 @@ export function logSlayModeChange(
   return id
 }
 
+/** A queue snooze is one undo step. Check every task before changing any, and remember
+ * successful writes if another hub goes offline partway through a replay. */
+export function logSlayModeSnooze(
+  changes: readonly TaskChange[],
+  sessionId: string | undefined
+): string | null {
+  if (!sessionId || state.sessionId !== sessionId || !changes.length) return null
+  const tasks = changes.map((change) => ({
+    ...change,
+    hubId: getHubIdForTask(change.taskId),
+    client: getClientForTask(change.taskId)
+  }))
+  const written = new Set<string>()
+  async function replay(which: TaskUndoDirection): Promise<TaskUndoReplay> {
+    const to = which === 'undo' ? 'before' : 'after'
+    const from = which === 'undo' ? 'after' : 'before'
+    const valid = await Promise.all(
+      tasks.map(async (task) => {
+        const current = await task.client.task.get.query({ id: task.taskId })
+        return current && taskHolds(current, task[written.has(task.taskId) ? to : from])
+      })
+    )
+    if (!valid.every(Boolean)) return { stale: 'a task changed since' }
+    const writes = await Promise.allSettled(
+      tasks.map(async (task) => {
+        if (written.has(task.taskId)) return
+        if (
+          which === 'redo' &&
+          state.sessionId === sessionId &&
+          getSlayModeState().currentId === task.taskId
+        )
+          setSlayModeState({ touchedId: task.taskId })
+        await task.client.task.update.mutate({ id: task.taskId, ...task[to] })
+        written.add(task.taskId)
+      })
+    )
+    const failed = writes.find((result) => result.status === 'rejected')
+    if (failed) throw failed.reason
+    written.clear()
+  }
+  const count = changes.length
+  const taskId = count === 1 ? changes[0].taskId : null
+  const id = taskUndoLog.push(
+    {
+      label: `Snooze · ${count} ${count === 1 ? 'task' : 'tasks'}`,
+      tasks,
+      undo: () => replay('undo'),
+      redo: () => replay('redo'),
+      afterReplay: async (which) => {
+        if (which === 'undo' && state.sessionId === sessionId)
+          await Promise.all(changes.map((change) => untallyUndone(sessionId, id, change)))
+      }
+    },
+    { sessionId, kind: 'snooze', taskId, payload: { count, until: changes[0].after.snoozedUntil } }
+  )
+  return id
+}
+
 /** Replay the session's queue order without writing to any task. */
 export function logSlayModeQueueChange({
   taskId,
+  count,
   title,
   nextId,
   before,
   after
 }: {
   taskId: string | null
+  count?: number
   title?: string
   nextId?: string | null
   before: readonly string[]
@@ -244,10 +304,16 @@ export function logSlayModeQueueChange({
 }): string | null {
   const { sessionId } = state
   if (!sessionId) return null
-  const kind = taskId ? 'not-now' : 'clear-not-now'
+  const kind = taskId || count ? 'not-now' : 'clear-not-now'
   return taskUndoLog.push(
     {
-      label: taskId ? (title ? `Not now · ${title}` : 'Not now') : 'Clear not now',
+      label: count
+        ? `Not now · ${count} tasks`
+        : taskId
+          ? title
+            ? `Not now · ${title}`
+            : 'Not now'
+          : 'Clear not now',
       tasks: [],
       undo: () => setSlayModeState({ notNow: before }),
       redo: () => setSlayModeState({ notNow: after }),
@@ -256,7 +322,12 @@ export function logSlayModeQueueChange({
         if (showId && state.sessionId === sessionId && host?.getTask(showId)) host.show(showId)
       }
     },
-    { sessionId, kind, taskId, payload: taskId ? null : { count: before.length } }
+    {
+      sessionId,
+      kind,
+      taskId: count ? null : taskId,
+      payload: count ? { count } : taskId ? null : { count: before.length }
+    }
   )
 }
 

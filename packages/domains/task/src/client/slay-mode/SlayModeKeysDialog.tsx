@@ -21,6 +21,7 @@ const EDIT_TASK: Row[] = [
 
 const ON_SLAY_MODE: Row[] = [
   { keys: ['J', 'K'], label: 'Next / previous task' },
+  { keys: ['V'], label: 'Select queue tasks (↑ ↓, Space, then H or N)' },
   { keys: ['A'], label: 'Acknowledge' },
   { keys: ['H'], label: 'Snooze' },
   { keys: ['B'], label: 'Blocked on… (back once it clears; acknowledges); all slain: a break' },
@@ -40,7 +41,7 @@ const ON_SLAY_MODE: Row[] = [
   { keys: ['S'], label: 'Spotlight: the task alone (its agent alone: at a reading width)' },
   { keys: ['I'], label: 'Triage mode: the Inbox, one by one (A H D M there; I back)' },
   { keys: ['?'], label: 'These shortcuts' },
-  { keys: ['Esc'], label: 'Exit Slay Mode' }
+  { keys: ['Esc'], label: 'Clear selection or exit Slay Mode' }
 ]
 
 /** Slay Mode's own registry shortcuts, in both modes: as the user bound them (none: hidden). */

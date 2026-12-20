@@ -204,12 +204,14 @@ export function clearNotNow(): void {
   setSlayModeState({ notNow: [] })
 }
 
-/** Not now (N): move `taskId` behind every task already set aside in its group. */
-export function setNotNow(taskId: string, back: boolean): void {
+/** Not now (N): move tasks behind those already set aside, keeping selection order. */
+export function setNotNow(taskIds: string | readonly string[], back: boolean): void {
   setSlayModeState((s) => {
-    if (back ? s.notNow.at(-1) === taskId : !s.notNow.includes(taskId)) return {}
-    const rest = s.notNow.filter((id) => id !== taskId)
-    return { notNow: back ? [...rest, taskId] : rest }
+    const moving = new Set(typeof taskIds === 'string' ? [taskIds] : taskIds)
+    const rest = s.notNow.filter((id) => !moving.has(id))
+    const notNow = back ? [...rest, ...moving] : rest
+    if (notNow.length === s.notNow.length && notNow.every((id, i) => s.notNow[i] === id)) return {}
+    return { notNow }
   })
 }
 

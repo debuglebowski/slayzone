@@ -75,6 +75,42 @@ function renderPanel(props: Partial<Parameters<typeof SlayModeQueuePanel>[0]>): 
 }
 
 describe('SlayModeQueuePanel', () => {
+  it('only waiting rows select, and right-click uses the selected group or just its own row', async () => {
+    const onPick = vi.fn()
+    const selection = {
+      selected: new Set(['a', 'b']),
+      toggle: vi.fn(),
+      openPicker: vi.fn(),
+      clear: vi.fn(),
+      snooze: vi.fn(),
+      notNow: vi.fn(),
+      busy: false
+    }
+    renderPanel({
+      queue: ['a', 'b', 'c'].map((id) => ({ task: task(id, id), since: null, reason: 'finished' })),
+      working: [task('d', 'd')],
+      onPick,
+      selection
+    })
+    const row = (id: string) => screen.getByTestId(`slay-mode-queue-row-${id}`)
+    expect(screen.getAllByRole('checkbox')).toHaveLength(3)
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select a' }))
+    expect(selection.toggle).toHaveBeenCalledWith('a', false)
+    fireEvent.click(row('b'), { metaKey: true })
+    expect(selection.toggle).toHaveBeenLastCalledWith('b', false)
+    fireEvent.click(row('c'), { shiftKey: true })
+    expect(selection.toggle).toHaveBeenLastCalledWith('c', true)
+    expect(onPick).not.toHaveBeenCalled()
+    fireEvent.contextMenu(row('b'))
+    fireEvent.click(await screen.findByText('Snooze 2 tasks…'))
+    expect(selection.snooze).toHaveBeenCalledWith('b')
+    fireEvent.contextMenu(row('c'))
+    fireEvent.click(await screen.findByText('Snooze…'))
+    expect(selection.snooze).toHaveBeenLastCalledWith('c')
+    fireEvent.click(row('d'))
+    expect(onPick).toHaveBeenCalledWith('d')
+  })
+
   it('no Snoozed or Blocked group without such tasks', () => {
     renderPanel({})
     expect(screen.queryByTestId('slay-mode-queue-snoozed')).toBeNull()

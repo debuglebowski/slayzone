@@ -2,11 +2,14 @@ import { mainAgentSessionId } from '@slayzone/task-contracts'
 import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { useQuery } from '@slayzone/transport/client/pane-queries'
 import {
+  AlarmClock,
   AlarmClockOff,
   ArrowUpDown,
   Ban,
   ChevronDown,
   LayoutList,
+  ListChecks,
+  ListEnd,
   ShieldCheck,
   X,
   Zap,
@@ -39,6 +42,7 @@ import { useHubHasFeature } from '../useHubHasFeature'
 import { useSlayMode } from './slayModeStore'
 import type { SlayModeBoard } from './useSlayModeData'
 import { SlayModeTip } from './SlayModeTip'
+import type { QueueSelection } from './SlayModeQueueSelection'
 import { SmartChipRow, smartBreakdown, type SmartChips } from './smartChips'
 
 /** What each section of the queue holds, on its header's hover. */
@@ -77,6 +81,7 @@ interface QueueWait {
  */
 export function SlayModeQueuePanel({
   queue,
+  selection,
   working,
   snoozed = [],
   blocked = [],
@@ -92,6 +97,7 @@ export function SlayModeQueuePanel({
   chipsOf = null
 }: {
   queue: readonly WaitingTask<Task>[]
+  selection?: QueueSelection
   working: readonly Task[]
   /** Snoozed tasks Slay Mode takes once they wake, soonest first. */
   snoozed?: readonly Task[]
@@ -183,6 +189,19 @@ export function SlayModeQueuePanel({
         <LayoutList className="size-3.5 shrink-0 text-chart-2" />
         <span className="text-xs font-medium text-foreground">Queue</span>
         <span className="flex-1" />
+        {selection && (
+          <SlayModeTip tip="Select queue tasks" keys="V">
+            <button
+              type="button"
+              aria-label="Select queue tasks"
+              onClick={selection.openPicker}
+              disabled={!queue.length || selection.busy}
+              className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-40"
+            >
+              <ListChecks className="size-4" />
+            </button>
+          </SlayModeTip>
+        )}
         <DropdownMenu>
           <SlayModeTip tip="Queue order: by time waiting">
             <DropdownMenuTrigger asChild>
@@ -242,12 +261,16 @@ export function SlayModeQueuePanel({
                   const row = (wait: QueueWait | null): React.JSX.Element => (
                     <QueueRow
                       task={task}
+                      selection={section.key === 'needs-you' ? selection : undefined}
                       chips={chips}
                       wait={wait}
                       project={projects.find((p) => p.id === task.project_id)}
                       age={since === null ? null : ageLabel(since, now)}
                       active={task.id === currentId}
-                      onPick={() => onPick(task.id)}
+                      onPick={() => {
+                        selection?.clear()
+                        onPick(task.id)
+                      }}
                       leftOut={section.key === 'left-out'}
                       onLeaveOut={(leave) => onLeaveOut(task.id, leave)}
                       onWake={
@@ -348,6 +371,7 @@ function BlockerWaitsReader({
 
 function QueueRow({
   task,
+  selection,
   chips,
   wait,
   project,
@@ -360,6 +384,7 @@ function QueueRow({
   wakeKind
 }: {
   task: Task
+  selection?: QueueSelection
   chips: SmartChips | null
   /** What a snoozed or blocked task waits for; null: it waits on nothing. */
   wait: QueueWait | null
@@ -376,6 +401,8 @@ function QueueRow({
   const state = useTerminalStateStore((s) => s.byId[mainAgentSessionId(task)])
   // Set aside this session (N): shown dimmed, behind its group.
   const notNow = useSlayMode((s) => s.notNow.includes(task.id))
+  const selected = selection?.selected.has(task.id) ?? false
+  const count = selected && selection ? selection.selected.size : 1
   return (
     <ContextMenu>
       <SlayModeTip
@@ -391,53 +418,89 @@ function QueueRow({
           .filter(Boolean)
           .join(' · ')
           .concat(
-            `. ${active ? 'Shown now' : 'Click to show it'}; right-click to ${onWake ? `${wakeKind} it or ` : ''}${leftOut ? 'show it in' : 'hide it from'} Slay Mode`
+            selection
+              ? '. Click to show · ⌘/Ctrl-click to toggle · Shift-click for a range · Right-click for actions'
+              : `. ${active ? 'Shown now' : 'Click to show it'}; right-click to ${onWake ? `${wakeKind} it or ` : ''}${leftOut ? 'show it in' : 'hide it from'} Slay Mode`
           )}
         keys={active ? undefined : 'J / K'}
         side="right"
       >
         <ContextMenuTrigger asChild>
-          <button
-            type="button"
-            data-testid={`slay-mode-queue-row-${task.id}`}
-            data-active={active ? '' : undefined}
-            data-not-now={notNow ? '' : undefined}
-            aria-current={active ? 'true' : undefined}
-            onClick={onPick}
-            className={cn(
-              'flex h-8 w-full items-center gap-2 rounded-md border border-transparent px-1.5 text-left text-sm transition-colors',
-              active
-                ? 'bg-accent text-foreground in-data-[mode=control]:border-ring/55'
-                : 'text-muted-foreground hover:bg-accent/40 hover:text-foreground',
-              notNow && !active && 'opacity-50'
-            )}
-          >
-            <TerminalProgressDot state={state} alwaysShow noTooltip size={8} activeSize={12} />
-            {project && (
-              <span
-                className="size-2 shrink-0 rounded-full"
-                style={{ backgroundColor: project.color }}
+          <div className={cn('flex items-center rounded-md', selected && 'bg-primary/10')}>
+            {selection && (
+              <input
+                type="checkbox"
+                className="ml-1.5 size-3.5 shrink-0 cursor-pointer accent-primary"
+                aria-label={`Select ${task.title || 'Untitled'}`}
+                checked={selected}
+                disabled={selection.busy}
+                onChange={(event) =>
+                  selection.toggle(task.id, !!(event.nativeEvent as MouseEvent).shiftKey)
+                }
               />
             )}
-            <span className="min-w-0 flex-1 truncate">{task.title || 'Untitled'}</span>
-            {chips && <SmartChipRow chips={chips} />}
-            {wait && (
-              <span
-                data-testid="slay-mode-queue-row-wait"
-                aria-label={wait.long}
-                className="flex shrink-0 items-center gap-0.5 text-[11px] text-muted-foreground tabular-nums"
-              >
-                <wait.Icon className="size-3" />
-                {wait.short}
-              </span>
-            )}
-            {age && (
-              <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">{age}</span>
-            )}
-          </button>
+            <button
+              type="button"
+              data-testid={`slay-mode-queue-row-${task.id}`}
+              data-active={active ? '' : undefined}
+              data-not-now={notNow ? '' : undefined}
+              aria-current={active ? 'true' : undefined}
+              onClick={(event) => {
+                if (selection && (event.metaKey || event.ctrlKey || event.shiftKey))
+                  selection.toggle(task.id, event.shiftKey)
+                else onPick()
+              }}
+              className={cn(
+                'flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md border border-transparent px-1.5 text-left text-sm transition-colors',
+                active
+                  ? 'bg-accent text-foreground in-data-[mode=control]:border-ring/55'
+                  : 'text-muted-foreground hover:bg-accent/40 hover:text-foreground',
+                notNow && !active && 'opacity-50'
+              )}
+            >
+              <TerminalProgressDot state={state} alwaysShow noTooltip size={8} activeSize={12} />
+              {project && (
+                <span
+                  className="size-2 shrink-0 rounded-full"
+                  style={{ backgroundColor: project.color }}
+                />
+              )}
+              <span className="min-w-0 flex-1 truncate">{task.title || 'Untitled'}</span>
+              {chips && <SmartChipRow chips={chips} />}
+              {wait && (
+                <span
+                  data-testid="slay-mode-queue-row-wait"
+                  aria-label={wait.long}
+                  className="flex shrink-0 items-center gap-0.5 text-[11px] text-muted-foreground tabular-nums"
+                >
+                  <wait.Icon className="size-3" />
+                  {wait.short}
+                </span>
+              )}
+              {age && (
+                <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
+                  {age}
+                </span>
+              )}
+            </button>
+          </div>
         </ContextMenuTrigger>
       </SlayModeTip>
       <ContextMenuContent>
+        {selection && (
+          <>
+            <ContextMenuItem disabled={selection.busy} onSelect={() => selection.snooze(task.id)}>
+              <AlarmClock className="mr-2 size-3.5" />
+              <span>{count > 1 ? `Snooze ${count} tasks…` : 'Snooze…'}</span>
+              <span className="ml-auto pl-4 text-xs text-muted-foreground">H</span>
+            </ContextMenuItem>
+            <ContextMenuItem disabled={selection.busy} onSelect={() => selection.notNow(task.id)}>
+              <ListEnd className="mr-2 size-3.5" />
+              <span>{count > 1 ? `Not now · ${count} tasks` : 'Not now'}</span>
+              <span className="ml-auto pl-4 text-xs text-muted-foreground">N</span>
+            </ContextMenuItem>
+          </>
+        )}
         {onWake && (
           <ContextMenuItem data-testid={`slay-mode-queue-row-${wakeKind}`} onSelect={onWake}>
             {wakeKind === 'unsnooze' ? (
@@ -448,13 +511,15 @@ function QueueRow({
             {wakeKind === 'unsnooze' ? 'Unsnooze' : 'Unblock'}
           </ContextMenuItem>
         )}
-        <ContextMenuItem
-          data-testid="slay-mode-queue-row-left-out"
-          onSelect={() => onLeaveOut(!leftOut)}
-        >
-          {leftOut ? <Zap className="mr-2 size-3.5" /> : <ZapOff className="mr-2 size-3.5" />}
-          {leftOut ? 'Show in Slay Mode' : 'Hide from Slay Mode'}
-        </ContextMenuItem>
+        {count === 1 && (
+          <ContextMenuItem
+            data-testid="slay-mode-queue-row-left-out"
+            onSelect={() => onLeaveOut(!leftOut)}
+          >
+            {leftOut ? <Zap className="mr-2 size-3.5" /> : <ZapOff className="mr-2 size-3.5" />}
+            {leftOut ? 'Show in Slay Mode' : 'Hide from Slay Mode'}
+          </ContextMenuItem>
+        )}
       </ContextMenuContent>
     </ContextMenu>
   )

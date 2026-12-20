@@ -657,7 +657,9 @@ function EntryRow({
           ? 'Session extended'
           : entry.kind === 'clear-not-now'
             ? 'Clear not now'
-            : title
+            : !entry.taskId && typeof entry.payload?.count === 'number'
+              ? `${entry.payload.count} tasks`
+              : title
       }
       canShow={entry.kind !== 'extend' && canShow}
       onShow={onShow}
