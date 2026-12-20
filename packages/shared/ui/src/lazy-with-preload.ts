@@ -16,13 +16,33 @@ export function lazyWithPreload<T extends ComponentType<any>>(
   factory: () => Promise<{ default: T }>
 ): PreloadableLazy<T> {
   let pending: Promise<{ default: T }> | undefined
+  let loaded: { default: T } | undefined
   const load = (): Promise<{ default: T }> =>
-    (pending ??= factory().catch((err: unknown) => {
-      // Forget a failed fetch so the real render retries instead of re-throwing it.
-      pending = undefined
-      throw err
-    }))
-  return Object.assign(lazy(load), { preload: () => load().then(() => undefined) })
+    (pending ??= factory().then(
+      (mod) => (loaded = mod),
+      (err: unknown) => {
+        // Forget a failed fetch so the real render retries instead of re-throwing it.
+        pending = undefined
+        throw err
+      }
+    ))
+  // React.lazy suspends on its first render unless the thenable it gets settles inside
+  // `.then` itself — a resolved Promise still settles a microtask later. A suspend
+  // shows the fallback and React then holds the content back for its 300ms fallback
+  // throttle, so a preloaded dialog's first open would lag 300ms. Once loaded, hand
+  // React a thenable that settles synchronously.
+  const forRender = (): Promise<{ default: T }> => {
+    const mod = loaded
+    if (!mod) return load()
+    const settled: PromiseLike<{ default: T }> = {
+      then: (onFulfilled) => {
+        onFulfilled?.(mod)
+        return settled as never
+      }
+    }
+    return settled as Promise<{ default: T }>
+  }
+  return Object.assign(lazy(forRender), { preload: () => load().then(() => undefined) })
 }
 
 /** Below this much idle time left in the frame, wait for a longer idle period. */

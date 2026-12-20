@@ -22,6 +22,21 @@ describe('lazyWithPreload', () => {
     expect(factory).toHaveBeenCalledTimes(1)
   })
 
+  it('once preloaded, the first render shows the component without suspending', async () => {
+    // A suspend shows the fallback, and React holds the real content back for its
+    // 300ms fallback throttle — a preloaded dialog's first open then lags 300ms.
+    const Comp = lazyWithPreload(async () => ({ default: () => <p>loaded</p> }))
+    await Comp.preload()
+    const Fallback = vi.fn(() => <p>fallback</p>)
+    render(
+      <Suspense fallback={<Fallback />}>
+        <Comp />
+      </Suspense>
+    )
+    expect(screen.getByText('loaded')).toBeTruthy()
+    expect(Fallback).not.toHaveBeenCalled()
+  })
+
   it('a failed preload does not poison the later render', async () => {
     const factory = vi
       .fn<() => Promise<{ default: () => React.JSX.Element }>>()

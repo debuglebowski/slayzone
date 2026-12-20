@@ -352,6 +352,14 @@
   }
   body {
     @apply bg-background text-foreground;
+    /* Already the values a modal's scroll lock (react-remove-scroll, via Radix) sets on
+       body, so opening/closing a dialog, palette or modal menu restyles nothing: the
+       lock's inherited custom property + position flip cost a whole-app style + layout
+       pass (7-15ms) each way. Body fills the viewport with no margin, so `relative`
+       moves nothing. */
+    position: relative;
+    overscroll-behavior: contain;
+    --removed-body-scroll-bar-size: 0px;
   }
 
   ::selection {
