@@ -269,9 +269,10 @@ test.describe('Claude chat: scroll position survives a task switch', () => {
     })
   }
 
-  // Losing the direct link to the computer reloads every chat's history (its
-  // rows unmount while it loads). Seen live: a burst of hidden chats reloading,
-  // each then opening at the bottom.
+  // Losing the direct link to the computer reloads every chat's history; its
+  // rows stay on screen while it loads (no loader), and the reloaded rows keep
+  // the reader's place. Seen live once: a burst of hidden chats reloading, each
+  // then opening at the bottom.
   for (const where of ['on screen', 'on another task'] as const) {
     test(`scrolled up, the chat reloads its history (${where})`, async ({ chat, mainWindow }) => {
       test.setTimeout(90_000)
@@ -318,33 +319,33 @@ test.describe('Claude chat: scroll position survives a task switch', () => {
           await expect(t.panel).toHaveCount(0)
         }
         const panel = t.page.locator(`[data-chat-panel][data-chat-tab-id="${t.tabId}"]`)
+        const loads = async () => Number(await panel.getAttribute('data-chat-loads'))
+        const loadsBefore = await loads()
         await panel.evaluate((el) => {
-          const w = window as unknown as { __sawLoading?: boolean }
+          const w = window as unknown as { __sawLoading?: boolean; __sawNoRows?: boolean }
           w.__sawLoading = false
+          w.__sawNoRows = false
           const mo = new MutationObserver(() => {
-            if (el.querySelector('[aria-label="Loading chat"]') === null) return
-            w.__sawLoading = true
-            mo.disconnect()
+            if (el.querySelector('[aria-label="Loading chat"]') !== null) w.__sawLoading = true
+            if (el.querySelector('[data-chat-scroll-content]') === null) w.__sawNoRows = true
           })
           mo.observe(el, { subtree: true, childList: true })
+          ;(w as unknown as { __stopWatch?: () => void }).__stopWatch = () => mo.disconnect()
         })
-        const reloads = expect
-          .poll(
-            async () => {
-              const saw = await t.page.evaluate(
-                () => (window as unknown as { __sawLoading?: boolean }).__sawLoading
-              )
-              return saw
-            },
-            { timeout: 20_000, intervals: [500] }
-          )
-          .toBe(true)
         allowDirect = false
         for (const ws of sockets.splice(0)) await ws.close()
-        await reloads
-        await expect(panel.locator('[data-chat-scroll-content]')).toHaveCount(1, {
-          timeout: 15_000
+        // The history reloads through the hub, its rows on screen all along.
+        await expect.poll(loads, { timeout: 20_000, intervals: [250] }).toBeGreaterThan(loadsBefore)
+        const seen = await t.page.evaluate(() => {
+          const w = window as unknown as {
+            __sawLoading?: boolean
+            __sawNoRows?: boolean
+            __stopWatch?: () => void
+          }
+          w.__stopWatch?.()
+          return { loading: w.__sawLoading, noRows: w.__sawNoRows }
         })
+        expect(seen).toEqual({ loading: false, noRows: false })
         if (where === 'on another task') {
           await t.page.waitForTimeout(1_000)
           await openTaskById(t.page, t.taskId)

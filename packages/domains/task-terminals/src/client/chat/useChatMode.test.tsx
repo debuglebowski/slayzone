@@ -51,6 +51,8 @@ const m = vi.hoisted(() => {
 vi.mock('../trpc', () => ({ useTRPCClient: () => m.client }))
 vi.mock('@slayzone/ui', async () => ({
   ...(await vi.importActual<object>('../../../../../shared/ui/src/use-stable-callback')),
+  // The restoration boundary's placeholder (ChatLoadingState).
+  ...(await vi.importActual<object>('../../../../../shared/ui/src/loading-pulse-grid')),
   toast: m.toast
 }))
 

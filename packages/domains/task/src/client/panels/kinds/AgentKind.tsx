@@ -49,6 +49,7 @@ import {
   DialogHeader,
   DialogTitle,
   Input,
+  PulseGrid,
   toast,
   Tooltip,
   TooltipContent,
@@ -591,13 +592,22 @@ export function AgentKind({ panelId, instance }: PanelKindProps): React.JSX.Elem
           {taskPathPending ? (
             // The task's folder is on its computer: no terminal until it
             // answers — never one started in the project folder instead.
-            <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
-              {taskPathLocation
-                ? taskPathUnanswered
+            taskPathLocation ? (
+              <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
+                {taskPathUnanswered
                   ? `This task's folder is ${taskPathLocation} — waiting for it to answer`
-                  : `This task's folder is ${taskPathLocation} — connect it to start`
-                : 'Loading the task folder…'}
-            </div>
+                  : `This task's folder is ${taskPathLocation} — connect it to start`}
+              </div>
+            ) : (
+              // The agent's own loader, so the hand-over to it shows no change.
+              <div
+                role="status"
+                aria-label="Loading the task folder"
+                className="absolute inset-0 bg-background"
+              >
+                <PulseGrid />
+              </div>
+            )
           ) : taskFolderMissing ? (
             // Its computer answered and holds no folder for it: never
             // the project folder in its place (S7).

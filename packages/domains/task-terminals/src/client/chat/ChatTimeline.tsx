@@ -29,7 +29,6 @@ import {
   useSetAppearanceSetting
 } from '@slayzone/ui'
 import {
-  PulseGrid,
   deriveLoadingLabel,
   type TimelineItem,
   type ChatTimelineState
@@ -42,6 +41,7 @@ import type { ActivityTurn as ActivityTurnData } from '@slayzone/terminal/chat-a
 import { FilesChangedRow } from './files-changed/FilesChangedRow'
 import { ToolAutoOpenContext } from './tool-cards/card-shell'
 import { ChatSearchBar } from './ChatSearchBar'
+import { ChatLoadingState } from './ChatLoadingState'
 import { renderTimelineItem } from './renderers'
 import { useChatProvider } from './ChatViewContext'
 import type { AgentId } from '@slayzone/terminal-contracts'
@@ -351,7 +351,6 @@ export function ChatTimeline({
             </div>
 
             {/* Overlays — sibling of the scroll viewport so they own their own layout */}
-            {hydrating && <HydratingState />}
             {!hydrating && isEmpty && !inFlight && (
               <EmptyState
                 onPick={(text) => {
@@ -420,6 +419,9 @@ export function ChatTimeline({
           </ContextMenuItem>
         </ContextMenuContent>
       </ContextMenu>
+      {/* Nothing to show yet: the open's one loader, over the whole panel (the
+          restoration slot's box too), the composer above it. */}
+      {hydrating && <ChatLoadingState className="z-10" />}
     </>
   )
 }
@@ -430,14 +432,6 @@ function isAnswerRow(
   turn: ActivityTurnData | undefined
 ): item is Extract<TimelineItem, { kind: 'text' | 'interrupted' }> {
   return !!turn && ((turn.final && item.kind === 'text') || item.kind === 'interrupted')
-}
-
-function HydratingState() {
-  return (
-    <div role="status" aria-label="Loading chat" className="absolute inset-0">
-      <PulseGrid />
-    </div>
-  )
 }
 
 export function EmptyState({ onPick }: { onPick: (text: string) => void }) {

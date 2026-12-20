@@ -93,15 +93,18 @@ function showsRows(el: HTMLElement): boolean {
  * above it may load or page differently after a reload.
  *
  * Also across a reload of the history in a mounted panel (a lost link, a
- * reopen: `ready` goes false, then true): the rows unmount while it loads and
- * the browser drops the view to the top. The anchor taken at the last scroll
- * goes back once the rows are there again — every mode, saved or not.
+ * reopen, a folder change): the rows stay on screen while it loads, and the
+ * reloaded history replaces them in one step (`loads` counts up) — rows above may
+ * page differently, so the anchor taken at the last scroll goes back once the new
+ * rows are there. The same when `ready` goes false, then true (rows unmounted
+ * while it loaded) — every mode, saved or not.
  */
 export function useChatScrollMemory({
   tabId,
   mode,
   enabled,
   ready,
+  loads = 0,
   scrollRef,
   captureAnchor,
   restoreAnchor,
@@ -114,6 +117,8 @@ export function useChatScrollMemory({
   enabled: boolean
   /** The timeline has its history (hydration done). */
   ready: boolean
+  /** Loads finished (`useChatSession`): each later one swapped a new history in. */
+  loads?: number
   scrollRef: CallbackRef<HTMLElement>
   captureAnchor: () => ChatScrollAnchor | null
   restoreAnchor: (anchor: ChatScrollAnchor) => boolean
@@ -193,6 +198,19 @@ export function useChatScrollMemory({
     revealKey(anchor.key, anchor.row)
     cancelRestoreRef.current = restoreWhenRendered(anchor, restoreAnchor, scrollRef.current)
   }, [ready, restoreAnchor, revealKey, scrollRef])
+  // A reload swapped a new history in under rows that stayed on screen.
+  const loadsSeenRef = useRef(loads)
+  useEffect(() => {
+    const swapped = loads !== loadsSeenRef.current
+    loadsSeenRef.current = loads
+    if (!swapped || !ready || phaseRef.current !== 'ready') return
+    const anchor = liveAnchorRef.current
+    // At the bottom: the follow lock keeps it there.
+    if (!anchor || anchor.atBottom) return
+    cancelRestoreRef.current?.()
+    revealKey(anchor.key, anchor.row)
+    cancelRestoreRef.current = restoreWhenRendered(anchor, restoreAnchor, scrollRef.current)
+  }, [loads, ready, restoreAnchor, revealKey, scrollRef])
   useEffect(() => {
     const el = scrollRef.current
     if (!el) return

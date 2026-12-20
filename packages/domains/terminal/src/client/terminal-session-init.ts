@@ -205,7 +205,12 @@ export async function initTerminalSession(
     supportsSessionId
   } = ctx.optionsRef.current
   if (!containerRef.current || initializedRef.current) return
-  setIsInitializing(true)
+  // A cached xterm of this session shows from the first frame; the reattach
+  // below adopts it. Only a terminal built from scratch shows the loader.
+  const shown = getTerminal(sessionId)
+  const reattaching = shown !== undefined && shown.mode === mode
+  if (reattaching) containerRef.current.appendChild(shown.element)
+  setIsInitializing(!reattaching)
   setInitError(null)
   setInitErrorCode(null)
   let didInit = false
@@ -604,6 +609,9 @@ export async function initTerminalSession(
         return
       }
     }
+
+    // The shown xterm went away meanwhile (disposed): this one is built from scratch.
+    if (reattaching) setIsInitializing(true)
 
     // Build the xterm instance + addons + link providers + tooltip. The
     // font preload + abort check live inside the factory (font must load

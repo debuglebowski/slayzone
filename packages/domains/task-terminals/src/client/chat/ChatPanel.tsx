@@ -247,6 +247,8 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
       timeline,
       inFlight,
       hydrating,
+      loading,
+      loads,
       reconnecting,
       hubReconnecting,
       loadError,
@@ -442,7 +444,7 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
     const storage = useChatAvailability({
       tabId,
       active: isActive,
-      historyReady: !hydrating && !loadError,
+      historyReady: !loading && !loadError,
       onReady: useStableCallback(() => {
         reload()
         composer.retryDraftSave()
@@ -450,7 +452,7 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
     })
     // The user's Retry, from the click through the load it starts.
     const [openRetry, setOpenRetry] = useState<OpenRetry>(null)
-    const nextOpenRetry = advanceOpenRetry(openRetry, hydrating)
+    const nextOpenRetry = advanceOpenRetry(openRetry, loading)
     if (nextOpenRetry !== openRetry) setOpenRetry(nextOpenRetry)
     const retryOpen = useStableCallback(() => {
       setOpenRetry('asked')
@@ -461,7 +463,7 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
     useAutoRetryOpen({
       active: isActive && !hubReconnecting,
       failed: (loadError ?? hydrateError ?? storage.error) != null,
-      loading: hydrating,
+      loading,
       retry: () => void storage.retry()
     })
 
@@ -621,6 +623,7 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
       mode,
       enabled: chatCapabilitiesForMode(mode).restoreComposerState,
       ready: !hydrating,
+      loads,
       scrollRef,
       captureAnchor,
       restoreAnchor: display.restoreAnchor,
@@ -662,7 +665,9 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
       computerReady: storage.status !== null && chatComputerCanStart(storage.status.state),
       chatApi,
       inFlight,
-      hydrating,
+      // A finished load, not a history kept from an earlier panel: the start it
+      // decides carries what the load read (the conversation id).
+      hydrating: loading,
       loadFailed: (loadError ?? hydrateError) != null,
       state,
       resetTimeline,
@@ -680,7 +685,7 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
     useResumeHibernatedChat({
       tabId,
       active: isActive,
-      ready: !hydrating && !loadError && !hydrateError && storage.status?.state === 'ready',
+      ready: !loading && !loadError && !hydrateError && storage.status?.state === 'ready',
       hibernated,
       resume: () => {
         void chatApi
@@ -1068,6 +1073,8 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
                         data-chat-panel
                         // Names whose chat this is: a thread's chat panel sits beside its main one.
                         data-chat-tab-id={tabId}
+                        // Loads finished (each swapped a history in): diagnostics, e2e.
+                        data-chat-loads={loads}
                         className={cn(
                           'relative flex flex-col h-full min-w-0 flex-1 bg-background',
                           CHAT_PANEL_GUTTER_CLASS
@@ -1299,7 +1306,11 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
                             )}
                         <div
                           data-testid="chat-composer-slot"
-                          className={composerBlocked ? 'hidden' : 'contents'}
+                          // The first load's loader covers the panel; the composer stays
+                          // usable above it (a draft can be typed while the history loads).
+                          className={
+                            composerBlocked ? 'hidden' : hydrating ? 'relative z-20' : 'contents'
+                          }
                         >
                           <ChatComposer
                             promptKeysRef={promptKeysRef}

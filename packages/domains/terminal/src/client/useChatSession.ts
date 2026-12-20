@@ -38,6 +38,7 @@ import {
   type ChatToolDetailReader
 } from './chat-tool-details'
 import { useQueryClient } from '@tanstack/react-query'
+import { chatViewOf, forgetChatView, keepChatView } from './chat-view-cache'
 import { taskMovingOf, type TaskMovingTo } from '@slayzone/platform/task-moving'
 import { useTRPC, useTRPCClient } from './trpc'
 import { safeRandomUUID, useStableCallback } from '@slayzone/ui'
@@ -100,8 +101,17 @@ export interface UseChatSessionResult {
   /** The rows; `undefined` = not loaded here (paged history). */
   timeline: TimelineRows
   inFlight: boolean
-  /** True until the initial buffer replay resolves (on mount / tab reopen). */
+  /**
+   * Nothing of this conversation to show yet: its first load runs (the panel shows its
+   * loader). A reload of a history already on screen — and a remount that shows the
+   * history the tab's last panel kept (`chat-view-cache.ts`) — is `loading` only: the
+   * history stays on screen and the reloaded one replaces it in one step.
+   */
   hydrating: boolean
+  /** A load runs (the first one, or a reload over the history on screen). */
+  loading: boolean
+  /** Loads finished so far (each swaps a new history in). */
+  loads: number
   /** Loaded, but reconnecting or catching up: the turn state shown is the last known one. */
   reconnecting: boolean
   /**
@@ -475,9 +485,19 @@ export function useChatSession(opts: UseChatSessionOpts): UseChatSessionResult {
       chatIo.readBlob({ tabId: opts.tabId, sha256, offset }) as Promise<ChatBlobChunk>
   )
   const [readToolDetail] = useState(() => shareToolDetailReads(readToolDetailOnce))
+  // The history this tab's last panel showed (`chat-view-cache.ts`): on screen at once,
+  // refreshed in place by the load below — a remount (the task's page moving between
+  // its tab and Slay Mode) never goes back to the loader.
+  const [keptView] = useState(() =>
+    chatViewOf(trpcClient, opts.tabId, { taskId: opts.taskId, mode: opts.mode })
+  )
   // Whether the provider starts turns by itself decides what reads as working.
-  const [state, dispatch] = useReducer(reducer, opts.mode, (mode: string) =>
-    initialState({ agentStartedTurns: chatCapabilitiesForMode(mode).agentStartedTurns })
+  const [state, dispatch] = useReducer(
+    reducer,
+    opts.mode,
+    (mode: string) =>
+      keptView?.state ??
+      initialState({ agentStartedTurns: chatCapabilitiesForMode(mode).agentStartedTurns })
   )
   useLayoutEffect(() => {
     dispatch({
@@ -531,7 +551,10 @@ export function useChatSession(opts: UseChatSessionOpts): UseChatSessionResult {
   // tab"). Commands that need the session wait on it.
   const [sessionReady] = useState(() => new SessionReadyGate())
   const hydratedRef = useRef(false)
-  const loadedOnceRef = useRef(false)
+  // A kept view is a loaded history: the load replaces it (full replay: after a reset).
+  const loadedOnceRef = useRef(keptView !== null)
+  // A load runs: page requests wait for it (they answer against the state it replaces).
+  const loadRunningRef = useRef(true)
   const liveQueueRef = useRef<
     Array<{ event: AgentEvent; seq: number; live?: number; at?: number }>
   >([])
@@ -639,7 +662,7 @@ export function useChatSession(opts: UseChatSessionOpts): UseChatSessionResult {
   useEffect(() => discardPendingLive, [discardPendingLive])
 
   // Paged history (`openTimeline`): the page table, and the pages on their way.
-  const [paging, setPaging] = useState<ChatPaging | null>(null)
+  const [paging, setPaging] = useState<ChatPaging | null>(keptView?.paging ?? null)
   // Bumped to open the tab again (pages asked for no longer fit: rows moved).
   const [reopenToken, setReopenToken] = useState(0)
   const loadingPagesRef = useRef<Set<number>>(new Set())
@@ -745,7 +768,7 @@ export function useChatSession(opts: UseChatSessionOpts): UseChatSessionResult {
     }
   )
   const loadPages = useStableCallback((pages: readonly number[]): void => {
-    if (!paging) return
+    if (!paging || loadRunningRef.current) return
     const wanted = wantedTimelinePages(pages, state.timeline, paging, loadingPagesRef.current)
     if (wanted.length === 0) return
     for (const page of wanted) loadingPagesRef.current.add(page)
@@ -926,6 +949,13 @@ export function useChatSession(opts: UseChatSessionOpts): UseChatSessionResult {
   }
   const [seenInputs, setSeenInputs] = useState(loadInputs)
   const [loadedInputs, setLoadedInputs] = useState<typeof loadInputs | null>(null)
+  // The conversation (tab, task, agent mode) whose history the panel shows: from a load
+  // that finished, or kept from the tab's last panel. Another conversation has none.
+  const conversation = JSON.stringify([opts.tabId, opts.taskId, opts.mode])
+  const [shownConversation, setShownConversation] = useState<string | null>(() =>
+    keptView ? conversation : null
+  )
+  const [loads, setLoads] = useState(0)
   const reload = useCallback(() => {
     setLoadedInputs(null)
     setReopenToken((n) => n + 1)
@@ -1062,17 +1092,39 @@ export function useChatSession(opts: UseChatSessionOpts): UseChatSessionResult {
     setSeenInputs(loadInputs)
     setLoadedInputs(null)
   }
-  const hydrating = loadedInputs === null || inputsChanged(loadedInputs, loadInputs)
+  const loading = loadedInputs === null || inputsChanged(loadedInputs, loadInputs)
+  const hydrating = loading && shownConversation !== conversation
+  // Kept for the tab's next panel when this one goes (`chat-view-cache.ts`): only a
+  // history this panel showed, never the empty start of a first load.
+  const keptRef = useRef({ shown: shownConversation, paging })
+  useLayoutEffect(() => {
+    keptRef.current = { shown: shownConversation, paging }
+  }, [shownConversation, paging])
+  const { tabId: viewTabId, taskId: viewTaskId, mode: viewMode } = opts
+  useEffect(() => {
+    const client = trpcClient
+    const tabId = viewTabId
+    const taskId = viewTaskId
+    const mode = viewMode
+    // This panel shows it now; it keeps its own when it goes.
+    forgetChatView(client, tabId)
+    return () => {
+      const kept = keptRef.current
+      if (kept.shown !== JSON.stringify([tabId, taskId, mode])) return
+      keepChatView(client, tabId, { taskId, mode, state: stateRef.current, paging: kept.paging })
+    }
+  }, [trpcClient, viewTabId, viewTaskId, viewMode])
   // The hub stream is reconnecting (the direct link, while live, has its own loss
   // handling: a reload).
   const streamDown = !!opts.tabId && !directLive && hubStream.status === 'connecting'
   useEffect(() => {
-    if (streamDown && !hydrating) streamDroppedRef.current = true
-  }, [streamDown, hydrating])
+    if (streamDown && !loading) streamDroppedRef.current = true
+  }, [streamDown, loading])
 
   useEffect(() => {
     const gen = ++genRef.current
     hydratedRef.current = false
+    loadRunningRef.current = true
     liveQueueRef.current = []
     const targetKey = JSON.stringify([opts.tabId, opts.taskId, opts.mode])
     const sameTarget = loadedTargetRef.current === null || loadedTargetRef.current === targetKey
@@ -1128,7 +1180,12 @@ export function useChatSession(opts: UseChatSessionOpts): UseChatSessionResult {
       restoreLocal,
       onError: noteLoadError,
       onHydrateError: noteHydrateError,
-      onHydrated: () => setLoadedInputs(inputs),
+      onHydrated: () => {
+        loadRunningRef.current = false
+        setLoadedInputs(inputs)
+        setShownConversation(targetKey)
+        setLoads((n) => n + 1)
+      },
       timer,
       viaDirect: readsViaDirect,
       report: () => {
@@ -1358,12 +1415,14 @@ export function useChatSession(opts: UseChatSessionOpts): UseChatSessionResult {
     // A user's turn, or one the agent started by itself (TUI parity).
     inFlight: isTurnOpen(state),
     hydrating,
+    loading,
+    loads,
     /**
      * Loaded, but not in step with the server right now: its stream is
      * reconnecting, or catching up with what it missed. The turn state shown is
      * the last known one, not the server's.
      */
-    reconnecting: !hydrating && (streamDown || resyncing),
+    reconnecting: !loading && (streamDown || resyncing),
     hubReconnecting,
     loadError,
     hydrateError,

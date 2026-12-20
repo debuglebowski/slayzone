@@ -58,12 +58,14 @@ import { syncMacOptionIsMeta } from './option-as-meta'
 import { noteTerminalOutput } from './focus-loss-diag'
 import { useUnattachedSession } from './useUnattachedSession'
 import { TerminalDeadOverlay } from './TerminalDeadOverlay'
+import { useFlagAfter } from './settled-flag'
 import { TerminalComputerOffline } from './TerminalComputerOffline'
 import { isComputerOfflineError, useComputerOffline } from './useComputerOffline'
 import '@xterm/xterm/css/xterm.css'
 
 import { downgradedSessions, fakeDowngradeRegistry } from './terminal-webgl-sessions'
 import {
+  getTerminal,
   setTerminal,
   disposeTerminal,
   updateAllThemes,
@@ -102,6 +104,8 @@ const APP_KEYS_OVER_TERMINAL = [
 ] as const
 
 /** Host style for a terminal nobody can see — see the host `<div>` below. */
+const REPLAY_COVER_DELAY_MS = 300
+
 const HIDDEN_HOST_STYLE = { contentVisibility: 'hidden' } as const
 
 /** Period of the atlas-correction heartbeat (see the heartbeat effect below). */
@@ -622,9 +626,13 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
     ]
   )
 
-  // Initialize terminal
-  useEffect(() => {
+  // Initialize terminal. A layout effect, so that when a task page moves (tab
+  // <-> Slay Mode) the old pane caches its xterm before the new pane mounts in
+  // the same commit, and the new pane shows it on its first frame: no loader,
+  // no blank frame (e2e core/305).
+  useLayoutEffect(() => {
     const controller = new AbortController()
+    const container = containerRef.current
     initTerminal(controller.signal)
 
     return () => {
@@ -702,6 +710,11 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
 
       unregisterTestTerminalLinks(sessionId, linkProviderRef.current)
       linkProviderRef.current = null
+
+      // Shown at init start but never adopted (init cancelled before reattach):
+      // it stays cached, out of this pane.
+      const shown = getTerminal(sessionId)?.element
+      if (shown && container && shown.parentNode === container) shown.remove()
     }
   }, [initTerminal, sessionId, mode])
 
@@ -1350,8 +1363,11 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
     })
   }, [sessionId, trpcClient])
 
+  // A catch-up writes into a terminal already on screen: covered only when it
+  // takes long, never flashed over the shown output.
+  const replayCovered = useFlagAfter(isReplaying, REPLAY_COVER_DELAY_MS)
   const isLoading =
-    !initError && (isInitializing || isReplaying || isResuming || ptyState === 'starting')
+    !initError && (isInitializing || replayCovered || isResuming || ptyState === 'starting')
 
   const terminalReady =
     isActive &&

@@ -70,6 +70,7 @@ export {
   type ChatPaging,
   type UseChatSessionOpts
 } from './useChatSession'
+export { chatViewOf } from './chat-view-cache'
 export {
   type TimelineItem,
   type TimelineRows,

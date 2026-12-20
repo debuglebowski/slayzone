@@ -705,7 +705,8 @@ describe('TaskDetailPage — the terminal survives task updates (B2)', () => {
     pathMock.view = { state: 'loading' }
     r.rerender(page({ ...wt, updated_at: '2026-11-10 10:00:07' }))
 
-    expect(screen.queryByText(/connect it to start|Loading the task folder/)).toBeNull()
+    expect(screen.queryByText(/connect it to start/)).toBeNull()
+    expect(screen.queryByRole('status', { name: 'Loading the task folder' })).toBeNull()
     expect(screen.getByTestId('terminal')).toBe(node)
     expect(terminalMounts.count).toBe(1)
   })

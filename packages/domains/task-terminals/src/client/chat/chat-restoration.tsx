@@ -3,17 +3,20 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useState,
   useSyncExternalStore,
   type ReactNode
 } from 'react'
 import { useQuery } from '@slayzone/transport/client/pane-queries'
 import { LoaderCircle } from 'lucide-react'
 import { primedQuery } from '@slayzone/transport/client'
+import { chatViewOf } from '@slayzone/terminal/client'
 import { useTRPC, useTRPCClient } from '../trpc'
 import { useNow, useStableCallback } from '@slayzone/ui'
 import { ChatWaitCard, type ChatWait } from './ChatWaitCard'
 import { chatRestorationQueueFor, type ChatRestorationTicket } from './chat-restoration-queue'
 import { trackChatLoading } from './chat-loading'
+import { ChatLoadingState } from './ChatLoadingState'
 
 const ChatRestorationContext = createContext<ChatRestorationTicket | null>(null)
 type ComputerReadiness = 'checking' | 'waiting' | 'ready'
@@ -102,17 +105,29 @@ export function ChatRestorationBoundary({
   useEffect(() => {
     if (ready) ticket?.mounted()
   }, [ticket, ready])
-  useEffect(() => (!ready ? trackChatLoading() : undefined), [ready])
-  if (!ready || !ticket) {
-    if (computerReadiness === 'waiting' && wait?.status.waitProgress)
-      return <ChatWaitCard wait={wait} />
+  // The history this tab's last panel showed (a remount: the task's page moved between
+  // its tab and Slay Mode): the panel shows it at once and refreshes it in place, so it
+  // does not wait here — its refresh is one tab's, not a restore's (`useChatSession`).
+  const [kept] = useState(() => chatViewOf(client, tabId) !== null)
+  const admitted = (ready && ticket !== null) || (kept && computerReadiness !== 'waiting')
+  useEffect(() => (!admitted ? trackChatLoading() : undefined), [admitted])
+  if (!admitted) {
+    if (computerReadiness === 'waiting') {
+      if (wait?.status.waitProgress) return <ChatWaitCard wait={wait} />
+      return (
+        <div
+          role="status"
+          className="flex h-full items-center justify-center gap-2 text-sm text-muted-foreground"
+        >
+          <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />
+          Waiting for computer…
+        </div>
+      )
+    }
+    // The same loader the history load shows next, in the same box: one loader.
     return (
-      <div
-        role="status"
-        className="flex h-full items-center justify-center gap-2 text-sm text-muted-foreground"
-      >
-        <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />
-        {computerReadiness === 'waiting' ? 'Waiting for computer…' : 'Loading chat…'}
+      <div className="relative h-full w-full">
+        <ChatLoadingState />
       </div>
     )
   }

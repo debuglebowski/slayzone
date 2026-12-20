@@ -184,6 +184,7 @@ vi.mock('../shared/chat-timeline', async (importOriginal) => {
 })
 
 const { useChatSession, MOVING_PROBE_MS } = await import('./useChatSession')
+const { clearChatViewCache } = await import('./chat-view-cache')
 const {
   liveBlockOf,
   streamKeyOf,
@@ -238,7 +239,7 @@ interface Props {
 function setup(hideThinking?: boolean) {
   // Every COMMITTED (cwd, hydrating) pair — a layout effect only runs for a render that
   // reaches the screen.
-  const frames: Array<{ cwd: string; hydrating: boolean }> = []
+  const frames: Array<{ cwd: string; hydrating: boolean; loading: boolean }> = []
   const hook = renderHook(
     ({ cwd, mode = 'claude-chat', flags = null, hideThinking, taskMoving = null }: Props) => {
       const r = useChatSession({
@@ -250,9 +251,9 @@ function setup(hideThinking?: boolean) {
         taskMoving,
         display: hideThinking ? { hideThinking: true } : undefined
       })
-      const hydrating = r.hydrating
+      const { hydrating, loading } = r
       useLayoutEffect(() => {
-        frames.push({ cwd, hydrating })
+        frames.push({ cwd, hydrating, loading })
       })
       return r
     },
@@ -314,6 +315,8 @@ afterEach(() => {
   hubReopen = null
   vi.restoreAllMocks()
   cleanup()
+  // After the unmounts: they keep their views.
+  clearChatViewCache()
   queryClient.clear()
   hub = null
   reducerActions.clear()
@@ -907,7 +910,7 @@ describe('useChatSession — fix behaviour', () => {
     const { rerender, frames } = setup()
     await finishLoad(0, HISTORY)
     rerender({ cwd: '/wt' })
-    expect(frames.filter((f) => f.cwd === '/wt' && !f.hydrating)).toEqual([])
+    expect(frames.filter((f) => f.cwd === '/wt' && !f.loading)).toEqual([])
   })
 
   it('switching folder away and back still waits for the new load', async () => {
@@ -915,11 +918,11 @@ describe('useChatSession — fix behaviour', () => {
     await finishLoad(0, HISTORY)
     rerender({ cwd: '/wt' })
     rerender({ cwd: '/repo' })
-    expect(result.current.hydrating).toBe(true)
+    expect(result.current.loading).toBe(true)
     await finishLoad(1, [])
-    expect(result.current.hydrating).toBe(true)
+    expect(result.current.loading).toBe(true)
     await finishLoad(2, HISTORY)
-    expect(result.current.hydrating).toBe(false)
+    expect(result.current.loading).toBe(false)
     expect(texts(result)).toEqual(['one', 'two'])
   })
 })
@@ -1479,7 +1482,7 @@ describe('manual/reconnect reload', () => {
     })
     const id = sent[0].message.id
     await act(() => result.current.reload())
-    expect(result.current.hydrating).toBe(true)
+    expect(result.current.loading).toBe(true)
     sendFails = null
     await act(async () => {
       void result.current.sendMessage('typed during reconnect')
@@ -1693,6 +1696,103 @@ describe('reconnect: the panel catches up with the server, never keeps a stale t
     act(() => started.event?.())
     await settle()
     expect(loads).toHaveLength(2)
-    expect(result.current.hydrating).toBe(true)
+    expect(result.current.loading).toBe(true)
+    // The history stays on screen while it reloads.
+    expect(result.current.hydrating).toBe(false)
+  })
+})
+
+// What the user sees (chat/305-chat-loading-states): once a chat's history is on screen
+// it stays there — a reload (a folder change, a lost link, a recovery) and a remount
+// (the task's page moving between its tab and Slay Mode) refresh it in place and swap
+// the new history in at once, never back to the loader.
+describe('a shown history stays on screen', () => {
+  const withThree: Buffered = [...HISTORY, { seq: 3, event: userMsg('three') }]
+
+  it('a reload keeps the history until the reloaded one replaces it, in one step', async () => {
+    const { result, frames } = setup()
+    await finishLoad(0, HISTORY)
+    const loadsBefore = result.current.loads
+    await act(() => result.current.reload())
+    expect(result.current.loading).toBe(true)
+    expect(result.current.hydrating).toBe(false)
+    expect(texts(result)).toEqual(['one', 'two'])
+    await finishLoad(1, withThree)
+    expect(result.current.loading).toBe(false)
+    expect(texts(result)).toEqual(['one', 'two', 'three'])
+    expect(result.current.loads).toBe(loadsBefore + 1)
+    // Never a frame back at the loader after the first load.
+    const first = frames.findIndex((f) => !f.hydrating)
+    expect(frames.slice(first).filter((f) => f.hydrating)).toEqual([])
+  })
+
+  it('a folder change keeps the history on screen while it reloads', async () => {
+    const { result, rerender, frames } = setup()
+    await finishLoad(0, HISTORY)
+    rerender({ cwd: '/wt' })
+    expect(result.current.hydrating).toBe(false)
+    expect(texts(result)).toEqual(['one', 'two'])
+    await finishLoad(1, HISTORY)
+    expect(texts(result)).toEqual(['one', 'two'])
+    expect(frames.filter((f) => f.cwd === '/wt' && f.hydrating)).toEqual([])
+  })
+
+  it('a failed reload keeps the history and says why', async () => {
+    const { result } = setup()
+    await finishLoad(0, HISTORY)
+    await act(() => result.current.reload())
+    await act(async () => {
+      bufferLoad = 1
+      loads[1].buffer.reject(new Error('Computer offline'))
+      loads[1].hydrate.resolve()
+    })
+    expect(result.current.loadError).toBe('Computer offline')
+    expect(result.current.hydrating).toBe(false)
+    expect(texts(result)).toEqual(['one', 'two'])
+  })
+
+  it('a remount of the tab shows its history at once, then refreshes it in place', async () => {
+    const first = setup()
+    await finishLoad(0, HISTORY)
+    first.unmount()
+    const second = setup()
+    expect(second.result.current.hydrating).toBe(false)
+    expect(second.result.current.loading).toBe(true)
+    expect(texts(second.result)).toEqual(['one', 'two'])
+    expect(pendingToolIds(second.result)).toEqual(['tu-1'])
+    expect(second.frames.filter((f) => f.hydrating)).toEqual([])
+    expect(loads).toHaveLength(2)
+    await finishLoad(1, withThree)
+    expect(second.result.current.loading).toBe(false)
+    expect(texts(second.result)).toEqual(['one', 'two', 'three'])
+    // Live events from here on apply as usual (the refresh set the stream position).
+    live(4, userMsg('four'))
+    expect(texts(second.result)).toEqual(['one', 'two', 'three', 'four'])
+  })
+
+  it('a remount for another agent mode of the tab loads from scratch', async () => {
+    const first = setup()
+    await finishLoad(0, HISTORY)
+    first.unmount()
+    const second = setup()
+    second.rerender({ cwd: '/repo', mode: 'codex-chat' })
+    expect(second.result.current.hydrating).toBe(true)
+  })
+
+  it('a panel gone before its first load finished leaves nothing to show', async () => {
+    const first = setup()
+    first.unmount()
+    const second = setup()
+    expect(second.result.current.hydrating).toBe(true)
+    expect(texts(second.result)).toEqual([])
+  })
+
+  it('a reset chat is not brought back by a remount', async () => {
+    const first = setup()
+    await finishLoad(0, HISTORY)
+    act(() => first.result.current.reset())
+    first.unmount()
+    const second = setup()
+    expect(texts(second.result)).toEqual([])
   })
 })

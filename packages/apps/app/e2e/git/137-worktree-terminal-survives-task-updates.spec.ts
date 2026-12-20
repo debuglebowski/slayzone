@@ -2,7 +2,7 @@
  * B2: an update to a worktree task that does not touch its folder — a status change,
  * a rename, the version bump every write makes — must NEVER unmount its terminal.
  * The task's paths were keyed on the row's version, so each update answered
- * "loading", the page swapped the terminal for "Loading the task folder…" and then
+ * "loading", the page swapped the terminal for the task folder's loader and then
  * mounted a NEW one (xterm rebuilt, flash). Here the terminal's DOM node is tagged
  * before the updates and must be the very same node after them, with its shell
  * session (and its output) untouched.
@@ -137,7 +137,7 @@ test.describe('Worktree task terminal survives task updates (B2)', () => {
     await mainWindow.waitForTimeout(1_500)
 
     // Never the folder placeholder, and the very same node.
-    await expect(mainWindow.getByText('Loading the task folder…')).toHaveCount(0)
+    await expect(mainWindow.getByRole('status', { name: 'Loading the task folder' })).toHaveCount(0)
     await expect(mainWindow.getByText(/connect it to start/)).toHaveCount(0)
     const same = await mainWindow.evaluate(() => {
       const node = (window as unknown as { __b2Node?: Element }).__b2Node
