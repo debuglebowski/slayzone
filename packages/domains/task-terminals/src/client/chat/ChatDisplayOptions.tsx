@@ -1,8 +1,9 @@
-import { type ComponentType } from 'react'
+import { type ComponentType, useState } from 'react'
 import {
   Activity,
   Eye,
   FileText,
+  Loader2,
   Maximize2,
   MessageSquare,
   MessagesSquare,
@@ -16,8 +17,8 @@ import { cn, Switch, useSetAppearanceSetting, type AppearanceSettings } from '@s
 
 export function ChatDisplayOptions({ appearance }: { appearance: AppearanceSettings }) {
   const setAppearanceSetting = useSetAppearanceSetting()
-  const mutate = ({ key, value }: { key: string; value: string }): void =>
-    void setAppearanceSetting(key, value)
+  const mutate = ({ key, value }: { key: string; value: string }): Promise<void> =>
+    setAppearanceSetting(key, value)
   const toggle = (key: string) => (value: boolean) => mutate({ key, value: value ? '1' : '0' })
   return (
     <div className="space-y-2">
@@ -140,6 +141,11 @@ const rowClass =
   'flex h-8 items-center gap-2.5 rounded-md px-2 transition-colors hover:bg-muted dark:hover:bg-foreground/10'
 const iconClass =
   'size-4 shrink-0 text-muted-foreground transition-transform motion-safe:group-hover/option:scale-110'
+/** Runs `fn` once the browser has painted the frame being prepared now. */
+function afterNextPaint(fn: () => void): void {
+  requestAnimationFrame(() => setTimeout(fn, 0))
+}
+
 function Option({
   icon: Icon,
   label,
@@ -150,9 +156,24 @@ function Option({
   icon?: ComponentType<{ className?: string }>
   label: string
   checked: boolean
-  onChange: (value: boolean) => void
+  /** Resolves once the value is saved and the appearance has picked it up. */
+  onChange: (value: boolean) => Promise<void>
   nested?: boolean
 }) {
+  // The value a click asked for, until its write has settled. A write re-renders
+  // every open chat, which takes a while on a long one: the switch flips and the
+  // busy marker paints first, then the write runs.
+  const [pending, setPending] = useState<boolean | null>(null)
+  const busy = pending !== null
+  const change = (value: boolean): void => {
+    if (busy) return
+    setPending(value)
+    afterNextPaint(() => {
+      onChange(value)
+        .catch((err: unknown) => console.warn(`[chat display] "${label}" not saved`, err))
+        .finally(() => setPending(null))
+    })
+  }
   return (
     <label className={cn(rowClass, 'group/option relative cursor-pointer', nested && 'pl-[34px]')}>
       {Icon && <Icon className={iconClass} />}
@@ -163,7 +184,17 @@ function Option({
         />
       )}
       <span className="flex-1 text-xs font-medium">{label}</span>
-      <Switch aria-label={label} checked={checked} onCheckedChange={onChange} />
+      {busy && (
+        <span aria-hidden="true" className="shrink-0 animate-reveal-late">
+          <Loader2 className="size-3 animate-spin text-muted-foreground" />
+        </span>
+      )}
+      <Switch
+        aria-label={label}
+        aria-busy={busy || undefined}
+        checked={pending ?? checked}
+        onCheckedChange={change}
+      />
     </label>
   )
 }

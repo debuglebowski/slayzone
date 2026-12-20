@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { createRef, useContext, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { appearanceDefaults, SetAppearanceSettingContext, TooltipProvider } from '@slayzone/ui'
 import {
   type ChatAttachment,
@@ -728,28 +728,32 @@ describe('ChatComposer Display options', () => {
     ['Message details', 'chat_show_message_meta', '0'],
     ['Expand artifacts in chat', 'chat_expand_artifacts', '0'],
     ['Open new artifacts in panel', 'chat_open_artifact_panel', '1']
-  ])('"%s" writes %s through the appearance writer', (label, key, value) => {
+  ])('"%s" writes %s through the appearance writer', async (label, key, value) => {
     setup()
     openDisplay()
     fireEvent.click(switchFor(label))
-    expect(setAppearanceSetting).toHaveBeenCalledWith(key, value)
+    await waitFor(() => expect(setAppearanceSetting).toHaveBeenCalledWith(key, value))
   })
 
-  it('toggles when clicking the option label', () => {
+  it('toggles when clicking the option label', async () => {
     setup()
     openDisplay()
     fireEvent.click(screen.getByText('Message details'))
-    expect(mutate).toHaveBeenCalledWith({ key: 'chat_show_message_meta', value: '0' })
+    await waitFor(() =>
+      expect(mutate).toHaveBeenCalledWith({ key: 'chat_show_message_meta', value: '0' })
+    )
   })
 
-  it('turning an option on writes "1"', () => {
+  it('turning an option on writes "1"', async () => {
     setup({ appearance: { ...appearanceDefaults, chatShowMessageMeta: false } })
     openDisplay()
     fireEvent.click(switchFor('Message details'))
-    expect(mutate).toHaveBeenCalledWith({ key: 'chat_show_message_meta', value: '1' })
+    await waitFor(() =>
+      expect(mutate).toHaveBeenCalledWith({ key: 'chat_show_message_meta', value: '1' })
+    )
   })
 
-  it('shows all options in sections without an expansion button', () => {
+  it('shows all options in sections without an expansion button', async () => {
     setup()
     openDisplay()
     expect(screen.queryByRole('button', { name: 'Show all' })).toBeNull()
@@ -758,26 +762,30 @@ describe('ChatComposer Display options', () => {
     }
     expect(screen.getAllByRole('switch')).toHaveLength(14)
     fireEvent.click(switchFor('Wrap code lines'))
-    expect(mutate).toHaveBeenCalledWith({ key: 'chat_wrap_code', value: '1' })
+    await waitFor(() => expect(mutate).toHaveBeenCalledWith({ key: 'chat_wrap_code', value: '1' }))
     expect(screen.getByRole('switch', { name: 'Auto-scroll' })).toBeDefined()
   })
 
-  it('turns tool calls off with a binary switch', () => {
+  it('turns tool calls off with a binary switch', async () => {
     setup()
     openDisplay()
     expect(screen.queryByRole('combobox', { name: 'Tool calls' })).toBeNull()
     fireEvent.click(switchFor('Tool calls'))
-    expect(mutate).toHaveBeenCalledWith({ key: 'chat_show_activity_tools', value: '0' })
+    await waitFor(() =>
+      expect(mutate).toHaveBeenCalledWith({ key: 'chat_show_activity_tools', value: '0' })
+    )
   })
 
-  it('turns hidden tool calls on with a binary switch', () => {
+  it('turns hidden tool calls on with a binary switch', async () => {
     setup({ appearance: { ...appearanceDefaults, chatShowActivityTools: false } })
     openDisplay()
     fireEvent.click(switchFor('Tool calls'))
-    expect(mutate).toHaveBeenCalledWith({ key: 'chat_show_activity_tools', value: '1' })
+    await waitFor(() =>
+      expect(mutate).toHaveBeenCalledWith({ key: 'chat_show_activity_tools', value: '1' })
+    )
   })
 
-  it('hides activity filters when activities are off, but keeps preview independent', () => {
+  it('hides activity filters when activities are off, but keeps preview independent', async () => {
     setup({ appearance: { ...appearanceDefaults, chatShowActivities: false } })
     openDisplay()
     expect(screen.queryByRole('switch', { name: 'Messages' })).toBeNull()
@@ -786,14 +794,16 @@ describe('ChatComposer Display options', () => {
     expect(screen.getByRole('switch', { name: 'Preview latest activity' })).toBeDefined()
   })
 
-  it('shows messages outside Activities: writes its key; the Messages filter then has no use', () => {
+  it('shows messages outside Activities: writes its key; the Messages filter then has no use', async () => {
     setup()
     openDisplay()
     fireEvent.click(switchFor('Show messages outside Activities'))
-    expect(mutate).toHaveBeenCalledWith({
-      key: 'chat_show_messages_outside_activities',
-      value: '1'
-    })
+    await waitFor(() =>
+      expect(mutate).toHaveBeenCalledWith({
+        key: 'chat_show_messages_outside_activities',
+        value: '1'
+      })
+    )
     cleanup()
     setup({ appearance: { ...appearanceDefaults, chatShowMessagesOutsideActivities: true } })
     openDisplay()
@@ -801,10 +811,57 @@ describe('ChatComposer Display options', () => {
     expect(screen.getByRole('switch', { name: 'Thinking' })).toBeDefined()
     expect(screen.getByRole('switch', { name: 'Tool calls' })).toBeDefined()
     fireEvent.click(switchFor('Show messages outside Activities'))
-    expect(mutate).toHaveBeenCalledWith({
-      key: 'chat_show_messages_outside_activities',
-      value: '0'
-    })
+    await waitFor(() =>
+      expect(mutate).toHaveBeenCalledWith({
+        key: 'chat_show_messages_outside_activities',
+        value: '0'
+      })
+    )
+  })
+
+  it('flips the switch and shows it busy before the slow write starts', async () => {
+    let settle: () => void = () => {}
+    setAppearanceSetting.mockImplementationOnce(
+      (key, value) =>
+        new Promise<void>((resolve) => {
+          mutate({ key, value })
+          settle = resolve
+        })
+    )
+    const { rerender } = setup()
+    openDisplay()
+    const toggle = switchFor('Show activities')
+    fireEvent.click(toggle)
+    // The click paints first: the write (which re-renders every chat) waits for it.
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
+    expect(toggle.getAttribute('aria-busy')).toBe('true')
+    expect(setAppearanceSetting).not.toHaveBeenCalled()
+    await waitFor(() =>
+      expect(mutate).toHaveBeenCalledWith({ key: 'chat_show_activities', value: '0' })
+    )
+    // A second click while the write runs is ignored.
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
+    rerender(
+      <ChatComposer
+        {...makeProps({ appearance: { ...appearanceDefaults, chatShowActivities: false } })}
+      />
+    )
+    await act(async () => settle())
+    expect(toggle.getAttribute('aria-busy')).toBeNull()
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
+    expect(setAppearanceSetting).toHaveBeenCalledTimes(1)
+  })
+
+  it('a failed write drops the busy state and shows the saved value again', async () => {
+    setAppearanceSetting.mockImplementationOnce(() => Promise.reject(new Error('offline')))
+    setup()
+    openDisplay()
+    const toggle = switchFor('Message details')
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
+    await waitFor(() => expect(toggle.getAttribute('aria-busy')).toBeNull())
+    expect(toggle.getAttribute('aria-checked')).toBe('true')
   })
 
   it.each([
@@ -812,11 +869,11 @@ describe('ChatComposer Display options', () => {
     ['Show activities', 'chat_show_activities'],
     ['Messages', 'chat_show_activity_messages'],
     ['Thinking', 'chat_show_thinking']
-  ])('persists %s independently', (label, key) => {
+  ])('persists %s independently', async (label, key) => {
     setup()
     openDisplay()
     fireEvent.click(switchFor(label))
-    expect(mutate).toHaveBeenCalledWith({ key, value: '0' })
+    await waitFor(() => expect(mutate).toHaveBeenCalledWith({ key, value: '0' }))
   })
 })
 
