@@ -48,7 +48,8 @@ export function useSlayModeFocus(rootRef: RefObject<HTMLElement | null>) {
           if (taskId) setSlayModeState({ mode: 'task' })
           return
         }
-        if (++frames <= (taskId ? 120 : 90)) {
+        frames += 1
+        if (frames <= (taskId ? 120 : 90)) {
           frame.current = requestAnimationFrame(tryFocus)
           return
         }
