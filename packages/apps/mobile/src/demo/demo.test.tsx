@@ -114,7 +114,8 @@ describe('the demo', () => {
     const board = tab('board')
     expect(board.getByTestId('demo-banner')).toBeOnTheScreen()
     expect(await board.findByText('API v2')).toBeOnTheScreen()
-    // Agents blocked on a question (Needs you), an idle one, a paused one.
+    // Agents blocked on a question (Needs you), finished in Review (Needs you), a paused
+    // one (Needs you: in Review), an idle one back in Todo (Idle).
     await press(board.getByTestId('bell'))
     const sheet = within(await screen.findByTestId('attention-sheet'))
     expect(await sheet.findByText('Search endpoint')).toBeOnTheScreen()
@@ -122,6 +123,7 @@ describe('the demo', () => {
     expect(sheet.getByText('Dark mode')).toBeOnTheScreen()
     // Each row: its project and its agent's state (or that it waits for the user).
     expect(sheet.getByRole('header', { name: 'Needs you' })).toBeOnTheScreen()
+    expect(sheet.getByRole('header', { name: 'Idle' })).toBeOnTheScreen()
     expect(sheet.getAllByText(/API v2 · Waiting for you/).length).toBeGreaterThan(0)
     expect(mockKeychain.save).not.toHaveBeenCalled()
   })
@@ -162,9 +164,9 @@ describe('the demo', () => {
     expect(await views.findByText('Needs me')).toBeOnTheScreen()
     // Each with its project and Show filter, and its count (Needs you, or all its tasks).
     expect(views.getByTestId(`view-${DEMO_IDS.needsMeView}`)).toHaveAccessibleName(
-      'Needs me, All projects · Needs me, 2'
+      'Needs me, All projects · Needs me, 3'
     )
-    expect(views.getByTestId(`view-${DEMO_IDS.apiView}`)).toHaveAccessibleName('API v2, API v2, 2')
+    expect(views.getByTestId(`view-${DEMO_IDS.apiView}`)).toHaveAccessibleName('API v2, API v2, 3')
     expect(views.getByTestId(`view-${DEMO_IDS.bugsView}`)).toHaveAccessibleName(
       'Bugs, All projects · Bugs, 1'
     )

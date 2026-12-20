@@ -79,7 +79,7 @@ export interface MovePlan {
   reorder: string[] | null
   /**
    * Into the Blocked column (true) or out of it (false): the hub's Blocked action
-   * (`setTasksBlocked`: blocking acknowledges, unblocking drops the note). Absent = none.
+   * (`setTasksBlocked`: blocking reads the task, unblocking drops the note). Absent = none.
    */
   blocked?: boolean
   /** Out of the Blocked column: its dependency blockers go too (`task.setBlockers` []). */

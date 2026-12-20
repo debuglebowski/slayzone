@@ -944,11 +944,11 @@ describe('BoardHome: iPad', () => {
 })
 
 describe('BoardHome: 🔔 and the project switcher', () => {
-  /** Work's Alpha waits for the user (its agent is idle, the task unread). */
+  /** Work's Alpha waits for the user (in Doing, a started column; its agent idle). */
   const waiting = (): BoardData =>
     ({
       ...workBoard(),
-      tasks: workBoard().tasks.map((t) => (t.id === 'a' ? { ...t, needs_attention: true } : t))
+      tasks: workBoard().tasks.map((t) => (t.id === 'a' ? { ...t, status: 'doing' } : t))
     }) as BoardData
 
   it('the bell counts the agents waiting for you on every hub; a row opens its task', async () => {

@@ -1,16 +1,36 @@
 import type { TerminalState } from '@slayzone/terminal-contracts'
 import { EMPTY_TERMINAL_STATE } from '@slayzone/terminal/terminal-state'
-import { fireEvent, render, screen, within } from '@testing-library/react-native'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native'
 import type { HubFeed } from '../hub-board'
 import { boardOf, feedOf, homeHub, projectOf, taskOf } from '../hubs/testing'
 import { AttentionSheet } from './AttentionSheet'
 
-const mockMutate = jest.fn(() => Promise.resolve())
+const mockMutate = jest.fn((_input: unknown) => Promise.resolve())
+const mockBackToTodo = jest.fn((_input: unknown) => Promise.resolve())
+/** The hub's `hub.describe` features (null: it can't be asked). */
+const mockHub: { features: string[] | null } = { features: null }
 jest.mock('../hub-connections', () => ({
   useHubFeeds: () => ({
-    clientFor: () => ({ task: { update: { mutate: mockMutate } } })
+    // One client per hub, as `clientFor` gives (its `hub.describe` answer is kept per client).
+    clientFor: () => mockClient
   })
 }))
+let mockClient: object = {}
+beforeEach(() => {
+  mockMutate.mockClear()
+  mockBackToTodo.mockClear()
+  mockClient = {
+    hub: {
+      describe: {
+        query: async () => {
+          if (!mockHub.features) throw new Error('unreachable')
+          return { features: mockHub.features }
+        }
+      }
+    },
+    task: { update: { mutate: mockMutate }, backToTodo: { mutate: mockBackToTodo } }
+  }
+})
 
 const agents = (byId: Record<string, TerminalState>) => ({
   state: { ...EMPTY_TERMINAL_STATE, byId },
@@ -56,7 +76,7 @@ describe('AttentionSheet', () => {
           projects: [projectOf('p', { name: 'Website' })],
           tasks: [
             taskOf('run', { title: 'Cookie banner' }),
-            taskOf('wait', { title: 'Landing', needs_attention: true } as never)
+            taskOf('wait', { title: 'Landing', status: 'in_progress' })
           ]
         }),
         { agents: agents({ 'run:run': 'running', 'wait:wait': 'idle' }) }
@@ -68,28 +88,49 @@ describe('AttentionSheet', () => {
     expect(sheet.queryByText('No agents')).toBeNull()
   })
 
-  it('acknowledges a stopped agent that needs you (and clears its unread)', async () => {
-    mockMutate.mockClear()
-    await show([
-      feedOf(
-        homeHub,
-        boardOf({
-          projects: [projectOf('p')],
-          tasks: [
-            taskOf('wait', { title: 'Landing', acknowledged: false } as never),
-            taskOf('run', { title: 'Cookie banner' })
-          ]
-        }),
-        { agents: agents({ 'wait:wait': 'idle', 'run:run': 'running' }) }
-      )
-    ])
-    expect(screen.queryByTestId('attention-acknowledge-run')).toBeNull()
-    await fireEvent.press(screen.getByRole('button', { name: 'Acknowledge Landing' }))
-    expect(mockMutate).toHaveBeenCalledWith({
-      id: 'wait',
-      acknowledged: true,
-      needsAttention: false
-    })
+  const QUEUED = [
+    { id: 'queued', label: 'Queued', color: 'blue', position: 0, category: 'unstarted' as const },
+    { id: 'doing', label: 'Doing', color: 'yellow', position: 1, category: 'started' as const },
+    { id: 'shipped', label: 'Shipped', color: 'green', position: 2, category: 'completed' as const }
+  ]
+  const startedAndNot = () => [
+    feedOf(
+      homeHub,
+      boardOf({
+        projects: [projectOf('p'), projectOf('q', { columns_config: QUEUED })],
+        tasks: [
+          taskOf('wait', { title: 'Landing', status: 'in_progress' }),
+          taskOf('run', { title: 'Cookie banner' }),
+          taskOf('flow', { title: 'Signup flow', project_id: 'q', status: 'doing' })
+        ]
+      }),
+      { agents: agents({ 'wait:wait': 'idle', 'run:run': 'running', 'flow:flow': 'running' }) }
+    )
+  ]
+
+  it('Back to Todo on a started task: named for its project’s Todo column, the hub’s op', async () => {
+    mockHub.features = ['task-actions', 'back-to-todo']
+    await show(startedAndNot())
+    // Not started (Todo): nothing to go back from.
+    expect(screen.queryByTestId('attention-back-to-todo-run')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Back to Queued: Signup flow' })).toBeOnTheScreen()
+    await fireEvent.press(screen.getByRole('button', { name: 'Back to Todo: Landing' }))
+    await waitFor(() => expect(mockBackToTodo).toHaveBeenCalledWith({ ids: ['wait'] }))
+    expect(mockMutate).not.toHaveBeenCalled()
+  })
+
+  it('Back to Todo on a hub without the op: the task moves to its Todo column, read', async () => {
+    mockHub.features = ['task-actions']
+    await show(startedAndNot())
+    await fireEvent.press(screen.getByRole('button', { name: 'Back to Queued: Signup flow' }))
+    await waitFor(() =>
+      expect(mockMutate).toHaveBeenCalledWith({
+        id: 'flow',
+        status: 'queued',
+        acknowledged: true,
+        needsAttention: false
+      })
+    )
   })
 
   it('shows an unread dot apart from the agent’s group', async () => {
@@ -98,20 +139,14 @@ describe('AttentionSheet', () => {
         homeHub,
         boardOf({
           projects: [projectOf('p')],
-          tasks: [
-            taskOf('a', {
-              title: 'Seen',
-              acknowledged: true,
-              needs_attention: true
-            } as never)
-          ]
+          tasks: [taskOf('a', { title: 'Seen', needs_attention: true } as never)]
         }),
         { agents: agents({ 'a:a': 'idle' }) }
       )
     ])
+    // In Todo, stopped: Idle by the default rules, however unread.
     expect(screen.getByRole('header', { name: 'Idle' })).toBeOnTheScreen()
     expect(screen.getByTestId('attention-unread-a')).toBeOnTheScreen()
-    // Acknowledge clears the unread dot too: offered while it is unread.
-    expect(screen.getByRole('button', { name: 'Acknowledge Seen' })).toBeOnTheScreen()
+    expect(screen.queryByTestId('attention-back-to-todo-a')).toBeNull()
   })
 })

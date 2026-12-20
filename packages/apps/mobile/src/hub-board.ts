@@ -9,6 +9,7 @@
  * bare-id lookup like desktop's ownership map would send a write to the wrong hub.
  */
 import type { HubEntry } from '@slayzone/platform/hub-registry'
+import type { NeedsYouRulesInput } from '@slayzone/task-contracts'
 import type { HubConnection, ResolvedHub, TypedHubWsClient } from '@slayzone/transport/client'
 import type { AppRouter } from '@slayzone/api'
 import type { HubAgentSessions } from './agents/hub-agents'
@@ -46,6 +47,12 @@ export interface HubFeed {
   board: HubBoardState
   /** Its agent sessions (`use-hub-agent-sessions.ts`). */
   agents: HubAgentSessions
+  /**
+   * The user's Needs you rules on this hub and who orchestrates whom there
+   * (`use-hub-needs-you-rules.ts`): which of its tasks can need you. Absent (or null):
+   * the default rules, nothing orchestrated.
+   */
+  needsYou?: NeedsYouRulesInput | null
 }
 
 /**

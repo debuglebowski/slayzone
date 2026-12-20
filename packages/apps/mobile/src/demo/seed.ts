@@ -107,7 +107,6 @@ export function demoTask(
     linear_url: null,
     needs_attention: false,
     needs_attention_at: null,
-    acknowledged: true,
     dev_url_toast_dismissed: false,
     last_interaction_at: null,
     pinned: false,
@@ -344,6 +343,11 @@ export function seedDemo(now: number): DemoSeed {
   ]
 
   const t = (fields: Parameters<typeof demoTask>[1]) => demoTask(now, fields)
+  // Needs you is the default Needs you rules (task-contracts needs-you-rules.ts): a task
+  // in a started column (In progress, Review) whose agent stopped or that has none, or
+  // whose agent asks. So the ones the demo shows in Needs you sit in a started column
+  // (Search endpoint asks; Auth refactor finished, unread; the PR asleep in Review), and
+  // the rest do not (Dark mode's agent is idle back in Todo: Idle).
   const tasks: Task[] = [
     // API v2
     t({
@@ -374,7 +378,7 @@ export function seedDemo(now: number): DemoSeed {
       project_id: I.api,
       parent_id: I.search,
       title: 'Ranking tests',
-      status: 'in_progress',
+      status: 'todo',
       order: 1
     }),
     t({
@@ -388,7 +392,6 @@ export function seedDemo(now: number): DemoSeed {
       agent_id: 'claude-chat',
       needs_attention: true,
       needs_attention_at: now - 14 * 60_000,
-      acknowledged: false,
       last_interaction_at: now - 14 * 60_000,
       updated_at: hubTime(now, 14)
     }),
@@ -463,7 +466,7 @@ export function seedDemo(now: number): DemoSeed {
       id: I.darkMode,
       project_id: I.web,
       title: 'Dark mode',
-      status: 'in_progress',
+      status: 'todo',
       priority: 2,
       order: 0,
       description: DARK_MODE_DESCRIPTION,
@@ -477,7 +480,7 @@ export function seedDemo(now: number): DemoSeed {
       title: 'Usage charts on the overview page',
       status: 'todo',
       priority: 3,
-      order: 0
+      order: 1
     }),
     t({
       id: I.onboarding,

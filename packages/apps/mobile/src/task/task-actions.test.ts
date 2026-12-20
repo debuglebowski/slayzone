@@ -1,5 +1,5 @@
 import { sendMovePlan } from '../board/send-move'
-import { acknowledgeTasks, setTasksBlocked, type TaskActionsClient } from './task-actions'
+import { backToTodoTasks, setTasksBlocked, type TaskActionsClient } from './task-actions'
 
 interface Call {
   path: string
@@ -25,7 +25,7 @@ function fakeHub(features: string[] | null): { client: TaskActionsClient; calls:
       }
     },
     task: Object.fromEntries(
-      ['update', 'updateMany', 'acknowledge', 'setBlocked', 'reorder', 'setBlockers'].map((n) => [
+      ['update', 'updateMany', 'backToTodo', 'setBlocked', 'reorder', 'setBlockers'].map((n) => [
         n,
         mutation(`task.${n}`)
       ])
@@ -34,13 +34,47 @@ function fakeHub(features: string[] | null): { client: TaskActionsClient; calls:
   return { client: client as unknown as TaskActionsClient, calls }
 }
 
-describe('on a hub with the named task actions', () => {
-  it('Acknowledge is the hub op', async () => {
-    const { client, calls } = fakeHub(['task-actions'])
-    await acknowledgeTasks(client, ['t1', 't1'])
-    expect(calls).toEqual([{ path: 'task.acknowledge', input: { ids: ['t1'] } }])
-  })
+/** Back to Todo's target column per task, as the app reads it from the task's project. */
+const todoOf = (taskId: string): string => (taskId === 'q1' ? 'queued' : 'todo')
 
+describe('on a hub with Back to Todo', () => {
+  it('Back to Todo is the hub op (it finds each task its Todo column)', async () => {
+    const { client, calls } = fakeHub(['task-actions', 'back-to-todo'])
+    await backToTodoTasks(client, ['t1', 't1', 'q1'], todoOf)
+    expect(calls).toEqual([{ path: 'task.backToTodo', input: { ids: ['t1', 'q1'] } }])
+  })
+})
+
+describe.each([
+  ['a hub with task actions but no back-to-todo', ['task-actions']],
+  ['an older hub (no task-actions)', []],
+  ['a hub that cannot be asked', null]
+] as const)('Back to Todo on %s: the fields through task.update', (_name, features) => {
+  it('moves each task to its Todo column and reads it (one write per column)', async () => {
+    const { client, calls } = fakeHub(features === null ? null : [...features])
+    await backToTodoTasks(client, ['t1'], todoOf)
+    await backToTodoTasks(client, ['t1', 't2', 'q1'], todoOf)
+    expect(calls).toEqual([
+      {
+        path: 'task.update',
+        input: { id: 't1', status: 'todo', acknowledged: true, needsAttention: false }
+      },
+      {
+        path: 'task.updateMany',
+        input: {
+          ids: ['t1', 't2'],
+          updates: { status: 'todo', acknowledged: true, needsAttention: false }
+        }
+      },
+      {
+        path: 'task.update',
+        input: { id: 'q1', status: 'queued', acknowledged: true, needsAttention: false }
+      }
+    ])
+  })
+})
+
+describe('on a hub with the named task actions', () => {
   it('Blocked is the hub op: the note with a block, nothing else with an unblock', async () => {
     const { client, calls } = fakeHub(['task-actions'])
     await setTasksBlocked(client, ['t1'], { blocked: true, comment: 'Waiting on legal' })
@@ -77,19 +111,6 @@ describe.each([
   ['a hub that cannot be asked', null]
 ] as const)('on %s: the same fields through task.update', (_name, features) => {
   const hub = () => fakeHub(features === null ? null : [...features])
-
-  it('Acknowledge', async () => {
-    const { client, calls } = hub()
-    await acknowledgeTasks(client, ['t1'])
-    await acknowledgeTasks(client, ['t1', 't2'])
-    expect(calls).toEqual([
-      { path: 'task.update', input: { id: 't1', acknowledged: true, needsAttention: false } },
-      {
-        path: 'task.updateMany',
-        input: { ids: ['t1', 't2'], updates: { acknowledged: true, needsAttention: false } }
-      }
-    ])
-  })
 
   it('Blocked', async () => {
     const { client, calls } = hub()

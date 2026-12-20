@@ -1,3 +1,8 @@
+import {
+  defaultNeedsYouRules,
+  NEEDS_YOU_RULES_SETTING,
+  type NeedsYouRules
+} from '@slayzone/task-contracts'
 import type { HubConnection } from '@slayzone/transport/client'
 import { act, render, waitFor } from '@testing-library/react-native'
 import { type BoardData, type HubFeed, hubProblem } from './hub-board'
@@ -33,15 +38,22 @@ const NO_AGENTS = {
   }
 }
 
-/** `trpcTest` over the board half's handlers plus `NO_AGENTS`. */
+/** A hub whose user saved no Needs you rules: what the feed's rules half asks every hub. */
+const NO_RULES = {
+  procedures: { 'settings.get': () => null },
+  subscriptions: { 'notify.onSettingsChanged': () => undefined }
+}
+
+/** `trpcTest` over the board half's handlers plus `NO_AGENTS` and `NO_RULES`. */
 function hubBackend(backend: {
   procedures?: Record<string, (input: unknown) => unknown>
   subscriptions?: Record<string, (input: unknown, emit: (data: unknown) => void) => unknown>
 }) {
   return trpcTest({
-    procedures: { ...NO_AGENTS.procedures, ...backend.procedures },
+    procedures: { ...NO_AGENTS.procedures, ...NO_RULES.procedures, ...backend.procedures },
     subscriptions: {
       ...NO_AGENTS.subscriptions,
+      ...NO_RULES.subscriptions,
       ...backend.subscriptions
     } as Parameters<typeof trpcTest>[0]['subscriptions']
   })
@@ -209,6 +221,89 @@ describe('HubFeedSource', () => {
     await render(<HubFeedSource hub={hub} connection={OPEN} onFeed={onFeed} />, { wrapper })
     await waitFor(() => expect(last()?.agents.state.byId).toEqual({ 't0:t0': 'running' }))
     expect(last()?.agents.loaded).toBe(true)
+  })
+
+  it("reports the user's Needs you rules on the hub (unset: the default ones), and follows a change", async () => {
+    const { onFeed, last } = recorder()
+    let saved: string | null = null
+    const asked: unknown[] = []
+    let emit: (data: unknown) => void = () => undefined
+    const { wrapper } = hubBackend({
+      procedures: {
+        'task.loadBoardData': () => boardOf('Write spec'),
+        'settings.get': (input) => {
+          asked.push(input)
+          return saved
+        }
+      },
+      subscriptions: {
+        'notify.onTasksChanged': () => undefined,
+        'notify.onSettingsChanged': (_input, push) => {
+          emit = push
+        }
+      }
+    })
+    await render(<HubFeedSource hub={hub} connection={OPEN} onFeed={onFeed} />, { wrapper })
+    await waitFor(() => expect(asked).toContainEqual({ key: NEEDS_YOU_RULES_SETTING }))
+    await waitFor(() => expect(last()?.needsYou?.rules).toEqual(defaultNeedsYouRules()))
+
+    const todoOnly: NeedsYouRules = {
+      op: 'or',
+      items: [{ field: 'column', op: 'is', values: ['unstarted'] }]
+    }
+    saved = JSON.stringify(todoOnly)
+    // Another setting changed: not re-read.
+    await act(async () => emit({ keys: ['viewState'] }))
+    expect(asked).toHaveLength(1)
+    await act(async () => emit({ keys: [NEEDS_YOU_RULES_SETTING] }))
+    await waitFor(() => expect(last()?.needsYou?.rules).toEqual(todoOnly))
+    expect(last()?.needsYou?.isOrchestrated('t0')).toBe(false)
+  })
+
+  it('reads who orchestrates whom only while the rules ask about it, again as tasks change', async () => {
+    const { onFeed, last } = recorder()
+    let saved: string | null = null
+    let controls = [{ taskId: 't0', controllerId: 'boss' }]
+    const listed = jest.fn(() => controls)
+    let emitSettings: (data: unknown) => void = () => undefined
+    // Every subscriber to task changes (the board's, and the controls' while they are read).
+    const taskSubscribers = new Set<(data: unknown) => void>()
+    const emitTasks = (data: unknown) => {
+      for (const push of taskSubscribers) push(data)
+    }
+    const { wrapper } = hubBackend({
+      procedures: {
+        'task.loadBoardData': () => boardOf('Write spec'),
+        'task.loadBoardRows': () => ({ tasks: [], taskTags: {}, blockedTaskIds: [] }),
+        'settings.get': () => saved,
+        'controls.list': listed
+      },
+      subscriptions: {
+        'notify.onTasksChanged': (_input, push) => {
+          taskSubscribers.add(push)
+          return () => taskSubscribers.delete(push)
+        },
+        'notify.onSettingsChanged': (_input, push) => {
+          emitSettings = push
+        }
+      }
+    })
+    await render(<HubFeedSource hub={hub} connection={OPEN} onFeed={onFeed} />, { wrapper })
+    await waitFor(() => expect(last()?.board.data).toBeDefined())
+    await waitFor(() => expect(last()?.needsYou?.rules).toEqual(defaultNeedsYouRules()))
+    expect(listed).not.toHaveBeenCalled()
+
+    saved = JSON.stringify({
+      op: 'or',
+      items: [{ field: 'orchestrated', op: 'is', values: [] }]
+    })
+    await act(async () => emitSettings({ keys: null }))
+    await waitFor(() => expect(last()?.needsYou?.isOrchestrated('t0')).toBe(true))
+    expect(last()?.needsYou?.isOrchestrated('t1')).toBe(false)
+
+    controls = []
+    await act(async () => emitTasks({ taskIds: ['t0'] }))
+    await waitFor(() => expect(last()?.needsYou?.isOrchestrated('t0')).toBe(false))
   })
 
   it('withdraws its feed when the hub is signed out of', async () => {

@@ -13,7 +13,7 @@ import type { AgentRow } from '../agents/hub-agents'
 import type { HubFeed } from '../hub-board'
 import { useHubFeeds } from '../hub-connections'
 import type { ProjectRef } from '../projects/hub-projects'
-import { acknowledgeTasks } from '../task/task-actions'
+import { backToTodoTasks } from '../task/task-actions'
 import { type ChromeColors, useTheme } from '../theme'
 import { BottomSheet, Pill } from '../ui-kit/Chrome'
 import { AgentDot, UnreadDiamond } from '../ui-kit/TaskGlyphs'
@@ -22,16 +22,17 @@ import {
   attentionRows,
   attentionSections,
   attentionSubtitle,
-  offersAcknowledge
+  rowBackToTodo
 } from './attention'
 
 /**
  * The 🔔 sheet — desktop's bell + agent status panel: every hub's agents under a header
  * per group (the shared agent group: Needs you first), for all projects or the board's
  * project. Until the hubs' agents are in it says so (and why, when they could not be
- * read), rather than "No agents". Tap one: into its task. ✓ on one whose stopped agent
- * needs you (or that is unread): Acknowledge — it moves to Idle and is read (desktop's
- * Acknowledge). An unread task shows the unread dot beside its agent's.
+ * read), rather than "No agents". Tap one: into its task. ↩ on a started one (In
+ * progress, Review): Back to Todo — "not now", it moves to its project's Todo column
+ * (named on the button) and is read (desktop's Back to Todo). An unread task shows the
+ * unread dot beside its agent's.
  */
 export function AttentionSheet({
   feeds,
@@ -56,9 +57,9 @@ export function AttentionSheet({
   const load = attentionLoad(feeds)
   const severalHubs = feeds.length > 1
 
-  const acknowledge = (row: AgentRow) => {
-    acknowledgeTasks(clientFor(row.hubId), [row.task.id]).catch((error: unknown) =>
-      Alert.alert("Couldn't acknowledge", error instanceof Error ? error.message : String(error))
+  const backToTodo = (row: AgentRow, status: string) => {
+    backToTodoTasks(clientFor(row.hubId), [row.task.id], () => status).catch((error: unknown) =>
+      Alert.alert("Couldn't move the task", error instanceof Error ? error.message : String(error))
     )
   }
 
@@ -100,6 +101,7 @@ export function AttentionSheet({
             </Text>
             {section.rows.map((row) => {
               const dot = agentDotOf(row.state)
+              const todo = rowBackToTodo(row)
               return (
                 <View key={row.key} style={styles.row}>
                   <Pressable
@@ -128,16 +130,16 @@ export function AttentionSheet({
                       </Text>
                     </View>
                   </Pressable>
-                  {offersAcknowledge(row) ? (
+                  {todo ? (
                     <Pressable
-                      onPress={() => acknowledge(row)}
-                      style={styles.dismissButton}
+                      onPress={() => backToTodo(row, todo.status)}
+                      style={styles.todoButton}
                       accessibilityRole="button"
-                      accessibilityLabel={`Acknowledge ${row.task.title}`}
-                      testID={`attention-acknowledge-${row.task.id}`}
+                      accessibilityLabel={`Back to ${todo.label}: ${row.task.title}`}
+                      testID={`attention-back-to-todo-${row.task.id}`}
                     >
-                      <Text style={styles.dismiss} maxFontSizeMultiplier={1.4}>
-                        ✓
+                      <Text style={styles.todo} numberOfLines={1} maxFontSizeMultiplier={1.4}>
+                        {`\u21A9\uFE0E ${todo.label}`}
                       </Text>
                     </Pressable>
                   ) : null}
@@ -179,6 +181,12 @@ const makeStyles = (t: ChromeColors) =>
     titleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     title: { flexShrink: 1, fontSize: 15, color: t.foreground },
     sub: { fontSize: 12, color: t.mutedForeground, marginTop: 2 },
-    dismissButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-    dismiss: { fontSize: 14, color: t.mutedForeground }
+    todoButton: {
+      minWidth: 44,
+      maxWidth: 110,
+      minHeight: 44,
+      alignItems: 'center',
+      justifyContent: 'center'
+    },
+    todo: { fontSize: 12, color: t.mutedForeground }
   })

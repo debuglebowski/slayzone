@@ -101,8 +101,8 @@ export interface AgentNav {
   /** Its state in a word or two (desktop's words: "Active", "Idle" …), or why not known. */
   stateLabel: string
   dot: AgentDotKind | null
-  /** The task is in the Needs-you group (the shared rule: blocked, or its stopped main
-   *  agent not acknowledged). */
+  /** The task is in the Needs-you group (the shared rule, `taskGroupOf`: an agent asking,
+   *  or its main agent stopped, by the user's Needs you rules). */
   needsYou: boolean
   /** It works (starting, running, subagents): Stop is up front. */
   working: boolean

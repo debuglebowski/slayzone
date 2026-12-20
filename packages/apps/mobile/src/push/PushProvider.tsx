@@ -7,10 +7,10 @@
  * hub (served inside the app) is never registered.
  *
  * The tray follows Needs you, as the hub's pushes do: whenever a hub's board changes, a
- * notification whose task left Needs you (`taskNeedsYouVerdict`: acknowledged, its
- * agent working again, the blocker answered, snoozed, archived, gone — not merely
- * opened) or whose hub was signed out of is dropped, the summary rewritten, and the
- * badge set to the tasks left (`tray.ts`). Needs you is agent state only.
+ * notification whose task left Needs you (`taskNeedsYouVerdict`: out of the user's
+ * Needs you rules — Back to Todo —, its agent working again, the blocker answered,
+ * snoozed, blocked, archived, gone — not merely opened) or whose hub was signed out of
+ * is dropped, the summary rewritten, and the badge set to the tasks left (`tray.ts`).
  *
  * `useSignOutHub` is the sign-out every screen uses: it tells the hub to stop first
  * (best effort, a few seconds at most), then signs out.

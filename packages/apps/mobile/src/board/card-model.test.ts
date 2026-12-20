@@ -46,11 +46,8 @@ describe('taskAgentDot', () => {
   })
 
   it("never turns amber for Needs you or unread: the main agent's state", () => {
-    const waiting = taskOf('a', { acknowledged: false } as never)
-    const seen = taskOf('b', {
-      acknowledged: true,
-      needs_attention: true
-    } as never)
+    const waiting = taskOf('a', { status: 'in_progress' })
+    const seen = taskOf('b', { needs_attention: true } as never)
     const feed = feedOf(homeHub, boardOf({ projects: [project], tasks: [waiting, seen] }), {
       agents: agents({ 'a:a': 'idle', 'b:b': 'idle' })
     })
@@ -62,7 +59,7 @@ describe('taskAgentDot', () => {
   })
 
   it('a blocker or an open ask does not change the dot', () => {
-    const task = taskOf('a', { acknowledged: true } as never)
+    const task = taskOf('a')
     const blocked = feedOf(homeHub, boardOf({ projects: [project], tasks: [task] }), {
       agents: {
         state: {
@@ -168,16 +165,17 @@ describe('waiting counts', () => {
       boardOf({
         projects: [project, projectOf('q')],
         tasks: [
-          taskOf('a', { needs_attention: true } as never),
-          taskOf('b', { needs_attention: true, project_id: 'q' } as never),
-          taskOf('c', { needs_attention: false } as never)
+          taskOf('a', { status: 'in_progress' }),
+          taskOf('b', { status: 'review', project_id: 'q' }),
+          // In Todo, stopped: outside the default Needs you rules.
+          taskOf('c', { needs_attention: true } as never)
         ]
       }),
       { agents: agents({ 'a:a': 'idle', 'b:b': 'idle', 'c:c': 'idle' }) }
     ),
     feedOf(
       workHub,
-      boardOf({ projects: [project], tasks: [taskOf('a', { needs_attention: true } as never)] }),
+      boardOf({ projects: [project], tasks: [taskOf('a', { status: 'in_progress' })] }),
       { agents: agents({ 'a:a': 'running' }) }
     )
   ]
@@ -190,16 +188,16 @@ describe('waiting counts', () => {
     expect(waitingAgentCount(feeds())).toBe(2)
   })
 
-  it('counts the Needs-you group: acknowledged stops do not count, open asks do', () => {
+  it('counts the Needs-you group: stops outside the rules do not count, open asks do', () => {
     const list = [
       feedOf(
         homeHub,
         boardOf({
           projects: [project],
           tasks: [
-            taskOf('a', { acknowledged: true, needs_attention: true } as never),
-            taskOf('b', { acknowledged: false } as never),
-            taskOf('c', { acknowledged: true } as never)
+            taskOf('a', { needs_attention: true } as never),
+            taskOf('b', { status: 'in_progress' }),
+            taskOf('c')
           ]
         }),
         { agents: agents({ 'a:a': 'idle', 'b:b': 'error', 'c:c': 'running' }) }

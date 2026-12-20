@@ -16,8 +16,9 @@ const feeds = () => [
       projects: [projectOf('p', { name: 'Website' }), projectOf('q', { name: 'Backend' })],
       tasks: [
         taskOf('run', { title: 'Cookie banner' }),
-        taskOf('wait', { title: 'Landing', needs_attention: true } as never),
-        taskOf('other', { title: 'Migrate', project_id: 'q', needs_attention: true } as never)
+        // Stopped in a started column: Needs you (the default rules).
+        taskOf('wait', { title: 'Landing', status: 'in_progress' }),
+        taskOf('other', { title: 'Migrate', project_id: 'q', status: 'review' })
       ]
     }),
     { agents: agents({ 'run:run': 'running', 'wait:wait': 'idle', 'other:other': 'idle' }) }

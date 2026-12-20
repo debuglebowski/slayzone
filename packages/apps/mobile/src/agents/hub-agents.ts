@@ -2,14 +2,16 @@
  * Every signed-in hub's agents in one list, as plain data. Each hub's feed carries its
  * agent sessions (`HubAgentSessions`: the shared terminal-state rules applied to that
  * hub's pushes and snapshots, `use-hub-agent-sessions.ts`) beside its board; a row
- * joins a task's sessions with the task's board row (title, unread, acknowledged).
+ * joins a task's sessions with the task's board row (title, unread, column).
  *
  * A task's group is the shared rule (`taskAgentGroup`, `@slayzone/task-contracts`):
- * it follows the MAIN agent's state and whether the user acknowledged it, and a
- * session clearly blocked on the user (`isSessionBlocked` over the hub's
- * `waitingById`) puts the task in Needs you. Agent state only: nothing else feeds it.
- * Unread is a mark of its own; it never decides the group. A hub too old to send blockers or `acknowledged` keeps working:
- * nothing blocks, and `isAcknowledged` falls back to "not unread".
+ * it follows the MAIN agent's state and what the user's Needs you rules on that hub say
+ * of the task (`feedNeedsYouContext`: the rules, the column's kind, its tags, whether
+ * another task orchestrates it), and a session clearly blocked on the user
+ * (`isSessionBlocked` over the hub's `waitingById`) puts the task in Needs you when the
+ * rules let an asking agent in. Unread is a mark of its own; it never decides the
+ * group. A hub too old to send blockers or the rules keeps working: nothing blocks, and
+ * the default rules stand.
  *
  * Session ids are `<task id>:<tab id>`; a task's main tab has the task's id, so its
  * main session is `<task id>:<task id>`. Rows are keyed by hub AND task (hubs may
@@ -18,13 +20,20 @@
 import {
   AGENT_GROUPS,
   type AgentGroup,
+  type AgentGroupTask,
+  boardNeedsYouContext,
   isUnread,
+  type NeedsYouContext,
+  type NeedsYouScope,
+  type NeedsYouScopeTask,
   needsYouVerdict,
   type NeedsYouVerdict,
   statusStage,
   taskAgentGroup,
+  taskNeedsYouScope,
   type TaskStage
 } from '@slayzone/task-contracts'
+import type { ColumnConfig } from '@slayzone/workflow'
 import { isSessionBlocked, type TerminalState } from '@slayzone/terminal-contracts'
 import { EMPTY_TERMINAL_STATE, type TerminalStateData } from '@slayzone/terminal/terminal-state'
 import type { BoardProject, BoardTask, HubFeed } from '../hub-board'
@@ -92,25 +101,46 @@ export function taskStageOn(
   return statusStage(task.status, project?.columns_config)
 }
 
+const NO_TAGS: readonly string[] = []
+/** One context per feed: a feed is a snapshot (a change reports a new one). */
+const contexts = new WeakMap<HubFeed, NeedsYouContext>()
+
+/**
+ * What the Needs you rules read on `feed`'s hub (`taskNeedsYouScope`): the user's rules
+ * there and who orchestrates whom (`feed.needsYou`; absent: the default rules, nothing
+ * orchestrated), its projects' columns, its tasks' tags.
+ */
+export function feedNeedsYouContext(feed: HubFeed): NeedsYouContext {
+  const known = contexts.get(feed)
+  if (known) return known
+  const data = feed.board.data
+  const columns = new Map<string, ColumnConfig[] | null | undefined>()
+  for (const p of data?.projects ?? []) if (p) columns.set(p.id, p.columns_config)
+  const ctx = boardNeedsYouContext(
+    feed.needsYou,
+    (projectId) => columns.get(projectId),
+    (taskId) => data?.taskTags[taskId] ?? NO_TAGS
+  )
+  contexts.set(feed, ctx)
+  return ctx
+}
+
+/** What the Needs you rules on `feed`'s hub say of the task, stopped and asking. */
+export function taskScopeOn(feed: HubFeed, task: NeedsYouScopeTask): NeedsYouScope {
+  return taskNeedsYouScope(task, feedNeedsYouContext(feed))
+}
+
+/** The task fields its agent group reads (`taskGroupOf`). */
+export type GroupedTask = AgentGroupTask & NeedsYouScopeTask & Pick<BoardTask, 'main_agent_tab_id'>
+
 /** The task's agent group (`taskAgentGroup`) from what `feed`'s hub says. */
-export function taskGroupOf(
-  feed: HubFeed,
-  task: Pick<
-    BoardTask,
-    | 'id'
-    | 'main_agent_tab_id'
-    | 'acknowledged'
-    | 'needs_attention'
-    | 'snoozed_until'
-    | 'status'
-    | 'project_id'
-  >
-): AgentGroup {
+export function taskGroupOf(feed: HubFeed, task: GroupedTask): AgentGroup {
   return taskAgentGroup(
     task,
     taskMainState(feed.agents.state, task.id, task.main_agent_tab_id ?? task.id),
     taskBlocked(feed, task.id),
-    taskStageOn(feed, task)
+    taskStageOn(feed, task),
+    taskScopeOn(feed, task)
   )
 }
 
@@ -120,23 +150,14 @@ export function taskGroupOf(
  */
 export function taskNeedsYouVerdict(
   feed: HubFeed,
-  task: Pick<
-    BoardTask,
-    | 'id'
-    | 'main_agent_tab_id'
-    | 'acknowledged'
-    | 'needs_attention'
-    | 'snoozed_until'
-    | 'archived_at'
-    | 'status'
-    | 'project_id'
-  >
+  task: GroupedTask & Pick<BoardTask, 'archived_at'>
 ): NeedsYouVerdict {
   return needsYouVerdict(
     task,
     taskMainState(feed.agents.state, task.id, task.main_agent_tab_id ?? task.id),
     taskBlocked(feed, task.id),
-    taskStageOn(feed, task)
+    taskStageOn(feed, task),
+    taskScopeOn(feed, task)
   )
 }
 
@@ -259,7 +280,8 @@ export function mergeHubAgents(feeds: readonly HubFeed[]): AgentRow[] {
           task,
           mainState,
           blocked,
-          statusStage(task.status, projects.get(task.project_id)?.columns_config)
+          statusStage(task.status, projects.get(task.project_id)?.columns_config),
+          taskScopeOn(feed, task)
         ),
         blocked,
         unread: isUnread(task),

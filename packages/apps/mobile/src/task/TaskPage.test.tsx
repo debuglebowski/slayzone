@@ -198,7 +198,7 @@ describe('TaskPage on an iPad (wide): Agent and Details side by side', () => {
   })
 })
 
-describe('the task menu: Acknowledge and Mark as unread', () => {
+describe('the task menu: Back to Todo and Mark as unread', () => {
   const idleMain = (): HubFeed['agents'] => ({
     state: { ...EMPTY_TERMINAL_STATE, byId: { 't1:t1': 'idle' } },
     loaded: true,
@@ -209,34 +209,31 @@ describe('the task menu: Acknowledge and Mark as unread', () => {
     return within(screen.getByTestId('task-menu-sheet'))
   }
 
-  it('offers Acknowledge while the stopped main agent needs you; it acknowledges and reads', async () => {
+  it('offers Back to Todo on a started task, named for its Todo column: it moves there, read', async () => {
     const { work } = await show({
       wide: true,
       segment: 'details',
-      board: boardWith({ acknowledged: false } as never),
+      board: boardWith({ status: 'doing' }),
       agents: idleMain()
     })
     const sheet = await items()
     expect(sheet.getByText('Mark as unread')).toBeOnTheScreen()
-    await user().press(sheet.getByText('Acknowledge'))
+    // A hub without 'back-to-todo' (this one answers no `hub.describe`): the same fields.
+    await user().press(sheet.getByText('Back to To do'))
     await waitFor(() =>
       expect(writes(work)).toEqual([
         {
           path: 'task.update',
-          input: { id: 't1', acknowledged: true, needsAttention: false }
+          input: { id: 't1', status: 'todo', acknowledged: true, needsAttention: false }
         }
       ])
     )
   })
 
-  it('no Acknowledge once acknowledged (and read), nor while the agent runs', async () => {
-    await show({
-      wide: true,
-      segment: 'details',
-      board: boardWith({ acknowledged: true } as never),
-      agents: idleMain()
-    })
+  it('no Back to Todo outside a started column (already in Todo)', async () => {
+    await show({ wide: true, segment: 'details', board: boardWith(), agents: idleMain() })
     const sheet = await items()
+    expect(sheet.queryByText(/^Back to/)).toBeNull()
     expect(sheet.queryByText('Acknowledge')).toBeNull()
     expect(sheet.getByText('Mark as unread')).toBeOnTheScreen()
   })
@@ -245,7 +242,7 @@ describe('the task menu: Acknowledge and Mark as unread', () => {
     const { work } = await show({
       wide: true,
       segment: 'details',
-      board: boardWith({ acknowledged: true } as never),
+      board: boardWith(),
       agents: idleMain()
     })
     await user().press((await items()).getByText('Mark as unread'))

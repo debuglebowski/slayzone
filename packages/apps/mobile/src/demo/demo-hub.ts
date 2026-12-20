@@ -33,6 +33,7 @@ import {
 import type { AgentEvent, TerminalState } from '@slayzone/terminal-contracts'
 import { isChatSupported } from '@slayzone/terminal-contracts'
 import { type InProcessBackend, inProcessLink } from '@slayzone/transport/client'
+import { getTodoStatus } from '@slayzone/workflow'
 import { type HubSession, hubEntryOf } from '../hub-session'
 import type { InProcessHttp, InProcessHttpRequest, InProcessHttpResponse } from '../in-process-hub'
 import { demoImageBytes } from './demo-image'
@@ -325,11 +326,6 @@ export function openDemoHub(options: DemoHubOptions = {}): DemoHub {
     const log = chats.get(tabId)
     if (!log) return
     const sessionId = `${log.taskId}:${tabId}`
-    // The user started a turn of the main agent: as the hub does, the task's
-    // acknowledgement ends (it needs the user again once the turn is over).
-    const task = tasks.get(log.taskId)
-    if (task?.acknowledged && tabs.some((t) => t.id === tabId && t.isMain))
-      touch(task, { acknowledged: false })
     setState(sessionId, 'running')
     chatAppend(tabId, {
       kind: 'turn-init',
@@ -402,7 +398,11 @@ export function openDemoHub(options: DemoHubOptions = {}): DemoHub {
       fields.needs_attention = input.needsAttention
       fields.needs_attention_at = needsAttentionAtAfter(task, input.needsAttention, Date.now())
     }
-    if (input.acknowledged !== undefined) fields.acknowledged = input.acknowledged
+    // The retired Acknowledge (an older app's flag): `true` only reads the task.
+    if (input.acknowledged === true && input.needsAttention === undefined) {
+      fields.needs_attention = false
+      fields.needs_attention_at = null
+    }
     if (input.isBlocked !== undefined) fields.is_blocked = input.isBlocked
     if (input.blockedComment !== undefined) fields.blocked_comment = input.blockedComment
     // A snooze write replaces the whole snooze, as the hub's updateTask does.
@@ -415,7 +415,6 @@ export function openDemoHub(options: DemoHubOptions = {}): DemoHub {
         fields.needs_attention = wake.needs_attention
         fields.needs_attention_at = wake.needs_attention_at
       }
-      if (input.acknowledged === undefined) fields.acknowledged = wake.acknowledged
     }
     if (input.assignee !== undefined) fields.assignee = input.assignee
     if (input.pinned !== undefined) fields.pinned = input.pinned
@@ -437,13 +436,23 @@ export function openDemoHub(options: DemoHubOptions = {}): DemoHub {
     'task.loadBoardData': () => boardData(),
     'task.get': ({ id }) => tasks.get(id) ?? null,
     'task.update': (raw) => updateTask(raw as UpdateTaskInput),
-    // The named task actions ('task-actions'), as the hub's ops (ops/task-actions.ts).
+    // The named task actions ('task-actions', 'back-to-todo'), as the hub's ops
+    // (ops/task-actions.ts). Acknowledge is retired: it only reads the task, as a current
+    // hub answers an older app.
     'task.acknowledge': ({ ids }) =>
-      [...new Set(ids)].map((id) => updateTask({ id, acknowledged: true, needsAttention: false })),
+      [...new Set(ids)].map((id) => updateTask({ id, needsAttention: false })),
+    // Back to Todo: each task to its project's Todo column, read; unknown ids skipped.
+    'task.backToTodo': ({ ids }) =>
+      [...new Set(ids)].flatMap((id) => {
+        const task = tasks.get(id)
+        if (!task || task.deleted_at) return []
+        const columns = projects.find((p) => p.id === task.project_id)?.columns_config
+        return [updateTask({ id, status: getTodoStatus(columns), needsAttention: false })]
+      }),
     'task.setBlocked': ({ ids, blocked, comment }) =>
       [...new Set(ids)].map((id) => {
         const task = taskOrThrow(id)
-        // Blocking acknowledges the task; unblocking asks for you again (`updateTask`).
+        // Blocking reads the task; unblocking asks for you again (`updateTask`).
         const flips = !!task.is_blocked !== blocked && !blockedByLinks(id)
         return updateTask({
           id,
@@ -454,7 +463,7 @@ export function openDemoHub(options: DemoHubOptions = {}): DemoHub {
               ? { blockedComment: comment }
               : {}
             : { blockedComment: null }),
-          ...(flips ? { needsAttention: !blocked, acknowledged: blocked } : {})
+          ...(flips ? { needsAttention: !blocked } : {})
         })
       }),
     'task.snooze': ({ ids, until }) =>

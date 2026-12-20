@@ -8,14 +8,13 @@
  * - `PartSegments`: the segmented control between the parts shown (Details, Artifacts —
  *   with how many);
  * - `DetailsPanel`: desktop's Settings panel — description, sub-tasks, the details list;
- * - `TaskMenu`: the task's ⋯ (keep a temporary task, acknowledge, mark unread, archive,
+ * - `TaskMenu`: the task's ⋯ (keep a temporary task, Back to Todo, mark unread, archive,
  *   delete) —
  *   its items (`useTaskMenuItems`) are the phone's agent card's Task section too;
  * - `KeptPart`: a part kept mounted while another is shown.
  */
-import { canAcknowledge, isTaskSnoozed, isUnread, statusStage } from '@slayzone/task-contracts'
+import { backToTodoTarget, isTaskSnoozed, isUnread } from '@slayzone/task-contracts'
 import { keepScratchTaskInput, todayISO } from '@slayzone/tasks/board'
-import type { TerminalState } from '@slayzone/terminal-contracts'
 import type { ColumnConfig } from '@slayzone/workflow'
 import type { ReactNode } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
@@ -31,7 +30,7 @@ import { makeStyles as editStyles } from '../task-edit/ui'
 import type { TaskWrites } from '../task-edit/use-task-writes'
 import { type ChromeColors, useTheme } from '../theme'
 import { useTRPCClient } from '../trpc'
-import { acknowledgeTasks } from './task-actions'
+import { backToTodoTasks } from './task-actions'
 import { BottomSheet } from '../ui-kit/Chrome'
 import { PriorityIcon, StatusIcon, TagPills } from '../ui-kit/TaskGlyphs'
 
@@ -279,18 +278,18 @@ export interface TaskMenuItem {
 }
 
 /**
- * The task's actions: keep a temporary task, Acknowledge (while its stopped main agent
- * still needs the user — `canAcknowledge` — or it is unread: Needs you → Idle, and read),
- * Mark as unread (the dot only; the group stays), archive / unarchive, delete. A snoozed
- * task offers neither Acknowledge nor Mark as unread: it is just snoozed until it wakes.
+ * The task's actions: keep a temporary task, Back to Todo (for a started task — In
+ * progress, Review: "not now", it moves to its project's Todo column, named on the item,
+ * and is read; `backToTodoTarget`), Mark as unread (the dot only; Needs you is the
+ * rules'), archive / unarchive, delete. A snoozed task offers no Mark as unread: it is
+ * just snoozed until it wakes.
  */
 export function useTaskMenuItems(
   writes: TaskWrites,
-  /** The task's project's columns ("Keep as task" moves it to the first started one). */
+  /** The task's project's columns ("Keep as task" moves it to the first started one;
+   *  Back to Todo to its Todo column). */
   columns: ColumnConfig[] | null | undefined,
-  onDeleted: () => void,
-  /** The state of the task's main agent (`taskMainState`); undefined = none known. */
-  mainState: TerminalState | undefined
+  onDeleted: () => void
 ): TaskMenuItem[] {
   const client = useTRPCClient()
   const actions = useTaskActions(writes, onDeleted)
@@ -302,13 +301,13 @@ export function useTaskMenuItems(
       onPress: () =>
         void writes.run(() => client.task.update.mutate(keepScratchTaskInput(task.id, columns)))
     })
-  const unread = isUnread(task)
-  if (unread || canAcknowledge(task, mainState, statusStage(task.status, columns)))
+  const todo = backToTodoTarget(task.status, columns)
+  if (todo)
     items.push({
-      label: 'Acknowledge',
-      onPress: () => void writes.run(() => acknowledgeTasks(client, [task.id]))
+      label: `Back to ${todo.label}`,
+      onPress: () => void writes.run(() => backToTodoTasks(client, [task.id], () => todo.status))
     })
-  if (!unread && !isTaskSnoozed(task))
+  if (!isUnread(task) && !isTaskSnoozed(task))
     items.push({
       label: 'Mark as unread',
       onPress: () =>

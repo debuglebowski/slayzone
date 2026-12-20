@@ -49,6 +49,7 @@ import {
 } from 'react'
 import { NO_AGENT_SESSIONS } from './agents/hub-agents'
 import { useHubAgentSessions } from './agents/use-hub-agent-sessions'
+import { useHubNeedsYouRules } from './agents/use-hub-needs-you-rules'
 import {
   type HubBoardState,
   type HubClient,
@@ -207,9 +208,10 @@ async function loadParts(
 /**
  * One hub's feed: its board (`task.loadBoardData`, the procedure the desktop board
  * loads), patched when the hub names changed tasks (`notify.onTasksChanged`), its
- * agent sessions (`useHubAgentSessions`), and its connection. Everything shown of the
- * hub loads again by itself when its socket comes back (`useReloadOnReconnect`). Must
- * sit inside that hub's `HubScope`. Renders nothing.
+ * agent sessions (`useHubAgentSessions`), the user's Needs you rules there
+ * (`useHubNeedsYouRules`), and its connection. Everything shown of the hub loads again
+ * by itself when its socket comes back (`useReloadOnReconnect`). Must sit inside that
+ * hub's `HubScope`. Renders nothing.
  */
 export function HubFeedSource({
   hub,
@@ -275,6 +277,7 @@ export function HubFeedSource({
   )
   const stalled = useStalled(connection !== null && connection.status !== 'open')
   const agents = useHubAgentSessions()
+  const needsYou = useHubNeedsYouRules()
   useReloadOnReconnect(connection)
 
   const { data, isPending, isRefetching, error } = boardQ
@@ -285,8 +288,8 @@ export function HubFeedSource({
   )
 
   useEffect(() => {
-    onFeed(hub.id, { hub, connection, stalled, board, agents })
-  }, [onFeed, hub, connection, stalled, board, agents])
+    onFeed(hub.id, { hub, connection, stalled, board, agents, needsYou })
+  }, [onFeed, hub, connection, stalled, board, agents, needsYou])
   // Signed out of: nothing of this hub stays in the list.
   useEffect(() => () => onFeed(hub.id, null), [onFeed, hub.id])
 

@@ -3,9 +3,9 @@
  * hub (its board and its agent sessions, `HubFeed`): the view's projects, then any of
  * its task filters ("Show"):
  *
- *   needs    the task is in Needs you — the shared agent group (`taskGroupOf`): agent
- *            state only (a session blocked on the user, or a stopped main agent the
- *            user has not acknowledged).
+ *   needs    the task is in Needs you — the shared agent group (`taskGroupOf`): a
+ *            session blocked on the user, or a stopped main agent, by the user's Needs
+ *            you rules on its hub (default: a started column, or an agent asking).
  *   running  a task whose agent runs (any of its sessions running, starting or in the
  *            background).
  *   review   a task in a review status: its column's id or name says "review" (the

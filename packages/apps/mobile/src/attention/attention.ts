@@ -5,7 +5,7 @@
  * (`attentionSections`), and whether the hubs' agents are in yet (`attentionLoad`) —
  * "No agents" only when they are.
  */
-import { type AgentGroup, canAcknowledge, statusStage } from '@slayzone/task-contracts'
+import { type AgentGroup, type BackToTodoTarget, backToTodoTarget } from '@slayzone/task-contracts'
 import { agentStateLabel } from '../agents/agent-status'
 import { type AgentRow, agentGroupTitle, mergeHubAgents } from '../agents/hub-agents'
 import type { HubFeed } from '../hub-board'
@@ -70,16 +70,10 @@ export function attentionLoad(feeds: readonly HubFeed[]): AttentionLoad {
 }
 
 /**
- * Whether the row offers Acknowledge: its stopped main agent still needs the user
- * (`canAcknowledge`), or it is unread (acknowledging reads it too).
+ * Where the row's Back to Todo moves its task ("not now": its project's Todo column, by
+ * name), or null when it is not offered — the task is not in a started column
+ * (`backToTodoTarget`).
  */
-export function offersAcknowledge(row: AgentRow): boolean {
-  return (
-    row.unread ||
-    canAcknowledge(
-      row.task,
-      row.mainState,
-      statusStage(row.task.status, row.project?.columns_config)
-    )
-  )
+export function rowBackToTodo(row: AgentRow): BackToTodoTarget | null {
+  return backToTodoTarget(row.task.status, row.project?.columns_config)
 }

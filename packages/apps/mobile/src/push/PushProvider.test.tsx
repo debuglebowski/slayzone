@@ -15,14 +15,15 @@ const mockDescribe: { enablePush?: boolean } = {}
 const mockClients = new Map<string, object>()
 interface MockTask {
   id: string
+  status: string
+  project_id: string
   needs_attention: boolean
-  acknowledged: boolean
   snoozed_until: string | null
   archived_at: string | null
 }
 let mockFeeds: Array<{
   hub: { id: string }
-  board: { data?: { tasks: MockTask[]; projects: [] } }
+  board: { data?: { tasks: MockTask[]; projects: []; taskTags: Record<string, string[]> } }
   agents: { loaded: boolean; state: { byId: Record<string, string>; waitingById?: object } }
   connection?: { status: 'idle' | 'connecting' | 'open' }
 }> = []
@@ -191,8 +192,9 @@ test('the tray follows Needs you: a task that left it is dropped, one only opene
   tray = ['t1', 't2', 't3', 't4'].map((t, i) => ({ id: `n${i + 1}`, data: attention(t) }))
   const row = (id: string, extra: Partial<MockTask> = {}): MockTask => ({
     id,
+    status: 'in_progress',
+    project_id: 'p',
     needs_attention: false,
-    acknowledged: true,
     snoozed_until: null,
     archived_at: null,
     ...extra
@@ -203,15 +205,16 @@ test('the tray follows Needs you: a task that left it is dropped, one only opene
       board: {
         data: {
           projects: [],
+          taskTags: {},
           tasks: [
-            // Acknowledged: left Needs you.
-            row('t1'),
-            // Opened on desktop (read), not acknowledged: still Needs you.
-            row('t2', { acknowledged: false }),
+            // Back to Todo: outside the Needs you rules, left it.
+            row('t1', { status: 'todo' }),
+            // Opened on desktop (read), still in progress: still Needs you.
+            row('t2'),
             // Its agent blocked on the user (a question in its session): Needs you.
-            row('t3'),
+            row('t3', { status: 'todo' }),
             // Snoozed: left it.
-            row('t4', { acknowledged: false, snoozed_until: '2099-01-01T00:00:00.000Z' })
+            row('t4', { snoozed_until: '2099-01-01T00:00:00.000Z' })
           ]
         }
       },
@@ -247,11 +250,13 @@ test('the tray keeps what it cannot judge yet: a hub whose agents have not loade
       board: {
         data: {
           projects: [],
+          taskTags: {},
           tasks: [
             {
               id: 't1',
+              status: 'in_progress',
+              project_id: 'p',
               needs_attention: false,
-              acknowledged: false,
               snoozed_until: null,
               archived_at: null
             }

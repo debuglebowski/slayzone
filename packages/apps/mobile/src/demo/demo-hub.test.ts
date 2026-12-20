@@ -166,41 +166,34 @@ describe('demo hub: tRPC', () => {
     expect(states.at(-1)).toBe('running')
   })
 
-  it('a new turn of the main agent clears acknowledged (as the hub does): the task needs you again', async () => {
-    const hub = demo()
-    const client = clientOf(hub)
-    await client.task.update.mutate({
-      id: DEMO_IDS.darkMode,
-      acknowledged: true
-    })
-    await client.chat.send.mutate({
-      tabId: DEMO_IDS.darkMode,
-      message: { id: 'm1', content: [{ type: 'text', text: 'Again' }] }
-    })
-    const task = (await client.task.loadBoardData.query()).tasks.find(
-      (t) => t.id === DEMO_IDS.darkMode
-    )
-    expect(task?.acknowledged).toBe(false)
-    hub.dispose()
+  it('the retired Acknowledge only reads the task, as a current hub answers an older app', async () => {
+    const client = clientOf(demo())
+    const id = DEMO_IDS.auth
+    const [read] = await client.task.acknowledge.mutate({ ids: [id] })
+    expect([read.status, read.needs_attention]).toEqual(['review', false])
+    await client.task.update.mutate({ id, needsAttention: true })
+    const flagged = await client.task.update.mutate({ id, acknowledged: true })
+    expect([flagged.status, flagged.needs_attention]).toEqual(['review', false])
   })
 
-  it('runs the named task actions (the feature it advertises): acknowledge, blocked, snooze', async () => {
+  it('runs the named task actions (the features it advertises): Back to Todo, blocked, snooze', async () => {
     const client = clientOf(demo())
-    const id = DEMO_IDS.darkMode
-    const [acked] = await client.task.acknowledge.mutate({ ids: [id] })
-    expect([acked.acknowledged, acked.needs_attention]).toEqual([true, false])
+    // Back to Todo: to its project's Todo column, read.
+    const [back] = await client.task.backToTodo.mutate({ ids: [DEMO_IDS.pagination] })
+    expect([back.status, back.needs_attention]).toEqual(['todo', false])
 
+    // Blocking reads the task (unread before); unblocking drops the note and asks for you again.
+    const id = DEMO_IDS.auth
     const [blocked] = await client.task.setBlocked.mutate({
       ids: [id],
       blocked: true,
       comment: 'Waiting on legal'
     })
-    expect([blocked.is_blocked, blocked.blocked_comment, blocked.acknowledged]).toEqual([
+    expect([blocked.is_blocked, blocked.blocked_comment, blocked.needs_attention]).toEqual([
       true,
       'Waiting on legal',
-      true
+      false
     ])
-    // Unblocking drops the note and asks for you again.
     const [unblocked] = await client.task.setBlocked.mutate({ ids: [id], blocked: false })
     expect([unblocked.is_blocked, unblocked.blocked_comment, unblocked.needs_attention]).toEqual([
       false,

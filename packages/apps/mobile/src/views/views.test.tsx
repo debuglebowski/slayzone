@@ -54,7 +54,7 @@ const viewState = (views: unknown[]) => JSON.stringify({ tabs: [], views })
 
 /**
  * Home (signed in first): project "Site" with h1 (Review, its agent running), h2 (tagged
- * bug, no agent), h3 (its agent stopped, not acknowledged: Needs you) and h4 (done).
+ * bug, no agent), h3 (in progress, its agent stopped: Needs you) and h4 (done).
  */
 const homeFeed = () => {
   const board = boardOf({
@@ -62,12 +62,7 @@ const homeFeed = () => {
     tasks: [
       taskOf('h1', { project_id: 'site', title: 'Snapshot tests', status: 'review' }),
       taskOf('h2', { project_id: 'site', title: 'Login bug', status: 'todo' }),
-      taskOf('h3', {
-        project_id: 'site',
-        title: 'Release notes',
-        status: 'in_progress',
-        acknowledged: false
-      } as never),
+      taskOf('h3', { project_id: 'site', title: 'Release notes', status: 'in_progress' }),
       taskOf('h4', { project_id: 'site', title: 'Shipped', status: 'done' })
     ]
   })
