@@ -42,6 +42,11 @@ export interface BlockedDialogProps {
   blocked: boolean
   /** What it is blocked on now, to change it. */
   initial: BlockedInput
+  /**
+   * Bumped when `initial` was read again while the dialog is open (it opened from a copy
+   * read earlier, and the hub's says otherwise): the dialog starts over from it.
+   */
+  initialVersion?: number
   /** The hub can unblock on the first task there (feature 'blocker-match'): offer it. */
   offerMatch?: boolean
   /** Writes the block; rejects with the hub's reason, shown in the dialog. */
@@ -66,6 +71,7 @@ export function BlockedDialog({
   title,
   blocked,
   initial,
+  initialVersion = 0,
   offerMatch = false,
   onBlock,
   onUnblock
@@ -73,6 +79,7 @@ export function BlockedDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
+        instant
         showCloseButton={false}
         style={{ maxWidth: 680 }}
         className="gap-0 overflow-hidden rounded-xl p-0 shadow-2xl"
@@ -89,6 +96,7 @@ export function BlockedDialog({
         {/* Mounted per opening: each starts from the task's block. */}
         {open && (
           <BlockedDialogBody
+            key={initialVersion}
             taskId={taskId}
             blocked={blocked}
             initial={initial}

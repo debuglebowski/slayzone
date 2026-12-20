@@ -15,8 +15,12 @@ function fakeCssAnimations(): void {
     return new Proxy(style, {
       get(target, prop) {
         if (prop === 'animationName') {
+          // As the classes resolve: an `animate-in` / `animate-out` layer animates.
           const state = el.getAttribute('data-state')
-          return state === 'open' ? 'enter' : state === 'closed' ? 'exit' : 'none'
+          const cls = el.getAttribute('class') ?? ''
+          if (state === 'open' && cls.includes('data-[state=open]:animate-in')) return 'enter'
+          if (state === 'closed' && cls.includes('data-[state=closed]:animate-out')) return 'exit'
+          return 'none'
         }
         const value: unknown = Reflect.get(target, prop)
         return typeof value === 'function' ? value.bind(target) : value
@@ -36,15 +40,17 @@ function finishExitAnimation(el: Element): void {
 function Edit({
   open,
   modal,
+  instant,
   onOpenChange
 }: {
   open: boolean
   modal?: boolean
+  instant?: boolean
   onOpenChange?: (open: boolean) => void
 }) {
   return (
     <Dialog open={open} modal={modal} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent instant={instant}>
         <DialogTitle>Edit hub</DialogTitle>
         <DialogDescription>Rename this hub.</DialogDescription>
         <button type="button">Save</button>
@@ -125,5 +131,56 @@ describe('DialogContent', () => {
     render(<Edit open modal={false} />)
     expect(document.querySelector('[data-slot="dialog-overlay"]')).toBeNull()
     expect(screen.getByRole('dialog', { name: 'Edit hub' })).toBeTruthy()
+  })
+
+  // Keyboard-driven dialogs (Slay Mode's) show and go in the frame of the key.
+  it('instant: no enter or exit animation, so a close unmounts at once', () => {
+    const { rerender } = render(<Edit open instant />)
+    for (const el of [overlay(), content()]) {
+      expect(el.className).not.toMatch(/animate-(in|out)/)
+    }
+    rerender(<Edit open={false} instant />)
+    expect(document.querySelector('[data-slot="dialog-content"]')).toBeNull()
+    expect(document.querySelector('[data-slot="dialog-overlay"]')).toBeNull()
+  })
+
+  it('animates by default: a close waits for the exit animation', () => {
+    const { rerender } = render(<Edit open />)
+    rerender(<Edit open={false} />)
+    expect(document.querySelector('[data-slot="dialog-content"]')).not.toBeNull()
+  })
+
+  // Radix sets `body { pointer-events: none }` while a modal layer is open; inherited,
+  // the flip restyles the whole app (~11ms each way). The app root holds `auto` itself
+  // while a dialog's overlay covers it, so the flip stops at body's own children.
+  it('holds the app root at pointer-events auto while a modal dialog is open', async () => {
+    const root = document.body.appendChild(document.createElement('div'))
+    root.id = 'root'
+    try {
+      const { rerender } = render(<Edit open instant />, { container: root })
+      expect(root.style.pointerEvents).toBe('auto')
+      await armOutsideListener()
+      expect(document.body.style.pointerEvents).toBe('none')
+
+      rerender(<Edit open={false} instant />)
+      await armOutsideListener()
+      expect(document.body.style.pointerEvents).toBe('')
+      expect(root.style.pointerEvents).toBe('')
+    } finally {
+      cleanup()
+      root.remove()
+    }
+  })
+
+  it('leaves the app root alone for a non-modal dialog', () => {
+    const root = document.body.appendChild(document.createElement('div'))
+    root.id = 'root'
+    try {
+      render(<Edit open modal={false} />, { container: root })
+      expect(root.style.pointerEvents).toBe('')
+    } finally {
+      cleanup()
+      root.remove()
+    }
   })
 })

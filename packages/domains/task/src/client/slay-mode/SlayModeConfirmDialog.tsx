@@ -69,7 +69,7 @@ export function SlayModeConfirmDialog({
   onConfirm: (dontShowAgain: boolean) => void
   onCancel: () => void
 }): React.JSX.Element {
-  // The last question stays on screen while the dialog fades out.
+  // The last question stays on screen while the dialog closes.
   const [shown, setShown] = useState(request)
   if (request && request !== shown) setShown(request)
   return (
@@ -106,6 +106,7 @@ function ConfirmBody({
   const title = look.title(request.title || 'Untitled task')
   return (
     <AlertDialogContent
+      instant
       data-testid="slay-mode-confirm"
       data-action={request.action}
       className="max-w-[calc(100%-2rem)] gap-11 p-5 sm:max-w-[640px]"

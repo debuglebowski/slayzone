@@ -5,6 +5,7 @@ import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { XIcon } from 'lucide-react'
 
 import { cn } from './utils'
+import { AppRootPointerHold } from './app-root-pointer-hold'
 
 // `@slayzone/ui` is consumed by the Electron renderer, the Chromium-fork shell
 // and jsdom tests, so it can't depend on any one of their `window.api` types.
@@ -41,14 +42,20 @@ function DialogClose({ ...props }: React.ComponentProps<typeof DialogPrimitive.C
 
 function DialogOverlay({
   className,
+  instant = false,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Overlay>) {
+}: React.ComponentProps<typeof DialogPrimitive.Overlay> & {
+  /** No fade in or out (`DialogContent`'s `instant`). */
+  instant?: boolean
+}) {
   return (
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
       className={cn(
-        'data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-50 bg-black/40 dark:bg-black/60 backdrop-blur-sm',
-        isPlaywright ? 'data-[state=closed]:duration-0' : '',
+        'fixed inset-0 z-50 bg-black/40 dark:bg-black/60 backdrop-blur-sm',
+        !instant &&
+          'data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
+        !instant && isPlaywright ? 'data-[state=closed]:duration-0' : '',
         className
       )}
       {...props}
@@ -62,11 +69,18 @@ function DialogContent({
   showCloseButton = true,
   size = 'default',
   overlayClassName,
+  instant = false,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
   size?: 'default' | 'project-settings' | 'xl'
   overlayClassName?: string
+  /**
+   * Shown and gone in the frame of the key or press, without the fade and zoom (200ms)
+   * in and out: for dialogs driven by single keys (Slay Mode's), where an animation
+   * reads as lag and costs a style pass per frame of it.
+   */
+  instant?: boolean
 }) {
   const sizeClass =
     size === 'project-settings'
@@ -81,16 +95,20 @@ function DialogContent({
     <DialogPrimitive.Content
       data-slot="dialog-content"
       className={cn(
-        'bg-modal data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 fixed top-[50%] left-[50%] z-50 grid w-full max-w-lg grid-cols-1 translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border border-[var(--modal-border)] p-6 shadow-lg outline-none',
+        'bg-modal fixed top-[50%] left-[50%] z-50 grid w-full max-w-lg grid-cols-1 translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border border-[var(--modal-border)] p-6 shadow-lg outline-none',
+        !instant &&
+          'data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95',
         // Playwright: no close animation, so a closed dialog leaves the DOM at once.
         // Added (Radix dialog 1.1.15) when the modal content held `body { pointer-events:
         // none }` until it unmounted, i.e. through the whole exit. It still shortens the
         // closed-but-mounted window, in which the closing overlay intercepts pointers and
         // the closing content, still the top layer, preventDefaults every Escape. Not
         // load-bearing for overlay/content stacking any more (see the nesting below).
-        isPlaywright
-          ? 'data-[state=closed]:duration-0 data-[state=open]:duration-200'
-          : 'duration-200',
+        instant
+          ? ''
+          : isPlaywright
+            ? 'data-[state=closed]:duration-0 data-[state=open]:duration-200'
+            : 'duration-200',
         sizeClass,
         className
       )}
@@ -99,6 +117,7 @@ function DialogContent({
       {...(isPlaywright ? { onInteractOutside: (e: Event) => e.preventDefault() } : {})}
       {...props}
     >
+      {modal && <AppRootPointerHold />}
       {children}
       {showCloseButton && (
         <DialogPrimitive.Close
@@ -121,7 +140,13 @@ function DialogContent({
           overlay, appended AFTER the still-mounted content, and the equal-z-index overlay
           then covered the dialog and swallowed every click in it. Nested, the content
           cannot end up beneath its own overlay. A non-modal dialog has no overlay. */}
-      {modal ? <DialogOverlay className={overlayClassName}>{content}</DialogOverlay> : content}
+      {modal ? (
+        <DialogOverlay className={overlayClassName} instant={instant}>
+          {content}
+        </DialogOverlay>
+      ) : (
+        content
+      )}
     </DialogPortal>
   )
 }

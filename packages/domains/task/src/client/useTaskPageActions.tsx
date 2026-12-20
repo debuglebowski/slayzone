@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useQuery } from '@slayzone/transport/client/pane-queries'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { dropdownMenuKit, MountWhenOpened, safeClipboardWriteText, toast } from '@slayzone/ui'
@@ -74,6 +74,11 @@ export interface TaskPageActionsInput {
   onDelete: () => void
   /** Absent: no Pin item (the host keeps no pinned list). */
   onSetPinned?: (taskId: string, pinned: boolean) => void
+  /**
+   * Blocked (B) is offered from this page (Slay Mode's, or the unfocused keys'): keep
+   * what blocks the task read, so the Blocked dialog opens at once, not after a read.
+   */
+  preloadBlocked?: boolean
 }
 
 /**
@@ -141,10 +146,27 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
   // read as it opens), and who hears what it changed.
   const hubBlockedUntil = useHubHasFeature('blocked-until') === true
   const hubBlockerMatch = useHubHasFeature('blocker-match') === true
-  const [blocking, setBlocking] = useState<{ initial: BlockedInput; links: TaskWatch[] } | null>(
-    null
-  )
+  const [blocking, setBlocking] = useState<{
+    initial: BlockedInput
+    links: TaskWatch[]
+    /** Bumped when the links were read again while open (`BlockedDialog`'s `initialVersion`). */
+    version: number
+  } | null>(null)
   const blockedOutcome = useRef<((change: TaskChange | null) => void) | null>(null)
+  // What blocks the task, kept read while B is offered: the dialog opens from it, and
+  // reads it again as it opens (a blocker met on the hub since changes nothing here).
+  const waitsOptions = trpc.task.getBlockerWaits.queryOptions(
+    { taskId: task?.id ?? '' },
+    { enabled: !!task && hubBlockedUntil && !!input.preloadBlocked, refetchOnMount: 'always' }
+  )
+  const { refetch: refetchWaits } = useQuery(waitsOptions)
+  const preloadingWaits = !!task && hubBlockedUntil && !!input.preloadBlocked
+  useEffect(() => {
+    if (!preloadingWaits) return
+    const again = (): void => void refetchWaits()
+    window.addEventListener('slayzone:blocked-changed', again)
+    return () => window.removeEventListener('slayzone:blocked-changed', again)
+  }, [preloadingWaits, refetchWaits])
 
   if (!task)
     return {
@@ -306,34 +328,59 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
   const openBlocked = async (): Promise<TaskChange | null> => {
     if (!hubBlockedUntil) return setBlocked(!task.is_blocked)
     settleBlocked(null)
-    const waits = await trpcClient.task.getBlockerWaits.query({ taskId: task.id }).catch(() => null)
+    // Always read anew; open at once from the copy kept read (`preloadBlocked`), else
+    // once the read lands.
+    const read = queryClient.fetchQuery({ ...waitsOptions, staleTime: 0 }).catch(() => null)
+    const kept = queryClient.getQueryData(waitsOptions.queryKey)
+    const waits = kept ?? (await read)
     if (!waits) {
       toast.error("Couldn't read what blocks the task")
       return null
     }
-    const links = blockerWaitsUnmet(waits).map((w) => ({ taskId: w.blockerTaskId, state: w.state }))
+    const linksOf = (w: NonNullable<typeof waits>): TaskWatch[] =>
+      blockerWaitsUnmet(w).map((x) => ({ taskId: x.blockerTaskId, state: x.state }))
+    const opening = (links: TaskWatch[], version: number) => ({
+      links,
+      version,
+      initial: {
+        watches: links,
+        match: task.blocker_match ?? 'all',
+        comment: task.blocked_comment,
+        until: task.blocked_until ?? null
+      }
+    })
     return new Promise((resolve) => {
       blockedOutcome.current = resolve
-      setBlocking({
-        links,
-        initial: {
-          watches: links,
-          match: task.blocker_match ?? 'all',
-          comment: task.blocked_comment,
-          until: task.blocked_until ?? null
-        }
+      const links = linksOf(waits)
+      setBlocking(opening(links, 0))
+      if (!kept) return
+      // The hub's links differ from the kept copy: start the open dialog over from them.
+      void read.then((fresh) => {
+        if (!fresh || blockedOutcome.current !== resolve) return
+        const now = linksOf(fresh)
+        const same =
+          now.length === links.length &&
+          now.every((l, i) => l.taskId === links[i]?.taskId && l.state === links[i]?.state)
+        if (!same) setBlocking((b) => (b ? opening(now, b.version + 1) : b))
       })
     })
   }
 
   /** The dialog's Mark blocked: the links, then the task's fields. Rejects: the hub's
-   *  reason, which the dialog shows (nothing written). */
+   *  reason, which the dialog shows (nothing written). Resolves once the links landed:
+   *  only they can be refused, so the dialog closes then, not after the fields too
+   *  (a failed field write says so in a toast). No links before or now: at once. */
   const block = async (input: BlockedInput, before: readonly TaskWatch[]): Promise<void> => {
-    await writeLinks(
-      input.watches,
-      input.watches.length > 0,
-      hubBlockerMatch ? input.match : undefined
-    )
+    if (input.watches.length > 0 || before.length > 0)
+      await writeLinks(
+        input.watches,
+        input.watches.length > 0,
+        hubBlockerMatch ? input.match : undefined
+      )
+    void blockFields(input, before)
+  }
+
+  const blockFields = async (input: BlockedInput, before: readonly TaskWatch[]): Promise<void> => {
     const settle = takeBlockedOutcome()
     const byHand = input.watches.length === 0
     const after = {
@@ -556,6 +603,7 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
           title={task.title}
           blocked={task.is_blocked || blocking.links.length > 0}
           initial={blocking.initial}
+          initialVersion={blocking.version}
           offerMatch={hubBlockerMatch}
           onBlock={(input) => block(input, blocking.links)}
           onUnblock={() => unblock(blocking.links)}

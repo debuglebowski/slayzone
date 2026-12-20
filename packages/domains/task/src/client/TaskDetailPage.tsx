@@ -2855,6 +2855,8 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     }
   })
 
+  // Shown by Slay Mode (its header holds the task's actions, below).
+  const inSlayMode = useInSlayMode()
   // The ⋮ menu's task actions: the list the task's right-click menu offers.
   const taskActions = useTaskPageActions({
     task,
@@ -2874,7 +2876,9 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     onArchive: () => setArchiveDialogOpen(true),
     onUnarchive: () => void handleUnarchive(),
     onDelete: () => setDeleteDialogOpen(true),
-    onSetPinned: onSetTaskPinned
+    onSetPinned: onSetTaskPinned,
+    // B, below: Slay Mode's, or the unfocused keys' while this page owns the task keys.
+    preloadBlocked: !!task && canEdit && !embedded && (inSlayMode || shortcutActive)
   })
   // Snooze from Slay Mode's header (H): the dialog's outcome, for Slay Mode's history —
   // what it changed, or null once it closed without a snooze.
@@ -2929,7 +2933,6 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   // Shown by Slay Mode: its header holds Acknowledge and Snooze (A, H), not this page —
   // Snooze for any task you may edit, the queue's tasks waiting on a question too. In a
   // tab, the page that owns the task keys offers the same to the unfocused keys (⇧Esc).
-  const inSlayMode = useInSlayMode()
   useSlayModePageAction(
     'acknowledge',
     showAcknowledge ? taskActions.acknowledge : null,

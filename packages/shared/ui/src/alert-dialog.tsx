@@ -5,6 +5,7 @@ import * as AlertDialogPrimitive from '@radix-ui/react-alert-dialog'
 
 import { cn } from './utils'
 import { buttonVariants } from './button'
+import { AppRootPointerHold } from './app-root-pointer-hold'
 
 function AlertDialog({ ...props }: React.ComponentProps<typeof AlertDialogPrimitive.Root>) {
   return <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} />
@@ -22,13 +23,19 @@ function AlertDialogPortal({ ...props }: React.ComponentProps<typeof AlertDialog
 
 function AlertDialogOverlay({
   className,
+  instant = false,
   ...props
-}: React.ComponentProps<typeof AlertDialogPrimitive.Overlay>) {
+}: React.ComponentProps<typeof AlertDialogPrimitive.Overlay> & {
+  /** No fade in or out (`AlertDialogContent`'s `instant`). */
+  instant?: boolean
+}) {
   return (
     <AlertDialogPrimitive.Overlay
       data-slot="alert-dialog-overlay"
       className={cn(
-        'data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-50 bg-black/40 dark:bg-black/60 backdrop-blur-sm',
+        'fixed inset-0 z-50 bg-black/40 dark:bg-black/60 backdrop-blur-sm',
+        !instant &&
+          'data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
         className
       )}
       {...props}
@@ -38,8 +45,13 @@ function AlertDialogOverlay({
 
 function AlertDialogContent({
   className,
+  children,
+  instant = false,
   ...props
-}: React.ComponentProps<typeof AlertDialogPrimitive.Content>) {
+}: React.ComponentProps<typeof AlertDialogPrimitive.Content> & {
+  /** Shown and gone at once, without the fade and zoom (as `DialogContent`'s). */
+  instant?: boolean
+}) {
   return (
     <AlertDialogPortal>
       {/* Content INSIDE the overlay, not beside it (Radix's nested-overlay layout).
@@ -48,15 +60,20 @@ function AlertDialogContent({
           gap re-mounted only the overlay, appended AFTER the still-mounted content, and
           the equal-z-index overlay then covered the dialog and swallowed every click on
           its buttons. Nested, the content cannot end up beneath its own overlay. */}
-      <AlertDialogOverlay>
+      <AlertDialogOverlay instant={instant}>
         <AlertDialogPrimitive.Content
           data-slot="alert-dialog-content"
           className={cn(
-            'bg-modal data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 fixed top-[50%] left-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border border-[var(--modal-border)] p-6 shadow-lg duration-200',
+            'bg-modal fixed top-[50%] left-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border border-[var(--modal-border)] p-6 shadow-lg',
+            !instant &&
+              'data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 duration-200',
             className
           )}
           {...props}
-        />
+        >
+          <AppRootPointerHold />
+          {children}
+        </AlertDialogPrimitive.Content>
       </AlertDialogOverlay>
     </AlertDialogPortal>
   )

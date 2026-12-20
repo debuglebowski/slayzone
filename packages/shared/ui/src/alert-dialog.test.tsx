@@ -21,8 +21,12 @@ function fakeCssAnimations(): void {
     return new Proxy(style, {
       get(target, prop) {
         if (prop === 'animationName') {
+          // As the classes resolve: an `animate-in` / `animate-out` layer animates.
           const state = el.getAttribute('data-state')
-          return state === 'open' ? 'enter' : state === 'closed' ? 'exit' : 'none'
+          const cls = el.getAttribute('class') ?? ''
+          if (state === 'open' && cls.includes('data-[state=open]:animate-in')) return 'enter'
+          if (state === 'closed' && cls.includes('data-[state=closed]:animate-out')) return 'exit'
+          return 'none'
         }
         const value: unknown = Reflect.get(target, prop)
         return typeof value === 'function' ? value.bind(target) : value
@@ -39,10 +43,10 @@ function finishExitAnimation(el: Element): void {
   })
 }
 
-function Confirm({ open }: { open: boolean }) {
+function Confirm({ open, instant }: { open: boolean; instant?: boolean }) {
   return (
     <AlertDialog open={open}>
-      <AlertDialogContent>
+      <AlertDialogContent instant={instant}>
         <AlertDialogTitle>Unstage All</AlertDialogTitle>
         <AlertDialogDescription>Unstage all 2 files?</AlertDialogDescription>
         <AlertDialogAction>Unstage All</AlertDialogAction>
@@ -89,5 +93,15 @@ describe('AlertDialogContent', () => {
     rerender(<Confirm open />)
 
     expect(contentIsAboveOverlay()).toBe(true)
+  })
+
+  it('instant: no enter or exit animation, so a close unmounts at once', () => {
+    const { rerender } = render(<Confirm open instant />)
+    for (const el of [overlay(), content()]) {
+      expect(el.className).not.toMatch(/animate-(in|out)/)
+    }
+    rerender(<Confirm open={false} instant />)
+    expect(document.querySelector('[data-slot="alert-dialog-content"]')).toBeNull()
+    expect(document.querySelector('[data-slot="alert-dialog-overlay"]')).toBeNull()
   })
 })

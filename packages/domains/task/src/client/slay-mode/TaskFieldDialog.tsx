@@ -103,6 +103,7 @@ export function TaskFieldDialog({
   return (
     <Dialog open={open} onOpenChange={(next) => !next && close()}>
       <DialogContent
+        instant
         showCloseButton={false}
         style={{ maxWidth: 680 }}
         className="gap-0 overflow-hidden rounded-xl p-0 shadow-2xl"

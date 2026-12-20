@@ -113,7 +113,7 @@ export function SlayModeKeysDialog({
   const eitherMode = useEitherModeRows()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent data-testid="slay-mode-keys" className="sm:max-w-2xl">
+      <DialogContent instant data-testid="slay-mode-keys" className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Slay Mode shortcuts</DialogTitle>
           <DialogDescription>
