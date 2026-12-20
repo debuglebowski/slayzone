@@ -18,10 +18,19 @@
  * timeline names the pending ones above the agent-started turn they opened; a
  * user's turn (or a turn's end) drops them.
  *
+ * A schedule the agent set (`CronCreate`) firing is read the same way: the CLI
+ * writes the prompt it runs as a `user` record with `wakeupSource:
+ * "schedule_wakeup"` / `turnOrigin: "scheduled"` (measured on 2.1.347) →
+ * `scheduled-prompt`.
+ *
  * @module agents/claude-task-notifications
  */
 import { open } from 'node:fs/promises'
-import type { AgentEvent, BackgroundNotificationEvent } from '@slayzone/terminal-contracts'
+import type {
+  AgentEvent,
+  BackgroundNotificationEvent,
+  ScheduledPromptEvent
+} from '@slayzone/terminal-contracts'
 import { claudeTranscriptPath, locateClaudeTranscript } from '../claude-transcripts'
 
 /** A turn's cause is in the file well within this; past it, stop looking. */
@@ -86,6 +95,20 @@ export function parseTaskNotification(record: unknown): BackgroundNotificationEv
   }
 }
 
+/** A session-file record → the schedule firing it records, or null when it is not one. */
+export function parseScheduledPrompt(record: unknown): ScheduledPromptEvent | null {
+  if (!record || typeof record !== 'object') return null
+  const r = record as Record<string, unknown>
+  if (r.type !== 'user' || r.isSidechain === true || typeof r.uuid !== 'string') return null
+  if (r.wakeupSource !== 'schedule_wakeup' && r.turnOrigin !== 'scheduled') return null
+  const prompt = textOf((r.message as { content?: unknown } | undefined)?.content)
+  if (prompt === null || !prompt.trim()) return null
+  return { kind: 'scheduled-prompt', uuid: r.uuid, prompt }
+}
+
+/** What opened an agent-started turn: a background notification, or a schedule firing. */
+type TurnCause = BackgroundNotificationEvent | ScheduledPromptEvent
+
 export class ClaudeTaskNotifications {
   private path: string | null = null
   /** The session the path is for — to find its file if it moved folders. */
@@ -94,8 +117,8 @@ export class ClaudeTaskNotifications {
   private offset = 0
   /** An incomplete last line, completed by the next read. */
   private partial = ''
-  /** Notifications no assistant record answered (yet). */
-  private candidates: BackgroundNotificationEvent[] = []
+  /** Notifications (and schedule firings) no assistant record answered (yet). */
+  private candidates: TurnCause[] = []
   private readonly emitted = new Set<string>()
   private reading = false
   private readUntil = 0
@@ -229,7 +252,13 @@ export class ClaudeTaskNotifications {
   /** One complete session-file line. */
   private take(line: string): void {
     const isAssistant = line.includes('"type":"assistant"')
-    if (!isAssistant && !line.includes('task-notification')) return
+    if (
+      !isAssistant &&
+      !line.includes('task-notification') &&
+      !line.includes('"wakeupSource"') &&
+      !line.includes('"turnOrigin"')
+    )
+      return
     let record: Record<string, unknown>
     try {
       record = JSON.parse(line) as Record<string, unknown>
@@ -240,7 +269,7 @@ export class ClaudeTaskNotifications {
       if (record.isSidechain !== true) this.candidates = []
       return
     }
-    const notification = parseTaskNotification(record)
+    const notification = parseTaskNotification(record) ?? parseScheduledPrompt(record)
     if (!notification) return
     const at = typeof record.timestamp === 'string' ? Date.parse(record.timestamp) : NaN
     if (!(at >= this.io.startedAt)) return

@@ -77,6 +77,7 @@ export {
   type ChatTimelineState,
   type BgShell,
   type BgShellStatus,
+  type TurnTriggerSchedule,
   type SessionUsage,
   type UsageSummary,
   type CommandTaskView,
@@ -99,6 +100,12 @@ export {
   selectBackgroundSubAgents,
   type BackgroundSubAgent
 } from '../shared/background-sub-agents'
+export {
+  selectSchedules,
+  isScheduleLive,
+  nextScheduleRun,
+  type AgentSchedule
+} from '../shared/agent-schedules'
 export {
   FILE_TOOL_NAMES,
   SHELL_TOOL_NAMES,

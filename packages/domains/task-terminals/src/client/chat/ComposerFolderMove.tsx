@@ -11,6 +11,8 @@ interface ComposerFolderMoveProps {
   question?: boolean
   subAgents: number
   jobs: number
+  /** Schedules the agent set (they live in its process: a restart deletes them). */
+  schedules?: number
   /** Move now, stopping what runs. */
   onMoveNow: () => Promise<unknown>
   /** The task's worktree is the new folder (it was just linked): the card says so
@@ -53,6 +55,7 @@ export function ComposerFolderMove({
   question = false,
   subAgents,
   jobs,
+  schedules = 0,
   onMoveNow,
   worktree
 }: ComposerFolderMoveProps) {
@@ -67,6 +70,13 @@ export function ComposerFolderMove({
     ...(subAgents ? [`its ${plural(subAgents, 'sub-agent')}`] : []),
     ...(jobs ? [`its ${plural(jobs, 'background job')}`] : [])
   ]
+  const keep =
+    schedules > 0
+      ? `keeps ${schedules === 1 ? 'its schedule' : `its ${schedules} schedules`} until done`
+      : null
+  const waitsFor =
+    [work.length > 0 ? `finishes ${joinAnd(work)}` : null, keep].filter(Boolean).join(' and ') ||
+    'finishes its running work'
   // What a restart now ends: short on the button, long in the help.
   const stops = question
     ? { short: 'drops question', long: 'Drops its question' }
@@ -74,7 +84,12 @@ export function ComposerFolderMove({
       ? { short: 'stops reply', long: 'Stops the reply' }
       : work.length > 0
         ? { short: 'stops background work', long: 'Stops its background work' }
-        : { short: 'stops running work', long: 'Stops its running work' }
+        : schedules > 0
+          ? {
+              short: schedules === 1 ? 'deletes schedule' : 'deletes schedules',
+              long: schedules === 1 ? 'Deletes its schedule' : 'Deletes its schedules'
+            }
+          : { short: 'stops running work', long: 'Stops its running work' }
   const busy = moving || unlinking
   return (
     <div
@@ -98,8 +113,7 @@ export function ComposerFolderMove({
             </>
           ) : (
             <>
-              The agent finishes {work.length > 0 ? joinAnd(work) : 'its running work'} in{' '}
-              <Folder>{from}</Folder>, then restarts {there}.
+              The agent {waitsFor} in <Folder>{from}</Folder>, then restarts {there}.
             </>
           )}
         </div>

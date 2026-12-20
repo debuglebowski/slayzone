@@ -7,7 +7,9 @@
  *     A BACKGROUND one still running after its turn is the tab's `background`
  *     state;
  *   - commands running as CLI tasks (`command-task` snapshots). A BACKGROUND one
- *     is a background job (the row's background marker).
+ *     is a background job (the row's background marker);
+ *   - schedules the agent set (`CronCreate`, `agent-schedules.ts`): nothing
+ *     runs now, but they live in the process — stopping it deletes them.
  *
  * Pure: the transport feeds it every saved event and publishes the counts.
  * Everything belongs to the process, so its end (`process-exit`, or a
@@ -16,6 +18,13 @@
  * @module terminal/server/runtime/chat-background-work
  */
 import type { AgentEvent } from '@slayzone/terminal-contracts'
+import {
+  applyScheduleEvent,
+  clearSchedules,
+  EMPTY_SCHEDULE_BOOK,
+  liveSchedules,
+  type ScheduleBook
+} from '../../shared/agent-schedules'
 import {
   endedSubAgentPhase,
   isAsyncAgentLaunch,
@@ -27,6 +36,8 @@ export interface BackgroundWorkCounts {
   subAgents: number
   /** Background commands still running. */
   jobs: number
+  /** Schedules the agent set that are still set (they die with the process). */
+  schedules: number
 }
 
 export class ChatBackgroundWork {
@@ -34,9 +45,13 @@ export class ChatBackgroundWork {
   private readonly subAgents = new Map<string, boolean>()
   /** Commands running: task id → runs in the background. */
   private readonly commands = new Map<string, boolean>()
+  private schedules: ScheduleBook = EMPTY_SCHEDULE_BOOK
 
-  /** Fold one saved event in. */
-  apply(event: AgentEvent): void {
+  constructor(private readonly now: () => number = Date.now) {}
+
+  /** Fold one saved event in (`at`: when it was saved). */
+  apply(event: AgentEvent, at: number = this.now()): void {
+    this.schedules = applyScheduleEvent(this.schedules, event, at)
     switch (event.kind) {
       case 'sub-agent': {
         const id = event.toolUseId
@@ -86,6 +101,7 @@ export class ChatBackgroundWork {
   clear(): void {
     this.subAgents.clear()
     this.commands.clear()
+    this.schedules = clearSchedules(this.schedules)
   }
 
   counts(): BackgroundWorkCounts {
@@ -93,6 +109,6 @@ export class ChatBackgroundWork {
     for (const bg of this.subAgents.values()) if (bg) subAgents++
     let jobs = 0
     for (const bg of this.commands.values()) if (bg) jobs++
-    return { subAgents, jobs }
+    return { subAgents, jobs, schedules: liveSchedules(this.schedules, this.now()).length }
   }
 }

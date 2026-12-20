@@ -80,6 +80,7 @@ type AgentEventPayload =
   | CommandTaskEvent
   | CommandTaskOutputEvent
   | BackgroundNotificationEvent
+  | ScheduledPromptEvent
   | ConversationBranchEvent
   | CliCommandDetailsEvent
   | ContextUsageEvent
@@ -681,6 +682,23 @@ export interface BackgroundNotificationEvent {
   event?: string
 }
 
+/**
+ * A schedule the agent set (Claude Code `CronCreate`) fired: the CLI ran its
+ * prompt as a hidden message and answers it with a turn of its own. Like a
+ * {@link BackgroundNotificationEvent}, the stream says nothing about it (only a
+ * `command_lifecycle started` with no message of ours); the driver reads it
+ * from the CLI's session file — a `user` record with `wakeupSource:
+ * "schedule_wakeup"` (measured on 2.1.347). The record does not name the job:
+ * the chat finds it by its prompt.
+ */
+export interface ScheduledPromptEvent {
+  kind: 'scheduled-prompt'
+  /** The session-file record's uuid: one firing, one event. */
+  uuid: string
+  /** The prompt the schedule ran (its `CronCreate` input `prompt`). */
+  prompt: string
+}
+
 export interface StderrEvent {
   kind: 'stderr'
   text: string
@@ -923,11 +941,13 @@ export interface SessionMoveEvent {
   stopped?: SessionMoveStopped
 }
 
-/** What a move ended: an open turn, background sub-agents, background commands. */
+/** What a move ended: an open turn, background sub-agents, background commands,
+ *  schedules the agent set (they live in its process). */
 export interface SessionMoveStopped {
   turn?: true
   subAgents?: number
   jobs?: number
+  schedules?: number
 }
 
 // --- Command tasks (plan 3.9: live output of running commands) ----------------

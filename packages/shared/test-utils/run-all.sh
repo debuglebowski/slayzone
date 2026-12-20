@@ -1761,6 +1761,8 @@ run_harness packages/domains/terminal/src/shared/codex-plan-review.test.ts
 run_harness packages/domains/terminal/src/shared/chat-timeline-replay.test.ts
 # Timeline checkpoint: decode + rest of events = full replay; reducer version hash guard.
 run_harness packages/domains/terminal/src/shared/chat-timeline-checkpoint.test.ts
+# Schedules the agent set (CronCreate): tool calls → schedules, firings, cron next runs.
+run_harness packages/domains/terminal/src/shared/agent-schedules.test.ts
 run_harness packages/domains/terminal/src/shared/chat-timeline-session-move.test.ts
 run_harness packages/domains/terminal/src/server/runtime/chat-timeline-projection.test.ts
 run_harness packages/domains/terminal/src/server/runtime/chat-timeline-worker.test.ts
@@ -2021,6 +2023,7 @@ run_vitest_files "vitest (jsdom client suites)" \
   packages/domains/task-terminals/src/client/chat/RewindPicker.test.tsx \
   packages/domains/task-terminals/src/client/chat/ComposerSubAgents.test.tsx \
   packages/domains/task-terminals/src/client/chat/ComposerFolderMove.test.tsx \
+  packages/domains/task-terminals/src/client/chat/ComposerSchedules.test.tsx \
   packages/domains/worktrees/src/client/ConflictFileView.test.tsx \
   packages/shared/layout/src/SplitDivider.test.tsx \
   packages/domains/file-editor/src/client/SearchableCodeView.test.tsx \

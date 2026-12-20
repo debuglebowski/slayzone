@@ -23,6 +23,7 @@ import {
 } from './chat-timeline'
 import { selectPendingPrompts, selectPromptForTool, hasPendingPrompt } from './chat-prompts'
 import { selectBackgroundSubAgents } from './background-sub-agents'
+import { decodeTimelineState, encodeTimelineState } from './chat-timeline-checkpoint'
 
 /** A test state holds every row: its timeline as plain items. */
 const rowsOf = (s: { timeline: ReadonlyArray<TimelineItem | undefined> }): TimelineItem[] =>
@@ -3894,6 +3895,169 @@ describe('background notifications (Monitor events, ended background commands)',
     s = reducer(s, { type: 'event', event: ev.turnResult() })
     s = reducer(s, { type: 'event', event: ev.text('m-3', 'agent turn') })
     expect(notificationsOf(s)).toEqual([])
+  })
+})
+
+describe('schedules the agent set (CronCreate)', () => {
+  const claude = () => initialState({ agentStartedTurns: true })
+  const T = 1_797_000_000_000
+  /** A user turn that set a one-shot and a recurring schedule, done. */
+  const scheduling = (): ChatTimelineState => {
+    let s = reducer(claude(), {
+      type: 'event',
+      event: { kind: 'session-spawn', spawnId: 'p1' } as AgentEvent
+    })
+    s = reducer(s, { type: 'event', event: ev.turnInit() })
+    s = reducer(s, { type: 'user-sent', id: 'u1', text: 'check tomorrow' })
+    s = reducer(s, { type: 'event', event: userMsg('check tomorrow', 'u1') })
+    s = reducer(s, {
+      type: 'event',
+      at: T,
+      event: {
+        kind: 'tool-call',
+        id: 'tu_C1',
+        name: 'CronCreate',
+        input: { cron: '13 9 21 12 *', prompt: 'Check Google Admin', recurring: false }
+      }
+    })
+    s = reducer(s, {
+      type: 'event',
+      at: T,
+      event: {
+        kind: 'tool-result',
+        toolUseId: 'tu_C1',
+        isError: false,
+        rawContent: 'Scheduled one-shot task 0d171693 (13 9 21 12 *). Next run: Dec 21 9:13am.',
+        structured: {
+          id: '0d171693',
+          humanSchedule: '13 9 21 12 *',
+          recurring: false,
+          nextFireAt: T + 9e6
+        }
+      }
+    })
+    s = reducer(s, {
+      type: 'event',
+      at: T,
+      event: {
+        kind: 'tool-call',
+        id: 'tu_C2',
+        name: 'CronCreate',
+        input: { cron: '7 * * * *', prompt: 'check subtasks' }
+      }
+    })
+    s = reducer(s, {
+      type: 'event',
+      at: T,
+      event: {
+        kind: 'tool-result',
+        toolUseId: 'tu_C2',
+        isError: false,
+        rawContent: 'Scheduled recurring job 1d3201b2 (Every hour at :07). Next run: …',
+        structured: {
+          id: '1d3201b2',
+          humanSchedule: 'Every hour at :07',
+          recurring: true,
+          nextFireAt: T + 6e5,
+          maxAgeMs: 2592000000
+        }
+      }
+    })
+    s = reducer(s, { type: 'event', event: ev.text('m-1', 'scheduled') })
+    return reducer(s, { type: 'event', event: ev.turnResult() })
+  }
+  const ids = (s: ChatTimelineState) => [...s.schedules.schedules.keys()]
+  const fired = (uuid: string, prompt: string): AgentEvent => ({
+    kind: 'scheduled-prompt',
+    uuid,
+    prompt
+  })
+  const triggerSchedules = (s: ChatTimelineState) =>
+    rowsOf(s).flatMap((r) => (r.kind === 'turn-trigger' ? [r.schedules ?? []] : []))
+
+  test('CronCreate results set schedules, in order', () => {
+    expect(ids(scheduling())).toEqual(['0d171693', '1d3201b2'])
+  })
+
+  test('a schedule running its prompt: a turn-trigger row names it; a one-shot is then gone', () => {
+    let s = reducer(scheduling(), { type: 'event', event: ev.turnInit() })
+    s = reducer(s, { type: 'event', at: T + 9e6, event: fired('f1', 'Check Google Admin') })
+    s = reducer(s, { type: 'event', event: ev.text('m-2', 'Your phone is listed') })
+    expect(
+      rowsOf(s)
+        .map((r) => r.kind)
+        .slice(-2)
+    ).toEqual(['turn-trigger', 'text'])
+    expect(triggerSchedules(s)).toEqual([
+      [
+        {
+          uuid: 'f1',
+          prompt: 'Check Google Admin',
+          jobId: '0d171693',
+          schedule: '13 9 21 12 *',
+          recurring: false
+        }
+      ]
+    ])
+    expect(ids(s)).toEqual(['1d3201b2'])
+  })
+
+  test('a recurring one keeps going, its last run recorded', () => {
+    let s = reducer(scheduling(), { type: 'event', event: ev.turnInit() })
+    s = reducer(s, { type: 'event', at: T + 6e5, event: fired('f2', 'check subtasks') })
+    s = reducer(s, { type: 'event', event: ev.text('m-2', 'all fine') })
+    expect(ids(s)).toEqual(['0d171693', '1d3201b2'])
+    expect(s.schedules.schedules.get('1d3201b2')?.lastRunAt).toBe(T + 6e5)
+  })
+
+  test('CronDelete removes it', () => {
+    let s = reducer(scheduling(), {
+      type: 'event',
+      event: { kind: 'tool-call', id: 'tu_D', name: 'CronDelete', input: { id: '1d3201b2' } }
+    })
+    s = reducer(s, {
+      type: 'event',
+      event: {
+        kind: 'tool-result',
+        toolUseId: 'tu_D',
+        isError: false,
+        rawContent: 'Cancelled job 1d3201b2.',
+        structured: { id: '1d3201b2' }
+      }
+    })
+    expect(ids(s)).toEqual(['0d171693'])
+  })
+
+  test('the process ending, or another process starting, ends them all', () => {
+    const exited = reducer(scheduling(), {
+      type: 'event',
+      event: { kind: 'process-exit', code: 0, signal: null }
+    })
+    expect(ids(exited)).toEqual([])
+    const respawned = reducer(scheduling(), {
+      type: 'event',
+      event: { kind: 'session-spawn', spawnId: 'p2' } as AgentEvent
+    })
+    expect(ids(respawned)).toEqual([])
+    const same = reducer(scheduling(), {
+      type: 'event',
+      event: { kind: 'session-spawn', spawnId: 'p1' } as AgentEvent
+    })
+    expect(ids(same)).toEqual(['0d171693', '1d3201b2'])
+  })
+
+  test("a firing the user's turn already answered names nothing", () => {
+    let s = reducer(scheduling(), { type: 'event', event: fired('f1', 'check subtasks') })
+    s = reducer(s, { type: 'user-sent', id: 'u2', text: 'next' })
+    s = reducer(s, { type: 'event', event: userMsg('next', 'u2') })
+    s = reducer(s, { type: 'event', event: ev.text('m-2', 'answer') })
+    expect(triggerSchedules(s)).toEqual([])
+  })
+
+  test('survives a checkpoint round trip', () => {
+    const s = scheduling()
+    const back = decodeTimelineState(encodeTimelineState(s, 0))
+    expect(back.schedules.schedules.get('1d3201b2')).toEqual(s.schedules.schedules.get('1d3201b2'))
   })
 })
 

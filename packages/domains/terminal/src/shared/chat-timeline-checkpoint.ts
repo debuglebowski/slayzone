@@ -21,7 +21,7 @@ import { beginReducerCall, endReducerCall } from './replay-batch'
  * 19 = rows carry out-of-line references (`chat-blobs`), so pages built before the
  * v13 chat store (inline base64) are rebuilt from the events on next open.
  */
-export const CHAT_TIMELINE_VERSION = '34'
+export const CHAT_TIMELINE_VERSION = '35'
 
 /**
  * Bump when what the hub persists or serves next to the state changes shape
@@ -44,6 +44,7 @@ export const REDUCER_SOURCES = [
   './chat-timeline-checkpoint.ts',
   './timeline-summary.ts',
   './sub-agent-lifecycle.ts',
+  './agent-schedules.ts',
   '../../../terminal-contracts/src/agent-events.ts',
   '../../../terminal-contracts/src/bg-shell-helpers.ts',
   '../../../terminal-contracts/src/chat-attachments.ts',

@@ -78,6 +78,64 @@ test('a turn and an unanswered prompt both veto a stale hibernation candidate', 
   expect(inventory().candidates).toEqual([])
 })
 
+// A schedule the agent set (CronCreate) lives in its process: stopping it deletes
+// the schedule, so idle-close waits until none is set (Claude Code 2.1.347 shapes).
+const cronResult = (toolUseId: string, structured: Record<string, unknown>, text: string) => ({
+  type: 'user',
+  message: { content: [{ type: 'tool_result', tool_use_id: toolUseId, content: text }] },
+  parent_tool_use_id: null,
+  tool_use_result: structured
+})
+
+async function scheduled(host: Awaited<ReturnType<typeof confirmedChat>>) {
+  const f = host.fakes[0]
+  await sendAndStart(f, 'u-cron', 'check tomorrow')
+  emitLine(
+    f,
+    sj.toolUse('tu_cron', 'CronCreate', { cron: '13 9 21 12 *', prompt: 'Check', recurring: false })
+  )
+  emitLine(
+    f,
+    cronResult(
+      'tu_cron',
+      {
+        id: '0d171693',
+        humanSchedule: '13 9 21 12 *',
+        recurring: false,
+        durable: false,
+        nextFireAt: Date.now() + 9e6
+      },
+      'Scheduled one-shot task 0d171693 (13 9 21 12 *). Next run: Dec 21 9:13am.'
+    )
+  )
+  emitLine(f, sj.success('scheduled'))
+  emitLine(f, sj.lifecycle('u-cron', 'completed'))
+  await chat.__flushEventsForTests(tab)
+}
+
+test('a schedule the agent set vetoes idle-close until it is cancelled', async () => {
+  const host = await confirmedChat()
+  await scheduled(host)
+  await expect.poll(() => chat.getSessionTerminalState(tab)).toBe('idle')
+  expect(inventory().candidates).toEqual([])
+
+  const f = host.fakes[0]
+  await sendAndStart(f, 'u-del', 'cancel it')
+  emitLine(f, sj.toolUse('tu_del', 'CronDelete', { id: '0d171693' }))
+  emitLine(f, cronResult('tu_del', { id: '0d171693' }, 'Cancelled job 0d171693.'))
+  emitLine(f, sj.success('cancelled'))
+  emitLine(f, sj.lifecycle('u-del', 'completed'))
+  await chat.__flushEventsForTests(tab)
+  await expect.poll(() => inventory().candidates.length).toBe(1)
+})
+
+test('pause refuses while a schedule is set: stopping would delete it', async () => {
+  const host = await confirmedChat()
+  await scheduled(host)
+  await expect(chat.hibernateNow(tab)).rejects.toThrow(/schedule/i)
+  expect(host.states.at(-1)).not.toBe('hibernated')
+})
+
 test('an agent can wait in admission beyond the startup watchdog and receive a priority bump', async () => {
   const child = fakeChild({ exitOnKill: true })
   const prioritize = vi.fn()

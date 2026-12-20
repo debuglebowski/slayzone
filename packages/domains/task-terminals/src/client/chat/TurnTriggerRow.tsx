@@ -22,6 +22,8 @@ type TurnTriggerItem = Extract<TimelineItem, { kind: 'turn-trigger' }>
  * the watch, the line itself (`Printed`) on click (the answer below already
  * says what the agent made of it); a background task's end: `Task`. A watch
  * that hit its time limit: a short "Watch stopped" pill (which watch on hover).
+ * A schedule the agent set that ran its prompt: `Scheduled <prompt>`, when it
+ * runs and its job id on click.
  */
 export function TurnTriggerRow({ item }: { item: TurnTriggerItem }) {
   const reveal = useRevealTimelineItem()
@@ -59,6 +61,27 @@ export function TurnTriggerRow({ item }: { item: TurnTriggerItem }) {
       ))}
       {item.notifications?.map((notification) => (
         <NotificationRow key={notification.uuid} notification={notification} />
+      ))}
+      {item.schedules?.map((schedule) => (
+        <TriggerCard
+          key={schedule.uuid}
+          id={schedule.uuid}
+          testId="turn-trigger-schedule"
+          rows={[
+            { label: 'Scheduled', value: schedule.prompt },
+            ...(schedule.schedule
+              ? [
+                  {
+                    label: 'Runs',
+                    value: schedule.recurring ? schedule.schedule : `Once (${schedule.schedule})`
+                  }
+                ]
+              : []),
+            ...(schedule.jobId
+              ? [{ label: 'Job', value: schedule.jobId, className: 'font-mono text-foreground/80' }]
+              : [])
+          ]}
+        />
       ))}
     </div>
   )

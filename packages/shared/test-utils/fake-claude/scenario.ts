@@ -39,6 +39,8 @@ export type Step =
   | { sleep: number }
   /** Block until the test creates this file. An interrupt aborts the wait. */
   | { waitForFile: string }
+  /** Append a record to the session file only (the real CLI's hidden messages). */
+  | { sessionRecord: Record<string, unknown> }
   /** Block until the turn is interrupted or the process is killed. */
   | { hang: true }
   /**
@@ -332,6 +334,7 @@ export const step = {
   stderr: (text: string): Step => ({ stderr: text }),
   sleep: (ms: number): Step => ({ sleep: ms }),
   waitForFile: (file: string): Step => ({ waitForFile: file }),
+  sessionRecord: (record: Record<string, unknown>): Step => ({ sessionRecord: record }),
   hang: (): Step => ({ hang: true }),
   exit: (code: number | null, signal?: NodeJS.Signals): Step =>
     signal ? { exit: code, signal } : { exit: code },

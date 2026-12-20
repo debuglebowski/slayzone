@@ -804,7 +804,11 @@ async function runSteps(steps, signal) {
       await new Promise((resolve) => process.stderr.write(text, () => resolve()))
       log('stderr', { text })
     } else if ('sleep' in step) await sleep(step.sleep, signal)
-    else if ('waitForFile' in step) {
+    else if ('sessionRecord' in step) {
+      // A record the real CLI writes to its session file only (never to stdout).
+      appendRecord(substitute(step.sessionRecord))
+      log('session-record', { type: step.sessionRecord.type })
+    } else if ('waitForFile' in step) {
       const file = substitute(step.waitForFile)
       log('waiting-for-file', { file })
       while (!fs.existsSync(file)) await sleep(20, signal)

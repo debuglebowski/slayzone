@@ -18,7 +18,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AgentEvent } from '@slayzone/terminal-contracts'
 import { encodeClaudeProjectDir } from '../claude-transcripts'
-import { ClaudeTaskNotifications, parseTaskNotification } from './claude-task-notifications'
+import {
+  ClaudeTaskNotifications,
+  parseScheduledPrompt,
+  parseTaskNotification
+} from './claude-task-notifications'
 
 const MONITOR_EVENT =
   '<task-notification>\n<task-id>b3absfw0x</task-id>\n<summary>Monitor event: "cap test"</summary>\n<event>EVENT_ONE</event>\nIf this event is something the user would act on now, send a PushNotification. Routine or benign output doesn\'t need one.\n</task-notification>'
@@ -44,6 +48,20 @@ const assistantRecord = (uuid: string, at = T0 + 6_000, isSidechain = false) => 
   message: { role: 'assistant', content: [{ type: 'text', text: 'GOT' }] },
   uuid,
   timestamp: iso(at)
+})
+// A `CronCreate` job firing (shape: Claude Code 2.1.347, trimmed).
+const scheduledRecord = (uuid: string, content: string, at = T0 + 5_000) => ({
+  parentUuid: 'p',
+  isSidechain: false,
+  type: 'user',
+  message: { role: 'user', content },
+  isMeta: true,
+  uuid,
+  timestamp: iso(at),
+  promptSource: 'system',
+  wakeupSource: 'schedule_wakeup',
+  wakeupText: 'as_scheduled',
+  turnOrigin: 'scheduled'
 })
 const queueRecord = (content: string, at = T0 + 5_000) => ({
   type: 'queue-operation',
@@ -100,6 +118,31 @@ describe('parseTaskNotification', () => {
   it('an older CLI without `origin`: the content alone tells it', () => {
     const record = { ...notificationRecord('n4', MONITOR_EVENT), origin: undefined }
     expect(parseTaskNotification(record)?.taskId).toBe('b3absfw0x')
+  })
+})
+
+describe('parseScheduledPrompt', () => {
+  it('a schedule firing: its record uuid and the prompt it ran', () => {
+    expect(parseScheduledPrompt(scheduledRecord('f1', 'check the PIM roles'))).toEqual({
+      kind: 'scheduled-prompt',
+      uuid: 'f1',
+      prompt: 'check the PIM roles'
+    })
+  })
+
+  it('`turnOrigin: scheduled` alone tells it too; text blocks read the same', () => {
+    const { wakeupSource: _w, ...rest } = scheduledRecord('f2', '')
+    const record = { ...rest, message: { role: 'user', content: [{ type: 'text', text: 'hi' }] } }
+    expect(parseScheduledPrompt(record)?.prompt).toBe('hi')
+  })
+
+  it('not one: a user message, a notification, a sub-agent record, an empty prompt', () => {
+    expect(
+      parseScheduledPrompt({ ...notificationRecord('u', 'hello'), origin: undefined })
+    ).toBeNull()
+    expect(parseScheduledPrompt(notificationRecord('n', MONITOR_EVENT))).toBeNull()
+    expect(parseScheduledPrompt({ ...scheduledRecord('s', 'x'), isSidechain: true })).toBeNull()
+    expect(parseScheduledPrompt(scheduledRecord('e', '   '))).toBeNull()
   })
 })
 
@@ -189,6 +232,28 @@ describe('ClaudeTaskNotifications (reads the session file during a turn)', () =>
     tail.turnStarted('/cwd', 'sid')
     await tail.poll()
     expect(uuids()).toEqual([])
+  })
+
+  it('a schedule firing in the turn it opened is emitted, once', async () => {
+    tail.turnStarted('/cwd', 'sid')
+    write(scheduledRecord('f1', 'check the PIM roles'))
+    await tail.poll()
+    tail.turnStarted('/cwd', 'sid')
+    await tail.poll()
+    expect(emitted).toEqual([
+      { kind: 'scheduled-prompt', uuid: 'f1', prompt: 'check the PIM roles' }
+    ])
+  })
+
+  it('a firing the agent already answered, or older than this process, is not', async () => {
+    write(
+      scheduledRecord('past', 'p', T0 - 60_000),
+      scheduledRecord('old', 'o'),
+      assistantRecord('a1')
+    )
+    tail.turnStarted('/cwd', 'sid')
+    await tail.poll()
+    expect(emitted).toEqual([])
   })
 
   it('each record once, across polls and turns', async () => {

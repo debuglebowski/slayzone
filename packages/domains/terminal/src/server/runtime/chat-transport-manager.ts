@@ -1325,7 +1325,7 @@ export function createChatTransport(
       deps.broadcastStateChange(sessionId, next, old)
       deps.onStateChange?.(sessionId, next, old)
     }
-    const work = tab.closed ? { jobs: 0, subAgents: 0 } : tab.work.counts()
+    const work = tab.closed ? { jobs: 0, subAgents: 0, schedules: 0 } : tab.work.counts()
     if (work.jobs !== tab.reportedJobs || work.subAgents !== tab.reportedSubagents) {
       tab.reportedJobs = work.jobs
       tab.reportedSubagents = work.subAgents
@@ -1805,7 +1805,7 @@ export function createChatTransport(
     if (current) observeAgentTurn(tab, process, event, interruptsAtReceipt)
     // Before the state machine below: a turn's end with a background sub-agent
     // still running is ONE move, running → background, never through idle.
-    tab.work.apply(event)
+    tab.work.apply(event, at)
     deps.broadcastEvent(tab.tabId, event, seq, undefined, at)
     try {
       deps.persistEvent(tab.tabId, seq, event)
@@ -4879,11 +4879,12 @@ export function createChatTransport(
   /** What replacing the process now would end. */
   function stoppedByMove(tab: ChatTab): SessionMoveStopped | undefined {
     if (!tab.proc || tab.proc.ended) return undefined
-    const { subAgents, jobs } = tab.work.counts()
+    const { subAgents, jobs, schedules } = tab.work.counts()
     const stopped: SessionMoveStopped = {
       ...(turnOpen(tab) ? { turn: true as const } : {}),
       ...(subAgents > 0 ? { subAgents } : {}),
-      ...(jobs > 0 ? { jobs } : {})
+      ...(jobs > 0 ? { jobs } : {}),
+      ...(schedules > 0 ? { schedules } : {})
     }
     return Object.keys(stopped).length > 0 ? stopped : undefined
   }
@@ -5510,6 +5511,15 @@ export function createChatTransport(
     return !tab.pendingFork && (!tab.sessionUsed || sessionResumable(tab))
   }
 
+  /**
+   * No background command or sub-agent runs, and no schedule the agent set
+   * waits: stopping the process would end none of them.
+   */
+  function nothingInBackground(tab: ChatTab): boolean {
+    const { jobs, subAgents, schedules } = tab.work.counts()
+    return jobs === 0 && subAgents === 0 && schedules === 0
+  }
+
   /** The process sits idle: nothing running, waiting, or about to be written. */
   function idleForHibernation(tab: ChatTab): boolean {
     return (
@@ -5521,8 +5531,7 @@ export function createChatTransport(
       !tab.proc.ended &&
       runtimeReadyForMessage(tab) &&
       !turnOpen(tab) &&
-      tab.work.counts().jobs === 0 &&
-      tab.work.counts().subAgents === 0 &&
+      nothingInBackground(tab) &&
       !pendingProcessControls.has(tab) &&
       !dispatching.get(tab)?.size &&
       !inFlightSpawns.has(tab.tabId) &&
@@ -5603,10 +5612,14 @@ export function createChatTransport(
       if (tabs.get(tabId) !== tab || tab.closed || tab.ended)
         throw new ChatTransportError('The agent stopped before it could pause')
       if (tab.hibernated) return
-      const { jobs, subAgents } = tab.work.counts()
+      const { jobs, subAgents, schedules } = tab.work.counts()
       if (jobs > 0 || subAgents > 0)
         throw new ChatTransportError(
           'Background commands or sub-agents are still running: stop them first, then pause'
+        )
+      if (schedules > 0)
+        throw new ChatTransportError(
+          `The agent has ${schedules === 1 ? 'a schedule' : `${schedules} schedules`} set, which pausing would delete: ask it to cancel ${schedules === 1 ? 'it' : 'them'} first, then pause`
         )
       const proc: ChatProcess | null = tab.proc
       const ready = (): boolean => pauseKeepsConversation(tab) && idleForHibernation(tab)

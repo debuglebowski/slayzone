@@ -55,6 +55,13 @@ import {
   writableMap
 } from './replay-batch'
 import {
+  applyScheduleEvent,
+  clearSchedules,
+  EMPTY_SCHEDULE_BOOK,
+  scheduleForPrompt,
+  type ScheduleBook
+} from './agent-schedules'
+import {
   extractBgShellSpawn,
   extractShellIdFromSpawnResult,
   extractBashOutputCall,
@@ -309,12 +316,15 @@ export type TimelineItem =
        * The agent opened the turn that follows because background work told it
        * something (Claude Code answers it with a turn of its own): these
        * background sub-agents ended, and / or these notifications arrived (a
-       * Monitor event, a background command's end). The reply below is about them.
+       * Monitor event, a background command's end), and / or a schedule it set
+       * ran its prompt. The reply below is about them.
        */
       kind: 'turn-trigger'
       subAgents: TurnTriggerSubAgent[]
       /** Absent: none (or only the named sub-agents' own). */
       notifications?: TurnTriggerNotification[]
+      /** Schedules the agent set that ran their prompt (absent: none). */
+      schedules?: TurnTriggerSchedule[]
       timestamp: number
       parentToolUseId?: undefined
     }
@@ -599,6 +609,12 @@ export interface ChatTimelineState {
   bgShells: Map<string, BgShell>
   bgShellOrder: string[]
   /**
+   * Schedules the agent set in its process (Claude Code `CronCreate`), read
+   * from its tool calls (`agent-schedules.ts`). They die with the process: a
+   * `process-exit` or another process's `session-spawn` clears them.
+   */
+  schedules: ScheduleBook
+  /**
    * Opaque id of the most recent OS subprocess that emitted a `session-spawn`
    * event. Used to scope bg shells to the lifetime of the spawning OS process
    * — bg shells inherit this id at creation; a new `session-spawn` with a
@@ -747,6 +763,8 @@ export interface ChatTimelineState {
    * `turn-trigger` row names them). Cleared like `turnTriggers`.
    */
   turnNotifications: readonly TurnTriggerNotification[]
+  /** Schedules that ran their prompt since the last turn closed. Cleared like `turnTriggers`. */
+  turnSchedules: readonly TurnTriggerSchedule[]
 }
 
 /** A background sub-agent that ended (what a `turn-trigger` row names). */
@@ -760,9 +778,22 @@ export interface TurnTriggerSubAgent {
 /** A background notification (what a `turn-trigger` row names). */
 export type TurnTriggerNotification = Omit<BackgroundNotificationEvent, 'kind'>
 
+/** A schedule that ran its prompt (what a `turn-trigger` row names). */
+export interface TurnTriggerSchedule {
+  /** The firing's session-file record (`scheduled-prompt`). */
+  uuid: string
+  prompt: string
+  /** Absent: no schedule the chat knows has this prompt. */
+  jobId?: string
+  /** Its readable schedule ("Every hour at :07"). */
+  schedule?: string
+  recurring?: boolean
+}
+
 const EMPTY_LIVE: LiveBlocks = Object.freeze([])
 const NO_TRIGGERS: readonly TurnTriggerSubAgent[] = Object.freeze([])
 const NO_NOTIFICATIONS: readonly TurnTriggerNotification[] = Object.freeze([])
+const NO_SCHEDULES: readonly TurnTriggerSchedule[] = Object.freeze([])
 /** No blocks counted (shared; written only through `writableMap`, which copies it). */
 const EMPTY_ORDINALS: ReadonlyMap<string, number> = new Map()
 
@@ -790,6 +821,7 @@ export function initialState(opts: { agentStartedTurns?: boolean } = {}): ChatTi
     permissionMode: null,
     bgShells: new Map(),
     bgShellOrder: [],
+    schedules: EMPTY_SCHEDULE_BOOK,
     currentSpawnId: null,
     notStarted: true,
     cliCommands: null,
@@ -817,6 +849,7 @@ export function initialState(opts: { agentStartedTurns?: boolean } = {}): ChatTi
     stopPending: false,
     turnTriggers: NO_TRIGGERS,
     turnNotifications: NO_NOTIFICATIONS,
+    turnSchedules: NO_SCHEDULES,
     turnsClosed: 0,
     importingHistory: false,
     openAgentProblem: null
@@ -983,12 +1016,18 @@ function reduceSingle(state: ChatTimelineState, action: SingleAction): ChatTimel
   // subscription. We post-process AgentEvents here so the timeline pass stays
   // focused on rendering and bg-shell logic stays in one place.
   if (action.type === 'event') {
+    const at = action.at ?? Date.now()
     const done = applyAgentTurn(
       applyPromptEvent(
-        applyBgShellEvent(
-          applyContextUsage(markAnswered(next, action.event), action.event),
+        applySchedules(
+          applyBgShellEvent(
+            applyContextUsage(markAnswered(next, action.event), action.event),
+            action.event,
+            at
+          ),
           action.event,
-          action.at ?? Date.now()
+          at,
+          state.currentSpawnId
         ),
         action.event
       ),
@@ -1003,7 +1042,9 @@ function reduceSingle(state: ChatTimelineState, action: SingleAction): ChatTimel
     // flip to 'unknown' immediately on subprocess exit even when the
     // persisted `process-exit` event hasn't replayed yet (e.g. live session).
     if (next.sessionEnded) {
-      return expirePendingPrompts(invalidateActiveShells(endRunningCommandTasks(next)))
+      return expirePendingPrompts(
+        withoutSchedules(invalidateActiveShells(endRunningCommandTasks(next)))
+      )
     }
     return next
   }
@@ -2622,6 +2663,9 @@ function applyEvent(state: ChatTimelineState, event: AgentEvent, ts: number): Ch
       return applyCommandTask(state, event)
     case 'background-notification':
       return withTurnNotification(state, event)
+    case 'scheduled-prompt':
+      // A schedule ran its prompt: tracked by the post-pass (`applySchedules`).
+      return state
     case 'command-task-output': {
       const view = commandTaskAt(state, event.toolUseId)
       if (!view) return state
@@ -3184,18 +3228,21 @@ function withTurnTrigger(
   event: AgentEvent,
   at: number | undefined
 ): ChatTimelineState {
-  if (state.turnTriggers.length === 0 && state.turnNotifications.length === 0) return state
+  if (!hasTurnCauses(state)) return state
   if (!opensAgentTurn(state, event)) return state
   const named = new Set(state.turnTriggers.map((agent) => agent.toolUseId))
   const notifications = state.turnNotifications.filter(
     (n) => n.toolUseId === undefined || !named.has(n.toolUseId)
   )
-  const cleared = { ...state, turnTriggers: NO_TRIGGERS, turnNotifications: NO_NOTIFICATIONS }
-  if (state.turnTriggers.length === 0 && notifications.length === 0) return cleared
+  const schedules = state.turnSchedules
+  const cleared = withoutTurnCauses(state)
+  if (state.turnTriggers.length === 0 && notifications.length === 0 && schedules.length === 0)
+    return cleared
   const item: TimelineItem = {
     kind: 'turn-trigger',
     subAgents: [...state.turnTriggers],
     ...(notifications.length > 0 ? { notifications } : {}),
+    ...(schedules.length > 0 ? { schedules: [...schedules] } : {}),
     timestamp: at ?? Date.now()
   }
   return { ...cleared, timeline: appended(state.timeline, item) }
@@ -3215,9 +3262,27 @@ function withTurnNotification(
   return { ...state, turnNotifications: [...state.turnNotifications, notification] }
 }
 
+/** Something told the agent something that its next turn of its own answers. */
+function hasTurnCauses(state: ChatTimelineState): boolean {
+  return (
+    state.turnTriggers.length > 0 ||
+    state.turnNotifications.length > 0 ||
+    state.turnSchedules.length > 0
+  )
+}
+
+function withoutTurnCauses(state: ChatTimelineState): ChatTimelineState {
+  return {
+    ...state,
+    turnTriggers: NO_TRIGGERS,
+    turnNotifications: NO_NOTIFICATIONS,
+    turnSchedules: NO_SCHEDULES
+  }
+}
+
 /** A user message, a turn's end or the process's: no background end is pending an answer. */
 function clearTurnTriggers(state: ChatTimelineState, action: SingleAction): ChatTimelineState {
-  if (state.turnTriggers.length === 0 && state.turnNotifications.length === 0) return state
+  if (!hasTurnCauses(state)) return state
   const clears =
     action.type === 'event'
       ? action.event.kind === 'result' ||
@@ -3226,9 +3291,7 @@ function clearTurnTriggers(state: ChatTimelineState, action: SingleAction): Chat
       : action.type === 'user-sent' ||
         action.type === 'turn-interrupted' ||
         action.type === 'process-exit'
-  return clears
-    ? { ...state, turnTriggers: NO_TRIGGERS, turnNotifications: NO_NOTIFICATIONS }
-    : state
+  return clears ? withoutTurnCauses(state) : state
 }
 
 /** `event` is the first output no user turn accounts for: it opens an agent-started turn. */
@@ -3710,6 +3773,47 @@ function applyBgShellEvent(
   if (event.kind === 'session-spawn') return invalidateForeignSpawnShells(state, event.spawnId)
   if (event.kind === 'process-exit') return invalidateActiveShells(state)
   return state
+}
+
+/**
+ * Post-pass: the schedules the agent set (`agent-schedules.ts`). Another
+ * process starting ends the last one's; an imported conversation's past sets
+ * none. A schedule running its prompt waits, like a background notification,
+ * for the agent-started turn it opens (its `turn-trigger` row names it).
+ */
+function applySchedules(
+  state: ChatTimelineState,
+  event: AgentEvent,
+  at: number,
+  spawnBefore: string | null
+): ChatTimelineState {
+  if (event.kind === 'session-spawn') {
+    return event.spawnId === spawnBefore ? state : withoutSchedules(state)
+  }
+  if (state.importingHistory) return state
+  let next = state
+  if (
+    event.kind === 'scheduled-prompt' &&
+    state.agentStartedTurns &&
+    !state.turnSchedules.some((s) => s.uuid === event.uuid)
+  ) {
+    const schedule = scheduleForPrompt(state.schedules, event.prompt)
+    const cause: TurnTriggerSchedule = {
+      uuid: event.uuid,
+      prompt: event.prompt,
+      ...(schedule
+        ? { jobId: schedule.id, schedule: schedule.schedule, recurring: schedule.recurring }
+        : {})
+    }
+    next = { ...state, turnSchedules: [...state.turnSchedules, cause] }
+  }
+  const schedules = applyScheduleEvent(next.schedules, event, at)
+  return schedules === next.schedules ? next : { ...next, schedules }
+}
+
+function withoutSchedules(state: ChatTimelineState): ChatTimelineState {
+  const schedules = clearSchedules(state.schedules)
+  return schedules === state.schedules ? state : { ...state, schedules }
 }
 
 const ACTIVE_BG_STATUSES: ReadonlySet<BgShellStatus> = new Set(['pending', 'running'])

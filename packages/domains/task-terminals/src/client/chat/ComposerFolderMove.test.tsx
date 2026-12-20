@@ -58,6 +58,40 @@ describe('ComposerFolderMove', () => {
     )
   })
 
+  it('a schedule the agent set: it waits until done; restarting now deletes it', () => {
+    render(
+      <ComposerFolderMove
+        move={move}
+        turn={false}
+        subAgents={0}
+        jobs={0}
+        schedules={1}
+        onMoveNow={vi.fn()}
+      />
+    )
+    const card = screen.getByTestId('composer-folder-move')
+    expect(card.textContent).toContain('The agent keeps its schedule until done in')
+    expect(screen.getByRole('button', { name: /Restart there now/ }).textContent).toContain(
+      'deletes schedule'
+    )
+  })
+
+  it('background work and schedules together', () => {
+    render(
+      <ComposerFolderMove
+        move={move}
+        turn={false}
+        subAgents={0}
+        jobs={1}
+        schedules={2}
+        onMoveNow={vi.fn()}
+      />
+    )
+    expect(screen.getByTestId('composer-folder-move').textContent).toContain(
+      'finishes its 1 background job and keeps its 2 schedules until done in'
+    )
+  })
+
   it('a question waits for the answer', () => {
     render(
       <ComposerFolderMove

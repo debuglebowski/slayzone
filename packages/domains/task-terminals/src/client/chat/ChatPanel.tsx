@@ -65,6 +65,7 @@ import {
   selectUsageSummary,
   selectBackgroundJobs,
   selectBackgroundSubAgents,
+  selectSchedules,
   type BackgroundSubAgent,
   selectCodexPlanReview,
   useChatSession,
@@ -87,6 +88,7 @@ import { ChatViewContext } from './ChatViewContext'
 import { RowUiStateContext, RowUiStateStore, collapseAllRows } from './row-ui-state'
 import { ComposerSubAgents } from './ComposerSubAgents'
 import { ComposerFolderMove } from './ComposerFolderMove'
+import { ComposerSchedules } from './ComposerSchedules'
 import { flashRow, TimelineRevealContext, useRevealTimelineItem } from './timeline-reveal'
 import { useChatMode } from './useChatMode'
 import { useChatSettingsGeneration } from './useChatSettingsGeneration'
@@ -350,6 +352,7 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
     })
     const backgroundJobs = selectBackgroundJobs(state)
     const backgroundSubAgents = selectBackgroundSubAgents(state)
+    const schedules = selectSchedules(state)
     const codexPlanReview = useMemo(
       () => (mode === 'codex-chat' ? selectCodexPlanReview(timeline, chatCollaboration) : null),
       [mode, timeline, chatCollaboration]
@@ -1379,6 +1382,7 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
                             backgroundJobs={
                               backgroundJobs.length > 0 ||
                               backgroundSubAgents.length > 0 ||
+                              schedules.length > 0 ||
                               state.pendingMove ? (
                                 <>
                                   <ComposerFolderMove
@@ -1386,6 +1390,7 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
                                     turn={inFlight}
                                     subAgents={backgroundSubAgents.length}
                                     jobs={backgroundJobs.length}
+                                    schedules={schedules.length}
                                     onMoveNow={() =>
                                       trpcClient.chat.moveNow
                                         .mutate({ tabId })
@@ -1417,6 +1422,7 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
                                       canStop={chatCapabilitiesForMode(mode).stopSubAgent}
                                     />
                                     <ComposerBackgroundJobs jobs={backgroundJobs} />
+                                    <ComposerSchedules schedules={schedules} />
                                   </div>
                                 </>
                               ) : null
