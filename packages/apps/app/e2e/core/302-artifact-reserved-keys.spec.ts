@@ -107,7 +107,6 @@ test.describe('App keys from inside an artifact', () => {
       agentId: 'terminal'
     })
     taskId = t.id
-    await s.updateTask({ id: taskId, acknowledged: false })
     await s.createArtifact({ taskId, title: TITLES.html, content: HTML })
     await s.createArtifact({ taskId, title: TITLES.md, content: '# Notes\n\nbody\n' })
     await s.createArtifact({ taskId, title: TITLES.ts, content: 'const a = 1\n' })

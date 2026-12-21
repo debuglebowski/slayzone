@@ -1,10 +1,11 @@
 /**
  * Unfocus (`unfocus`, ⇧Esc): outside Slay Mode, the key takes focus out of every panel
- * and single keys steer — A acknowledges, J / K go to the next / previous task waiting
- * on you, ⏎ (or the key again) puts focus back where it was. Slay Mode's labs flag off:
- * unfocus needs no Slay Mode.
+ * and single keys steer — H / B / D snooze, block and finish the task shown (A, Back to
+ * Todo, is Slay Mode's alone), J / K go to the next / previous task waiting on you, ⏎ (or
+ * the key again) puts focus back where it was. Slay Mode's labs flag off: unfocus needs
+ * no Slay Mode.
  */
-import type { ElectronApplication, Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { test, expect, seed, resetApp, openTaskById, TEST_PROJECT_PATH } from '../fixtures/electron'
 import { getMainSessionId, waitForPtySession } from '../fixtures/terminal'
 
@@ -12,13 +13,11 @@ const pane = (page: Page, taskId: string) =>
   page.locator(`[data-task-pane-id="${taskId}"]:not([inert])`)
 const bar = (page: Page) => page.getByTestId('unfocus-bar')
 
-async function acknowledged(electronApp: ElectronApplication, taskId: string): Promise<number> {
-  return electronApp.evaluate(async ({}, id: string) => {
-    const db = (globalThis as Record<string, unknown>).__db as {
-      get: (sql: string, params?: unknown[]) => Promise<{ acknowledged: number }>
-    }
-    return (await db.get('SELECT acknowledged FROM tasks WHERE id = ?', [id])).acknowledged
-  }, taskId)
+async function statusOf(page: Page, taskId: string): Promise<string | undefined> {
+  return page.evaluate(
+    async (id) => (await window.getTrpcVanillaClient().task.get.query({ id }))?.status,
+    taskId
+  )
 }
 
 async function mainState(page: Page, taskId: string): Promise<string | undefined> {
@@ -73,8 +72,7 @@ test.describe('Unfocus keys', () => {
         status: 'in_progress',
         agentId: 'terminal'
       })
-      // Its agent finished a turn the user has not acknowledged: it waits on you.
-      await s.updateTask({ id: task.id, acknowledged: false })
+      // In progress, its agent stopped: it waits on you (the Needs you rules).
       if (!first) first = task.id
       else second = task.id
     }
@@ -91,9 +89,10 @@ test.describe('Unfocus keys', () => {
     await mainWindow.keyboard.press('Shift+Escape')
     await expect(bar(mainWindow)).toBeVisible()
     await expect(terminal).not.toBeFocused()
-    // The bar holds the task's actions, each with its key; the task can be acknowledged.
-    await expect(bar(mainWindow).getByTestId('unfocus-action-acknowledge')).toBeEnabled()
-    await expect(bar(mainWindow).getByTestId('unfocus-action-acknowledge')).toContainText('A')
+    // The bar holds the task's actions, each with its key; Back to Todo is not one of them.
+    await expect(bar(mainWindow).getByTestId('unfocus-action-snooze')).toBeEnabled()
+    await expect(bar(mainWindow).getByTestId('unfocus-action-snooze')).toContainText('H')
+    await expect(bar(mainWindow).getByTestId('unfocus-action-back-to-todo')).toHaveCount(0)
 
     await mainWindow.keyboard.press('Enter')
     await expect(bar(mainWindow)).toBeHidden()
@@ -119,12 +118,14 @@ test.describe('Unfocus keys', () => {
     await expect(bar(mainWindow)).toBeVisible()
   })
 
-  test('A acknowledges the task shown', async ({ mainWindow, electronApp }) => {
+  test("A does nothing here: Back to Todo is Slay Mode's alone", async ({ mainWindow }) => {
     await expect(bar(mainWindow)).toBeVisible()
     await expect.poll(() => activeTaskId(mainWindow)).toBe(first)
     await mainWindow.keyboard.press('a')
-    await expect.poll(() => acknowledged(electronApp, first)).toBe(1)
-    await expect(pane(mainWindow, first).getByTestId('acknowledge')).toBeHidden()
+    await mainWindow.waitForTimeout(500)
+    expect(await statusOf(mainWindow, first)).toBe('in_progress')
+    // Still waiting on you: the task header offers Back to Todo.
+    await expect(pane(mainWindow, first).getByTestId('back-to-todo')).toBeVisible()
 
     // A click anywhere ends it.
     await pane(mainWindow, first).click({ position: { x: 5, y: 5 } })

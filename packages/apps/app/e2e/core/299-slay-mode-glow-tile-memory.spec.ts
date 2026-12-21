@@ -86,7 +86,6 @@ test.describe('Slay Mode glow tile memory', () => {
       path: TEST_PROJECT_PATH
     })
     const t = await s.createTask({ projectId: project.id, title: 'Glowing', status: 'in_progress' })
-    await s.updateTask({ id: t.id, acknowledged: false })
     await s.refreshData()
     await openTaskById(mainWindow, t.id)
     // Hidden before Slay Mode first draws: Chromium keeps freed tiles pooled a while, so

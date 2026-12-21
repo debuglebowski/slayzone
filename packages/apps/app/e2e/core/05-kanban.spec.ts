@@ -30,8 +30,11 @@ test.describe('Kanban board', () => {
     for (const col of ['Backlog', 'Todo', 'In Progress', 'Review', 'Canceled']) {
       await expect(mainWindow.locator('h3').getByText(col, { exact: true })).toBeVisible()
     }
-    // Inbox is the triage column: the Triage view works it, the board leaves it out.
-    await expect(mainWindow.locator('h3').getByText('Inbox', { exact: true })).toHaveCount(0)
+    // Triage (id `inbox`) is the triage column: the Triage view works it, the board
+    // leaves it out.
+    await expect(
+      mainWindow.getByTestId('kanban-column').locator('h3').getByText('Triage', { exact: true })
+    ).toHaveCount(0)
   })
 
   test('tasks appear in correct columns', async ({ mainWindow }) => {
@@ -41,11 +44,13 @@ test.describe('Kanban board', () => {
     await expect(mainWindow.getByText('Inbox task')).toHaveCount(0)
   })
 
-  test('Display › Show triage brings the Inbox column and its tasks back', async ({
+  test('Display › Show triage brings the Triage column and its tasks back', async ({
     mainWindow
   }) => {
     await showTriageOnBoard(mainWindow)
-    await expect(mainWindow.locator('h3').getByText('Inbox', { exact: true })).toBeVisible()
+    await expect(
+      mainWindow.getByTestId('kanban-column').locator('h3').getByText('Triage', { exact: true })
+    ).toBeVisible()
     await expect(mainWindow.getByText('Inbox task')).toBeVisible()
   })
 

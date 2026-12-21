@@ -49,7 +49,7 @@ function appWindowBounds(app: ElectronApplication, next?: Bounds): Promise<Bound
 }
 
 /**
- * Inspect the scroller of the visible board's Inbox column (boards of other tabs
+ * Inspect the scroller of the visible board's Triage column (id `inbox`; boards of other tabs
  * stay mounted with `display: none`, so only a rendered column counts). Nudges
  * the scroll position to prove it really moves, then puts it back.
  */
@@ -60,7 +60,7 @@ function probeScroller(page: Page, kind: ScrollerKind): Promise<ScrollerReport |
     ).find(
       (column) =>
         column.offsetParent !== null &&
-        /^Inbox\b/.test(column.querySelector('h3')?.textContent?.trim() ?? '')
+        /^Triage\b/.test(column.querySelector('h3')?.textContent?.trim() ?? '')
     )
     if (!inbox) return null
 
@@ -127,7 +127,7 @@ test.describe('Kanban scrollbars', () => {
       color: '#0ea5e9',
       path: TEST_PROJECT_PATH
     })
-    // Enough cards that the Inbox column can't show them all in a short window.
+    // Enough cards that the Triage column can't show them all in a short window.
     for (let n = 1; n <= 24; n++) {
       await s.createTask({ projectId: project.id, title: `Overflow card ${n}`, status: 'inbox' })
     }
@@ -154,7 +154,7 @@ test.describe('Kanban scrollbars', () => {
     await expectScrollableWithThinBar(mainWindow, 'board')
   })
 
-  test('Inbox column scrolls down with a thin scrollbar in a short window', async ({
+  test('Triage column scrolls down with a thin scrollbar in a short window', async ({
     electronApp,
     mainWindow
   }) => {

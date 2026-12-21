@@ -77,8 +77,8 @@ test.describe('Slay Mode', () => {
     const a = await task('Waiting A')
     const b = await task('Waiting B')
     const idle = await task('Not waiting')
-    // Their shells stopped (a stopped agent, so Acknowledge is offered), unread and
-    // unacknowledged one after the other: they need you, and A has waited longest.
+    // Their shells stopped (a stopped agent), moved In progress and unread one after the
+    // other: they need you (the Needs you rules), and A has waited longest.
     for (const t of [a, b]) {
       await openTaskById(mainWindow, t.id)
       await waitForPtySession(mainWindow, getMainSessionId(t.id))
@@ -86,8 +86,8 @@ test.describe('Slay Mode', () => {
     }
     // Neither on screen: the task in the active tab is never left unread.
     await openTaskById(mainWindow, idle.id)
-    await s.updateTask({ id: a.id, needsAttention: true, acknowledged: false })
-    await s.updateTask({ id: b.id, needsAttention: true, acknowledged: false })
+    await s.updateTask({ id: a.id, needsAttention: true, status: 'in_progress' })
+    await s.updateTask({ id: b.id, needsAttention: true, status: 'in_progress' })
     await s.refreshData()
     first = a.id
     second = b.id
@@ -183,9 +183,9 @@ test.describe('Slay Mode', () => {
     await needsYou.getByTestId(`slay-mode-queue-row-${second}`).click()
     await expect.poll(() => shownTaskId(mainWindow)).toBe(second)
 
-    // H presses the header's Snooze (its key shown on it), as A its Acknowledge: the
+    // H presses the header's Snooze (its key shown on it), as A its Back to Todo: the
     // page's own, which the page under Slay Mode doesn't show.
-    await expect(mainWindow.getByTestId('slay-mode-action-acknowledge').locator('kbd')).toHaveText(
+    await expect(mainWindow.getByTestId('slay-mode-action-back-to-todo').locator('kbd')).toHaveText(
       'A'
     )
     await expect(mainWindow.getByTestId('slay-mode-action-snooze').locator('kbd')).toHaveText('H')
@@ -409,10 +409,10 @@ test.describe('Slay Mode', () => {
     const page = mainWindow.getByTestId('slay-mode-settings-page')
     const count = page.getByTestId('slay-mode-settings-count')
     await expect(count).toHaveText('1 of 1 waiting tasks')
-    // The queue preview: the one waiting task, its agent's turn finished.
+    // The queue preview: the one waiting task, new (no real turn of its shell yet: untouched).
     const queued = page.getByTestId('slay-mode-preview-queue').getByTestId('slay-mode-preview-row')
     await expect(queued).toHaveCount(1)
-    await expect(queued).toHaveAttribute('data-reason', 'finished')
+    await expect(queued).toHaveAttribute('data-reason', 'new')
 
     // Only crashed tasks: this one is left out.
     await page

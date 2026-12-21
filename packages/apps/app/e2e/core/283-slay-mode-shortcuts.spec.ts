@@ -194,7 +194,6 @@ test.describe('Slay Mode shortcuts', () => {
         status: 'in_progress',
         agentId: 'terminal'
       })
-      await s.updateTask({ id: t.id, acknowledged: false })
       ids.push(t.id)
     }
     const under = await s.createTask({
@@ -587,9 +586,9 @@ test.describe('Slay Mode shortcuts', () => {
     await expect(term).toBeFocused()
     await expect(slayMode(mainWindow)).toHaveAttribute('data-mode', 'control')
 
-    // V (no key of Slay Mode's), 7 (digits answer nothing), Backspace, Delete, an arrow,
+    // Y (no key of Slay Mode's), 7 (digits answer nothing), Backspace, Delete, an arrow,
     // Tab: none reaches the shell.
-    for (const key of ['v', '7', 'Backspace', 'Delete', 'ArrowLeft', 'Tab'])
+    for (const key of ['y', '7', 'Backspace', 'Delete', 'ArrowLeft', 'Tab'])
       await mainWindow.keyboard.press(key)
     // ⏎ hands the task the keys; ⏎ again runs the command.
     await mainWindow.keyboard.press('Enter')

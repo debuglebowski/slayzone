@@ -271,7 +271,6 @@ test.describe('⇧⌘X toggles the artifacts sidebar wherever focus is', () => {
     const waitingId = await openTask(mainWindow, 'Waiting one')
     const s = seed(mainWindow)
     await s.updateTask({ id: waitingId, status: 'in_progress' })
-    await s.updateTask({ id: waitingId, acknowledged: false })
     await s.refreshData()
     await openTaskById(mainWindow, underId)
     const under = panel(mainWindow, 'artifacts')

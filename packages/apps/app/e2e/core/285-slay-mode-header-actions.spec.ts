@@ -1,8 +1,9 @@
 /**
- * Slay Mode's task actions, in its header: Acknowledge (A), Snooze (H), Blocked (B) and
- * Done (D) act on the task shown; the task's page, held by Slay Mode, shows no
- * Acknowledge or Snooze of its own. Four tasks whose shell agents stopped and wait on
- * you (Needs you: stopped, not acknowledged); "Move on after you reply" is At once.
+ * Slay Mode's task actions, in its header: Back to Todo (A), Snooze (H), Blocked (B) and
+ * Done (D) act on the task shown (the default header buttons; Not now's is hidden); the
+ * task's page, held by Slay Mode, shows no Back to Todo or Snooze of its own. Four tasks
+ * In progress whose shell agents stopped and wait on you (Needs you, by the Needs you
+ * rules); "Move on after you reply" is At once.
  */
 import type { Locator, Page } from '@playwright/test'
 import {
@@ -27,7 +28,7 @@ const slayMode = (page: Page) => page.getByTestId('slay-mode')
 const shownTaskId = (page: Page) => page.getByTestId('slay-mode-task').getAttribute('data-task-id')
 const value = (page: Page, stat: 'slain' | 'waiting' | 'done') =>
   page.getByTestId(`slay-mode-${stat}-value`)
-const action = (page: Page, name: 'acknowledge' | 'snooze' | 'blocked' | 'done') =>
+const action = (page: Page, name: 'back-to-todo' | 'snooze' | 'blocked' | 'done' | 'not-now') =>
   page.getByTestId(`slay-mode-action-${name}`)
 const getTask = (page: Page, id: string) =>
   page.evaluate((taskId) => window.getTrpcVanillaClient().task.get.query({ id: taskId }), id)
@@ -69,7 +70,7 @@ const mainState = (page: Page, taskId: string) =>
     getMainSessionId(taskId)
   )
 
-/** Slay Mode asks before Acknowledge and Done (294-slay-mode-confirm): ⏎ runs it. */
+/** Slay Mode asks before Back to Todo and Done (294-slay-mode-confirm): ⏎ runs it. */
 async function confirmAction(page: Page): Promise<void> {
   await expect(page.getByTestId('slay-mode-confirm-ok')).toBeFocused()
   await page.keyboard.press('Enter')
@@ -95,7 +96,6 @@ test.describe('Slay Mode header actions', () => {
         status: 'in_progress',
         agentId: 'terminal'
       })
-      await s.updateTask({ id: t.id, acknowledged: false })
       ids.push(t.id)
     }
     await s.refreshData()
@@ -120,17 +120,22 @@ test.describe('Slay Mode header actions', () => {
     mainWindow
   }) => {
     await expect(value(mainWindow, 'waiting')).toHaveText('4')
-    for (const name of ['acknowledge', 'snooze', 'blocked', 'done'] as const)
+    for (const name of ['back-to-todo', 'snooze', 'blocked', 'done'] as const)
       await expect(action(mainWindow, name)).toBeEnabled()
+    // Back to Todo names the column it moves the task to.
+    await expect(action(mainWindow, 'back-to-todo')).toHaveAccessibleName('Back to Todo')
+    // Not now has a key (N), no button by default.
+    await expect(action(mainWindow, 'not-now')).toHaveCount(0)
     const task = mainWindow.getByTestId('slay-mode-task')
-    await expect(task.getByTestId('acknowledge')).toHaveCount(0)
+    await expect(task.getByTestId('back-to-todo')).toHaveCount(0)
     await expect(task.getByTestId('snooze')).toHaveCount(0)
   })
 
-  test('Acknowledge in the header slays the task', async ({ mainWindow }) => {
-    const shown = await shownTaskId(mainWindow)
-    await action(mainWindow, 'acknowledge').click()
+  test('Back to Todo in the header slays the task: it moves to Todo', async ({ mainWindow }) => {
+    const shown = (await shownTaskId(mainWindow))!
+    await action(mainWindow, 'back-to-todo').click()
     await confirmAction(mainWindow)
+    await expect.poll(async () => (await getTask(mainWindow, shown))?.status).toBe('todo')
     await expect(value(mainWindow, 'slain')).toHaveText('1')
     await expect(value(mainWindow, 'waiting')).toHaveText('3')
     await expect.poll(() => shownTaskId(mainWindow)).not.toBe(shown)

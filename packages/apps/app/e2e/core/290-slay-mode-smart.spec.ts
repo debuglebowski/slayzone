@@ -15,7 +15,7 @@ import {
   openTaskById
 } from '../fixtures/electron'
 import { getMainSessionId, waitForPtySession } from '../fixtures/terminal'
-import type { Page } from '@playwright/test'
+import type { ElectronApplication, Page } from '@playwright/test'
 
 const mainState = (page: Page, taskId: string) =>
   page.evaluate(
@@ -28,11 +28,22 @@ const mainState = (page: Page, taskId: string) =>
     getMainSessionId(taskId)
   )
 
+/** Its agent runs a real turn (the user's) and stops: a finished turn, no longer a new task. */
+async function finishTurn(electronApp: ElectronApplication, taskId: string): Promise<void> {
+  await electronApp.evaluate(async ({}, sid: string) => {
+    const g = globalThis as Record<string, unknown>
+    await (g.__markSessionUserInput as (s: string) => Promise<void>)(sid)
+    const notify = g.__notifyPtyState as (s: string, next: string, prev: string) => Promise<void>
+    await notify(sid, 'running', 'idle')
+    await notify(sid, 'idle', 'running')
+  }, getMainSessionId(taskId))
+}
+
 test.describe('Slay Mode Smart order', () => {
   let small = ''
   let big = ''
 
-  test.beforeAll(async ({ mainWindow }) => {
+  test.beforeAll(async ({ mainWindow, electronApp }) => {
     await enableSlayModeLab(mainWindow)
     await resetApp(mainWindow)
     const s = seed(mainWindow)
@@ -52,13 +63,19 @@ test.describe('Slay Mode Smart order', () => {
       await expect.poll(() => mainState(mainWindow, t.id)).toBe('idle')
     }
     await openTaskById(mainWindow, idle.id)
-    // Both finished their turn: a review each. XS takes ~2 min; XL ~60 min, and its
-    // agent said it works alone 90 min once you answer.
-    await s.updateTask({ id: a.id, needsAttention: true, acknowledged: false, taskSizeEstimate: 1 })
+    // Both finished their turn (In progress, unread): a review each. XS takes ~2 min; XL
+    // ~60 min, and its agent said it works alone 90 min once you answer.
+    for (const t of [a, b]) await finishTurn(electronApp, t.id)
+    await s.updateTask({
+      id: a.id,
+      needsAttention: true,
+      status: 'in_progress',
+      taskSizeEstimate: 1
+    })
     await s.updateTask({
       id: b.id,
       needsAttention: true,
-      acknowledged: false,
+      status: 'in_progress',
       taskSizeEstimate: 8,
       taskSizeEstimateBy: 'agent',
       nextTurnTimeEstimateMinutes: 90

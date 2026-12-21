@@ -1,7 +1,7 @@
 /**
  * Slay Mode moving on (`slayModeStep`, `@slayzone/tabs-state`), in the app: three tasks
- * whose shell agents stopped and wait on you (Needs you: stopped, not acknowledged).
- * Acknowledge and Snooze deal with the task shown; "Move on after you reply" then shows
+ * In progress whose shell agents stopped and wait on you (Needs you, by the Needs you
+ * rules). Back to Todo and Snooze deal with the task shown; "Move on after you reply" then shows
  * the next after the countdown (Stay holds it), at once, or not at all; the last one
  * dealt with leaves none (all slain, celebrated); the task alone fills the body. (Breaks: 291-slay-mode-rest.)
  */
@@ -37,8 +37,8 @@ async function press(page: Page, key: string): Promise<void> {
   await page.keyboard.press(key)
 }
 
-/** A: Slay Mode asks before Acknowledge (294-slay-mode-confirm); ⏎ runs it. */
-async function acknowledge(page: Page): Promise<void> {
+/** A: Slay Mode asks before Back to Todo (294-slay-mode-confirm); ⏎ runs it. */
+async function backToTodo(page: Page): Promise<void> {
   await press(page, 'a')
   await expect(page.getByTestId('slay-mode-confirm-ok')).toBeFocused()
   await page.keyboard.press('Enter')
@@ -84,7 +84,6 @@ test.describe('Slay Mode moving on', () => {
         status: 'in_progress',
         agentId: 'terminal'
       })
-      await s.updateTask({ id: t.id, acknowledged: false })
       ids.push(t.id)
     }
     await s.refreshData()
@@ -99,14 +98,16 @@ test.describe('Slay Mode moving on', () => {
     await seed(mainWindow).setSetting('slay-mode', '{}')
   })
 
-  test('Acknowledge slays the task; the next shows after the countdown', async ({ mainWindow }) => {
+  test('Back to Todo slays the task; the next shows after the countdown', async ({
+    mainWindow
+  }) => {
     await mainWindow.keyboard.press('ControlOrMeta+Shift+S')
     await expect(slayMode(mainWindow)).toBeVisible()
     await expect(value(mainWindow, 'waiting')).toHaveText('3')
     const first = await shownTaskId(mainWindow)
     expect(ids).toContain(first)
 
-    await acknowledge(mainWindow)
+    await backToTodo(mainWindow)
     await expect(value(mainWindow, 'slain')).toHaveText('1')
     await expect(value(mainWindow, 'waiting')).toHaveText('2')
     await expect(toast(mainWindow)).toBeVisible()
@@ -142,7 +143,7 @@ test.describe('Slay Mode moving on', () => {
   test('At once: the next shows as soon as the task is dealt with', async ({ mainWindow }) => {
     await setAdvance(mainWindow, 'instant')
     const shown = await shownTaskId(mainWindow)
-    await acknowledge(mainWindow)
+    await backToTodo(mainWindow)
     await expect(value(mainWindow, 'slain')).toHaveText('2')
     await expect.poll(() => shownTaskId(mainWindow)).not.toBe(shown)
     await expect(toast(mainWindow)).toBeHidden()
@@ -152,7 +153,7 @@ test.describe('Slay Mode moving on', () => {
   test('Manually: the task dealt with stays shown', async ({ mainWindow }) => {
     await setAdvance(mainWindow, 'manual')
     const shown = await shownTaskId(mainWindow)
-    await acknowledge(mainWindow)
+    await backToTodo(mainWindow)
     await expect(value(mainWindow, 'waiting')).toHaveText('0')
     await mainWindow.waitForTimeout(500)
     expect(await shownTaskId(mainWindow)).toBe(shown)
@@ -162,15 +163,15 @@ test.describe('Slay Mode moving on', () => {
 
   test('the last one dealt with leaves none: all slain', async ({ mainWindow }) => {
     await setAdvance(mainWindow, 'countdown')
-    // One waits again.
+    // One waits again: In progress once more.
     const back = ids[0]
-    await seed(mainWindow).updateTask({ id: back, acknowledged: false })
+    await seed(mainWindow).updateTask({ id: back, status: 'in_progress' })
     await seed(mainWindow).refreshData()
     await expect(value(mainWindow, 'waiting')).toHaveText('1')
     await press(mainWindow, 'j')
     await expect.poll(() => shownTaskId(mainWindow)).toBe(back)
 
-    await acknowledge(mainWindow)
+    await backToTodo(mainWindow)
     const allSlain = mainWindow.getByTestId('slay-mode-all-slain')
     await expect(allSlain).toBeVisible()
     await expect(toast(mainWindow)).toBeHidden()
@@ -186,7 +187,7 @@ test.describe('Slay Mode moving on', () => {
 
   test('the task alone fills the body', async ({ mainWindow }) => {
     const s = seed(mainWindow)
-    await s.updateTask({ id: ids[1], acknowledged: false })
+    await s.updateTask({ id: ids[1], status: 'in_progress' })
     await s.refreshData()
     // Still open from the test before: the task waiting again shows.
     await expect(slayMode(mainWindow)).toBeVisible()

@@ -109,8 +109,8 @@ test.describe('Slay Mode › Tasks start', () => {
     }
     // Neither on screen: the task in the active tab is never left unread.
     await openTaskById(mainWindow, idle.id)
-    await s.updateTask({ id: a.id, needsAttention: true, acknowledged: false })
-    await s.updateTask({ id: b.id, needsAttention: true, acknowledged: false })
+    await s.updateTask({ id: a.id, needsAttention: true, status: 'in_progress' })
+    await s.updateTask({ id: b.id, needsAttention: true, status: 'in_progress' })
     await s.refreshData()
     first = a.id
     second = b.id

@@ -154,11 +154,11 @@ test.describe('View Tasks panel', () => {
     // A plain shell agent: its main session settles at `idle` (a stopped agent).
     ids.solo = await task(beta.id, 'Beta solo', 'terminal')
     await s.refreshData()
-    // Beta solo's agent stopped and the user has not acknowledged it: it needs you.
+    // Beta solo's agent stopped, the task In progress: it needs you (the Needs you rules).
     await openTaskById(mainWindow, ids.solo)
     await waitForPtySession(mainWindow, getMainSessionId(ids.solo))
     await expect.poll(() => mainState(mainWindow, ids.solo)).toBe('idle')
-    await s.updateTask({ id: ids.solo, acknowledged: false })
+    await s.updateTask({ id: ids.solo, status: 'in_progress' })
     await s.refreshData()
 
     // The orchestrator controls a task of each project.
@@ -185,8 +185,10 @@ test.describe('View Tasks panel', () => {
     // Every project's tasks, on one board: one Todo column holds both projects' tasks.
     const todo = board.getByTestId('kanban-column').filter({ hasText: 'Todo' }).first()
     // (By card: a controlled task's card also names its orchestrator.)
-    for (const id of [ids.orchestrator, ids.worker, ids.betaWorker, ids.solo])
+    for (const id of [ids.orchestrator, ids.worker, ids.betaWorker])
       await expect(todo.locator(`[data-task-id="${id}"]`)).toBeVisible({ timeout: 15_000 })
+    const inProgress = board.getByTestId('kanban-column').filter({ hasText: 'In Progress' }).first()
+    await expect(inProgress.locator(`[data-task-id="${ids.solo}"]`)).toBeVisible()
     // Each card says its project.
     const soloCard = board.locator(`[data-task-id="${ids.solo}"]`)
     await expect(soloCard.getByTestId('card-project')).toHaveText('Beta')

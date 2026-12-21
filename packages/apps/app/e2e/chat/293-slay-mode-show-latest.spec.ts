@@ -120,15 +120,14 @@ test.describe('Slay Mode: every show is at the agent’s latest (chat)', () => {
     await scrolledUpInTab(a)
     const b = await open('Latest B')
     await scrolledUpInTab(b)
-    // The Agent panel's task: not waiting on you.
+    // The Agent panel's task: not waiting on you (in Todo, outside the Needs you rules).
     const c = await open('Latest agent')
     await scrolledUpInTab(c)
     const page = c.page
 
     const s = seed(page)
-    for (const t of [a, b])
-      await s.updateTask({ id: t.taskId, status: 'in_progress', acknowledged: false })
-    await s.updateTask({ id: c.taskId, status: 'in_progress', acknowledged: true })
+    for (const t of [a, b]) await s.updateTask({ id: t.taskId, status: 'in_progress' })
+    await s.updateTask({ id: c.taskId, status: 'todo' })
     await s.setSetting('slay-mode', JSON.stringify({ agentTaskId: c.taskId }))
     await s.refreshData()
 

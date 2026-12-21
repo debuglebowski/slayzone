@@ -2,7 +2,7 @@
  * How Slay Mode works: the ? button (and ⋯ › How Slay Mode works) opens the guide. Its
  * intro plays the loop; ⏎ or Next walks its four steps, each showing Slay Mode's screen
  * shrunk (the queue piles up on step 1). On step 3 you can try it: ⏎ writes, ⏎ sends,
- * ⇧Esc comes back, A acknowledges. The last page's Start slaying, and Esc, close the
+ * ⇧Esc comes back, A moves the task back to Todo. The last page's Start slaying, and Esc, close the
  * guide and leave Slay Mode open.
  */
 import { test, expect, resetApp, enableSlayModeLab } from '../fixtures/electron'
@@ -61,7 +61,7 @@ test.describe('Slay Mode guide', () => {
     await expect(guide(mainWindow)).toBeVisible()
 
     await mainWindow.keyboard.press('a')
-    await expect(preview(mainWindow)).toContainText('Acknowledged — off your list')
+    await expect(preview(mainWindow)).toContainText('Moved back to Todo — off your list')
 
     // the rail goes to a step's page
     await guide(mainWindow).getByTestId('slay-mode-guide-step-3').click()

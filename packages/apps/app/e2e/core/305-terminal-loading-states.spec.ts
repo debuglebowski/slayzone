@@ -56,7 +56,6 @@ test.describe('Terminal loading states', () => {
       agentId: 'terminal'
     })
     taskId = t.id
-    await s.updateTask({ id: t.id, acknowledged: false })
     await s.refreshData()
     await openTaskById(mainWindow, taskId)
     const sid = getMainSessionId(taskId)

@@ -85,7 +85,7 @@ test.describe('Slay Mode: ⌘⇧N', () => {
     await expect.poll(() => mainState(mainWindow, waiting.id)).toBe('idle')
     // The tab under Slay Mode: another task, in the selected project.
     await openTaskById(mainWindow, under.id)
-    await s.updateTask({ id: waiting.id, needsAttention: true, acknowledged: false })
+    await s.updateTask({ id: waiting.id, needsAttention: true, status: 'in_progress' })
     await s.refreshData()
     await mainWindow.evaluate(
       (p) =>

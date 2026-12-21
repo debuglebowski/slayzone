@@ -254,7 +254,7 @@ test.describe('Kanban keyboard shortcuts', () => {
 
     // Open picker
     await press(mainWindow, 's')
-    await expect(mainWindow.getByText('Inbox').last()).toBeVisible({ timeout: 2_000 })
+    await expect(mainWindow.getByText('Triage').last()).toBeVisible({ timeout: 2_000 })
 
     // Escape closes picker (focus stays)
     await press(mainWindow, 'Escape')

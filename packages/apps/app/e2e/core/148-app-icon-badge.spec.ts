@@ -47,14 +47,14 @@ test.describe('App icon badge', () => {
     const a = await agentTask('Stopped A')
     const b = await agentTask('Stopped B')
     const c = await s.createTask({ projectId: project.id, title: 'Unread C', status: 'todo' })
-    // A's and B's agents stopped, not acknowledged: Needs you.
+    // A's and B's agents stopped, moved In progress: Needs you (the Needs you rules).
     for (const t of [a, b]) {
       await openTaskById(mainWindow, t.id)
       await waitForPtySession(mainWindow, getMainSessionId(t.id))
       await expect.poll(() => mainState(mainWindow, t.id)).toBe('idle')
-      await s.updateTask({ id: t.id, acknowledged: false })
+      await s.updateTask({ id: t.id, status: 'in_progress' })
     }
-    // C is only unread (no agent): not in Needs you, not counted.
+    // C is only unread (no agent, in Todo): not in Needs you, not counted.
     await s.updateTask({ id: c.id, needsAttention: true })
     await s.refreshData()
   })

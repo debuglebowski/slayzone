@@ -45,7 +45,6 @@ test.describe('Slay Mode: the next pages are ready', () => {
         status: 'in_progress',
         agentId: 'terminal'
       })
-      await s.updateTask({ id: t.id, acknowledged: false })
       ids.push(t.id)
     }
     await s.refreshData()

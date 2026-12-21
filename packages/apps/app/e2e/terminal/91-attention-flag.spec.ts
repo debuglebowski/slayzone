@@ -1,9 +1,11 @@
 /**
  * needs_attention (unread) flag — running → idle/error only flags the task when the
  * session has had real user input. Spawn/banner settle on auto-respawn after
- * task open must NOT flag. `acknowledged` (Needs you → Idle) is cleared only by the
- * MAIN agent's user turn — as it starts or as it ends (a turn's running edge can come
- * before its input mark, `attention.ts`); other tabs and a spawn settle keep it.
+ * task open must NOT flag. The task sits in Todo, so the Needs you rules never pull it
+ * in on a stop: the flag here is the turn's alone. `untouched` (a new task, Slay Mode's
+ * New) is cleared only by the MAIN agent's user turn — as it starts or as it ends (a
+ * turn's running edge can come before its input mark, `attention.ts`); other tabs and a
+ * spawn settle keep it.
  */
 import { test, expect, seed, resetApp } from '../fixtures/electron'
 import { TEST_PROJECT_PATH } from '../fixtures/electron'
@@ -37,26 +39,24 @@ async function setFlag(
   )
 }
 
-async function readAck(electronApp: ElectronApplication, taskId: string): Promise<number> {
+async function readUntouched(electronApp: ElectronApplication, taskId: string): Promise<number> {
   return electronApp.evaluate(async ({}, id: string): Promise<number> => {
     const db = (globalThis as Record<string, unknown>).__db as {
-      get: (sql: string, params?: unknown[]) => Promise<{ acknowledged: number } | undefined>
+      get: (sql: string, params?: unknown[]) => Promise<{ untouched: number } | undefined>
     }
-    const row = await db.get('SELECT acknowledged FROM tasks WHERE id = ?', [id])
-    return row?.acknowledged ?? -1
+    const row = await db.get('SELECT untouched FROM tasks WHERE id = ?', [id])
+    return row?.untouched ?? -1
   }, taskId)
 }
 
-async function setAck(electronApp: ElectronApplication, taskId: string, value: 0 | 1) {
-  await electronApp.evaluate(
-    async ({}, args: { id: string; value: number }) => {
-      const db = (globalThis as Record<string, unknown>).__db as {
-        run: (sql: string, params?: unknown[]) => Promise<unknown>
-      }
-      await db.run('UPDATE tasks SET acknowledged = ? WHERE id = ?', [args.value, args.id])
-    },
-    { id: taskId, value }
-  )
+/** A new task in Todo again: untouched (a user turn's auto-move put it In progress). */
+async function resetNew(electronApp: ElectronApplication, taskId: string) {
+  await electronApp.evaluate(async ({}, id: string) => {
+    const db = (globalThis as Record<string, unknown>).__db as {
+      run: (sql: string, params?: unknown[]) => Promise<unknown>
+    }
+    await db.run("UPDATE tasks SET untouched = 1, status = 'todo' WHERE id = ?", [id])
+  }, taskId)
 }
 
 async function fireStateChange(
@@ -112,7 +112,7 @@ test.describe('Attention flag gating', () => {
     const t = await s.createTask({
       projectId: p.id,
       title: 'Attention task',
-      status: 'in_progress'
+      status: 'todo'
     })
     taskId = t.id
     await s.refreshData()
@@ -120,7 +120,7 @@ test.describe('Attention flag gating', () => {
 
   test.beforeEach(async ({ electronApp }) => {
     await setFlag(electronApp, taskId, 0)
-    await setAck(electronApp, taskId, 1)
+    await resetNew(electronApp, taskId)
     await clearUserInput(electronApp, sid(taskId))
     await clearUserInput(electronApp, `${taskId}:other-tab`)
   })
@@ -156,37 +156,37 @@ test.describe('Attention flag gating', () => {
     expect(await readFlag(electronApp, taskId)).toBe(0)
   })
 
-  test('the main agent starting a user turn clears acknowledged', async ({ electronApp }) => {
+  test('the main agent starting a user turn clears untouched', async ({ electronApp }) => {
     await markUserInput(electronApp, sid(taskId))
     await fireStateChange(electronApp, sid(taskId), 'running', 'idle')
-    expect(await readAck(electronApp, taskId)).toBe(0)
+    expect(await readUntouched(electronApp, taskId)).toBe(0)
   })
 
-  test('a running without user input (spawn settle) keeps acknowledged', async ({
+  test('a running without user input (spawn settle) keeps it untouched', async ({
     electronApp
   }) => {
     await fireStateChange(electronApp, sid(taskId), 'running', 'starting')
-    expect(await readAck(electronApp, taskId)).toBe(1)
+    expect(await readUntouched(electronApp, taskId)).toBe(1)
   })
 
-  test("another tab's agent starting a turn keeps acknowledged", async ({ electronApp }) => {
+  test("another tab's agent starting a turn keeps it untouched", async ({ electronApp }) => {
     const other = `${taskId}:other-tab`
     await markUserInput(electronApp, other)
     await fireStateChange(electronApp, other, 'running', 'idle')
-    expect(await readAck(electronApp, taskId)).toBe(1)
+    expect(await readUntouched(electronApp, taskId)).toBe(1)
   })
 
-  test('a user turn ending clears acknowledged: its stop needs you', async ({ electronApp }) => {
+  test('a user turn ending clears untouched; its stop is unread', async ({ electronApp }) => {
     await markUserInput(electronApp, sid(taskId))
     await fireStateChange(electronApp, sid(taskId), 'idle', 'running')
     expect(await readFlag(electronApp, taskId)).toBe(1)
-    expect(await readAck(electronApp, taskId)).toBe(0)
+    expect(await readUntouched(electronApp, taskId)).toBe(0)
   })
 
-  test('a turn ending without user input (a settle) keeps acknowledged', async ({
+  test('a turn ending without user input (a settle) keeps it untouched', async ({
     electronApp
   }) => {
     await fireStateChange(electronApp, sid(taskId), 'idle', 'running')
-    expect(await readAck(electronApp, taskId)).toBe(1)
+    expect(await readUntouched(electronApp, taskId)).toBe(1)
   })
 })

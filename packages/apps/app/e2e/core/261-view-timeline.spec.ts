@@ -16,8 +16,8 @@ import { getMainSessionId, waitForPtySession } from '../fixtures/terminal'
 // The Timeline view panel (docs/plans/spaces-and-views.md; design "TIMELINE v2"): one lane
 // per task with agent activity in the range — running bars from the agents' state history
 // (recorded by the hub on every state change), a waiting-on-you bar while the task is in
-// Needs you (its main agent stopped, not acknowledged), marks from reports. Range Today /
-// 24 hours / 7 days, kept in the panel's settings. The view's project scope applies.
+// Needs you (by the Needs you rules: In progress, its main agent stopped), marks from
+// reports. Range Today / 24 hours / 7 days, kept in the panel's settings. The view's project scope applies.
 
 interface ViewStore {
   __slayzone_tabStore: {
@@ -109,7 +109,9 @@ test.describe('View: Timeline', () => {
     const s = seed(mainWindow)
     const p = await s.createProject({ name: 'Lanes', color: '#3b82f6', path: TEST_PROJECT_PATH })
     projectId = p.id
-    runner = (await s.createTask({ projectId, title: 'Runner task', status: 'in_progress' })).id
+    // In Todo: its agent's run below is the hub's alone (a state change, no session in this
+    // window), so this window would count it stopped — In progress, it would need you.
+    runner = (await s.createTask({ projectId, title: 'Runner task', status: 'todo' })).id
     // A plain shell agent: its main session settles at `idle` (a stopped agent).
     asker = (
       await s.createTask({
@@ -126,7 +128,9 @@ test.describe('View: Timeline', () => {
       path: createIsolatedGitRepo(`timeline-other-${Date.now()}`)
     })
     otherProjectId = o.id
-    other = (await s.createTask({ projectId: o.id, title: 'Other task', status: 'in_progress' })).id
+    // In Todo: its agent ran earlier and stopped; outside the Needs you rules, it waits on
+    // no one.
+    other = (await s.createTask({ projectId: o.id, title: 'Other task', status: 'todo' })).id
     await s.refreshData()
     await mainWindow.evaluate(() =>
       (window as unknown as ViewStore).__slayzone_tabStore.setState({ sidebarView: 'tree' })
@@ -183,8 +187,8 @@ test.describe('View: Timeline', () => {
       )
       .toBe(1)
 
-    // The asker's agent stopped 30 minutes ago and the user has not acknowledged it: it
-    // needs you since then.
+    // The asker's agent stopped 30 minutes ago, In progress: it needs you (the Needs you
+    // rules), unread since then.
     await openTaskById(mainWindow, asker)
     await waitForPtySession(mainWindow, getMainSessionId(asker))
     await expect
@@ -202,7 +206,7 @@ test.describe('View: Timeline', () => {
         )
       )
       .toBe('idle')
-    await s.updateTask({ id: asker, needsAttention: true, acknowledged: false })
+    await s.updateTask({ id: asker, needsAttention: true })
     const stoppedAt = Date.parse(ago(30))
     await sql(
       electronApp,

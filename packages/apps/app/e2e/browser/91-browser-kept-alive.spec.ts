@@ -129,8 +129,8 @@ test.describe('Browser tabs kept alive off screen', () => {
     await closeTaskTab(mainWindow, a.id)
     await closeTaskTab(mainWindow, b.id)
     await expect.poll(async () => (await getViewsForTask(mainWindow, a.id)).length).toBe(0)
-    await s.updateTask({ id: a.id, needsAttention: true, acknowledged: false })
-    await s.updateTask({ id: b.id, needsAttention: true, acknowledged: false })
+    await s.updateTask({ id: a.id, needsAttention: true, status: 'in_progress' })
+    await s.updateTask({ id: b.id, needsAttention: true, status: 'in_progress' })
     await s.refreshData()
   })
 
@@ -152,7 +152,7 @@ test.describe('Browser tabs kept alive off screen', () => {
     // Typed text, and a mark a reload would wipe.
     await js(mainWindow, viewId, "document.getElementById('q').value = 'typed'; window.__kept = 1")
 
-    // Acknowledge: A leaves the queue, Slay Mode moves on and unmounts A's page.
+    // Back to Todo: A leaves the queue, Slay Mode moves on and unmounts A's page.
     await press(mainWindow, 'a')
     // It asks first (294-slay-mode-confirm): ⏎ runs it.
     await expect(mainWindow.getByTestId('slay-mode-confirm-ok')).toBeFocused()

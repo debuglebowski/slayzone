@@ -115,7 +115,6 @@ test.describe('Slay Mode: a press outside the task leaves it', () => {
         status: 'in_progress',
         agentId: 'terminal'
       })
-      await s.updateTask({ id: t.id, acknowledged: false })
       ids.push(t.id)
     }
     artifactTaskId = ids[1]

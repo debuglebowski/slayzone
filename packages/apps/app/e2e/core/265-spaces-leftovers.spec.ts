@@ -78,8 +78,8 @@ test.describe('Spaces leftovers', () => {
       })
     ).id
     await s.refreshData()
-    // Its agent stopped and the user has not acknowledged it: it needs you, so the views
-    // that count Needs you show 1.
+    // Its agent stopped, the task In progress: it needs you (the Needs you rules), so the
+    // views that count Needs you show 1.
     await openTaskById(mainWindow, taskId)
     await waitForPtySession(mainWindow, getMainSessionId(taskId))
     await expect
@@ -95,7 +95,7 @@ test.describe('Spaces leftovers', () => {
         )
       )
       .toBe('idle')
-    await s.updateTask({ id: taskId, acknowledged: false })
+    await s.updateTask({ id: taskId, status: 'in_progress' })
     await s.refreshData()
     // Back on Home: the task's terminal would take the focus the studio's popovers need.
     await goHome(mainWindow)

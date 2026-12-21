@@ -98,20 +98,20 @@ test.describe('Browser saved page, page opened again', () => {
     return [id, name]
   }
 
-  /** Waiting on you, shown in Slay Mode. */
+  /** Waiting on you (In progress, its agent stopped), shown in Slay Mode. */
   async function showInSlayMode(page: Page, taskId: string): Promise<void> {
     const s = seed(page)
-    await s.updateTask({ id: taskId, needsAttention: true, acknowledged: false })
+    await s.updateTask({ id: taskId, needsAttention: true, status: 'in_progress' })
     await s.refreshData()
     await page.keyboard.press('ControlOrMeta+Shift+S')
     await expect(slayMode(page)).toBeVisible()
     await expect.poll(() => shownTaskId(page)).toBe(taskId)
   }
 
-  /** Done waiting, Slay Mode left. */
+  /** Done waiting (back in Todo), Slay Mode left. */
   async function leaveSlayMode(page: Page, taskId: string): Promise<void> {
     const s = seed(page)
-    await s.updateTask({ id: taskId, needsAttention: false, acknowledged: true })
+    await s.updateTask({ id: taskId, needsAttention: false, status: 'todo' })
     await s.refreshData()
     await page.getByTestId('slay-mode-exit').click()
     await expect(slayMode(page)).toBeHidden()

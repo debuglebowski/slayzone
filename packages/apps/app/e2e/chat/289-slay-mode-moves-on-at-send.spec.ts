@@ -133,8 +133,7 @@ test.describe('Slay Mode, advancing between chats', () => {
     await s.updateTask({
       id: next.taskId,
       status: 'in_progress',
-      needsAttention: true,
-      acknowledged: false
+      needsAttention: true
     })
     await s.refreshData()
     await expect(page.getByTestId('slay-mode-waiting-value')).toHaveText('2')

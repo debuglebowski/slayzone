@@ -2,8 +2,8 @@ import type { Page } from '@playwright/test'
 import { expect } from './electron'
 
 /**
- * Inbox is a triage column, which a board leaves out by default (the Triage view
- * works it). Turn it on through the board's Display menu.
+ * Triage (id `inbox`) is a triage column, which a board leaves out by default (the
+ * Triage view works it). Turn it on through the board's Display menu.
  */
 export async function showTriageOnBoard(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Display' }).filter({ visible: true }).first().click()

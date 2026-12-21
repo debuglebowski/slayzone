@@ -87,7 +87,6 @@ test.describe('Slay Mode: dialogs show at once', () => {
         status: 'in_progress',
         agentId: 'terminal'
       })
-      await s.updateTask({ id: t.id, acknowledged: false })
       ids.push(t.id)
     }
     await s.refreshData()

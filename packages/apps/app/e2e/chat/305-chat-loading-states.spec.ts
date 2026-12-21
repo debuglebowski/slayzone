@@ -125,7 +125,7 @@ test.describe('Chat loading states', () => {
     })
     await expect(t.panel.getByText('question 19')).toBeVisible({ timeout: 15_000 })
     const s = seed(page)
-    await s.updateTask({ id: t.taskId, status: 'in_progress', acknowledged: false })
+    await s.updateTask({ id: t.taskId, status: 'in_progress' })
     await s.refreshData()
     await page.waitForTimeout(1_000)
 

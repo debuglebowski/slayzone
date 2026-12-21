@@ -279,7 +279,7 @@ test.describe('Chat prompt lifecycle', () => {
     await expect.poll(flag).toBe(1)
   })
 
-  test('agent group: a pending prompt keeps the task in Needs you, even acknowledged; answering clears it', async ({
+  test('agent group: a pending prompt keeps the task in Needs you, even back in Todo; answering clears it', async ({
     chat,
     mainWindow
   }) => {
@@ -341,11 +341,20 @@ test.describe('Chat prompt lifecycle', () => {
     await expect
       .poll(waiting)
       .toMatchObject({ awaitingUser: true, waitingOn: { permission: { toolName: 'Bash' } } })
-    // Acknowledging does not move a blocked task out of Needs you.
+    // Back to Todo does not move a task whose agent asks out of Needs you: an agent asking
+    // needs you in any column (the Needs you rules).
     await t.page.evaluate(
-      (id) => window.getTrpcVanillaClient().task.update.mutate({ id, acknowledged: true }),
+      (id) => window.getTrpcVanillaClient().task.backToTodo.mutate({ ids: [id] }),
       t.taskId
     )
+    await expect
+      .poll(() =>
+        t.page.evaluate(
+          async (id) => (await window.getTrpcVanillaClient().task.get.query({ id }))?.status,
+          t.taskId
+        )
+      )
+      .toBe('todo')
     await expect(needsYou).toHaveText('1')
 
     // Answered: nothing blocks, the agent works again (the tool runs ~4 s).

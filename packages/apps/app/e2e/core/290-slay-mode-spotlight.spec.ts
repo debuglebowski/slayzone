@@ -85,7 +85,6 @@ test.describe('Slay Mode spotlight', () => {
       status: 'in_progress',
       agentId: 'terminal'
     })
-    await s.updateTask({ id: t.id, acknowledged: false })
     await s.refreshData()
     await openTaskById(mainWindow, t.id)
     await waitForPtySession(mainWindow, getMainSessionId(t.id))

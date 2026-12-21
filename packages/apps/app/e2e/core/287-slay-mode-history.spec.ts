@@ -2,7 +2,8 @@
  * Slay Mode's history: the History panel (E) lists what you did, and Z / ⇧Z (⌘Z / ⇧⌘Z)
  * undo and redo your actions — the task's fields put back, the task shown again. A
  * cancelled snooze leaves nothing; a session ended shows below the next one's. Three
- * tasks whose shell agents stopped and wait on you; "Move on after you reply": At once.
+ * tasks In progress whose shell agents stopped and wait on you (the Needs you rules);
+ * "Move on after you reply": At once.
  */
 import type { Page } from '@playwright/test'
 import {
@@ -48,7 +49,7 @@ const mainState = (page: Page, taskId: string) =>
     getMainSessionId(taskId)
   )
 
-/** Slay Mode asks before Acknowledge and Done (294-slay-mode-confirm): ⏎ runs it. */
+/** Slay Mode asks before Back to Todo and Done (294-slay-mode-confirm): ⏎ runs it. */
 async function confirmAction(page: Page): Promise<void> {
   await expect(page.getByTestId('slay-mode-confirm-ok')).toBeFocused()
   await page.keyboard.press('Enter')
@@ -76,7 +77,6 @@ test.describe('Slay Mode history', () => {
         status: 'in_progress',
         agentId: 'terminal'
       })
-      await s.updateTask({ id: t.id, acknowledged: false })
       ids.push(t.id)
     }
     await s.refreshData()
@@ -108,29 +108,35 @@ test.describe('Slay Mode history', () => {
     await expect(mainWindow.getByTestId('slay-mode-undo')).toBeDisabled()
   })
 
-  test('Z undoes Acknowledge and shows the task again; ⇧Z redoes it', async ({ mainWindow }) => {
+  test('Z undoes Back to Todo and shows the task again; ⇧Z redoes it', async ({ mainWindow }) => {
     const shown = (await shownTaskId(mainWindow))!
     await press(mainWindow, 'a')
     await confirmAction(mainWindow)
-    await expect(entries(mainWindow, 'acknowledge')).toHaveCount(1)
+    await expect.poll(async () => (await getTask(mainWindow, shown))?.status).toBe('todo')
+    await expect(entries(mainWindow, 'back-to-todo')).toHaveCount(1)
     await expect(waiting(mainWindow)).toHaveText('2')
     await expect.poll(() => shownTaskId(mainWindow)).not.toBe(shown)
 
     await expect(count(mainWindow, 'slain')).toHaveText('1')
     await press(mainWindow, 'z')
-    await expect.poll(async () => (await getTask(mainWindow, shown))?.acknowledged).toBe(false)
+    await expect.poll(async () => (await getTask(mainWindow, shown))?.status).toBe('in_progress')
     // Waiting on you again: no longer slain.
     await expect(count(mainWindow, 'slain')).toHaveText('0')
     await expect(entries(mainWindow, 'slain')).toHaveAttribute('data-undo', 'final')
-    await expect(entries(mainWindow, 'acknowledge')).toHaveAttribute('data-undo', 'undone')
+    await expect(entries(mainWindow, 'back-to-todo')).toHaveAttribute('data-undo', 'undone')
     await expect.poll(() => shownTaskId(mainWindow)).toBe(shown)
     await expect(waiting(mainWindow)).toHaveText('3')
 
     await press(mainWindow, 'Shift+Z')
-    await expect.poll(async () => (await getTask(mainWindow, shown))?.acknowledged).toBe(true)
-    await expect(entries(mainWindow, 'acknowledge')).not.toHaveAttribute('data-undo', /.+/)
+    await expect.poll(async () => (await getTask(mainWindow, shown))?.status).toBe('todo')
+    await expect(entries(mainWindow, 'back-to-todo')).not.toHaveAttribute('data-undo', /.+/)
     await expect(waiting(mainWindow)).toHaveText('2')
     await expect(count(mainWindow, 'slain')).toHaveText('1')
+    // The redo moves on, as Back to Todo did.
+    await expect.poll(() => shownTaskId(mainWindow)).not.toBe(shown)
+    // In progress again (elsewhere): it waits on you for the tests below.
+    await seed(mainWindow).updateTask({ id: shown, status: 'in_progress' })
+    await expect(waiting(mainWindow)).toHaveText('3')
   })
 
   test('⌘Z undoes Done', async ({ mainWindow }) => {
@@ -246,13 +252,13 @@ test.describe('Slay Mode history', () => {
     await expect(slayMode(mainWindow)).toHaveCount(0)
     await mainWindow.keyboard.press('ControlOrMeta+Shift+S')
     await expect(slayMode(mainWindow)).toBeVisible()
-    await expect(entries(mainWindow, 'acknowledge')).toHaveCount(0)
+    await expect(entries(mainWindow, 'back-to-todo')).toHaveCount(0)
     const past = mainWindow.getByTestId('slay-mode-history-session').first()
     await expect(past).toBeVisible()
     await expect(past.getByTestId('slay-mode-history-entry')).toHaveCount(0)
     await past.getByTestId('slay-mode-history-session-header').click()
     await expect(
-      past.locator('[data-testid="slay-mode-history-entry"][data-kind="acknowledge"]')
+      past.locator('[data-testid="slay-mode-history-entry"][data-kind="back-to-todo"]')
     ).toHaveCount(1)
     // Undone, then a later action cleared redo: final.
     for (const [kind, undo] of [
@@ -281,10 +287,10 @@ test.describe('Slay Mode history', () => {
     await press(mainWindow, 'a')
     await confirmAction(mainWindow)
     await expect(toast).toHaveCount(1)
-    await expect(toast).toContainText(`Acknowledged "${title}"`)
+    await expect(toast).toContainText(`Moved "${title}" back to Todo`)
     await toast.getByRole('button', { name: 'Undo', exact: true }).click()
-    await expect.poll(async () => (await getTask(mainWindow, shown))?.acknowledged).toBe(false)
-    await expect(toast).toContainText(`Undid: Acknowledge · ${title}`)
+    await expect.poll(async () => (await getTask(mainWindow, shown))?.status).toBe('in_progress')
+    await expect(toast).toContainText(`Undid: Back to Todo · ${title}`)
     await expect(toast.getByRole('button', { name: 'Redo', exact: true })).toBeVisible()
     await expect.poll(() => shownTaskId(mainWindow)).toBe(shown)
     // Slaying fast: each toast replaces the last, none piles up.

@@ -12,6 +12,7 @@ import {
   seed,
   resetApp,
   enableSlayModeLab,
+  goHome,
   openTaskById,
   TEST_PROJECT_PATH
 } from '../fixtures/electron'
@@ -78,7 +79,6 @@ test.describe('Slay Mode Blocked', () => {
         status: 'in_progress',
         agentId: 'terminal'
       })
-      await s.updateTask({ id: t.id, acknowledged: false })
       ids.push(t.id)
     }
     const blocker = await s.createTask({
@@ -86,21 +86,22 @@ test.describe('Slay Mode Blocked', () => {
       title: 'Legal review',
       status: 'todo'
     })
-    await s.updateTask({ id: blocker.id, acknowledged: true, needsAttention: false })
     blockerId = blocker.id
     // A title longer than the dialog is wide: it truncates, never widens the dialog.
-    const long = await s.createTask({
+    await s.createTask({
       projectId: project.id,
       title: `Long ${'very '.repeat(40)}long title`,
       status: 'todo'
     })
-    await s.updateTask({ id: long.id, acknowledged: true, needsAttention: false })
     await s.refreshData()
     for (const id of ids) {
       await openTaskById(mainWindow, id)
       await waitForPtySession(mainWindow, getMainSessionId(id))
       await expect.poll(() => mainState(mainWindow, id)).toBe('idle')
     }
+    // Home behind Slay Mode: no task is the active tab, which would read a task coming back
+    // (its unread mark cleared) while Slay Mode shows another.
+    await goHome(mainWindow)
     await mainWindow.keyboard.press('ControlOrMeta+Shift+S')
     await expect(slayMode(mainWindow)).toBeVisible()
     await mainWindow.getByTestId('slay-mode-menu').click()
@@ -149,12 +150,13 @@ test.describe('Slay Mode Blocked', () => {
     await mainWindow.keyboard.press('ControlOrMeta+Enter')
     await expect(mainWindow.getByTestId('blocked-dialog')).toBeHidden()
 
-    // Blocked on the task (a link, not the flag), acknowledged, out of the queue.
+    // Blocked on the task (a link, not the flag; the hub keeps it blocked now), out of
+    // the queue.
     await expect
       .poll(async () => (await client(mainWindow).waits(shown)).map((w) => w.blockerTaskId))
       .toEqual([blockerId])
     const blocked = await client(mainWindow).task(shown)
-    expect(blocked).toMatchObject({ is_blocked: false, acknowledged: true })
+    expect(blocked).toMatchObject({ is_blocked: false, blocked_now: true })
     expect(blocked?.blocked_until).toEqual(expect.any(String))
     await expect(waiting(mainWindow)).toHaveText('1')
     await expect.poll(() => shownTaskId(mainWindow)).not.toBe(shown)
@@ -173,7 +175,7 @@ test.describe('Slay Mode Blocked', () => {
     await expect(mainWindow.getByTestId('slay-mode-queue-blocked')).toBeHidden()
     await expect
       .poll(async () => await client(mainWindow).task(shown))
-      .toMatchObject({ acknowledged: false, needs_attention: true, blocked_until: null })
+      .toMatchObject({ blocked_now: false, needs_attention: true, blocked_until: null })
   })
 
   test('blocked for a reason, back at the latest in 3 days: leaves Slay Mode', async ({

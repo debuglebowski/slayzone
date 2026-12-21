@@ -90,13 +90,12 @@ test('the spotlight stays on across an app restart until turned off', async () =
       color: '#f59e0b',
       path: realpathSync(repo)
     })
-    const t = await s.createTask({
+    await s.createTask({
       projectId: p.id,
       title: 'Spotlit across launches',
       status: 'in_progress',
       agentId: 'terminal'
     })
-    await s.updateTask({ id: t.id, acknowledged: false })
     await s.refreshData()
 
     await openSlayMode(page)

@@ -1,9 +1,10 @@
 /**
- * Slay Mode asks before Acknowledge (A) and Done (D) run on the task shown: a dialog
+ * Slay Mode asks before Back to Todo (A) and Done (D) run on the task shown: a dialog
  * names the task, so a key pressed just as Slay Mode moves on does not land on the next
  * task unseen. ⏎ confirms, Esc cancels, the action's key again does nothing. "Don't show
  * again" stops asking for that action; Settings › Slay Mode › Confirm asks again.
- * Four tasks whose shell agents stopped and wait on you; "Move on after you reply" is At once.
+ * Four tasks In progress whose shell agents stopped and wait on you (the Needs you
+ * rules); "Move on after you reply" is At once.
  */
 import type { Page } from '@playwright/test'
 import {
@@ -51,7 +52,7 @@ const mainState = (page: Page, taskId: string) =>
     getMainSessionId(taskId)
   )
 
-test.describe('Slay Mode confirms Acknowledge and Done', () => {
+test.describe('Slay Mode confirms Back to Todo and Done', () => {
   const ids: string[] = []
   const titles = ['Confirm A', 'Confirm B', 'Confirm C', 'Confirm D']
   const titleOf = (id: string) => titles[ids.indexOf(id)]
@@ -72,7 +73,6 @@ test.describe('Slay Mode confirms Acknowledge and Done', () => {
         status: 'in_progress',
         agentId: 'terminal'
       })
-      await s.updateTask({ id: t.id, acknowledged: false })
       ids.push(t.id)
     }
     await s.refreshData()
@@ -97,20 +97,20 @@ test.describe('Slay Mode confirms Acknowledge and Done', () => {
     const shown = (await shownTaskId(mainWindow))!
     await press(mainWindow, 'a')
     await expect(confirm(mainWindow)).toBeVisible()
-    await expect(confirm(mainWindow)).toHaveAttribute('data-action', 'acknowledge')
+    await expect(confirm(mainWindow)).toHaveAttribute('data-action', 'backToTodo')
     await expect(mainWindow.getByTestId('slay-mode-confirm-title')).toHaveText(
-      `Acknowledge “${titleOf(shown)}”?`
+      `Move “${titleOf(shown)}” back to Todo?`
     )
     await mainWindow.keyboard.press('Escape')
     await expect(confirm(mainWindow)).toHaveCount(0)
     // Still Slay Mode (Esc closed only the dialog), same task, nothing changed.
     await expect(slayMode(mainWindow)).toBeVisible()
     expect(await shownTaskId(mainWindow)).toBe(shown)
-    expect((await getTask(mainWindow, shown))?.acknowledged).toBe(false)
+    expect((await getTask(mainWindow, shown))?.status).toBe('in_progress')
     await expect(value(mainWindow, 'slain')).toHaveText('0')
   })
 
-  test('A again does nothing while it asks; ⏎ acknowledges and moves on', async ({
+  test('A again does nothing while it asks; ⏎ moves it back to Todo and moves on', async ({
     mainWindow
   }) => {
     const shown = (await shownTaskId(mainWindow))!
@@ -118,10 +118,10 @@ test.describe('Slay Mode confirms Acknowledge and Done', () => {
     await expect(mainWindow.getByTestId('slay-mode-confirm-ok')).toBeFocused()
     await mainWindow.keyboard.press('a')
     await expect(confirm(mainWindow)).toBeVisible()
-    expect((await getTask(mainWindow, shown))?.acknowledged).toBe(false)
+    expect((await getTask(mainWindow, shown))?.status).toBe('in_progress')
     await mainWindow.keyboard.press('Enter')
     await expect(confirm(mainWindow)).toHaveCount(0)
-    await expect.poll(async () => (await getTask(mainWindow, shown))?.acknowledged).toBe(true)
+    await expect.poll(async () => (await getTask(mainWindow, shown))?.status).toBe('todo')
     await expect(value(mainWindow, 'slain')).toHaveText('1')
     await expect.poll(() => shownTaskId(mainWindow)).not.toBe(shown)
   })
@@ -139,38 +139,30 @@ test.describe('Slay Mode confirms Acknowledge and Done', () => {
     await expect.poll(() => shownTaskId(mainWindow)).not.toBe(shown)
   })
 
-  test('Z after Done: the task waits on you again (status and acknowledge back)', async ({
-    mainWindow
-  }) => {
+  test('Z after Done: the task waits on you again (its status back)', async ({ mainWindow }) => {
     const shown = (await shownTaskId(mainWindow))!
     const before = (await getTask(mainWindow, shown))!
-    expect(before.acknowledged).toBe(false)
+    expect(before.status).toBe('in_progress')
     await press(mainWindow, 'd')
     await expect(mainWindow.getByTestId('slay-mode-confirm-ok')).toBeFocused()
     await mainWindow.keyboard.press('Enter')
-    await expect
-      .poll(async () => await getTask(mainWindow, shown))
-      .toMatchObject({ status: 'done', acknowledged: true })
+    await expect.poll(async () => (await getTask(mainWindow, shown))?.status).toBe('done')
     await press(mainWindow, 'z')
     await expect
       .poll(async () => await getTask(mainWindow, shown))
-      .toMatchObject({
-        status: before.status,
-        acknowledged: false,
-        needs_attention: before.needs_attention
-      })
+      .toMatchObject({ status: before.status, needs_attention: before.needs_attention })
     await expect.poll(() => shownTaskId(mainWindow)).toBe(shown)
   })
 
-  test("Don't show again: Acknowledge then runs at once; Done still asks", async ({
+  test("Don't show again: Back to Todo then runs at once; Done still asks", async ({
     mainWindow
   }) => {
     const shown = (await shownTaskId(mainWindow))!
     await press(mainWindow, 'a')
     await mainWindow.getByTestId('slay-mode-confirm-dont-show').click()
     await mainWindow.getByTestId('slay-mode-confirm-ok').click()
-    await expect.poll(async () => (await getTask(mainWindow, shown))?.acknowledged).toBe(true)
-    await expect.poll(() => storedConfirm(mainWindow)).toEqual({ acknowledge: false, done: true })
+    await expect.poll(async () => (await getTask(mainWindow, shown))?.status).toBe('todo')
+    await expect.poll(() => storedConfirm(mainWindow)).toEqual({ backToTodo: false, done: true })
 
     const next = (await shownTaskId(mainWindow))!
     expect(next).not.toBe(shown)
@@ -178,7 +170,7 @@ test.describe('Slay Mode confirms Acknowledge and Done', () => {
     await expect(confirm(mainWindow)).toHaveAttribute('data-action', 'done')
     await mainWindow.keyboard.press('Escape')
     await press(mainWindow, 'a')
-    await expect.poll(async () => (await getTask(mainWindow, next))?.acknowledged).toBe(true)
+    await expect.poll(async () => (await getTask(mainWindow, next))?.status).toBe('todo')
     await expect(confirm(mainWindow)).toHaveCount(0)
   })
 
@@ -187,13 +179,13 @@ test.describe('Slay Mode confirms Acknowledge and Done', () => {
     await mainWindow.getByTestId('slay-mode-settings').click()
     const section = mainWindow.getByTestId('slay-mode-section-confirm')
     await section.getByRole('button', { name: 'Confirm' }).click()
-    const ack = mainWindow.getByTestId('slay-mode-settings-confirm-acknowledge')
-    await expect(ack).toHaveAttribute('aria-checked', 'false')
+    const backToTodo = mainWindow.getByTestId('slay-mode-settings-confirm-backToTodo')
+    await expect(backToTodo).toHaveAttribute('aria-checked', 'false')
     await expect(mainWindow.getByTestId('slay-mode-settings-confirm-done')).toHaveAttribute(
       'aria-checked',
       'true'
     )
-    await ack.click()
-    await expect.poll(() => storedConfirm(mainWindow)).toEqual({ acknowledge: true, done: true })
+    await backToTodo.click()
+    await expect.poll(() => storedConfirm(mainWindow)).toEqual({ backToTodo: true, done: true })
   })
 })

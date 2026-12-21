@@ -1300,18 +1300,25 @@ export function seed(page: Page) {
     // the subset silently dropped fields specs DO pass (agentId, repoName,
     // isTemporary, title-on-update), and nothing flagged it while e2e was
     // outside every tsconfig.
-    // A seeded task is one the user has already seen: acknowledged, so it stands in
-    // Needs you only as its agent leads it there. A new task starts in Needs you
-    // (`agentGroup`, @slayzone/task-contracts) — `createNewTask` keeps it that way.
+    // A seeded task, read: no unread dot. Whether it needs you is the Needs you rules'
+    // (`needs-you-rules.ts`, `agentGroup`, @slayzone/task-contracts): by default a task in
+    // a started column (In progress, Review) whose agent isn't working, or whose agent
+    // asks. Without a `status` it lands in the project's default column (Backlog, of the
+    // default columns): out of Needs you. To seed one in Needs you, give it
+    // `status: 'in_progress'`. Like any new task it stays untouched (Slay Mode's "New")
+    // until its agent runs a real turn.
     createTask: (data: CreateTaskInput) =>
       page.evaluate(async (d) => {
         const c = window.getTrpcVanillaClient()
         const task = await c.task.create.mutate(d)
         if (!task) return task
-        return (await c.task.update.mutate({ id: task.id, acknowledged: true })) ?? task
+        return (await c.task.update.mutate({ id: task.id, needsAttention: false })) ?? task
       }, data),
 
-    /** A task as created, nobody touched yet: in Needs you until acknowledged. */
+    /**
+     * A task just as created, nobody touched yet (`untouched`: no real turn of its agent;
+     * Slay Mode names it New). In Needs you only as the rules say (its column).
+     */
     createNewTask: (data: CreateTaskInput) =>
       page.evaluate((d) => window.getTrpcVanillaClient().task.create.mutate(d), data),
 

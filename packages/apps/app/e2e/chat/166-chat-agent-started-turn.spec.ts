@@ -4,7 +4,8 @@
  * new turn — init, output, result — that no message opened. The chat shows its
  * working indicator and Stop through that turn, a message typed meanwhile
  * queues until the turn ends, and Esc stops it. And it is a turn like any other for
- * the agent groups: it clears Acknowledge (its stop needs you again).
+ * the agent groups: it moves a task back in Todo In progress (the project's "When Agent
+ * starts working"), so its stop needs you again (the Needs you rules).
  * Fake CLI: packages/shared/test-utils/fake-claude/README.md (tasks.ts).
  */
 import type { ElectronApplication } from '@playwright/test'
@@ -64,12 +65,12 @@ async function untilAgentTurn(chat: ChatHarness, title: string, pauseMs: number)
   return t
 }
 
-async function acknowledged(electronApp: ElectronApplication, taskId: string): Promise<number> {
+async function statusOf(electronApp: ElectronApplication, taskId: string): Promise<string> {
   return electronApp.evaluate(async ({}, id: string) => {
     const db = (globalThis as Record<string, unknown>).__db as {
-      get: (sql: string, params?: unknown[]) => Promise<{ acknowledged: number }>
+      get: (sql: string, params?: unknown[]) => Promise<{ status: string }>
     }
-    return (await db.get('SELECT acknowledged FROM tasks WHERE id = ?', [id])).acknowledged
+    return (await db.get('SELECT status FROM tasks WHERE id = ?', [id])).status
   }, taskId)
 }
 
@@ -113,25 +114,26 @@ test.describe('Claude chat: a turn the agent starts by itself', () => {
     expect(t.epoch.runs()).toHaveLength(1)
   })
 
-  test('clears Acknowledge: its stop needs you again', async ({ chat, electronApp }) => {
+  test('moves the task back In progress: its stop needs you again', async ({
+    chat,
+    electronApp
+  }) => {
     const t = await chat.openTask({
-      title: 'Agent turn acknowledge',
+      title: 'Agent turn back to todo',
       scenario: scenario(1_000, 6_000)
     })
     await t.send('loop in the background')
     await expect(t.panel.getByText('STARTED')).toBeVisible({ timeout: 5_000 })
-    // Between turns: the user acknowledges the stop.
-    await electronApp.evaluate(async ({}, taskId: string) => {
-      const db = (globalThis as Record<string, unknown>).__db as {
-        run: (sql: string, p: unknown[]) => Promise<unknown>
-      }
-      await db.run('UPDATE tasks SET acknowledged = 1 WHERE id = ?', [taskId])
-    }, t.taskId)
-    expect(await acknowledged(electronApp, t.taskId)).toBe(1)
+    // Between turns: the user moves the task back to Todo.
+    await t.page.evaluate(
+      (id) => window.getTrpcVanillaClient().task.backToTodo.mutate({ ids: [id] }),
+      t.taskId
+    )
+    expect(await statusOf(electronApp, t.taskId)).toBe('todo')
 
-    // The CLI's own turn: Acknowledge is cleared, so its stop needs you again.
+    // The CLI's own turn moves it In progress, so its stop needs you again.
     await expect(t.panel.getByText('On it: the loop finished.')).toBeVisible({ timeout: 10_000 })
-    await expect.poll(() => acknowledged(electronApp, t.taskId)).toBe(0)
+    await expect.poll(() => statusOf(electronApp, t.taskId)).toBe('in_progress')
     await expect(t.panel.getByText('Checked the output.')).toBeVisible({ timeout: 8_000 })
   })
 })

@@ -20,8 +20,8 @@ import { getMainSessionId, waitForPtySession } from '../fixtures/terminal'
 // View settings (docs/plans/spaces-and-views.md, "Views"): Configure view sets a view's
 // name, icon, projects, task filters, sidebar badge, notifications and phone listing,
 // live. The task filters narrow every panel; the badge counts the view's tasks in the
-// sidebar (by default those in Needs you: a stopped main agent not acknowledged yet); a
-// task entering Needs you notifies through a view that wants it; a project's home button
+// sidebar (by default those in Needs you: by the Needs you rules, a task in a started
+// column whose main agent isn't working); a task entering Needs you notifies through a view that wants it; a project's home button
 // opens its dashboard.
 
 interface ViewLike {
@@ -127,8 +127,9 @@ test.describe('View settings', () => {
       [alpha, beta]
     )
     await s.refreshData()
-    // Their agents stopped. Alpha waits' and Beta waits' are not acknowledged: they need
-    // you. Alpha bug's is (as a new task's is): it does not.
+    // Their agents stopped. Alpha waits and Beta waits go In progress: they need you (the
+    // Needs you rules). Alpha bug stays in Todo: it does not. Alpha review needs you too:
+    // in a started column with no agent at all.
     for (const id of [alphaWaits, alphaBug, betaWaits]) {
       await openTaskById(mainWindow, id)
       await waitForPtySession(mainWindow, getMainSessionId(id))
@@ -148,7 +149,7 @@ test.describe('View settings', () => {
         )
         .toBe('idle')
     }
-    for (const id of [alphaWaits, betaWaits]) await s.updateTask({ id, acknowledged: false })
+    for (const id of [alphaWaits, betaWaits]) await s.updateTask({ id, status: 'in_progress' })
     // What their agents reported.
     for (const [taskId, text] of [
       [alphaWaits, 'Alpha: halfway there'],
@@ -213,9 +214,9 @@ test.describe('View settings', () => {
     await addViewPanel(page, view, 'activity')
     const activity = view.getByTestId('view-activity-panel').getByTestId('view-activity-row')
     await expect(activity.filter({ hasText: 'Beta waits' })).toHaveCount(1, { timeout: 20_000 })
-    // Badge (Needs you): both waiting tasks.
+    // Badge (Needs you): both waiting tasks, and the one in review.
     const badge = sidebarRow(page, id).getByTestId('sidebar-view-badge')
-    await expect(badge).toHaveText('2', { timeout: 20_000 })
+    await expect(badge).toHaveText('3', { timeout: 20_000 })
 
     // One project: its tasks only, in every panel and in the badge.
     await configureViewFromMenu(view)
@@ -225,17 +226,17 @@ test.describe('View settings', () => {
     await expect(card(alphaWaits)).toBeVisible()
     await expect(activity.filter({ hasText: 'Beta waits' })).toHaveCount(0)
     await expect(activity.filter({ hasText: 'Alpha waits' })).toHaveCount(1)
-    await expect(badge).toHaveText('1')
+    await expect(badge).toHaveText('2')
     await expect(dialog.getByTestId('view-config-projects')).toHaveText('Alpha')
     // Several projects: both their tasks; then one again.
     await pick(dialog, 'projects', [beta])
     await expect(card(betaWaits)).toBeVisible()
-    await expect(badge).toHaveText('2')
+    await expect(badge).toHaveText('3')
     await expect(dialog.getByTestId('view-config-projects')).toHaveText('Alpha, Beta')
     expect((await viewOf(page, id))?.projectIds).toEqual([alpha, beta])
     await pick(dialog, 'projects', [beta])
     await expect(card(betaWaits)).toHaveCount(0)
-    await expect(badge).toHaveText('1')
+    await expect(badge).toHaveText('2')
 
     // Tasks › Bugs: the bug only, and it does not need you; the header says what the
     // view shows.
@@ -256,15 +257,15 @@ test.describe('View settings', () => {
     await pick(dialog, 'tasks', ['all'])
     await expect(badge).toHaveText('3')
     await expect(view.getByTestId('view-show-chip')).toHaveCount(0)
-    // Needs me: the waiting task only.
+    // Needs me: the waiting task and the one in review.
     await pick(dialog, 'tasks', ['needs'])
     await expect(card(alphaWaits)).toBeVisible()
     await expect(card(alphaBug)).toHaveCount(0)
-    await expect(badge).toHaveText('1')
+    await expect(badge).toHaveText('2')
     // Every project again.
     await pick(dialog, 'projects', ['all'])
     await expect(card(betaWaits)).toBeVisible()
-    await expect(badge).toHaveText('2')
+    await expect(badge).toHaveText('3')
     await radio(dialog, 'Sidebar badge', 'Off').click()
     await expect(badge).toHaveCount(0)
 
@@ -578,9 +579,9 @@ test.describe('View settings', () => {
     )
 
     // Needs me and Overview notify when a task enters Needs you (the defaults), the feed
-    // on everything of Alpha's: Alpha bug's stopped agent no longer acknowledged is one
+    // on everything of Alpha's: Alpha bug moved In progress, its agent stopped, is one
     // notification, through the first of them.
-    await seed(page).updateTask({ id: alphaBug, acknowledged: false })
+    await seed(page).updateTask({ id: alphaBug, status: 'in_progress' })
     await seed(page).refreshData()
     await expect
       .poll(notes, { timeout: 40_000 })

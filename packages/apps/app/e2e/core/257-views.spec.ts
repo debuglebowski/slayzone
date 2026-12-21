@@ -23,8 +23,8 @@ import {
 import { homeTempDir, removeHomeTempDirs } from '../fixtures/home-temp-dirs'
 
 // Views (docs/plans/spaces-and-views.md, phase 2): the sidebar lists them; a click shows
-// one in the Home tab. "Needs me" is a Tasks panel of the tasks in Needs you (a stopped
-// main agent not acknowledged yet). A view's panels can be added, and its layout is kept. Tasks is the Home
+// one in the Home tab. "Needs me" is a Tasks panel of the tasks in Needs you (by the Needs
+// you rules: in a started column, its main agent stopped). A view's panels can be added, and its layout is kept. Tasks is the Home
 // board of the view's project, or of every project (260 covers it in depth); a Web page
 // shows its URL in a browser view of the view's own (`view:<viewId>`).
 
@@ -133,11 +133,11 @@ test.describe('Views', () => {
       await s.createTask({ projectId: scoped.id, title: 'Scoped task', status: 'todo' })
     ).id
     await s.refreshData()
-    // Its agent stopped, and the user has not acknowledged it: it needs you.
+    // Its agent stopped, the task In progress: it needs you (the Needs you rules).
     await openTaskById(mainWindow, taskId)
     await waitForPtySession(mainWindow, getMainSessionId(taskId))
     await expect.poll(() => mainState(mainWindow, taskId)).toBe('idle')
-    await s.updateTask({ id: taskId, acknowledged: false })
+    await s.updateTask({ id: taskId, status: 'in_progress' })
     await s.refreshData()
     // The Views section lives in the tree sidebar's Today space (spaces are off by default).
     await mainWindow.evaluate(() =>
@@ -172,7 +172,7 @@ test.describe('Views', () => {
     await expect(viewPage).toBeVisible()
     const board = viewPage.getByTestId('view-tasks-panel')
     await expect(board.getByText('Asking task', { exact: true })).toBeVisible({ timeout: 20_000 })
-    // The other task has no agent: nothing of it needs you.
+    // The other task has no agent, but sits in Todo: nothing of it needs you.
     await expect(board.getByText('Scoped task', { exact: true })).toHaveCount(0)
   })
 
