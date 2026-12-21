@@ -19,7 +19,12 @@ import {
 import { newBlock, type Space } from './spaces'
 import { defaultViews, type ViewDef } from './views'
 
-const task = (id: string, project_id: string, status: string, archived_at: string | null = null) => ({
+const task = (
+  id: string,
+  project_id: string,
+  status: string,
+  archived_at: string | null = null
+) => ({
   id,
   project_id,
   status,
@@ -103,7 +108,12 @@ describe('task facts', () => {
     expect(facts.get('archived')).toMatchObject({ done: true })
     // A project's own columns: a column named review, completed and canceled ones.
     // A started column with no agent: Needs you (the default rules).
-    expect(facts.get('qa')).toMatchObject({ inReview: true, done: false, bug: true, needsYou: true })
+    expect(facts.get('qa')).toMatchObject({
+      inReview: true,
+      done: false,
+      bug: true,
+      needsYou: true
+    })
     expect(facts.get('shipped')).toMatchObject({ done: true })
     expect(facts.get('dropped')).toMatchObject({ done: true })
   })
@@ -123,7 +133,10 @@ describe('task facts', () => {
   })
 
   it('reads the rules it is given', () => {
-    const rules = { op: 'and' as const, items: [{ field: 'column' as const, op: 'is' as const, values: ['unstarted'] }] }
+    const rules = {
+      op: 'and' as const,
+      items: [{ field: 'column' as const, op: 'is' as const, values: ['unstarted'] }]
+    }
     const f = viewTaskFacts(
       {
         tasks: [task('x', 'p1', 'in_progress'), task('y', 'p1', 'todo')],

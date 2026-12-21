@@ -33,9 +33,7 @@ export async function settleBlockAttention(
   if (blocked === wasBlocked) return false
   await updateTask(
     db,
-    blocked
-      ? { id: taskId, needsAttention: false }
-      : { id: taskId, needsAttention: true }
+    blocked ? { id: taskId, needsAttention: false } : { id: taskId, needsAttention: true }
   )
   return true
 }

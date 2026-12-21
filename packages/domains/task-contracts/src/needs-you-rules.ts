@@ -232,7 +232,10 @@ export function boardNeedsYouContext(
 }
 
 /** The task fields the rules read. */
-export type NeedsYouScopeTask = Pick<Task, 'id' | 'project_id' | 'status' | 'priority' | 'parent_id'>
+export type NeedsYouScopeTask = Pick<
+  Task,
+  'id' | 'project_id' | 'status' | 'priority' | 'parent_id'
+>
 
 /** {@link needsYouScope} for a task row, its facts read through `ctx`. */
 export function taskNeedsYouScope(task: NeedsYouScopeTask, ctx: NeedsYouContext): NeedsYouScope {

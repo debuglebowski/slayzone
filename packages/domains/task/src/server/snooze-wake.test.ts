@@ -23,9 +23,7 @@ interface Row {
 }
 const rowOf = (id: string): Row =>
   h.db
-    .prepare(
-      'SELECT snoozed_until, needs_attention, needs_attention_at FROM tasks WHERE id = ?'
-    )
+    .prepare('SELECT snoozed_until, needs_attention, needs_attention_at FROM tasks WHERE id = ?')
     .get(id) as Row
 
 function project(): string {
@@ -119,11 +117,7 @@ describe('updateTask: clearing a snooze wakes the task', () => {
 
   test("the caller's own flags win over the wake's", async () => {
     const id = await snoozedTask(FUTURE)
-    await updateTaskOp(
-      h.slayDb,
-      { id, snoozedUntil: null, needsAttention: false },
-      NOOP_DEPS
-    )
+    await updateTaskOp(h.slayDb, { id, snoozedUntil: null, needsAttention: false }, NOOP_DEPS)
     expect(rowOf(id)).toMatchObject({
       snoozed_until: null,
       needs_attention: 0

@@ -33,7 +33,9 @@ async function unreadTask(): Promise<string> {
     .run(pid, `P-${pid.slice(0, 4)}`, '#000', '/tmp/p')
   const t = await createTaskOp(h.slayDb, { projectId: pid, title: 't' }, NOOP_DEPS)
   h.db
-    .prepare("UPDATE tasks SET needs_attention = 1, needs_attention_at = 1000, status = 'in_progress' WHERE id = ?")
+    .prepare(
+      "UPDATE tasks SET needs_attention = 1, needs_attention_at = 1000, status = 'in_progress' WHERE id = ?"
+    )
     .run(t!.id)
   return t!.id
 }

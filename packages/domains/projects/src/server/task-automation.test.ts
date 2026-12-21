@@ -330,7 +330,7 @@ describe('"When Agent starts working": a real turn, from the "Move from" columns
     expect(notifyCalls).toBe(0)
   })
 
-  test('a turn whose start came before its input mark (a chat\'s first message): moved at its end', async () => {
+  test("a turn whose start came before its input mark (a chat's first message): moved at its end", async () => {
     resetNotify()
     const taskId = seedTask(seedProject(cfg), 'todo')
     const sid = `${taskId}:${taskId}`

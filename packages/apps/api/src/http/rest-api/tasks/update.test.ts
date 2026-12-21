@@ -355,7 +355,9 @@ describe('PATCH /api/tasks/:id', () => {
     h.db.prepare('UPDATE tasks SET needs_attention = 0 WHERE id = ?').run(id)
     notifyCount = 0
     const flagOf = () =>
-      h.db.prepare('SELECT needs_attention, needs_attention_at FROM tasks WHERE id = ?').get(id) as {
+      h.db
+        .prepare('SELECT needs_attention, needs_attention_at FROM tasks WHERE id = ?')
+        .get(id) as {
         needs_attention: number
         needs_attention_at: number | null
       }
@@ -377,7 +379,7 @@ describe('PATCH /api/tasks/:id', () => {
     expect(flagOf()).toEqual({ needs_attention: 0, needs_attention_at: null })
   })
 
-  test("acknowledged (retired: an older CLI still sends it): true reads the task", async () => {
+  test('acknowledged (retired: an older CLI still sends it): true reads the task', async () => {
     const id = seedTask()
     h.db.prepare('UPDATE tasks SET needs_attention = 1, untouched = 1 WHERE id = ?').run(id)
     const res = await rest.request('PATCH', `/api/tasks/${id}`, { acknowledged: true })

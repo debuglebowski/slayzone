@@ -6924,7 +6924,11 @@ export const migrations: Migration[] = [
       }
       const rows = db
         .prepare('SELECT id, columns_config, task_automation_config FROM projects')
-        .all() as { id: string; columns_config: string | null; task_automation_config: string | null }[]
+        .all() as {
+        id: string
+        columns_config: string | null
+        task_automation_config: string | null
+      }[]
       const write = db.prepare('UPDATE projects SET task_automation_config = ? WHERE id = ?')
       for (const row of rows) {
         let config: Record<string, unknown> = { on_terminal_active: null, on_terminal_idle: null }

@@ -307,7 +307,11 @@ test('projects router: task_automation_config stale-reference cleanup', async ()
   expect(cUpdated.task_automation_config!.on_terminal_idle).toBeNull()
 
   // "Move from": a removed column leaves the list
-  const m = await caller.create({ name: 'StaleMoveFrom', color: '#9a0000', columnsConfig: startCols })
+  const m = await caller.create({
+    name: 'StaleMoveFrom',
+    color: '#9a0000',
+    columnsConfig: startCols
+  })
   await caller.update({
     id: m.id,
     taskAutomationConfig: {
@@ -320,7 +324,10 @@ test('projects router: task_automation_config stale-reference cleanup', async ()
     (
       await caller.update({
         id: m.id,
-        columnsConfig: [...startCols, { id: 'qa', label: 'QA', color: 'gray', position: 3, category: 'started' }]
+        columnsConfig: [
+          ...startCols,
+          { id: 'qa', label: 'QA', color: 'gray', position: 3, category: 'started' }
+        ]
       })
     ).task_automation_config!.move_from
   ).toEqual(['review'])

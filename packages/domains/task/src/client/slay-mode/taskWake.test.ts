@@ -163,9 +163,7 @@ describe('queue actions', () => {
 describe('snoozeQueueTasks', () => {
   it('batches by hub, recording only landed changes with their original attention flags', async () => {
     const until = '2099-01-01T10:00:00Z'
-    const chosen = ['a', 'b', 'c'].map((id) =>
-      task({ id, needs_attention: true })
-    )
+    const chosen = ['a', 'b', 'c'].map((id) => task({ id, needs_attention: true }))
     const remote = { ...client }
     getClientForTask
       .mockReturnValueOnce(client)
@@ -214,9 +212,7 @@ describe('unblockTask', () => {
       { blockerTaskId: 'b', state: done, metAt: 5 }
     ])
     // The hub's unblock rule: note and time go with the flag; it asks for you again.
-    setTasksBlocked.mockResolvedValueOnce([
-      task({ is_blocked: false, needs_attention: true })
-    ])
+    setTasksBlocked.mockResolvedValueOnce([task({ is_blocked: false, needs_attention: true })])
     const change = await unblockTask(
       task({ is_blocked: true, blocked_comment: 'why', blocked_until: '2099-01-01T00:00:00Z' })
     )

@@ -89,9 +89,21 @@ describe('AttentionSheet', () => {
   })
 
   const QUEUED = [
-    { id: 'queued', label: 'Queued', color: 'blue', position: 0, category: 'unstarted' as const },
-    { id: 'doing', label: 'Doing', color: 'yellow', position: 1, category: 'started' as const },
-    { id: 'shipped', label: 'Shipped', color: 'green', position: 2, category: 'completed' as const }
+    {
+      id: 'queued',
+      label: 'Queued',
+      color: 'col-blue',
+      position: 0,
+      category: 'unstarted' as const
+    },
+    { id: 'doing', label: 'Doing', color: 'col-yellow', position: 1, category: 'started' as const },
+    {
+      id: 'shipped',
+      label: 'Shipped',
+      color: 'col-green',
+      position: 2,
+      category: 'completed' as const
+    }
   ]
   const startedAndNot = () => [
     feedOf(

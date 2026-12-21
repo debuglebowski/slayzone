@@ -44,9 +44,7 @@ async function task(title = 't'): Promise<string> {
 }
 const move = (id: string, status: string) => updateTaskOp(h.slayDb, { id, status }, NOOP_DEPS)
 const unread = (id: string) =>
-  h.db
-    .prepare('SELECT needs_attention, unblocked_by FROM tasks WHERE id = ?')
-    .get(id) as {
+  h.db.prepare('SELECT needs_attention, unblocked_by FROM tasks WHERE id = ?').get(id) as {
     needs_attention: number
     unblocked_by: string | null
   }

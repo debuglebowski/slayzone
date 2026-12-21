@@ -83,9 +83,9 @@ describe('agent buckets', () => {
   })
 
   test('unread alone does not decide the bucket', () => {
-    expect(agentBucket(task('a', { needs_attention: true }), 'idle', false, 'open', ASKING_ONLY)).toBe(
-      'idle'
-    )
+    expect(
+      agentBucket(task('a', { needs_attention: true }), 'idle', false, 'open', ASKING_ONLY)
+    ).toBe('idle')
     expect(
       agentBucket(task('a', { needs_attention: true }), 'hibernated', false, 'open', ASKING_ONLY)
     ).toBe('idle')
@@ -556,9 +556,7 @@ describe('Tasks block', () => {
         undefined,
         scopeOfTasks(needsYou, undefined, i.taskTags)
       )
-    ).not.toContainEqual(
-      expect.objectContaining({ id: 'done' })
-    )
+    ).not.toContainEqual(expect.objectContaining({ id: 'done' }))
   })
 
   test('grouped by agent, manual: Needs you newest first, Idle in manual order; other orders as before', () => {

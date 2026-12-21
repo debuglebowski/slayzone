@@ -1,8 +1,4 @@
-import {
-  getColumnById,
-  getFirstCompletedStatus,
-  getTodoStatus
-} from '@slayzone/projects-contracts'
+import { getColumnById, getFirstCompletedStatus, getTodoStatus } from '@slayzone/projects-contracts'
 import type { Task } from '@slayzone/task-contracts'
 import { backToTodoTasks, groupTasksByHub, setTasksBlocked, snoozeTasks } from '../taskActions'
 import { getClientForTask, type TaskTrpcClient } from '../trpc'
@@ -78,8 +74,7 @@ export async function applyQueueAction(
           : getTodoStatus(columns)
       const group = groups.get(status)
       if (group) group.tasks.push(task)
-      else
-        groups.set(status, { label: getColumnById(status, columns)?.label, tasks: [task] })
+      else groups.set(status, { label: getColumnById(status, columns)?.label, tasks: [task] })
     }
     return (
       await Promise.all(

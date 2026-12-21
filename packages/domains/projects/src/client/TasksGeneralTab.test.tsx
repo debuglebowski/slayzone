@@ -267,7 +267,13 @@ describe('TasksGeneralTab', () => {
       },
       { id: 'review', label: 'Review', color: 'purple', position: 2, category: 'started' as const },
       { id: 'done', label: 'Done', color: 'green', position: 3, category: 'completed' as const },
-      { id: 'canceled', label: 'Canceled', color: 'slate', position: 4, category: 'canceled' as const }
+      {
+        id: 'canceled',
+        label: 'Canceled',
+        color: 'slate',
+        position: 4,
+        category: 'canceled' as const
+      }
     ]
     const ON = { on_terminal_active: 'in_progress', on_terminal_idle: null }
     const box = (id: string) =>
@@ -281,7 +287,10 @@ describe('TasksGeneralTab', () => {
 
     it('lists every column but Done, Canceled and the target, all on by default', () => {
       render(
-        <TasksGeneralTab project={makeProject({ task_automation_config: ON })} onUpdated={vi.fn()} />
+        <TasksGeneralTab
+          project={makeProject({ task_automation_config: ON })}
+          onUpdated={vi.fn()}
+        />
       )
       expect(screen.getByText('Move from')).toBeDefined()
       expect(box('todo')?.checked).toBe(true)
@@ -298,7 +307,10 @@ describe('TasksGeneralTab', () => {
 
     it('all on saves no list (new columns count too); one off saves the rest', async () => {
       render(
-        <TasksGeneralTab project={makeProject({ task_automation_config: ON })} onUpdated={vi.fn()} />
+        <TasksGeneralTab
+          project={makeProject({ task_automation_config: ON })}
+          onUpdated={vi.fn()}
+        />
       )
       await save()
       expect(updateProjectSpy).toHaveBeenLastCalledWith(

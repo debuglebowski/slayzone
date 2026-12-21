@@ -97,7 +97,9 @@ describe('NeedsYouSettingsPage', () => {
     agentState('t2', 'idle')
     agentState('t3', 'running')
     show()
-    expect(screen.getByText(/A task needs you when it matches these rules and its agent isn't working/)).toBeTruthy()
+    expect(
+      screen.getByText(/A task needs you when it matches these rules and its agent isn't working/)
+    ).toBeTruthy()
     await waitFor(() => expect(fields()).toEqual(['column', 'asks']))
     expect(chip('column').textContent).toContain('Started')
     expect(chip('asks').textContent).toContain('An agent asks you')

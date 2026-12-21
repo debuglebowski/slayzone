@@ -72,18 +72,14 @@ describe('agentGroup', () => {
 
   test('a stopped agent outside the rules is Idle, not Needs you', () => {
     for (const mainState of ['idle', 'error', 'background', 'hibernated'] as const) {
-      expect(agentGroup({ mainState, scope: IN, blocked: false, stage: 'open' })).toBe(
-        'needs-you'
-      )
+      expect(agentGroup({ mainState, scope: IN, blocked: false, stage: 'open' })).toBe('needs-you')
       expect(agentGroup({ mainState, scope: OUT, blocked: false, stage: 'open' })).toBe('idle')
     }
   })
 
   test('no live agent in the rules needs you: the task is on you', () => {
     for (const mainState of ['dead', undefined] as const) {
-      expect(agentGroup({ mainState, scope: IN, blocked: false, stage: 'open' })).toBe(
-        'needs-you'
-      )
+      expect(agentGroup({ mainState, scope: IN, blocked: false, stage: 'open' })).toBe('needs-you')
       expect(agentGroup({ mainState, scope: OUT, blocked: false, stage: 'open' })).toBe('none')
     }
   })

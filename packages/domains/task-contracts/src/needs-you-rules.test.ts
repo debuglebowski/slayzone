@@ -173,9 +173,9 @@ describe('taskNeedsYouScope', () => {
       ]
     }
     expect(taskNeedsYouScope(task('todo'), ctx({ rules })).stopped).toBe(true)
-    expect(
-      taskNeedsYouScope(task('todo'), ctx({ rules, tagsOf: () => ['quiet'] })).stopped
-    ).toBe(false)
+    expect(taskNeedsYouScope(task('todo'), ctx({ rules, tagsOf: () => ['quiet'] })).stopped).toBe(
+      false
+    )
     expect(
       taskNeedsYouScope(task('todo'), ctx({ rules, isOrchestrated: () => true })).stopped
     ).toBe(false)

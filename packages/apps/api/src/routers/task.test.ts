@@ -1354,7 +1354,7 @@ test('untouched: parseTask round-trips it; no retired acknowledged', async () =>
   expect(task).not.toHaveProperty('acknowledged')
 })
 
-test("retired acknowledged (an older app or CLI): true reads the task and touches it; false does nothing", async () => {
+test('retired acknowledged (an older app or CLI): true reads the task and touches it; false does nothing', async () => {
   const id = seedUntouched()
   h.db.prepare('UPDATE tasks SET needs_attention = 1 WHERE id = ?').run(id)
   await updateTask(h.slayDb, { id, acknowledged: false } as unknown as UpdateTaskInput)

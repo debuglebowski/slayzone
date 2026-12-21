@@ -74,7 +74,10 @@ test('"Do nothing" projects move a task its agent starts on to their first start
     insert.run('broken', 'Broken', '#000', null, '{not json')
     runRange(db, 269, 270)
     expect(db.pragma('user_version', { simple: true })).toBe(270)
-    expect(configOf(db, 'plain')).toEqual({ on_terminal_active: 'in_progress', on_terminal_idle: null })
+    expect(configOf(db, 'plain')).toEqual({
+      on_terminal_active: 'in_progress',
+      on_terminal_idle: null
+    })
     expect(configOf(db, 'custom')).toEqual({ on_terminal_active: 'qa', on_terminal_idle: null })
     expect(configOf(db, 'idleOnly')).toEqual({
       on_terminal_active: 'in_progress',
