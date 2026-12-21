@@ -158,7 +158,8 @@ describe('waitReason', () => {
   })
 
   it('no live agent in the rules: on you (finished)', () => {
-    for (const state of ['dead', undefined]) expect(waitReason(t, state, false, IN)).toBe('finished')
+    for (const state of ['dead', undefined])
+      expect(waitReason(t, state, false, IN)).toBe('finished')
     for (const state of ['dead', undefined]) expect(waitReason(t, state, false, OUT)).toBeNull()
   })
 
@@ -269,10 +270,9 @@ describe('waitingTasks', () => {
   it('leaves out snoozed tasks, even asking ones, triage ones too', () => {
     const snoozed = { snoozed_until: '2099-01-01T00:00:00Z' }
     const out = waitingTasks(
-      input(
-        [task('a', snoozed), task('b', snoozed), task('f', { ...snoozed, status: 'inbox' })],
-        { b: 'question' }
-      )
+      input([task('a', snoozed), task('b', snoozed), task('f', { ...snoozed, status: 'inbox' })], {
+        b: 'question'
+      })
     )
     expect(out).toEqual([])
   })
@@ -819,7 +819,8 @@ describe('settings', () => {
       spotlight: false,
       slide: 'vertical',
       confirm: { backToTodo: true, done: true },
-      taskFocus: 'unfocused'
+      taskFocus: 'unfocused',
+      headerButtons: DEFAULT_SLAY_MODE_SETTINGS.headerButtons
     })
     expect(parseSlayModeSettings('{"spotlight": true}').spotlight).toBe(true)
     // Asking before Back to Todo / Done: on unless turned off ("Don't show again").
@@ -827,12 +828,10 @@ describe('settings', () => {
       backToTodo: true,
       done: false
     })
-    expect(parseSlayModeSettings('{"confirm": {"backToTodo": "no", "x": false}}').confirm).toEqual(
-      {
-        backToTodo: true,
-        done: true
-      }
-    )
+    expect(parseSlayModeSettings('{"confirm": {"backToTodo": "no", "x": false}}').confirm).toEqual({
+      backToTodo: true,
+      done: true
+    })
     // Acknowledge's answer, kept before Back to Todo took its place, carries over.
     expect(parseSlayModeSettings('{"confirm": {"acknowledge": false}}').confirm).toEqual({
       backToTodo: false,
@@ -1278,5 +1277,43 @@ describe('a session length as shown (slayModeLengthLabel)', () => {
   it('minutes, or No limit for 0', () => {
     expect(slayModeLengthLabel(25)).toBe('25 min')
     expect(slayModeLengthLabel(0)).toBe('No limit')
+  })
+})
+
+describe('Slay Mode header buttons (Settings › Slay Mode)', () => {
+  const buttons = (raw: unknown) =>
+    parseSlayModeSettings(JSON.stringify({ headerButtons: raw })).headerButtons
+
+  it('default: Back to Todo, Snooze, Blocked, Done shown; Not now hidden', () => {
+    expect(DEFAULT_SLAY_MODE_SETTINGS.headerButtons).toEqual([
+      { action: 'back-to-todo', shown: true },
+      { action: 'snooze', shown: true },
+      { action: 'block', shown: true },
+      { action: 'done', shown: true },
+      { action: 'not-now', shown: false }
+    ])
+    expect(parseSlayModeSettings('{}').headerButtons).toEqual(
+      DEFAULT_SLAY_MODE_SETTINGS.headerButtons
+    )
+  })
+
+  it('kept order and switches; unknown and repeated dropped, missing ones after, at default', () => {
+    expect(
+      buttons([
+        { action: 'done', shown: false },
+        { action: 'not-now', shown: true },
+        { action: 'acknowledge', shown: true },
+        { action: 'done', shown: true },
+        { action: 'snooze', shown: 'yes' },
+        'block'
+      ])
+    ).toEqual([
+      { action: 'done', shown: false },
+      { action: 'not-now', shown: true },
+      { action: 'snooze', shown: true },
+      { action: 'back-to-todo', shown: true },
+      { action: 'block', shown: true }
+    ])
+    expect(buttons('nope')).toEqual(DEFAULT_SLAY_MODE_SETTINGS.headerButtons)
   })
 })

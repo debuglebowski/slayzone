@@ -1,12 +1,17 @@
 import type { ReactNode } from 'react'
-import { AlarmClock, Ban, CircleCheck, CornerUpLeft } from 'lucide-react'
+import { AlarmClock, Ban, CircleCheck, CornerUpLeft, ListEnd } from 'lucide-react'
+import {
+  DEFAULT_SLAY_MODE_SETTINGS,
+  type SlayModeHeaderAction,
+  type SlayModeHeaderButton
+} from '@slayzone/tabs-state'
 import { cn } from '@slayzone/ui'
 import type { SlayModePageAction } from './slayModePage'
 import { SlayModeTip } from './SlayModeTip'
 
 /** The header's task actions, in order: what each says, its key, its look. */
 const ACTIONS: ReadonlyArray<{
-  action: SlayModePageAction
+  action: SlayModeHeaderAction
   /** `slay-mode-action-<testId>` */
   testId: string
   label: string
@@ -54,8 +59,20 @@ const ACTIONS: ReadonlyArray<{
     title: 'Done: move the task to done',
     icon: <CircleCheck className="size-3.5" />,
     tone: 'bg-success/10 text-success hover:bg-success/15'
+  },
+  {
+    action: 'not-now',
+    testId: 'not-now',
+    label: 'Not now',
+    keyHint: 'N',
+    title: 'Not now: behind its group, this session',
+    icon: <ListEnd className="size-3.5" />,
+    tone: 'bg-muted-foreground/10 text-muted-foreground hover:bg-muted-foreground/15 hover:text-foreground'
   }
 ]
+
+/** No buttons given (the unfocused keys bar): the defaults, Not now left out. */
+const DEFAULT_BUTTONS = DEFAULT_SLAY_MODE_SETTINGS.headerButtons
 
 /**
  * The shown task's actions, in Slay Mode's header: each runs the task page's own
@@ -68,6 +85,9 @@ export function SlayModeTaskActions({
   available,
   blocked,
   onRun,
+  onNotNow,
+  notNowOffered = false,
+  buttons = DEFAULT_BUTTONS,
   todoLabel = 'Todo',
   omit,
   full = false,
@@ -82,6 +102,12 @@ export function SlayModeTaskActions({
   /** The shown task is blocked: Blocked shows pressed (its dialog offers Unblock). */
   blocked: boolean
   onRun: (action: SlayModePageAction) => void
+  /** Not now (N): set the shown task aside (Slay Mode's, not the page's). */
+  onNotNow?: () => void
+  /** The shown task can be set aside (it is in the queue). */
+  notNowOffered?: boolean
+  /** Which buttons, in what order (Settings › Slay Mode's header buttons). */
+  buttons?: readonly SlayModeHeaderButton[]
   /** Labels and keys at any width (the unfocused keys' bar). */
   full?: boolean
   /** `<prefix>-<testId>` per button. */
@@ -89,15 +115,18 @@ export function SlayModeTaskActions({
 }): React.JSX.Element {
   return (
     <div data-testid="slay-mode-task-actions" className="flex shrink-0 items-center gap-1">
-      {ACTIONS.filter((a) => !omit?.includes(a.action)).map((def) => {
+      {buttons.flatMap(({ action: shownAction, shown }) => {
+        const def = ACTIONS.find((a) => a.action === shownAction)
+        if (!shown || !def) return []
         const { action, testId, keyHint, shortcut, icon, tone } = def
+        if (action === 'not-now' ? !onNotNow : omit?.includes(action)) return []
         const label = action === 'back-to-todo' ? `Back to ${todoLabel}` : def.label
         const title =
           action === 'back-to-todo'
             ? `${label}: not now — off your list until it is started again`
             : def.title
         const pressed = action === 'block' ? blocked : undefined
-        const offered = available.has(action)
+        const offered = action === 'not-now' ? notNowOffered : available.has(action)
         const tip = pressed ? 'Blocked: change what it waits on, or unblock' : title
         return (
           <SlayModeTip
@@ -113,7 +142,7 @@ export function SlayModeTaskActions({
               aria-pressed={pressed}
               disabled={!offered}
               data-testid={`${testIdPrefix}-${testId}`}
-              onClick={() => onRun(action)}
+              onClick={() => (action === 'not-now' ? onNotNow?.() : onRun(action))}
               className={cn(
                 'flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-xs transition-colors active:translate-y-px disabled:pointer-events-none disabled:opacity-40',
                 tone

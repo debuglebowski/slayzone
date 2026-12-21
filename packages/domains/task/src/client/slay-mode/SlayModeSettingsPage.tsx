@@ -80,6 +80,7 @@ import { SlayModeBoardContext, useSlayModeData, type SlayModeBoard } from './use
 import { useSlayModeSettings } from './useSlayModeSettings'
 import { getTrpcClient } from '../trpc'
 import { hubKeepsSlayModeHistory } from './slayModeHistoryHub'
+import { HEADER_BUTTON_LOOK, SlayModeHeaderButtonsEditor } from './SlayModeHeaderButtonsEditor'
 
 const NO_BOARD: SlayModeBoard = { tasks: [], projects: [] }
 
@@ -380,6 +381,24 @@ export function SlayModeSettingsPage(): React.JSX.Element {
                   />
                 </Line>
               ))}
+            </Section>
+
+            <Section
+              id="header-buttons"
+              title="Header buttons"
+              tip="The buttons above the task shown, in order. Drag a line to move its button; a hidden button's key still works."
+              summary={
+                settings.headerButtons
+                  .filter((b) => b.shown)
+                  .map((b) => HEADER_BUTTON_LOOK[b.action].label)
+                  .join(', ') || 'None'
+              }
+              defaultOpen={false}
+            >
+              <SlayModeHeaderButtonsEditor
+                value={settings.headerButtons}
+                onChange={(edit) => update((s) => ({ headerButtons: edit(s.headerButtons) }))}
+              />
             </Section>
 
             <Section

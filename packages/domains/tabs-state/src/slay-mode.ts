@@ -335,6 +335,26 @@ export interface SlayModeSettings {
    * its question, chat or terminal). ⇧Esc and a click outside the task leave it either way.
    */
   taskFocus: SlayModeTaskFocus
+  /**
+   * The header's buttons for the task shown, in order, each shown or not (Settings ›
+   * Slay Mode). A hidden button's key still works.
+   */
+  headerButtons: SlayModeHeaderButton[]
+}
+
+/** The actions the header can show a button for. */
+export const SLAY_MODE_HEADER_ACTIONS = [
+  'back-to-todo',
+  'snooze',
+  'block',
+  'done',
+  'not-now'
+] as const
+export type SlayModeHeaderAction = (typeof SLAY_MODE_HEADER_ACTIONS)[number]
+
+export interface SlayModeHeaderButton {
+  action: SlayModeHeaderAction
+  shown: boolean
 }
 
 /** The header's actions Slay Mode asks about before running them. */
@@ -365,7 +385,12 @@ export const DEFAULT_SLAY_MODE_SETTINGS: SlayModeSettings = {
   spotlight: false,
   slide: 'vertical',
   confirm: { backToTodo: true, done: true },
-  taskFocus: 'unfocused'
+  taskFocus: 'unfocused',
+  // Not now (N) had no button before this setting: hidden unless switched on.
+  headerButtons: SLAY_MODE_HEADER_ACTIONS.map((action) => ({
+    action,
+    shown: action !== 'not-now'
+  }))
 }
 
 const oneOf = <K extends string>(
@@ -486,8 +511,29 @@ export function parseSlayModeSettings(raw: string | null | undefined): SlayModeS
     spotlight: typeof value.spotlight === 'boolean' ? value.spotlight : d.spotlight,
     slide: oneOf(SLAY_MODE_SLIDES, value.slide, d.slide),
     confirm: parseConfirm(value.confirm),
-    taskFocus: oneOf(SLAY_MODE_TASK_FOCUSES, value.taskFocus, d.taskFocus)
+    taskFocus: oneOf(SLAY_MODE_TASK_FOCUSES, value.taskFocus, d.taskFocus),
+    headerButtons: parseHeaderButtons(value.headerButtons)
   }
+}
+
+/**
+ * The header's buttons as kept, in their order; an unknown or repeated one dropped, a
+ * missing one (a button added since) after the rest, as by default.
+ */
+function parseHeaderButtons(raw: unknown): SlayModeHeaderButton[] {
+  const d = DEFAULT_SLAY_MODE_SETTINGS.headerButtons
+  if (!Array.isArray(raw)) return d
+  const out: SlayModeHeaderButton[] = []
+  for (const item of raw) {
+    if (!isRecord(item)) continue
+    const known = d.find((b) => b.action === item.action)
+    if (!known || out.some((b) => b.action === known.action)) continue
+    out.push({
+      action: known.action,
+      shown: typeof item.shown === 'boolean' ? item.shown : known.shown
+    })
+  }
+  return [...out, ...d.filter((b) => !out.some((o) => o.action === b.action))]
 }
 
 /**

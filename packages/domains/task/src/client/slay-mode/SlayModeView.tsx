@@ -1167,6 +1167,9 @@ export function SlayModeView({
                   available={available}
                   blocked={!!current.is_blocked || !!board.blockedTaskIds?.has(current.id)}
                   onRun={runAction}
+                  onNotNow={notNow}
+                  notNowOffered={canSetAside}
+                  buttons={settings.headerButtons}
                   todoLabel={todoLabelOf(current)}
                 />
               )}
