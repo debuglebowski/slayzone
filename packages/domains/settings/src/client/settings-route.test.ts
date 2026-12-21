@@ -23,6 +23,7 @@ describe('routeFromLegacyTab', () => {
     // Settings › Lenses became Settings › Spaces.
     ['lenses', { kind: 'prefs', page: 'spaces' }],
     ['voice', { kind: 'prefs', page: 'voice' }],
+    ['needs-you', { kind: 'prefs', page: 'needs-you' }],
     ['slay-mode', { kind: 'prefs', page: 'slay-mode' }],
     ['rest', { kind: 'prefs', page: 'rest' }],
     ['labs', { kind: 'app', page: 'labs' }],

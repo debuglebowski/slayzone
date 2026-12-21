@@ -18,7 +18,12 @@ import { LayoutSettingsTab } from '../tabs/LayoutSettingsTab'
 import { TaskPrefsSettingsTab } from '../tabs/TaskPrefsSettingsTab'
 import { VoiceSettingsTab } from '../tabs/VoiceSettingsTab'
 import { SpacesSettingsPage } from '@slayzone/sidebar/spaces'
-import { RestSettingsPage, SlayModeSettingsPage, ViewsSettingsPage } from '@slayzone/task/client'
+import {
+  NeedsYouSettingsPage,
+  RestSettingsPage,
+  SlayModeSettingsPage,
+  ViewsSettingsPage
+} from '@slayzone/task/client'
 import { PanelsSettingsTab } from '../tabs/PanelsSettingsTab'
 import { AiProvidersSettingsTab } from '../tabs/AiProvidersSettingsTab'
 import { WorktreesSettingsTab } from '../tabs/WorktreesSettingsTab'
@@ -83,6 +88,7 @@ export function SettingsPage({
         )
       if (route.page === 'layout') return <LayoutSettingsTab />
       if (route.page === 'tasks') return <TaskPrefsSettingsTab />
+      if (route.page === 'needs-you') return <NeedsYouSettingsPage />
       if (route.page === 'spaces') return <SpacesSettingsPage onDone={closeSettings} />
       if (route.page === 'views') return <ViewsSettingsPage />
       if (route.page === 'slay-mode') return <SlayModeSettingsPage />

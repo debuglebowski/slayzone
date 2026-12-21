@@ -17,7 +17,7 @@ export {
 export { DeleteProjectDialog } from './DeleteProjectDialog'
 export { GroupSettingsDialog } from './GroupSettingsDialog'
 export { ProjectSelect } from './ProjectSelect'
-export { SettingsTabIntro } from './project-settings-shared'
+export { CATEGORY_META, SettingsTabIntro } from './project-settings-shared'
 export {
   isRateLimited,
   recordTaskOpen,

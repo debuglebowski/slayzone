@@ -21,6 +21,14 @@ describe('labs pages in the Settings nav', () => {
     expect(testIds({})).toEqual(on)
   })
 
+  it('lists Needs you under Workflow whatever the flags', () => {
+    for (const labs of [null, {}, { slayMode: true }]) {
+      const workflow = visibleSections(labs).find((s) => s.title === 'Workflow')
+      expect(workflow?.pages.map((p) => p.testId)).toContain('settings-nav-needs-you')
+    }
+    expect(routeLab({ kind: 'prefs', page: 'needs-you' })).toBeUndefined()
+  })
+
   it('names the flag a route needs', () => {
     expect(routeLab({ kind: 'prefs', page: 'slay-mode' })).toBe('slayMode')
     expect(routeLab({ kind: 'prefs', page: 'rest' })).toBe('slayMode')

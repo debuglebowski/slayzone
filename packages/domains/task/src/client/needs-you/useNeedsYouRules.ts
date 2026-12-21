@@ -22,6 +22,12 @@ export function useNeedsYouRulesSetting(): {
   /** The stored value has loaded (or failed to: the default rules then stand). */
   loaded: boolean
   save: (rules: NeedsYouRules) => void
+  /**
+   * A change made from the newest saved rules, not this render's (two quick changes both
+   * land). Made before the stored value has loaded, it waits for it: made from the
+   * default rules instead, it would save them over the user's.
+   */
+  update: (edit: (current: NeedsYouRules) => NeedsYouRules) => void
 } {
   const trpc = useTRPC()
   const queryClient = useQueryClient()
@@ -36,7 +42,17 @@ export function useNeedsYouRulesSetting(): {
       void queryClient.invalidateQueries({ queryKey: options.queryKey })
     })
   })
-  return { rules: parseNeedsYouRules(data), loaded: !isPending, save }
+  const update = useStableCallback((edit: (current: NeedsYouRules) => NeedsYouRules) => {
+    const apply = (): void =>
+      save(edit(parseNeedsYouRules(queryClient.getQueryData(options.queryKey))))
+    if (queryClient.getQueryState(options.queryKey)?.status === 'success') return apply()
+    // Changes made while it loads land in the order made: each waits on the same fetch.
+    queryClient
+      .fetchQuery(options)
+      .then(apply)
+      .catch(() => toast.error("Couldn't save the Needs you rules"))
+  })
+  return { rules: parseNeedsYouRules(data), loaded: !isPending, save, update }
 }
 
 const NONE_ORCHESTRATED = (): boolean => false

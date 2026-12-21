@@ -46,6 +46,8 @@ export function useViewContext(): ViewPanelContext {
  */
 export interface ViewBoard extends ViewTaskSource {
   projects: readonly { id: string; name: string; color: string; sort_order?: number | null }[]
+  /** Every tag (any project), with its colour where known (a picker shows it). */
+  tags?: readonly { id: string; name: string; color?: string }[]
 }
 
 export const ViewBoardContext = createContext<ViewBoard | null>(null)

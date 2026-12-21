@@ -62,6 +62,13 @@ export const FIXED_SECTIONS: FixedSection[] = [
         keywords: 'complete done subtasks sub-tasks ask default mark finish pinned unpin enter'
       },
       {
+        route: prefs('needs-you'),
+        label: 'Needs you',
+        testId: 'settings-nav-needs-you',
+        keywords:
+          'needs you needs me rules conditions attention waiting stopped agent asks question column kind started in progress review todo project priority tags orchestrated sub-task subtask badge count acknowledge reset default'
+      },
+      {
         route: prefs('views'),
         label: 'Views',
         testId: 'settings-nav-views',
