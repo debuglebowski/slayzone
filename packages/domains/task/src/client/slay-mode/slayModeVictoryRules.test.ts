@@ -109,4 +109,25 @@ describe('victoryActions: the buttons under the card', () => {
       primary: 'break'
     })
   })
+
+  it('tasks to refine: Refine after Triage, before the break', () => {
+    expect(victoryActions({ breakDue: false, working: 0, inbox: 4, refine: 9 })).toEqual({
+      order: ['triage', 'refine', 'break'],
+      primary: 'triage'
+    })
+  })
+
+  it('an empty Inbox, tasks to refine: Refine leads', () => {
+    expect(victoryActions({ breakDue: false, working: 2, inbox: 0, refine: 9 })).toEqual({
+      order: ['refine', 'break'],
+      primary: 'refine'
+    })
+  })
+
+  it('a break due while agents work still leads Refine', () => {
+    expect(victoryActions({ breakDue: true, working: 2, inbox: 0, refine: 9 })).toEqual({
+      order: ['break', 'refine'],
+      primary: 'break'
+    })
+  })
 })

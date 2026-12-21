@@ -91,6 +91,13 @@ vi.mock('./SlayModeTip', () => ({
 vi.mock('./SlayModeCorner', () => ({ SlayModeCorner: () => null }))
 vi.mock('./SlayModeGuide', () => ({ SlayModeGuide: () => null }))
 vi.mock('./SlayModeTriage', () => ({ SlayModeTriage: () => null }))
+vi.mock('./SlayModeRefine', () => ({
+  SlayModeRefine: ({ auto, onExit }: { auto: boolean; onExit: () => void }) => (
+    <button type="button" data-testid="refine" data-auto={auto ? '' : undefined} onClick={onExit}>
+      refine
+    </button>
+  )
+}))
 vi.mock('./SlayModeHistoryPanel', () => ({ SlayModeHistoryPanel: () => null }))
 vi.mock('./SlayModeVictory', () => ({ SlayModeVictory: () => <span>All slain</span> }))
 const logSlayModeChange = vi.fn()
@@ -162,7 +169,11 @@ afterEach(() => {
 function mount(
   settings: Partial<SlayModeSettings> = {},
   ids = 'abc',
-  { board = tasks, triage }: { board?: Task[]; triage?: SlayModeViewProps['triage'] } = {}
+  {
+    board = tasks,
+    triage,
+    refine = []
+  }: { board?: Task[]; triage?: SlayModeViewProps['triage']; refine?: Task[] } = {}
 ) {
   const view = (waiting: string) => {
     const queue = board
@@ -183,6 +194,7 @@ function mount(
             working: [],
             leftOut: [],
             inbox: [],
+            refine,
             closed: () => false,
             mainState: () => undefined
           } as unknown as SlayModeViewProps['data']
@@ -1098,5 +1110,53 @@ describe('a task in triage in the queue', () => {
     expect(byId('slay-mode-task-actions')).toBeTruthy()
     expect(press('1')).toBe(false)
     expect(triage.triage).not.toHaveBeenCalled()
+  })
+})
+
+describe('Refine mode', () => {
+  const todo = [{ ...tasks[0], id: 'r1', status: 'todo' } as Task]
+
+  it('F opens it; it takes the keys; leaving it goes back to the queue', () => {
+    const { press } = mount({}, 'abc', { refine: todo })
+    expect(press('f')).toBe(true)
+    expect(state().refining).toBe('key')
+    expect(byId('refine').hasAttribute('data-auto')).toBe(false)
+    // Slay Mode's keys stand aside: J is Refine's.
+    expect(press('j')).toBe(false)
+    expectControl('a')
+    fireEvent.click(byId('refine'))
+    expect(state().refining).toBeNull()
+  })
+
+  it('every task running or slain: opens by itself after a beat; closes as one waits again', () => {
+    const { queue } = mount({}, 'a', { refine: todo })
+    act(() => setSlayModeState({ touchedId: 'a' }))
+    queue('')
+    tick()
+    expect(state().refining).toBeNull()
+    tick(5000)
+    expect(state().refining).toBe('auto')
+    expect(byId('refine').hasAttribute('data-auto')).toBe(true)
+    queue('b')
+    tick()
+    expect(state().refining).toBeNull()
+  })
+
+  it('left on an empty queue: not again until it fills and empties anew', () => {
+    const { queue } = mount({}, 'a', { refine: todo })
+    act(() => setSlayModeState({ touchedId: 'a' }))
+    queue('')
+    tick(5000)
+    fireEvent.click(byId('refine'))
+    tick(10_000)
+    expect(state().refining).toBeNull()
+  })
+
+  it('nothing to refine: never opens by itself', () => {
+    const { queue } = mount({}, 'a')
+    act(() => setSlayModeState({ touchedId: 'a' }))
+    queue('')
+    tick(10_000)
+    expect(state().refining).toBeNull()
   })
 })

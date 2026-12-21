@@ -1,11 +1,9 @@
 import { useRef, useState } from 'react'
 import { X } from 'lucide-react'
-import { useTabStore, type WaitingTask, type SlayModeConfirmAction } from '@slayzone/tabs-state'
+import type { WaitingTask, SlayModeConfirmAction } from '@slayzone/tabs-state'
 import { backToTodoTarget, type Task } from '@slayzone/task-contracts'
 import { formatSnoozeAt } from '@slayzone/task-contracts/snooze-time'
 import { useStableCallback } from '@slayzone/ui'
-import { getFirstCompletedStatus } from '@slayzone/projects-contracts'
-import { confirmTaskCompletion, isLinkable, type CompletionGate } from '../completeOpenSubtasks'
 import { BlockedCommentDialog } from '../BlockedCommentDialog'
 import { QueueTaskPicker, type QueueShortcut } from './QueueTaskPicker'
 import { QueueFieldDialog } from './QueueFieldDialog'
@@ -13,7 +11,8 @@ import { SnoozeDialog } from '../SnoozeDialog'
 import { logSlayModeBatch, undoSlayMode } from './slayModeHistory'
 import { getSlayModeState, setSlayModeState } from './slayModeStore'
 import { showSlayModeToast } from './slayModeToast'
-import { snoozeQueueTasks, applyQueueAction, type QueueWrite } from './queueTaskActions'
+import type { QueueWrite } from './queueTaskActions'
+import { writeSlayModeTasks } from './slayModeTaskWrites'
 import type { SlayModeBoard } from './useSlayModeData'
 import { ACTION_KEYS } from './slayModePage'
 import { SlayModeTaskActions } from './SlayModeTaskActions'
@@ -81,66 +80,40 @@ export function useQueueSelection(
         return showSlayModeToast('Some selected tasks are not started')
       if (!(await confirm('backToTodo', tasks))) return
     }
-    let gate: CompletionGate | undefined
-    if (action.kind === 'done') {
-      gate = await confirmTaskCompletion(
-        tasks.map((t) => ({
-          taskId: t.id,
-          title: t.title,
-          columns: columns(t),
-          pinned: t.pinned,
-          pinOrder: t.pin_order,
-          status: action.status ?? getFirstCompletedStatus(columns(t)) ?? 'done',
-          linkable: isLinkable(t)
-        })),
-        { confirm: () => confirm('done', tasks) }
-      )
-      if (!gate.proceed) return
-    }
-    const before = getSlayModeState()
-    if (session?.id !== before.session?.id) return
-    const current = stillWaiting(ids)
-    if (current.length !== ids.size)
-      return showSlayModeToast('The queue changed. Check your selection and try again.')
-    const { currentId, touchedId } = before
-    const touched = action.kind !== 'edit' && currentId && ids.has(currentId)
-    if (touched) setSlayModeState({ touchedId: currentId })
-    const openTabs = gate
-      ? useTabStore
-          .getState()
-          .tabs.flatMap((t) => (t.type === 'task' && ids.has(t.taskId) ? [t.taskId] : []))
-      : []
-    const changes = await (action.kind === 'snooze'
-      ? snoozeQueueTasks(current, action.until)
-      : applyQueueAction(current, action, board)
-    ).catch(() => [])
-    const landed = new Set(changes.map((c) => c.taskId))
-    const failed = current.length - landed.size
+    // The shown task, marked as your doing while the write runs; put back if it didn't land.
+    const mark: { touched: string | null; before: string | null } = { touched: null, before: null }
+    const result = await writeSlayModeTasks(tasks, action, {
+      board,
+      confirmDone: () => confirm('done', tasks),
+      ready: () => {
+        const before = getSlayModeState()
+        if (session?.id !== before.session?.id) return null
+        const current = stillWaiting(ids)
+        if (current.length !== ids.size) {
+          showSlayModeToast('The queue changed. Check your selection and try again.')
+          return null
+        }
+        const { currentId, touchedId } = before
+        if (action.kind !== 'edit' && currentId && ids.has(currentId)) {
+          mark.touched = currentId
+          mark.before = touchedId
+          setSlayModeState({ touchedId: currentId })
+        }
+        return current
+      }
+    })
+    if (!result) return
+    const { changes, landed, failed } = result
     const now = getSlayModeState()
+    const { touched } = mark
     if (
       touched &&
-      !landed.has(currentId) &&
-      now.currentId === currentId &&
-      now.touchedId === currentId &&
+      !landed.has(touched) &&
+      now.currentId === touched &&
+      now.touchedId === touched &&
       now.session?.id === session?.id
     )
-      setSlayModeState({ touchedId })
-    if (gate && landed.size) {
-      // Only run linked cleanup for a fully completed batch.
-      const extra = !failed ? await gate.afterComplete() : null
-      if (extra || openTabs.length)
-        changes[0].extra = {
-          completedIds: extra?.completedIds,
-          undo: async () => {
-            await extra?.undo()
-            for (const id of openTabs)
-              if (landed.has(id)) useTabStore.getState().openTaskInBackground(id)
-          },
-          redo: async () => {
-            await extra?.redo()
-          }
-        }
-    }
+      setSlayModeState({ touchedId: mark.before })
     if (session?.id !== getSlayModeState().session?.id) return
     setSelected((previous) => new Set([...previous].filter((id) => !landed.has(id))))
     if (!landed.size)

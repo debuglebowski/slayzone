@@ -12,22 +12,16 @@
  */
 import { useEffect, useState } from 'react'
 import { AlarmClock, Check, Copy, Inbox, Undo2, X } from 'lucide-react'
-import { RichTextEditor } from '@slayzone/editor'
 import type { Project } from '@slayzone/projects-contracts'
-import {
-  normalizeDescription,
-  triageAge,
-  type Task,
-  type TriageRequest
-} from '@slayzone/task-contracts'
+import { triageAge, type Task, type TriageRequest } from '@slayzone/task-contracts'
 import { Button, cn, isModalDialogOpen, isTextEntryElement, useNow } from '@slayzone/ui'
 import { getColumnById, getDefaultStatus } from '@slayzone/workflow'
 import { somethingAbove } from '../keysAbove'
 import { SnoozeDialog } from '../SnoozeDialog'
 import { DeclineDialog, DuplicateDialog } from '../TriageDialogs'
-import { useTaskFullRow } from '../useTaskFullRow'
 import { Key } from './SlayModeKeysDialog'
 import { setSlayModeState } from './slayModeStore'
+import { TaskDescriptionPreview } from './TaskDescriptionPreview'
 import { TaskHubScope } from './TaskHubScope'
 
 /** What Triage mode does to a task, on its hub (the app's `useTriageAction` / `useTriageUndo`). */
@@ -47,26 +41,6 @@ export interface SlayModeTriageActions {
 }
 
 type Dialog = { kind: 'decline' | 'duplicate' | 'snooze'; task: Task } | null
-
-/**
- * The task's description, from its full row (`task.get` on its hub): the board's rows
- * are card rows, which leave the description out (`TASK_CARD_OMITTED_FIELDS`).
- */
-function TriageDescription({ task }: { task: Task }): React.JSX.Element {
-  const full = useTaskFullRow(task.id, undefined)
-  if (!full) return <div className="px-3 py-2 text-sm text-muted-foreground">Loading…</div>
-  if (!full.description)
-    return <div className="px-3 py-2 text-sm text-muted-foreground">No description</div>
-  return (
-    <RichTextEditor
-      value={normalizeDescription(full.description, full.description_format)}
-      onChange={() => undefined}
-      readOnly
-      variant="inline"
-      testId="slay-mode-triage-description"
-    />
-  )
-}
 
 const ACTIONS: {
   key: string
@@ -306,7 +280,11 @@ export function SlayModeTriage({
                   taskId={current.id}
                   fallback={<div className="px-3 py-2 text-sm text-muted-foreground">Loading…</div>}
                 >
-                  <TriageDescription key={current.id} task={current} />
+                  <TaskDescriptionPreview
+                    key={current.id}
+                    task={current}
+                    testId="slay-mode-triage-description"
+                  />
                 </TaskHubScope>
               </div>
               <div className="flex shrink-0 items-center gap-2 border-t border-border px-4 py-3">

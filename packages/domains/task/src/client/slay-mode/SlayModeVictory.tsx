@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { CircleCheck, Clock, Coffee, Inbox, Moon, Sword, Swords } from 'lucide-react'
+import { CircleCheck, Clock, Coffee, Inbox, Moon, Sparkles, Sword, Swords } from 'lucide-react'
 import { useNow } from '@slayzone/ui'
 import { Key } from './SlayModeKeysDialog'
 import { prefersReducedMotion } from './slayModeSlide'
@@ -35,17 +35,20 @@ export interface SlayModeVictoryProps {
   sessionStartedAt: number | null
   /** Tasks in the Inbox; 0: no Triage. */
   inbox: number
+  /** Tasks in Todo and Backlog (Refine mode); 0: no Refine. */
+  refine: number
   /** The break due ("Walk 10 min"), with its icon; null: none due. */
   breakDue: { label: string; icon: string | null } | null
   onBreak: () => void
   onTriage: () => void
+  onRefine: () => void
 }
 
 /**
  * All slain: nothing waits on you. A celebration on top — Burst, Trophy ring or Ember
  * dawn, taking turns, played only right after the last task was slain — then a card:
  * when the next one is likely back, else how long the queue has been empty, else that
- * no agent runs; with the session's counts. Under it a break and Triage (B, I). Rising
+ * no agent runs; with the session's counts. Under it a break, Triage and Refine (B, I, F). Rising
  * embers behind it all. Reduced motion: a fade only. A new question replaces it at once
  * (unmounting stops every frame).
  */
@@ -57,9 +60,11 @@ export function SlayModeVictory({
   done,
   sessionStartedAt,
   inbox,
+  refine,
   breakDue,
   onBreak,
-  onTriage
+  onTriage,
+  onRefine
 }: SlayModeVictoryProps): React.JSX.Element {
   const look = victory?.look ?? 'burst'
   const [reduced] = useState(prefersReducedMotion)
@@ -68,7 +73,7 @@ export function SlayModeVictory({
   const now = useNow(1000)
   const working = currentTurnEndsAt.length
   const clock = victoryClock({ currentTurnEndsAt, emptySince, now })
-  const actions = victoryActions({ breakDue: !!breakDue, working, inbox })
+  const actions = victoryActions({ breakDue: !!breakDue, working, inbox, refine })
   const sessionMinutes =
     sessionStartedAt == null ? 0 : Math.max(0, Math.floor((now - sessionStartedAt) / 60_000))
   const marks = Math.min(slain, RING_MARKS_MAX)
@@ -281,6 +286,19 @@ export function SlayModeVictory({
                 )}
                 {breakDue?.label ?? 'Break'}
                 <Key k="B" />
+              </button>
+            ) : action === 'refine' ? (
+              <button
+                key="refine"
+                type="button"
+                onClick={onRefine}
+                data-testid="slay-mode-refine-nudge"
+                data-primary={actions.primary === 'refine' ? '' : undefined}
+                className="smv-btn"
+              >
+                <Sparkles className="size-4" />
+                Refine {refine}
+                <Key k="F" />
               </button>
             ) : (
               <button

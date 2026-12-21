@@ -21,6 +21,7 @@ import {
   isTaskSnoozed,
   taskNeedsYouScope,
   taskStage,
+  refineTasks,
   triageTasks,
   type Task
 } from '@slayzone/task-contracts'
@@ -89,6 +90,11 @@ export interface SlayModeData {
    * newest first (`triageTasks`) — what Triage mode walks.
    */
   inbox: Task[]
+  /**
+   * Refine: tasks of Slay Mode's projects in Todo, then Backlog, by priority
+   * (`refineTasks`) — what Refine mode walks (its Not now ones last: `notNowLast`).
+   */
+  refine: Task[]
   /** Done, canceled, archived, or gone from the board. */
   closed: (taskId: string) => boolean
   /** A task's main agent state (`taskId:taskId`); undefined without one. */
@@ -190,6 +196,7 @@ export function useSlayModeData(
   }
 
   const inbox = triageTasks(board.tasks, columnsOf, new Date(now), projectIds)
+  const refine = refineTasks(board.tasks, columnsOf, new Date(now), { projectIds })
 
   const closed = (id: string): boolean => {
     const t = byId.get(id)
@@ -215,10 +222,7 @@ export function useSlayModeData(
         const t = byId.get(id)
         return (
           !!t &&
-          (!!t.archived_at ||
-            isClosed(t) ||
-            isAgentRunning(stateOf(id)) ||
-            !isTaskSnoozed(t, now))
+          (!!t.archived_at || isClosed(t) || isAgentRunning(stateOf(id)) || !isTaskSnoozed(t, now))
         )
       }
     }
@@ -233,6 +237,7 @@ export function useSlayModeData(
     leftOut,
     workingCount,
     inbox,
+    refine,
     closed,
     mainState: stateOf,
     snapshot

@@ -96,6 +96,15 @@ describe('The task Slay Mode shows (⌘⇧N makes a temporary task in its projec
     setSlayModeState({ triaging: true })
     expect(slayModeShownTaskId()).toBe('t')
   })
+
+  it("refining: Refine's; a new session starts out of it, nothing set aside", () => {
+    openSlayMode()
+    setSlayModeState({ currentId: 'a', refining: 'key', refineId: 'r', refineNotNow: ['x'] })
+    expect(slayModeShownTaskId()).toBe('r')
+    closeSlayMode()
+    openSlayMode()
+    expect(getSlayModeState()).toMatchObject({ refining: null, refineNotNow: [] })
+  })
 })
 
 describe('showInSlayMode: a task to show once it is on the board', () => {

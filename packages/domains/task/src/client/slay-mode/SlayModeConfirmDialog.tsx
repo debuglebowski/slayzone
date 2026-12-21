@@ -18,6 +18,8 @@ export interface SlayModeConfirmRequest {
   title: string
   /** While confirming a queue selection, the displayed task can be unrelated. */
   queueIds?: readonly string[]
+  /** Asked from Refine mode: about the task Refine shows, not the queue's. */
+  refine?: boolean
   /** Back to Todo: the column it moves to (one task), or the one all move to; absent:
    *  "Todo". */
   target?: string

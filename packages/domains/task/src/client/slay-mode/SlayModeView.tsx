@@ -108,6 +108,7 @@ import { SlayModeGuide } from './SlayModeGuide'
 import { Dot, PANEL_TOGGLES, panelToggleClass, Stat } from './SlayModeHeaderParts'
 import { SlayModeKeysDialog } from './SlayModeKeysDialog'
 import { SlayModeTriage, type SlayModeTriageActions } from './SlayModeTriage'
+import { SlayModeRefine } from './SlayModeRefine'
 import { SlayModeLayout } from './SlayModeLayout'
 import { SlayModeMessageBar } from './SlayModeMessageBar'
 import { SlayModeQueuePanel } from './SlayModeQueuePanel'
@@ -218,10 +219,25 @@ export interface SlayModeViewProps {
   triage?: SlayModeTriageActions
 }
 
-/** Enter or leave Triage mode (I): the Inbox instead of the queue. */
+/** Enter or leave Triage mode (I): tasks in triage instead of the queue. */
 function setTriaging(triaging: boolean): void {
-  setSlayModeState({ triaging, mode: 'control' })
+  setSlayModeState({ triaging, mode: 'control', ...(triaging ? { refining: null } : {}) })
 }
+
+/**
+ * Enter Refine mode (F, or by itself: `auto`) or leave it. Left on an empty queue, it
+ * doesn't open by itself again until the queue fills and empties anew (`refineLeftAt`).
+ */
+function setRefining(refining: 'key' | 'auto' | null): void {
+  setSlayModeState(
+    refining
+      ? { refining, triaging: false, mode: 'control' }
+      : { refining: null, refineLeftAt: getSlayModeState().emptySince }
+  )
+}
+
+/** All slain: Refine opens by itself this long after (the celebration plays first). */
+const REFINE_AUTO_DELAY_MS = 4000
 
 /** The task's panel frame (the layout's), which the keys go into. */
 const TASK_FRAME = `[data-panel-id="${slayModeInstanceId('task')}"]`
@@ -290,6 +306,10 @@ export function SlayModeView({
   const currentId = useSlayMode((s) => s.currentId)
   // Triage mode: the Inbox one by one; it takes the keys (`SlayModeTriage`).
   const triaging = useSlayMode((s) => s.triaging) && !!triage
+  // Refine mode: Todo, then Backlog, one by one; it takes the keys (`SlayModeRefine`).
+  const refining = useSlayMode((s) => s.refining)
+  const refineId = useSlayMode((s) => s.refineId)
+  const refineLeftAt = useSlayMode((s) => s.refineLeftAt)
   const following = useSlayMode((s) => s.following)
   const session = useSlayMode((s) => s.session)
   const mode = useSlayMode((s) => s.mode)
@@ -553,6 +573,29 @@ export function SlayModeView({
     goTo(showRequest, false, 'pick')
   }, [showRequest, requestOnBoard, goTo])
 
+  // Every task running or slain (none waits on you): Refine opens by itself, once the
+  // celebration played — not again on the same empty queue once you left it. It closes
+  // by itself as a task waits on you again; opened by F, it stays until you leave it.
+  const refineOnItsOwn =
+    queueIds.length === 0 &&
+    data.refine.length > 0 &&
+    !refining &&
+    !triaging &&
+    !rest.onBreak &&
+    emptySince > 0 &&
+    refineLeftAt !== emptySince
+  useEffect(() => {
+    if (!refineOnItsOwn) return
+    const timer = setTimeout(
+      () => setRefining('auto'),
+      Math.max(0, emptySince + REFINE_AUTO_DELAY_MS - Date.now())
+    )
+    return () => clearTimeout(timer)
+  }, [refineOnItsOwn, emptySince])
+  useEffect(() => {
+    if (refining === 'auto' && queueIds.length > 0) setSlayModeState({ refining: null })
+  }, [refining, queueIds.length])
+
   // Moving on, after every change (`slayModeStep`): the task shown is dealt with
   // (`shownFate`: you answered it, here or elsewhere, it is done, or it no longer fits
   // the settings), or nothing is shown (or the task shown is gone) and a task waits.
@@ -681,8 +724,8 @@ export function SlayModeView({
       new Promise((answer) => {
         answerAsk(false)
         // Moved on while the action got ready to ask: not this task's to answer.
-        if (!request.queueIds && getSlayModeState().currentId !== request.taskId)
-          return answer(false)
+        const shown = request.refine ? getSlayModeState().refineId : getSlayModeState().currentId
+        if (!request.queueIds && shown !== request.taskId) return answer(false)
         asking.current = { ...request, answer }
         setConfirming(asking.current)
       })
@@ -690,7 +733,7 @@ export function SlayModeView({
   // The task shown changed under the question (moved on, the task left): cancelled.
   const validAsk = confirming?.queueIds
     ? confirming.queueIds.every((id) => queueIds.includes(id))
-    : confirming?.taskId === currentId
+    : confirming?.taskId === (confirming?.refine ? refineId : currentId)
   useEffect(() => {
     if (confirming && !validAsk) answerAsk(false)
   }, [confirming, validAsk, answerAsk])
@@ -870,8 +913,9 @@ export function SlayModeView({
     )
       return
     pressing.current = false
-    // Triage mode has keys of its own (`SlayModeTriage`).
+    // Triage and Refine mode have keys of their own (`SlayModeTriage`, `SlayModeRefine`).
     if (getSlayModeState().triaging && triage) return
+    if (getSlayModeState().refining) return
     if (somethingAbove(e) || isModalDialogOpen(e)) return
     const { isRecording, getKeys } = useShortcutStore.getState()
     if (isRecording) return
@@ -962,6 +1006,8 @@ export function SlayModeView({
       v: selection.openPicker,
       // Triage mode: the Inbox, one by one.
       i: () => triage && setTriaging(true),
+      // Refine mode: Todo, then Backlog, by priority.
+      f: () => setRefining('key'),
       n: notNow,
       r: clearNotNowAll,
       Enter: () => {
@@ -1042,6 +1088,7 @@ export function SlayModeView({
       data-mode={mode}
       data-spotlight={spotlight ? '' : undefined}
       data-triaging={triaging ? '' : undefined}
+      data-refining={refining ?? undefined}
       style={{ '--slay-mode-glow': glow } as React.CSSProperties}
       // A press in the task hands it the keys; anywhere else on Slay Mode takes them back,
       // as ⇧Esc does. Decided once the task's page has seen it too (`pressesInTask`): its
@@ -1152,8 +1199,8 @@ export function SlayModeView({
           />
         </div>
         <div className="window-no-drag flex min-w-0 items-center justify-end gap-1">
-          {selecting && !triaging && <QueueSelectionActions selection={selection} />}
-          {current && !triaging && !selecting && (
+          {selecting && !triaging && !refining && <QueueSelectionActions selection={selection} />}
+          {current && !triaging && !refining && !selecting && (
             <>
               {triageTask.targets ? (
                 <SlayModeTriageTaskActions
@@ -1339,6 +1386,7 @@ export function SlayModeView({
                       done={tally?.done ?? 0}
                       sessionStartedAt={session?.startedAt ?? null}
                       inbox={triage ? data.inbox.length : 0}
+                      refine={data.refine.length}
                       breakDue={
                         restDue
                           ? {
@@ -1349,6 +1397,7 @@ export function SlayModeView({
                       }
                       onBreak={takeBreak}
                       onTriage={() => setTriaging(true)}
+                      onRefine={() => setRefining('key')}
                     />
                   </div>
                 )}
@@ -1418,6 +1467,20 @@ export function SlayModeView({
             )
           }}
         />
+        {refining && !triaging && (
+          <SlayModeRefine
+            tasks={data.refine}
+            board={board}
+            auto={refining === 'auto'}
+            confirm={(action, tasks) =>
+              settings.confirm[action]
+                ? ask({ action, taskId: tasks[0].id, title: tasks[0].title, refine: true })
+                : Promise.resolve(true)
+            }
+            onOpen={openInTab}
+            onExit={() => setRefining(null)}
+          />
+        )}
         {triaging && triage && (
           <SlayModeTriage
             inbox={data.inbox}

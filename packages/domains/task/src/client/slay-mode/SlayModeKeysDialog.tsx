@@ -42,6 +42,10 @@ const ON_SLAY_MODE: Row[] = [
   { keys: ['E'], label: 'History panel' },
   { keys: ['S'], label: 'Spotlight: the task alone (its agent alone: at a reading width)' },
   { keys: ['I'], label: 'Triage mode: tasks in triage, one by one (A H D M there; I back)' },
+  {
+    keys: ['F'],
+    label: 'Refine mode: Todo, then Backlog, by priority (U up, H N D there; F back)'
+  },
   { keys: ['?'], label: 'These shortcuts' },
   { keys: ['Esc'], label: 'Clear selection or exit Slay Mode' }
 ]

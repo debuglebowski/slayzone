@@ -70,6 +70,22 @@ export interface SlayModeState {
   /** The task Triage mode shows (`SlayModeTriage`); null: none, or not triaging. */
   triageId: string | null
   /**
+   * Refine mode (F): walking Todo, then Backlog, by priority (`SlayModeRefine`). `key`:
+   * opened by you, open until you leave it; `auto`: opened by itself as every task was
+   * running or slain, closed as one waits on you again. Null: off (each time Slay Mode
+   * opens).
+   */
+  refining: 'key' | 'auto' | null
+  /** The task Refine mode shows; null: none, or not refining. */
+  refineId: string | null
+  /** Tasks Refine set aside this session (its Not now), oldest first: walked last. */
+  refineNotNow: readonly string[]
+  /**
+   * The empty queue (its `emptySince`) you left Refine on: it doesn't open by itself again
+   * until the queue fills and empties anew.
+   */
+  refineLeftAt: number
+  /**
    * A task to show as soon as it is on the board (`showInSlayMode`): one made while
    * Slay Mode is open (⌘⇧N). Null: none asked, or shown.
    */
@@ -108,6 +124,10 @@ let state: SlayModeState = {
   mode: 'control',
   triaging: false,
   triageId: null,
+  refining: null,
+  refineId: null,
+  refineNotNow: [],
+  refineLeftAt: 0,
   showRequest: null,
   corner: nextSlayModeCorner(null),
   emptySince: 0,
@@ -169,6 +189,9 @@ function mirrorOpen(open: boolean): void {
     following: true,
     mode: 'control',
     triaging: false,
+    refining: null,
+    refineNotNow: [],
+    refineLeftAt: 0,
     notNow: [],
     corner: nextSlayModeCorner(state.corner),
     session: {
@@ -183,12 +206,12 @@ mirrorOpen(useTabStore.getState().slayModeOpen)
 useTabStore.subscribe((s) => s.slayModeOpen, mirrorOpen)
 
 /**
- * The task Slay Mode shows now: Triage mode's while triaging, else the queue's. Null:
- * Slay Mode closed, or nothing shown (all slain).
+ * The task Slay Mode shows now: Triage mode's while triaging, Refine mode's while
+ * refining, else the queue's. Null: Slay Mode closed, or nothing shown (all slain).
  */
 export function slayModeShownTaskId(s: SlayModeState = state): string | null {
   if (!s.open) return null
-  return s.triaging ? s.triageId : s.currentId
+  return s.triaging ? s.triageId : s.refining ? s.refineId : s.currentId
 }
 
 /**

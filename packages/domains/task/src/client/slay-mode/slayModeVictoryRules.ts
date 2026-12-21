@@ -66,24 +66,29 @@ export function formatVictoryClock(ms: number): string {
   return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`
 }
 
-export type VictoryAction = 'break' | 'triage'
+export type VictoryAction = 'break' | 'triage' | 'refine'
 
 /**
  * The buttons under the card, in order, and the one that leads. A break due while agents
- * work leads; with none running, Triage leads (there is work to start). No Triage with
- * an empty Inbox.
+ * work leads; else the work does: Triage, then Refine. No Triage with an empty Inbox, no
+ * Refine with nothing in Todo or Backlog.
  */
 export function victoryActions({
   breakDue,
   working,
-  inbox
+  inbox,
+  refine = 0
 }: {
   breakDue: boolean
   working: number
   inbox: number
+  /** Tasks in Todo and Backlog (Refine mode); 0: no Refine. */
+  refine?: number
 }): { order: VictoryAction[]; primary: VictoryAction } {
-  if (inbox === 0) return { order: ['break'], primary: 'break' }
-  return breakDue && working > 0
-    ? { order: ['break', 'triage'], primary: 'break' }
-    : { order: ['triage', 'break'], primary: 'triage' }
+  const work: VictoryAction[] = [
+    ...(inbox > 0 ? (['triage'] as const) : []),
+    ...(refine > 0 ? (['refine'] as const) : [])
+  ]
+  const order: VictoryAction[] = breakDue && working > 0 ? ['break', ...work] : [...work, 'break']
+  return { order, primary: order[0] }
 }
