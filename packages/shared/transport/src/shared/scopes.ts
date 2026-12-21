@@ -904,6 +904,7 @@ export const SCOPE_POLICY: Record<string, ProcedureScope> = {
   'task.applyLinkedPrs': 'tasks',
   'task.removeCompletedWorktree': 'tasks',
   'task.acknowledge': 'tasks',
+  'task.backToTodo': 'tasks',
   'task.setBlocked': 'tasks',
   'task.snooze': 'tasks',
   'task.create': 'tasks',

@@ -268,6 +268,8 @@ vi.mock('./ProcessesPanel', () => ({ ProcessesPanel: () => null }))
 vi.mock('./TaskSettingsPanel', () => ({ TaskSettingsPanel: () => null }))
 // The ⋮ menu asks whether a shell hosts Slay Mode; none here.
 vi.mock('./slay-mode/slayModeStore', () => ({ useSlayMode: () => false }))
+// Whether the task is in Needs you (its header's Back to Todo): reads the hub's rules; not here.
+vi.mock('./needs-you/useTaskInNeedsYou', () => ({ useTaskInNeedsYou: () => false }))
 
 vi.mock('./useSubTasks', () => ({
   useSubTasks: () => ({

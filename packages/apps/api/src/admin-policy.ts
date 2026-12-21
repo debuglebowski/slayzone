@@ -793,6 +793,7 @@ export const TRPC_ADMIN_POLICY: Record<string, AccessClass> = {
   'task.applyLinkedPrs': 'user',
   'task.removeCompletedWorktree': 'user',
   'task.acknowledge': 'user',
+  'task.backToTodo': 'user',
   'task.setBlocked': 'user',
   'task.snooze': 'user',
   'task.create': 'user',

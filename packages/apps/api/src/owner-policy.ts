@@ -1792,6 +1792,7 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
   'task.applyLinkedPrs': checked(task('choices[].taskId')),
   'task.removeCompletedWorktree': checked(task('id')),
   'task.acknowledge': checked(task('ids[]')),
+  'task.backToTodo': checked(task('ids[]')),
   'task.setBlocked': checked(task('ids[]')),
   'task.snooze': checked(task('ids[]')),
   'task.unarchive': checked(task('id')),
