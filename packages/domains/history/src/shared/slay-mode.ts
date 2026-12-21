@@ -37,6 +37,25 @@ export const SLAY_MODE_HISTORY_KINDS = [
 ] as const
 export type SlayModeHistoryKind = (typeof SLAY_MODE_HISTORY_KINDS)[number]
 
+/**
+ * The kinds an app from before `listSessions`' `kinds` draws (v0.48 and older): its
+ * History panel throws on any other, so the hub sends such an app only these.
+ */
+export const LEGACY_SLAY_MODE_HISTORY_KINDS: readonly SlayModeHistoryKind[] = [
+  'acknowledge',
+  'snooze',
+  'unsnooze',
+  'block',
+  'unblock',
+  'done',
+  'edit',
+  'not-now',
+  'clear-not-now',
+  'show',
+  'slain',
+  'extend'
+]
+
 export const isSlayModeHistoryKind = (v: unknown): v is SlayModeHistoryKind =>
   typeof v === 'string' && (SLAY_MODE_HISTORY_KINDS as readonly string[]).includes(v)
 

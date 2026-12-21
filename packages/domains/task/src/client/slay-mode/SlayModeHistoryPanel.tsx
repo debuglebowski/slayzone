@@ -23,7 +23,11 @@ import {
   Timer,
   Undo2
 } from 'lucide-react'
-import type { SlayModeHistoryEntry, SlayModeSessionRecord } from '@slayzone/history/shared'
+import {
+  SLAY_MODE_HISTORY_KINDS,
+  type SlayModeHistoryEntry,
+  type SlayModeSessionRecord
+} from '@slayzone/history/shared'
 import { sessionLeftMs, slayModeLengthLabel } from '@slayzone/tabs-state'
 import { cn, useNow } from '@slayzone/ui'
 import { getTrpcClient } from '../trpc'
@@ -74,7 +78,13 @@ export function SlayModeHistoryPanel({
     queryFn: async ({ pageParam }) =>
       // A hub older than `history.slayMode` keeps no earlier sessions: none to list.
       (await hubKeepsSlayModeHistory())
-        ? getTrpcClient().history.slayMode.listSessions.query({ before: pageParam, limit: PAGE })
+        ? getTrpcClient().history.slayMode.listSessions.query({
+            before: pageParam,
+            limit: PAGE,
+            // Every kind this panel draws (a hub sends an app that names none only the
+            // older kinds); an older hub ignores it and sends what it keeps.
+            kinds: [...SLAY_MODE_HISTORY_KINDS]
+          })
         : { sessions: [], nextBefore: null },
     initialPageParam: null as number | null,
     getNextPageParam: (page) => page.nextBefore,

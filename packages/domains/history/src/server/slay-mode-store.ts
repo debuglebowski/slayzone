@@ -2,6 +2,7 @@ import type { SlayzoneDb } from '@slayzone/platform'
 import {
   EMPTY_SESSION_META,
   isSlayModeHistoryKind,
+  LEGACY_SLAY_MODE_HISTORY_KINDS,
   SLAY_MODE_UNDO_STATES,
   type SlayModeHistoryEntry,
   type SlayModeSessionMeta,
@@ -163,13 +164,16 @@ export async function setSlayModeUndo(
 
 /**
  * The user's sessions, newest first: those started before `before` (epoch ms; absent:
- * the newest), with their entries and the titles of the hub's tasks they name.
+ * the newest), with their entries and the titles of the hub's tasks they name. Only
+ * entries of the `kinds` the app draws (absent: an older app's,
+ * `LEGACY_SLAY_MODE_HISTORY_KINDS`).
  */
 export async function listSlayModeSessions(
   db: SlayzoneDb,
   userId: string | null,
-  opts: { before?: number | null; limit?: number } = {}
+  opts: { before?: number | null; limit?: number; kinds?: readonly string[] } = {}
 ): Promise<SlayModeSessionsPage> {
+  const kinds = new Set<string>(opts.kinds ?? LEGACY_SLAY_MODE_HISTORY_KINDS)
   const limit = Math.min(Math.max(1, Math.round(opts.limit ?? DEFAULT_PAGE)), MAX_PAGE)
   const before = opts.before ?? Number.MAX_SAFE_INTEGER
   const rows = await db.all<SessionRow>(
@@ -197,7 +201,7 @@ export async function listSlayModeSessions(
   const bySession = new Map<string, SlayModeHistoryEntry[]>()
   for (const row of events) {
     const entry = entryOf(row)
-    if (!entry) continue
+    if (!entry || !kinds.has(entry.kind)) continue
     const list = bySession.get(row.session_id) ?? []
     list.push(entry)
     bySession.set(row.session_id, list)

@@ -84,6 +84,32 @@ describe('history.slayMode', () => {
     expect((await bob.listSessions()).sessions).toEqual([])
   })
 
+  it("an app that names no kinds gets only the ones it knows (v0.48's); one that names them gets those", async () => {
+    const u = callerFor(`kinds-${crypto.randomUUID()}`)
+    const id = `k-${crypto.randomUUID()}`
+    await u.startSession({ id, startedAt: 1_000, meta: EMPTY_SESSION_META })
+    await u.addEvents({
+      sessionId: id,
+      events: [
+        entry('back-to-todo', 1_100),
+        entry('triage', 1_200, { payload: { action: 'accept', to: 'Todo' } }),
+        entry('done', 1_300)
+      ]
+    })
+    // An older app throws on a kind it does not know (its History panel's look table).
+    const old = await u.listSessions()
+    expect(old.sessions[0].events.map((e) => e.kind)).toEqual(['done'])
+    const current = await u.listSessions({ kinds: ['back-to-todo', 'triage', 'done'] })
+    expect(current.sessions[0].events.map((e) => e.kind)).toEqual([
+      'back-to-todo',
+      'triage',
+      'done'
+    ])
+    // A kind this hub does not know (an app newer than it) is no error.
+    const newer = await u.listSessions({ kinds: ['done', 'from-the-future'] })
+    expect(newer.sessions[0].events.map((e) => e.kind)).toEqual(['done'])
+  })
+
   it('pages by start time', async () => {
     const u = callerFor(`pager-${crypto.randomUUID()}`)
     for (let i = 1; i <= 5; i++)

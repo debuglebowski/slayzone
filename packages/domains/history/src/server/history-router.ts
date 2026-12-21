@@ -83,7 +83,13 @@ const slayModeRouter = router({
   listSessions: publicProcedure
     .input(
       z
-        .object({ before: z.number().nullish(), limit: z.number().min(1).max(100).optional() })
+        .object({
+          before: z.number().nullish(),
+          limit: z.number().min(1).max(100).optional(),
+          // The kinds the app draws; none: an older app's (LEGACY_SLAY_MODE_HISTORY_KINDS).
+          // Plain strings: an app newer than this hub may name kinds it does not know.
+          kinds: z.array(z.string()).max(100).optional()
+        })
         .optional()
     )
     .query(({ ctx, input }) => listSlayModeSessions(ctx.db, userOf(ctx), input ?? {})),
