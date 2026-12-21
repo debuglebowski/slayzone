@@ -1961,6 +1961,7 @@ function App(): React.JSX.Element {
                         <TabPanes
                           tabs={tabs}
                           activeView={activeView}
+                          covered={slayModeOpen}
                           explodeMode={explodeMode}
                           focusedExplodeTaskId={focusedExplodeTaskId}
                           explodeRects={explodeRects}

@@ -49,6 +49,13 @@ export interface TaskPaneHandlers {
 interface TabPanesProps extends TaskPaneHandlers {
   tabs: Tab[]
   activeView: string
+  /**
+   * Something covers every tab (Slay Mode): no pane's content is on screen, though the
+   * active one stays laid out under it. Its native web views would draw over the cover,
+   * so its pages treat themselves as hidden (browser parked off the window, queries
+   * resting) until the cover goes.
+   */
+  covered: boolean
   explodeMode: boolean
   focusedExplodeTaskId: string | null
   /** Explode-mode cell rect per task id. A task with no rect is minimized (parked
@@ -89,6 +96,7 @@ interface TabPanesProps extends TaskPaneHandlers {
 export const TabPanes = memo(function TabPanes({
   tabs,
   activeView,
+  covered,
   explodeMode,
   focusedExplodeTaskId,
   explodeRects,
@@ -143,6 +151,7 @@ export const TabPanes = memo(function TabPanes({
               hubId={selectedProjectHubId}
               isViewActive={isViewActive}
               isHomeTabActive={isHomeTabActive}
+              covered={covered}
               explodeMode={explodeMode}
               renderHome={renderHome}
             />
@@ -158,6 +167,7 @@ export const TabPanes = memo(function TabPanes({
             showProjectName={projectsMap.size > 1}
             hubId={hubIdByTask.get(tab.taskId) ?? tab.hubId ?? defaultHubId}
             isViewActive={isViewActive}
+            covered={covered}
             explodeMode={explodeMode}
             isExplodeFocused={explodeMode && focusedExplodeTaskId === tab.taskId}
             explodeRect={explodeMode ? explodeRects.get(tab.taskId) : undefined}
@@ -312,21 +322,25 @@ const HomePane = memo(function HomePane({
   hubId,
   isViewActive,
   isHomeTabActive,
+  covered,
   explodeMode,
   renderHome
 }: {
   hubId: string
   isViewActive: boolean
   isHomeTabActive: boolean
+  covered: boolean
   explodeMode: boolean
   renderHome: TabPanesProps['renderHome']
 }): React.JSX.Element {
+  // Its content is on screen only when nothing covers it (TabPanesProps.covered).
+  const onScreen = isViewActive && !covered
   // Hidden home: a new board (a cross-project tab switch re-selects the project) renders
   // once the browser is idle, not inside the commit that paints the newly active task.
-  const render = useLagWhileHidden(renderHome, isViewActive && isHomeTabActive)
+  const render = useLagWhileHidden(renderHome, onScreen && isHomeTabActive)
   const content = useMemo(
-    () => render(isViewActive, isHomeTabActive),
-    [render, isViewActive, isHomeTabActive]
+    () => render(onScreen, isHomeTabActive),
+    [render, onScreen, isHomeTabActive]
   )
   return (
     <PaneFrame isViewActive={isViewActive} explodeMode={explodeMode} hubId={hubId}>
@@ -343,6 +357,8 @@ interface TaskPaneProps extends TaskPaneHandlers {
   showProjectName: boolean
   hubId: string
   isViewActive: boolean
+  /** TabPanesProps.covered. */
+  covered: boolean
   explodeMode: boolean
   isExplodeFocused: boolean
   explodeRect: ExplodeCellRect | undefined
@@ -360,6 +376,7 @@ const TaskPane = memo(function TaskPane({
   showProjectName,
   hubId,
   isViewActive,
+  covered,
   explodeMode,
   isExplodeFocused,
   explodeRect,
@@ -395,6 +412,7 @@ const TaskPane = memo(function TaskPane({
         showProjectName={showProjectName}
         hubId={hubId}
         isViewActive={isViewActive}
+        covered={covered}
         explodeMode={explodeMode}
         isExplodeFocused={isExplodeFocused}
         explodeRect={explodeRect}
@@ -429,6 +447,7 @@ function TaskPaneBody({
   showProjectName,
   hubId,
   isViewActive,
+  covered,
   explodeMode,
   isExplodeFocused,
   explodeRect,
@@ -447,8 +466,9 @@ function TaskPaneBody({
   onTerminalFocusRequestHandled
 }: TaskPaneBodyProps): React.JSX.Element {
   // On screen: the active tab, or an explode cell that is not minimized. A minimized
-  // cell is treated exactly like a hidden tab (mounted, inactive) until restored.
-  const onScreen = explodeMode ? explodeRect !== undefined : isViewActive
+  // cell is treated exactly like a hidden tab (mounted, inactive) until restored, and so
+  // is every pane while something covers the tabs (Slay Mode: TabPanesProps.covered).
+  const onScreen = !covered && (explodeMode ? explodeRect !== undefined : isViewActive)
   const hydrated = usePaneHydrated(taskId, task?.panel_visibility?.browser === true, onScreen)
   // A task opened terminal-first keeps showing its terminal until the agent is up.
   const holdForTerminal = useTerminalFirstHolding(taskId)
