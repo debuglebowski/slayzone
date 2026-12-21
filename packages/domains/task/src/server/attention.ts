@@ -24,11 +24,12 @@ import { updateTask } from './ops/shared.js'
  * THE RULE: every task that enters Needs you is marked unread. A stop of the main
  * agent or a blocker appearing that moves the task into Needs you sets the flag
  * (`entersNeedsYou`, by the shared `agentGroup`). One exception: a new task nobody
- * touched yet (`untouched`) has nothing to read — its agent settling at its prompt
- * brings it back into Needs you, unmarked. A comeback is no entry: a restart,
+ * touched yet (`untouched`) has nothing to read. A comeback is no entry: a restart,
  * resume or respawn re-announcing a wait the task already had (a transition out of
  * dead / starting / hibernated, a blocker before the session was seen live) never
- * marks it again.
+ * marks it again. Nor is a settle: a stop that ends no REAL TURN (below) — the
+ * agent starting up at its prompt leaves the task where it stood before its agent
+ * started (In progress with no agent already needs you), unmarked.
  *
  * A REAL TURN: the session has had user input, or its agent reports only real turns
  * (`reportsOnlyRealTurns`: claude, whose states come from its hooks / stream — a turn
@@ -133,7 +134,9 @@ export async function handleAttentionTransition(
   const untouched = !!row.untouched && !clearUntouched
   const stage = stageOf(row)
   let entered = false
-  if (isMain && !untouched) {
+  // A settle (no real turn: its agent starting up, a respawn) is no entry: the task
+  // stands in Needs you after it as it did before its agent started.
+  if (isMain && !untouched && realTurn) {
     // The task as it stands after this write: a turn ending clears its snooze.
     const scope = await scopeOf(db, taskId, clearSnooze ? { ...row, snoozed_until: null } : row)
     entered = entersNeedsYou(

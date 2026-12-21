@@ -283,6 +283,32 @@ describe('leaving Needs you', () => {
     expect(entered).toEqual([])
   })
 
+  it('its agent settling at its prompt (no real turn, `quiet`): joins quietly; its next real stop is news', async () => {
+    const w = await watch()
+    const t = task()
+    main(t, 'running')
+    await w.check([t])
+    main(t, 'idle')
+    await w.check([t], { quiet: true })
+    expect(entered).toEqual([])
+    expect(w.isIn(t)).toBe(true)
+    main(t, 'running')
+    await w.check([t])
+    main(t, 'idle')
+    await w.check([t])
+    expect(entered).toEqual([{ taskId: t, tabId: t, kind: 'ready' }])
+  })
+
+  it('a quiet check still tells an agent asking', async () => {
+    const w = await watch()
+    const t = task()
+    main(t, 'running')
+    await w.check([t])
+    main(t, 'idle', { awaitingUser: true })
+    await w.check([t], { quiet: true })
+    expect(entered).toEqual([{ taskId: t, tabId: t, kind: 'asks' }])
+  })
+
   it('its agent resuming (gone, starting, back at its prompt) neither leaves nor enters', async () => {
     const { t, w } = await inNeedsYou()
     sessions = []

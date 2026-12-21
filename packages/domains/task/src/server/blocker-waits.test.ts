@@ -422,6 +422,19 @@ describe('blocking reads it, unblocking by hand asks for you again', () => {
     expect(unread(b)).toMatchObject({ needs_attention: 0 })
   })
 
+  test('a new task blocked by a link or by hand is touched: no longer new', async () => {
+    const untouched = (id: string) =>
+      (h.db.prepare('SELECT untouched FROM tasks WHERE id = ?').get(id) as { untouched: number })
+        .untouched
+    const a = await task()
+    const b = await waiting()
+    const c = await waiting()
+    h.db.prepare('UPDATE tasks SET untouched = 1 WHERE id IN (?, ?)').run(b, c)
+    await addBlockerOp(h.slayDb, b, a)
+    await updateTaskOp(h.slayDb, { id: c, isBlocked: true }, NOOP_DEPS)
+    expect([untouched(b), untouched(c)]).toEqual([0, 0])
+  })
+
   test('a blocker already there blocks nothing: left as it was', async () => {
     const a = await task()
     const b = await waiting()

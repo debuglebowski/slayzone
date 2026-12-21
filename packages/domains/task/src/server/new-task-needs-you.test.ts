@@ -111,3 +111,29 @@ describe('untouched: what takes a new task out of it', () => {
     expect(rowOf(id)).toMatchObject({ untouched: 0 })
   })
 })
+
+describe('a settle is no turn: a touched task In progress', () => {
+  async function touchedInProgress(): Promise<string> {
+    const id = await newTask()
+    await updateTaskOp(h.slayDb, { id, status: 'in_progress' }, NOOP_DEPS)
+    await updateTaskOp(h.slayDb, { id, acknowledged: true }, NOOP_DEPS)
+    expect(rowOf(id)).toEqual({ needs_attention: 0, untouched: 0 })
+    return id
+  }
+
+  test('its agent starting up (no real turn) marks nothing: it needed you before too', async () => {
+    const id = await touchedInProgress()
+    const gate = { hasUserInput: false, mode: 'codex' }
+    await handleAttentionTransition(h.slayDb, main(id), 'running', 'starting', gate)
+    await handleAttentionTransition(h.slayDb, main(id), 'idle', 'running', gate)
+    expect(rowOf(id).needs_attention).toBe(0)
+  })
+
+  test('a real turn ending: unread', async () => {
+    const id = await touchedInProgress()
+    const gate = { hasUserInput: true, mode: 'codex' }
+    await handleAttentionTransition(h.slayDb, main(id), 'running', 'idle', gate)
+    await handleAttentionTransition(h.slayDb, main(id), 'idle', 'running', gate)
+    expect(rowOf(id).needs_attention).toBe(1)
+  })
+})

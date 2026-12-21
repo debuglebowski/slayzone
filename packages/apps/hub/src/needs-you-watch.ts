@@ -59,9 +59,18 @@ export interface NeedsYouWatch {
   /** Boot's seed is in. */
   ready: Promise<void>
   /** Evaluate these tasks again (undefined: every one that can stand in Needs you). */
-  check(taskIds: readonly string[] | undefined): Promise<void>
+  check(taskIds: readonly string[] | undefined, options?: NeedsYouCheckOptions): Promise<void>
   /** Whether the task stands in Needs you, as last evaluated. */
   isIn(taskId: string): boolean
+}
+
+export interface NeedsYouCheckOptions {
+  /**
+   * The change is no news: an agent settling at its prompt, no real turn (`attention.ts`:
+   * its start-up, a respawn). A task it brings in joins quietly, unless an agent of it
+   * asks.
+   */
+  quiet?: boolean
 }
 
 interface TaskRow {
@@ -184,15 +193,16 @@ export function createNeedsYouWatch(deps: {
     if (inside.size > 0) deps.onSeed?.([...inside])
   }
 
-  async function run(ids: readonly string[] | undefined): Promise<void> {
+  async function run(ids: readonly string[] | undefined, quiet: boolean): Promise<void> {
     for (const { taskId, verdict, entry, seen } of await evaluate(ids)) {
       const before = lastSeen.get(taskId)
       lastSeen.set(taskId, seen)
       if (verdict === 'in' && !inside.has(taskId)) {
         inside.add(taskId)
         // News only: its agent or its hold changed (or it is new to the watch). The rules
-        // taking it in as it stood (a move, a tag, new rules) is the user's own doing.
-        if (before !== seen) deps.onEnter(entry)
+        // taking it in as it stood (a move, a tag, new rules) is the user's own doing; an
+        // agent settling at its prompt (`quiet`) is no news either, unless it asks.
+        if (before !== seen && (!quiet || entry.kind === 'asks')) deps.onEnter(entry)
       } else if (verdict === 'out' && inside.has(taskId)) {
         inside.delete(taskId)
         deps.onLeave(taskId)
@@ -206,8 +216,8 @@ export function createNeedsYouWatch(deps: {
 
   return {
     ready,
-    check(ids) {
-      queue = queue.then(() => run(ids)).catch(fail)
+    check(ids, options) {
+      queue = queue.then(() => run(ids, !!options?.quiet)).catch(fail)
       return queue
     },
     isIn: (taskId) => inside.has(taskId)

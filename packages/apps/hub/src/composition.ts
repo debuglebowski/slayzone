@@ -1057,14 +1057,12 @@ export function composeServer(opts: {
 
   onGlobalStateChange(async (sessionId, newState, oldState) => {
     agentFacts.noteState(sessionId, newState, oldState)
+    // A real turn (`attention.ts`): user input, or an agent that reports only real turns.
+    const realTurn =
+      hasSessionUserInput(sessionId) || reportsOnlyRealTurns(getSessionMode(sessionId))
     // A project's "move when the agent starts / stops" (`createTaskAutomation`): the
     // start moves only on a real turn, the same gate as the attention flags below.
-    await taskAutomation.onStateChange(
-      sessionId,
-      newState,
-      oldState,
-      hasSessionUserInput(sessionId) || reportsOnlyRealTurns(getSessionMode(sessionId))
-    )
+    await taskAutomation.onStateChange(sessionId, newState, oldState, realTurn)
 
     // Attention flags (`attention.ts`): a stop entering Needs you, or a real turn
     // ending, marks the task unread; the main agent's first real turn clears
@@ -1108,8 +1106,9 @@ export function composeServer(opts: {
         message: (err as Error).message
       })
     }
-    // With the flags written: did the task enter or leave Needs you?
-    void needsYou.check([sessionId.split(':')[0]])
+    // With the flags written: did the task enter or leave Needs you? A settle (no real
+    // turn) is no news: a task it brings in joins quietly, as it stays read.
+    void needsYou.check([sessionId.split(':')[0]], { quiet: !realTurn })
   })
 
   // Agent state history (the Timeline): every transition above, recorded per tab;

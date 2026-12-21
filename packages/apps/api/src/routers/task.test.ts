@@ -1492,7 +1492,7 @@ function seedInRules(status = 'in_progress'): string {
   return id
 }
 
-test('needs you → unread: a working main agent stopping into Needs you, even with no typed input', async () => {
+test('needs you → unread: a working main agent stopping into Needs you in a real turn, even with no typed input', async () => {
   for (const [from, to] of [
     ['running', 'idle'],
     ['running', 'error'],
@@ -1500,11 +1500,29 @@ test('needs you → unread: a working main agent stopping into Needs you, even w
     ['running', 'background']
   ] as const) {
     const id = seedInRules()
+    // claude reports only real turns (`reportsOnlyRealTurns`): one it started by itself.
     const changed = await handleAttentionTransition(h.slayDb, `${id}:${id}`, to, from, {
-      hasUserInput: false
+      hasUserInput: false,
+      mode: 'claude-code'
     })
     expect(changed).toBe(true)
     expect(readFlag(id)).toBe(1)
+  }
+})
+
+test('needs you → unread: a settle is no entry (no real turn: its agent starting up, a respawn)', async () => {
+  // In progress with no agent already needs you; its agent settling at its prompt is no news.
+  for (const to of ['idle', 'background'] as const) {
+    const id = seedInRules()
+    await handleAttentionTransition(h.slayDb, `${id}:${id}`, 'running', 'starting', {
+      hasUserInput: false,
+      mode: 'codex'
+    })
+    await handleAttentionTransition(h.slayDb, `${id}:${id}`, to, 'running', {
+      hasUserInput: false,
+      mode: 'codex'
+    })
+    expect(readFlag(id), to).toBe(0)
   }
 })
 
