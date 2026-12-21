@@ -73,7 +73,12 @@ vi.mock('./slayModeStore', () => ({
   setSlayModeState: vi.fn(),
   subscribeSlayMode: mocks.subscribe
 }))
-vi.mock('./slayModeHistoryHub', () => ({ hubKeepsSlayModeHistory: async () => true }))
+vi.mock('./slayModeHistoryHub', () => ({
+  hubKeepsSlayModeHistory: async () => true,
+  hubKeepsSlayModeEditAndQueue: async () => true,
+  hubKeepsSlayModeBackToTodo: async () => true,
+  hubKeepsSlayModeTriage: async () => true
+}))
 vi.mock('./slayModeToast', () => ({ showSlayModeToast: vi.fn() }))
 
 test('one undo/redo for a queue snooze, checking the whole group before writing', async () => {

@@ -1,6 +1,12 @@
 import type { SlayzoneDb } from '@slayzone/platform'
 import type { RecordActivityEventInput } from '@slayzone/history/recorder'
-import { getCanceledStatus, getDefaultStatus, isTriageStatus } from '@slayzone/projects-contracts'
+import {
+  getCanceledStatus,
+  getColumnById,
+  getDefaultStatus,
+  isTerminalStatus,
+  isTriageStatus
+} from '@slayzone/projects-contracts'
 import {
   timeOf,
   triageSummary,
@@ -16,7 +22,8 @@ export const TRIAGE_TASK_NOT_FOUND = 'TRIAGE_TASK_NOT_FOUND'
 
 /**
  * One triage action on a task in triage (triage.ts in task-contracts):
- * - accept: to the project's default column (`getDefaultStatus`: past triage), snooze
+ * - accept: to the column asked for (`status`: not triage, Done or Canceled), else the
+ *   project's default column (`getDefaultStatus`: past triage), snooze
  *   cleared, and new again — untouched (`accepted_at` now): out of triage the Needs you
  *   rules judge it (`agentGroup`), its "New" wait counted from here;
  * - decline: to its canceled column (`getCanceledStatus`), the optional reason kept;
@@ -55,10 +62,19 @@ export async function triageTaskOp(
   }
   const extra: Partial<TriagedPayload> = {}
   switch (input.action) {
-    case 'accept':
+    case 'accept': {
+      const to = input.status ?? getDefaultStatus(columns)
+      if (
+        input.status &&
+        (!getColumnById(to, columns) ||
+          isTriageStatus(to, columns) ||
+          isTerminalStatus(to, columns))
+      )
+        throw new InvalidTaskUpdateError(`Can't accept "${task.title}" to ${to}`)
       // New again: untouched, its wait counted from now.
-      patch = { status: getDefaultStatus(columns), snoozedUntil: null, acceptedFromTriage: true }
+      patch = { status: to, snoozedUntil: null, acceptedFromTriage: true }
       break
+    }
     case 'decline':
       patch = { status: getCanceledStatus(columns), snoozedUntil: null }
       if (input.reason) extra.reason = input.reason

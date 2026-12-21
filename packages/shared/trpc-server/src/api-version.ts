@@ -204,7 +204,15 @@ export const HUB_FEATURES = [
   /** `task.backToTodo`: Back to Todo, each task to its project's Todo column, read
    *  (ops/task-actions.ts). An older hub has none: the app moves the tasks with
    *  `task.updateMany`, one write per target column. */
-  'back-to-todo'
+  'back-to-todo',
+  /** `task.triage` accept takes `status`: the column to accept to (Slay Mode's In
+   *  progress / Todo / Backlog). An older hub drops it and accepts to the project's
+   *  default column; the app then moves the task with `task.update`. */
+  'triage-accept-to',
+  /** Slay Mode history keeps `triage` entries: a task in triage sorted from the queue
+   *  (In progress / Todo / Backlog, Decline, Duplicate, Snooze). An older hub refuses
+   *  the kind: the app keeps those entries in its window only. */
+  'slay-mode-history-triage'
 ] as const
 export type HubFeature = (typeof HUB_FEATURES)[number]
 

@@ -3,8 +3,8 @@
  * accepts, declines, marks it a duplicate or snoozes it (Linear-style, SlayZone-native).
  *
  * A task is in triage when its status is a `triage` column of its project (the default
- * columns' Inbox). Nothing else marks it: accepting moves it to the project's default
- * column (`getDefaultStatus`), declining and duplicates to its canceled one
+ * columns' Inbox). Nothing else marks it: accepting moves it to the column asked for, else
+ * the project's default column (`getDefaultStatus`), declining and duplicates to its canceled one
  * (`getCanceledStatus`), snoozing hides it until a date (`snoozed_until`).
  *
  * Shared by the hub's triage op (`task.triage`, REST `POST /api/tasks/:id/triage`, the
@@ -14,7 +14,9 @@ import { z } from 'zod'
 import { isTaskSnoozed } from './snooze'
 import { timeOf } from './time'
 import {
+  getColumnById,
   getDefaultStatus,
+  getStatusByCategory,
   getTriageStatus,
   resolveColumns,
   type ColumnConfig
@@ -78,7 +80,9 @@ const id = z.string().min(1).max(200)
 
 export const TriageInputSchema = z
   .discriminatedUnion('action', [
-    z.object({ id, action: z.literal('accept') }),
+    // `status`: the column to accept it to (Slay Mode's In progress / Todo / Backlog);
+    // absent: the project's default column. Never triage, Done or Canceled.
+    z.object({ id, action: z.literal('accept'), status: id.optional() }),
     z.object({
       id,
       action: z.literal('decline'),
@@ -99,6 +103,29 @@ export const TriageInputSchema = z
     const reason = v.reason?.trim()
     return reason ? { id: v.id, action: v.action, reason } : { id: v.id, action: v.action }
   })
+
+/** A column Accept can put a task in: the first of its kind, by name. */
+export interface TriageAcceptTarget {
+  kind: 'started' | 'unstarted' | 'backlog'
+  status: string
+  label: string
+}
+
+/**
+ * Where Accept can put a task in triage (Slay Mode's queue offers each as a button): the
+ * project's first In progress-kind column (`started`), Todo-kind (`unstarted`) and
+ * backlog, in that order. A kind the project has no column of is left out.
+ */
+export function triageAcceptTargets(
+  columns: ColumnConfig[] | null | undefined
+): TriageAcceptTarget[] {
+  const kinds = ['started', 'unstarted', 'backlog'] as const
+  return kinds.flatMap((kind) => {
+    const status = getStatusByCategory(kind, columns)
+    if (!status) return []
+    return [{ kind, status, label: getColumnById(status, columns)?.label ?? status }]
+  })
+}
 
 export type TriageInput = z.output<typeof TriageInputSchema>
 

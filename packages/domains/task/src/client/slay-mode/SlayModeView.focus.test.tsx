@@ -93,14 +93,20 @@ vi.mock('./SlayModeGuide', () => ({ SlayModeGuide: () => null }))
 vi.mock('./SlayModeTriage', () => ({ SlayModeTriage: () => null }))
 vi.mock('./SlayModeHistoryPanel', () => ({ SlayModeHistoryPanel: () => null }))
 vi.mock('./SlayModeVictory', () => ({ SlayModeVictory: () => <span>All slain</span> }))
+const logSlayModeChange = vi.fn()
 vi.mock('./slayModeHistory', () => ({
+  logSlayModeChange,
   logSlayModeBatch: vi.fn(),
   logSlayModeQueueChange: vi.fn(),
   logSlayModeShow: vi.fn(),
   noteSlayModeSettings: vi.fn(),
   setSlayModeHistoryHost: vi.fn()
 }))
-vi.mock('./slayModeToast', () => ({ showSlayModeToast: vi.fn(), slayModeActionText: vi.fn() }))
+vi.mock('./slayModeToast', () => ({
+  showSlayModeToast: vi.fn(),
+  slayModeActionText: vi.fn(),
+  slayModeChangeText: vi.fn(() => '')
+}))
 const snooze = vi.fn(async (chosen: Task[], until: string) =>
   chosen.map(({ id }) => ({
     kind: 'snooze',
@@ -153,9 +159,13 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-function mount(settings: Partial<SlayModeSettings> = {}, ids = 'abc') {
+function mount(
+  settings: Partial<SlayModeSettings> = {},
+  ids = 'abc',
+  { board = tasks, triage }: { board?: Task[]; triage?: SlayModeViewProps['triage'] } = {}
+) {
   const view = (waiting: string) => {
-    const queue = tasks
+    const queue = board
       .filter((t) => waiting.includes(t.id))
       .map((task) => ({
         task,
@@ -164,13 +174,15 @@ function mount(settings: Partial<SlayModeSettings> = {}, ids = 'abc') {
       }))
     return (
       <SlayModeView
-        board={{ tasks, projects: [] }}
+        board={{ tasks: board, projects: [] }}
+        triage={triage}
         data={
           {
             queue,
             waiting: queue,
             working: [],
             leftOut: [],
+            inbox: [],
             closed: () => false,
             mainState: () => undefined
           } as unknown as SlayModeViewProps['data']
@@ -1039,4 +1051,52 @@ describe('other keyboard owners', () => {
       expectControl('b')
     }
   )
+})
+
+describe('a task in triage in the queue', () => {
+  const inTriage = tasks.map((t) => (t.id === 'a' ? { ...t, status: 'inbox' } : t))
+  const actions = () => ({
+    triage: vi.fn(async (task: Task, request: { action: string; status?: string }) => ({
+      ...task,
+      status: request.status ?? 'backlog'
+    })),
+    undo: vi.fn(async () => undefined)
+  })
+
+  it('its header asks where it goes; 2 accepts it to Todo, quietly, into the history', async () => {
+    const triage = actions()
+    const { press } = mount({}, 'abc', { board: inTriage, triage })
+    expectControl('a')
+    expect(byId('slay-mode-triage-task-actions')).toBeTruthy()
+    expect(screen.queryByTestId('slay-mode-task-actions')).toBeNull()
+    expect(press('2')).toBe(true)
+    await act(async () => {})
+    expect(triage.triage).toHaveBeenCalledWith(
+      inTriage[0],
+      { action: 'accept', status: 'todo' },
+      { quiet: true }
+    )
+    expect(logSlayModeChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 'triage',
+        taskId: 'a',
+        payload: { action: 'accept', to: 'Todo' }
+      }),
+      'a',
+      undefined
+    )
+    // D on a task in triage declines (asks why first): never Done.
+    press('d')
+    expect(done).not.toHaveBeenCalled()
+  })
+
+  it('a placed task keeps its own actions; 1 does nothing there', () => {
+    const triage = actions()
+    const { press } = mount({}, 'abc', { board: inTriage, triage })
+    press('j')
+    expectControl('b')
+    expect(byId('slay-mode-task-actions')).toBeTruthy()
+    expect(press('1')).toBe(false)
+    expect(triage.triage).not.toHaveBeenCalled()
+  })
 })

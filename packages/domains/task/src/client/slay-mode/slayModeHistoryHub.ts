@@ -12,3 +12,13 @@ export function hubKeepsSlayModeHistory(): Promise<boolean> {
 export function hubKeepsSlayModeEditAndQueue(): Promise<boolean> {
   return hubHasFeature(getClientForHub(null), 'slay-mode-history-edit-and-queue')
 }
+
+/** Whether the default hub keeps Back to Todo entries (`back-to-todo`, the same release). */
+export function hubKeepsSlayModeBackToTodo(): Promise<boolean> {
+  return hubHasFeature(getClientForHub(null), 'back-to-todo')
+}
+
+/** Whether the default hub keeps triage entries: tasks in triage sorted from the queue. */
+export function hubKeepsSlayModeTriage(): Promise<boolean> {
+  return hubHasFeature(getClientForHub(null), 'slay-mode-history-triage')
+}

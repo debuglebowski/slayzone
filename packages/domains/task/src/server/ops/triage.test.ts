@@ -135,6 +135,29 @@ describe('triageTaskOp', () => {
     expect(t.accepted_at).toBeGreaterThanOrEqual(before)
   })
 
+  test('accept to a column: In progress, Todo or Backlog (Slay Mode names its column)', async () => {
+    const p = project()
+    for (const status of ['in_progress', 'todo', 'backlog']) {
+      const id = await inTriage(p)
+      const t = await triageTaskOp(h.slayDb, { id, action: 'accept', status }, NOOP_DEPS)
+      expect(t.status).toBe(status)
+      expect(t.untouched).toBe(true)
+      expect(historyOf(id).map((e) => e.summary)).toEqual(['Accepted from triage'])
+    }
+  })
+
+  test('accept to a column: never triage itself, Done, Canceled or an unknown one', async () => {
+    const p = project()
+    const id = await inTriage(p)
+    for (const status of ['inbox', 'done', 'canceled', 'nope'])
+      await expect(
+        triageTaskOp(h.slayDb, { id, action: 'accept', status }, NOOP_DEPS)
+      ).rejects.toThrow(/accept/i)
+    expect(h.db.prepare('SELECT status FROM tasks WHERE id = ?').get(id)).toEqual({
+      status: 'inbox'
+    })
+  })
+
   test('decline and duplicate: never accepted', async () => {
     const p = project()
     const id = await inTriage(p)

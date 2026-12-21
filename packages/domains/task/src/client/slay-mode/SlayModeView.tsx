@@ -131,6 +131,8 @@ import {
   type SlayModeSlide
 } from './slayModeSlide'
 import { SlayModeTaskActions } from './SlayModeTaskActions'
+import { SlayModeTriageTaskActions, triageTaskKey } from './SlayModeTriageTaskActions'
+import { useSlayModeTriageTask } from './useSlayModeTriageTask'
 import { SlayModeVictory } from './SlayModeVictory'
 import { nextVictoryLook } from './slayModeVictoryRules'
 import { unblockTask, unsnoozeTask } from './taskWake'
@@ -651,6 +653,16 @@ export function SlayModeView({
     showSlayModeToast(text, { undo: entryId ? () => void undoSlayMode(entryId) : undefined })
   }
 
+  // A task in triage shown: its header asks where it goes (In progress, Todo, Backlog,
+  // Decline, Duplicate, Snooze). Each goes to the history (Z undoes it) and the toast.
+  const triageTask = useSlayModeTriageTask({
+    task: current,
+    board,
+    triage,
+    onStart: touch,
+    onLanded: announce
+  })
+
   // The header's task actions (A H B D): the shown page's own, run as you acting on it.
   // What it changed goes to the history, where Z undoes it — and its toast's Undo.
   // Back to Todo and Done ask first, naming the task (unless turned off): a key pressed
@@ -930,6 +942,14 @@ export function SlayModeView({
     // presses it. One focused by a click leaves ⏎ to Slay Mode.
     if (k === 'Enter' && !inTask && target === keyboardFocus.current && target?.closest(PRESSABLE))
       return
+    // A task in triage: 1 2 3 accept it to a column, D declines, H snoozes.
+    const triageKey = !selecting && triageTask.targets ? triageTaskKey(k, triageTask.targets) : null
+    if (triageKey)
+      return take(() => {
+        if (e.repeat) return
+        if ('accept' in triageKey) triageTask.accept(triageKey.accept)
+        else triageTask.act(triageKey.act)
+      })
     const keys: Record<string, () => void> = {
       Escape: closeSlayMode,
       j: skip,
@@ -1135,12 +1155,21 @@ export function SlayModeView({
           {selecting && !triaging && <QueueSelectionActions selection={selection} />}
           {current && !triaging && !selecting && (
             <>
-              <SlayModeTaskActions
-                available={available}
-                blocked={!!current.is_blocked || !!board.blockedTaskIds?.has(current.id)}
-                onRun={runAction}
-                todoLabel={todoLabelOf(current)}
-              />
+              {triageTask.targets ? (
+                <SlayModeTriageTaskActions
+                  targets={triageTask.targets}
+                  busy={triageTask.busy}
+                  onAccept={triageTask.accept}
+                  onAct={triageTask.act}
+                />
+              ) : (
+                <SlayModeTaskActions
+                  available={available}
+                  blocked={!!current.is_blocked || !!board.blockedTaskIds?.has(current.id)}
+                  onRun={runAction}
+                  todoLabel={todoLabelOf(current)}
+                />
+              )}
               <Dot />
             </>
           )}
@@ -1421,6 +1450,7 @@ export function SlayModeView({
         )}
       </div>
       <QueueSelectionDialogs queue={data.queue} board={board} selection={selection} />
+      {triageTask.dialogs}
       <SlayModeKeysDialog open={keysOpen} onOpenChange={setKeysOpen} />
       <SlayModeConfirmDialog
         request={validAsk ? confirming : null}

@@ -87,6 +87,31 @@ export function slayModeActionText(input: SlayModeToastInput): string {
       return `${plural(input.count ?? 0, 'task')} back in line`
     case 'edit':
       return `Edited ${t}`
+    case 'triage':
+      return `Triaged ${t}`
+  }
+}
+
+/** A triage action from the queue (`triageFromQueue`): where it went, or what was done. */
+function triageText(change: TaskChange, title: string, now: Date): string {
+  const t = slayModeToastTitle(title)
+  const p = change.payload ?? {}
+  switch (p.action) {
+    case 'accept':
+      return typeof p.to === 'string' ? `Accepted ${t} to ${p.to}` : `Accepted ${t}`
+    case 'decline':
+      return `Declined ${t}`
+    case 'duplicate':
+      return `Marked ${t} a duplicate`
+    case 'snooze':
+      return slayModeActionText({
+        kind: 'snooze',
+        title,
+        now,
+        until: typeof p.until === 'string' ? p.until : null
+      })
+    default:
+      return slayModeActionText({ kind: 'triage', title, now })
   }
 }
 
@@ -128,6 +153,8 @@ export function slayModeChangeText(change: TaskChange, title: string, now: Date)
       return slayModeActionText({ ...base, completed: change.extra?.completedIds?.length ?? 0 })
     case 'edit':
       return editText(change, title)
+    case 'triage':
+      return triageText(change, title, now)
     default:
       return slayModeActionText(base)
   }

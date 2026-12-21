@@ -22,6 +22,9 @@ export const SLAY_MODE_HISTORY_KINDS = [
   'done',
   // A field set by hand (P X C # U): { field, to } — `to` as shown. Undoes.
   'edit',
+  // A task in triage sorted from the queue: { action, to?, until? } — accept (`to`: the
+  // column, by name), decline, duplicate, snooze. Undoes.
+  'triage',
   // Session-only queue changes (N and R); the clear records how many were set aside.
   'not-now',
   'clear-not-now',

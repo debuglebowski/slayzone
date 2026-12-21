@@ -24,7 +24,12 @@ import {
   type TaskChange,
   type TaskChangePatch
 } from './taskChange'
-import { hubKeepsSlayModeEditAndQueue, hubKeepsSlayModeHistory } from './slayModeHistoryHub'
+import {
+  hubKeepsSlayModeBackToTodo,
+  hubKeepsSlayModeEditAndQueue,
+  hubKeepsSlayModeHistory,
+  hubKeepsSlayModeTriage
+} from './slayModeHistoryHub'
 import { showSlayModeToast } from './slayModeToast'
 
 /**
@@ -93,10 +98,20 @@ function save(write: () => Promise<unknown>): void {
 
 const history = () => getTrpcClient().history.slayMode
 
+/** Whether the hub takes entries of `kind`: one added after its history refuses it. */
 function hubKeepsKind(kind: SlayModeHistoryKind): boolean | Promise<boolean> {
-  return kind === 'edit' || kind === 'not-now' || kind === 'clear-not-now'
-    ? hubKeepsSlayModeEditAndQueue()
-    : true
+  switch (kind) {
+    case 'edit':
+    case 'not-now':
+    case 'clear-not-now':
+      return hubKeepsSlayModeEditAndQueue()
+    case 'back-to-todo':
+      return hubKeepsSlayModeBackToTodo()
+    case 'triage':
+      return hubKeepsSlayModeTriage()
+    default:
+      return true
+  }
 }
 
 taskUndoLog.onHistoryChange(({ added, updated }) => {
@@ -205,8 +220,7 @@ export function logSlayModeChange(
   const client = getClientForTask(taskId)
   const task = { ...change, hubId }
   const replay = replayChange(client, sessionId, task)
-  const field = change.kind === 'edit' ? editFieldOf(change.payload) : null
-  const verb = field ? TASK_EDIT_LABEL[field] : VERBS[change.kind]
+  const verb = verbOf(change)
   const label = title ? `${verb} · ${title}` : verb
   const id = taskUndoLog.push(
     {
@@ -283,8 +297,7 @@ export function logSlayModeBatch(
     extrasWritten.clear()
   }
   const { kind, payload } = changes[0]
-  const field = kind === 'edit' ? editFieldOf(payload) : null
-  const verb = field ? TASK_EDIT_LABEL[field] : VERBS[kind]
+  const verb = verbOf(changes[0])
   const count = changes.length
   const taskId = count === 1 ? changes[0].taskId : null
   const id = taskUndoLog.push(
@@ -424,7 +437,30 @@ const VERBS: Record<TaskChange['kind'], string> = {
   block: 'Blocked',
   unblock: 'Unblock',
   done: 'Done',
-  edit: 'Edit'
+  edit: 'Edit',
+  triage: 'Triage'
+}
+
+const TRIAGE_VERBS: Record<string, string> = {
+  accept: 'Accept',
+  decline: 'Decline',
+  duplicate: 'Duplicate',
+  snooze: 'Snooze'
+}
+
+/** What a change did, as its undo names it ("Back to Todo", "Accept to Todo"). */
+function verbOf(change: Pick<TaskChange, 'kind' | 'payload'>): string {
+  const p = change.payload ?? {}
+  if (change.kind === 'edit') {
+    const field = editFieldOf(p)
+    return field ? TASK_EDIT_LABEL[field] : VERBS.edit
+  }
+  if (change.kind === 'triage') {
+    const verb = typeof p.action === 'string' ? TRIAGE_VERBS[p.action] : undefined
+    if (!verb) return VERBS.triage
+    return p.action === 'accept' && typeof p.to === 'string' ? `${verb} to ${p.to}` : verb
+  }
+  return VERBS[change.kind]
 }
 
 const BOARD_WAIT_MS = 3000

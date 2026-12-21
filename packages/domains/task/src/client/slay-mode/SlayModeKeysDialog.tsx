@@ -26,6 +26,8 @@ const ON_SLAY_MODE: Row[] = [
   { keys: ['H'], label: 'Snooze' },
   { keys: ['B'], label: 'Blocked on… (back once it clears); all slain: a break' },
   { keys: ['D'], label: 'Done' },
+  { keys: ['1', '2', '3'], label: 'A task in triage: accept to In progress, Todo, Backlog' },
+  { keys: ['D', 'H'], label: 'A task in triage: decline, snooze' },
   { keys: ['N'], label: 'Not now: behind its group' },
   { keys: ['R'], label: 'Clear not now' },
   { keys: ['Z', '⌘Z'], label: 'Undo the last action' },
@@ -39,7 +41,7 @@ const ON_SLAY_MODE: Row[] = [
   { keys: ['L'], label: 'Timeline panel' },
   { keys: ['E'], label: 'History panel' },
   { keys: ['S'], label: 'Spotlight: the task alone (its agent alone: at a reading width)' },
-  { keys: ['I'], label: 'Triage mode: the Inbox, one by one (A H D M there; I back)' },
+  { keys: ['I'], label: 'Triage mode: tasks in triage, one by one (A H D M there; I back)' },
   { keys: ['?'], label: 'These shortcuts' },
   { keys: ['Esc'], label: 'Clear selection or exit Slay Mode' }
 ]

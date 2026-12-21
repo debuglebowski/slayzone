@@ -148,3 +148,25 @@ describe('Slay Mode action toasts: one at a time', () => {
     expect(redo).toHaveBeenCalledOnce()
   })
 })
+
+describe('Slay Mode toasts: a triage action from the queue', () => {
+  const change = (payload: Record<string, unknown>) => ({
+    kind: 'triage' as const,
+    taskId: 't1',
+    before: {},
+    after: {},
+    payload
+  })
+  it('says where it went, or what was done', () => {
+    const text = (p: Record<string, unknown>) => slayModeChangeText(change(p), 'Fix login', NOW)
+    expect(text({ action: 'accept', to: 'In Progress' })).toBe(
+      'Accepted "Fix login" to In Progress'
+    )
+    expect(text({ action: 'accept' })).toBe('Accepted "Fix login"')
+    expect(text({ action: 'decline' })).toBe('Declined "Fix login"')
+    expect(text({ action: 'duplicate' })).toBe('Marked "Fix login" a duplicate')
+    expect(text({ action: 'snooze', until: at(15) })).toBe(
+      `Snoozed "Fix login" until ${fmt(at(15))}`
+    )
+  })
+})

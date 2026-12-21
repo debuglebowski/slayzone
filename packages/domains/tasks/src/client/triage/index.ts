@@ -27,4 +27,4 @@ export {
 } from './selection'
 export { triageNoticeStep, triageNoticeText, triageNoticeViews } from './triage-notices'
 export { TriageNotifier } from './TriageNotifier'
-export { useTriageAction, useTriageUndo } from './useTriageAction'
+export { useTriageAction, useTriageUndo, type TriageActionOptions } from './useTriageAction'

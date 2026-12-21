@@ -6,6 +6,7 @@ import {
   triageTasks,
   triageUndoPatch,
   duplicateLinks,
+  triageAcceptTargets,
   type TriageTaskRow
 } from './triage'
 
@@ -167,5 +168,35 @@ describe('duplicateLinks: what a task duplicates, and what duplicates it', () =>
       original: null,
       duplicates: []
     })
+  })
+})
+
+describe('triageAcceptTargets: where Accept can put a task', () => {
+  it('the first started, unstarted and backlog column of the default columns, named', () => {
+    expect(triageAcceptTargets(null)).toEqual([
+      { kind: 'started', status: 'in_progress', label: 'In Progress' },
+      { kind: 'unstarted', status: 'todo', label: 'Todo' },
+      { kind: 'backlog', status: 'backlog', label: 'Backlog' }
+    ])
+  })
+
+  it('a kind the project has no column of is left out; first by position', () => {
+    const columns: ColumnConfig[] = [
+      { id: 'triage', label: 'Triage', color: 'gray', position: 0, category: 'triage' },
+      { id: 'later', label: 'Later', color: 'blue', position: 2, category: 'unstarted' },
+      { id: 'next', label: 'Next', color: 'blue', position: 1, category: 'unstarted' },
+      { id: 'doing', label: 'Doing', color: 'yellow', position: 3, category: 'started' },
+      { id: 'done', label: 'Done', color: 'green', position: 4, category: 'completed' }
+    ]
+    expect(triageAcceptTargets(columns)).toEqual([
+      { kind: 'started', status: 'doing', label: 'Doing' },
+      { kind: 'unstarted', status: 'next', label: 'Next' }
+    ])
+  })
+
+  it('a project with only a Todo column: that one', () => {
+    expect(triageAcceptTargets(noTriage)).toEqual([
+      { kind: 'unstarted', status: 'todo', label: 'To do' }
+    ])
   })
 })

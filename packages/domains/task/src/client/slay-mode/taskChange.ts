@@ -40,8 +40,12 @@ export function editFieldOf(
  * Slay Mode's history can undo it (write `before` back) and redo it (`after`).
  */
 export interface TaskChange {
-  /** `edit`: a field set by hand (payload `{ field: TaskEditField, to }`, `to` shown). */
-  kind: 'back-to-todo' | 'snooze' | 'unsnooze' | 'block' | 'unblock' | 'done' | 'edit'
+  /**
+   * `edit`: a field set by hand (payload `{ field: TaskEditField, to }`, `to` shown).
+   * `triage`: a task in triage sorted from the queue (payload `{ action, to?, until? }`;
+   * `triageFromQueue`): the hub's triage writes it, `extra` replays it.
+   */
+  kind: 'back-to-todo' | 'snooze' | 'unsnooze' | 'block' | 'unblock' | 'done' | 'edit' | 'triage'
   taskId: string
   before: TaskChangePatch
   after: TaskChangePatch

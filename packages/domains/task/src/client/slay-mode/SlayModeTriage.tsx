@@ -1,10 +1,12 @@
 /**
- * Slay Mode's Triage mode (I): the Inbox — tasks in triage, not yet accepted — one at a
- * time, newest first (`triageTasks`), with the Triage view's actions: Accept (A),
- * Decline (D), Mark duplicate (M), Snooze (H, as on Slay Mode). Z undoes the last one,
- * J / K move, O opens the task in its tab, I or Esc go back to the queue.
+ * Slay Mode's Triage mode (I): the tasks in triage, not yet accepted, one at a time,
+ * newest first (`triageTasks`), with the Triage view's actions: Accept (A, to the
+ * project's default column, which it names), Decline (D), Mark duplicate (M), Snooze
+ * (H, as on Slay Mode). Z undoes the last one, J / K move, O opens the task in its tab,
+ * I or Esc go back to the queue. (The queue shows new tasks in triage too, each with
+ * In progress / Todo / Backlog: `SlayModeTriageTaskActions`.)
  *
- * The task is shown read-only (title, project, age, description): an Inbox task is not
+ * The task is shown read-only (title, project, age, description): a task in triage is not
  * work yet, so its page (and agent) is not opened here. What an action does is the
  * hub's (`task.triage`), sent through `actions`, which the app injects.
  */
@@ -19,6 +21,7 @@ import {
   type TriageRequest
 } from '@slayzone/task-contracts'
 import { Button, cn, isModalDialogOpen, isTextEntryElement, useNow } from '@slayzone/ui'
+import { getColumnById, getDefaultStatus } from '@slayzone/workflow'
 import { somethingAbove } from '../keysAbove'
 import { SnoozeDialog } from '../SnoozeDialog'
 import { DeclineDialog, DuplicateDialog } from '../TriageDialogs'
@@ -29,8 +32,16 @@ import { TaskHubScope } from './TaskHubScope'
 
 /** What Triage mode does to a task, on its hub (the app's `useTriageAction` / `useTriageUndo`). */
 export interface SlayModeTriageActions {
-  /** Do `request` to `task` on its hub; rejects when the hub refused (Triage mode says so). */
-  triage: (task: Task, request: TriageRequest) => Promise<void>
+  /**
+   * Do `request` to `task` on its hub: the task as it landed; undefined when the hub
+   * can't (too old, it said so). Rejects when the hub refused (Triage mode says so).
+   * `quiet`: no toast of its own (Slay Mode's queue toasts it).
+   */
+  triage: (
+    task: Task,
+    request: TriageRequest,
+    options?: { quiet?: boolean }
+  ) => Promise<Task | undefined>
   /** Put a triaged task back as it was before (status, snooze, duplicate link). */
   undo: (task: Task) => Promise<void>
 }
@@ -88,7 +99,7 @@ export function SlayModeTriage({
   inbox: readonly Task[]
   /** Every task (Mark duplicate picks the original among them). */
   tasks: readonly Task[]
-  projects: readonly Pick<Project, 'id' | 'name' | 'color'>[]
+  projects: readonly Pick<Project, 'id' | 'name' | 'color' | 'columns_config'>[]
   actions: SlayModeTriageActions
   /** Open a task in its tab. */
   onOpen: (taskId: string) => void
@@ -185,6 +196,9 @@ export function SlayModeTriage({
   })
 
   const project = current ? projectById.get(current.project_id) : undefined
+  // Accept names where it puts the task: its project's default column.
+  const acceptTo = getDefaultStatus(project?.columns_config)
+  const acceptLabel = `Accept to ${getColumnById(acceptTo, project?.columns_config)?.label ?? acceptTo}`
   const snoozeTask = dialog?.kind === 'snooze' ? dialog.task : null
 
   return (
@@ -298,6 +312,7 @@ export function SlayModeTriage({
               <div className="flex shrink-0 items-center gap-2 border-t border-border px-4 py-3">
                 {ACTIONS.map(({ key, label, testId, icon: Icon, kind }) => (
                   <Button
+                    aria-label={kind === 'accept' ? acceptLabel : label}
                     key={key}
                     variant={kind === 'accept' ? 'default' : 'outline'}
                     size="sm"
@@ -307,7 +322,7 @@ export function SlayModeTriage({
                     onClick={() => act(current, kind)}
                   >
                     <Icon className="size-3.5" />
-                    {label}
+                    {kind === 'accept' ? acceptLabel : label}
                     <Key k={key} />
                   </Button>
                 ))}

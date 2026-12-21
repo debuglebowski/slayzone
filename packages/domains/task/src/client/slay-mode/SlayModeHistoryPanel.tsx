@@ -14,6 +14,7 @@ import {
   CircleCheck,
   CircleSlash,
   History,
+  Inbox,
   ListEnd,
   ListRestart,
   Pencil,
@@ -559,6 +560,7 @@ const LOOK: Record<SlayModeHistoryEntry['kind'], { icon: ReactNode; tone: string
   unblock: { icon: <CircleSlash className="size-3" />, tone: 'text-muted-foreground' },
   done: { icon: <CircleCheck className="size-3" />, tone: 'text-success' },
   edit: { icon: <Pencil className="size-3" />, tone: 'text-muted-foreground' },
+  triage: { icon: <Inbox className="size-3" />, tone: 'text-chart-2' },
   'not-now': { icon: <ListEnd className="size-3" />, tone: 'text-muted-foreground' },
   'clear-not-now': { icon: <ListRestart className="size-3" />, tone: 'text-muted-foreground' },
   show: { icon: <ArrowRight className="size-3" />, tone: 'text-muted-foreground' },
@@ -602,6 +604,21 @@ function verb(entry: SlayModeHistoryEntry): string {
         ? `${TASK_EDIT_LABEL[field]}: ${p.to}`
         : `${TASK_EDIT_LABEL[field]} cleared`
     }
+    case 'triage':
+      switch (p.action) {
+        case 'accept':
+          return typeof p.to === 'string' ? `Accepted to ${p.to}` : 'Accepted'
+        case 'decline':
+          return 'Declined'
+        case 'duplicate':
+          return 'Marked duplicate'
+        case 'snooze':
+          return typeof p.until === 'string'
+            ? `Snoozed until ${formatSnoozeAt(new Date(p.until), new Date(entry.at))}`
+            : 'Snoozed'
+        default:
+          return 'Triaged'
+      }
     case 'show':
       return 'Shown'
     case 'not-now':
