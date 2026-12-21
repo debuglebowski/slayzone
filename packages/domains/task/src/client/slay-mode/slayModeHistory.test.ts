@@ -159,3 +159,28 @@ test('board undo saves the Slay Mode row, and Slay Mode undo reaches the board e
   expect(taskUndoLog.target('undo')?.label).toBe('Board edit')
   setSlayModeHistoryHost(null)
 })
+
+test('a redo moves on, as the action did: the task is not shown again', async () => {
+  mocks.session('redo')
+  const show = vi.fn()
+  setSlayModeHistoryHost({ getTask: () => mocks.task as Task, show })
+  mocks.task.status = 'todo'
+  logSlayModeChange(
+    {
+      kind: 'back-to-todo',
+      taskId: 'task',
+      before: { status: 'in_progress' },
+      after: { status: 'todo' }
+    },
+    'Task',
+    'redo'
+  )
+  await undoSlayMode()
+  expect(mocks.task.status).toBe('in_progress')
+  expect(show).toHaveBeenCalledOnce()
+  await redoSlayMode()
+  expect(mocks.task.status).toBe('todo')
+  expect(show).toHaveBeenCalledOnce()
+  mocks.session(null)
+  setSlayModeHistoryHost(null)
+})

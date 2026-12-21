@@ -20,6 +20,7 @@ import {
 import {
   editFieldOf,
   TASK_EDIT_LABEL,
+  replayTaskChange,
   taskHolds,
   type TaskChange,
   type TaskChangePatch
@@ -230,6 +231,9 @@ export function logSlayModeChange(
       redo: () => replay('redo'),
       afterReplay: async (which) => {
         if (state.sessionId !== sessionId) return
+        // A redo moves on, as the action did (`replayChange`): only an undo, or an edit,
+        // shows the task — showing it after the move would take you back to it.
+        if (which === 'redo' && change.kind !== 'edit') return
         // Showing a task before the board sees the write can move past it at once.
         await onBoard(taskId, which === 'undo' ? change.before : change.after)
         if (state.sessionId !== sessionId) return
@@ -536,35 +540,20 @@ function replayChange(
   sessionId: string,
   change: TaskChange
 ): (which: TaskUndoDirection) => Promise<TaskUndoReplay> {
-  const { taskId, before, after, extra } = change
-  let fieldsWritten: TaskUndoDirection | undefined
-  return async (which) => {
-    const to = which === 'undo' ? before : after
-    const from = fieldsWritten === which ? to : which === 'undo' ? after : before
-    const fresh = await client.task.get.query({ id: taskId }).catch(() => undefined)
-    const task = fresh === undefined ? host?.getTask(taskId) : fresh
-    if (!task) {
-      if (fresh === undefined) throw new Error('Couldn’t read the task')
-      return { stale: 'the task is gone' }
+  const { taskId } = change
+  return replayTaskChange(client, change, {
+    getTask: (id) => host?.getTask(id),
+    // A redo of the task shown moves Slay Mode on, as the action did.
+    beforeWrite: (which) => {
+      if (
+        which === 'redo' &&
+        change.kind !== 'edit' &&
+        state.sessionId === sessionId &&
+        getSlayModeState().currentId === taskId
+      )
+        setSlayModeState({ touchedId: taskId })
     }
-    if (!taskHolds(task, from) || (extra?.holds && !(await extra.holds(which))))
-      return { stale: 'it changed since' }
-    if (
-      which === 'redo' &&
-      change.kind !== 'edit' &&
-      state.sessionId === sessionId &&
-      getSlayModeState().currentId === taskId
-    )
-      setSlayModeState({ touchedId: taskId })
-    if (fieldsWritten !== which) {
-      // An edit of no field (tags): its `extra` is the write.
-      if (Object.keys(to).length) await client.task.update.mutate({ id: taskId, ...to })
-      fieldsWritten = which
-    }
-    await extra?.[which]()
-    fieldsWritten = undefined
-    return undefined
-  }
+  })
 }
 
 async function step(which: TaskUndoDirection, entryId?: string): Promise<void> {

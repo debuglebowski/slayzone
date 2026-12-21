@@ -192,6 +192,7 @@ import { PanelSettingsDialog, panelSettingsLabel } from './panels/PanelSettingsD
 import { LayoutSubmenu } from './layout/header/LayoutMenu'
 import { TaskMenu, type WindowAction } from './layout/header/TaskMenu'
 import { BackToTodoButton } from './layout/header/BackToTodoButton'
+import { offerTaskChangeUndo } from './taskChangeUndo'
 import { useTaskInNeedsYou } from './needs-you/useTaskInNeedsYou'
 import { SnoozeButton } from './layout/header/SnoozeButton'
 import {
@@ -3069,7 +3070,12 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     todoTarget && !inSlayMode ? (
       <BackToTodoButton
         target={todoTarget.label}
-        onBackToTodo={() => void taskActions.backToTodo()}
+        onBackToTodo={() =>
+          void taskActions.backToTodo().then((change) => {
+            if (change)
+              offerTaskChangeUndo(change, `Moved "${task.title}" back to ${todoTarget.label}`)
+          })
+        }
       />
     ) : null
   // Snooze, beside Back to Todo: the other way to deal with the task for now.

@@ -1,4 +1,5 @@
 import type { TaskTrpcClient } from '../trpc'
+import type { TaskUndoDirection, TaskUndoReplay } from '../taskUndo'
 import type { Task, UpdateTaskInput } from '@slayzone/task-contracts'
 
 /** The task fields an action writes, as `task.update` takes them. */
@@ -161,6 +162,49 @@ export function taskHolds(task: TaskFields, patch: TaskChangePatch): boolean {
   return keysOf(patch)
     .filter((k) => GUARDED.includes(k))
     .every((k) => same(READ[k](task), patch[k]))
+}
+
+export interface ReplayTaskChangeOptions {
+  /** The task when its hub can't be read (offline): the board's copy. */
+  getTask?: (taskId: string) => TaskFields | undefined
+  /** Just before a replay writes (Slay Mode: a redo of the task shown moves on). */
+  beforeWrite?: (which: TaskUndoDirection) => void
+}
+
+/**
+ * Replays `change` one way: `undo` writes `before` back, `redo` writes `after` again —
+ * only while the task still holds the other side (`taskHolds`) and its `extra` still
+ * holds; then its `extra`. Stale when the task changed since or is gone. A write that
+ * landed before its `extra` failed is not written again when the step is retried.
+ */
+export function replayTaskChange(
+  client: TaskTrpcClient,
+  change: TaskChange,
+  options: ReplayTaskChangeOptions = {}
+): (which: TaskUndoDirection) => Promise<TaskUndoReplay> {
+  const { taskId, before, after, extra } = change
+  let fieldsWritten: TaskUndoDirection | undefined
+  return async (which) => {
+    const to = which === 'undo' ? before : after
+    const from = fieldsWritten === which ? to : which === 'undo' ? after : before
+    const fresh = await client.task.get.query({ id: taskId }).catch(() => undefined)
+    const task = fresh === undefined ? options.getTask?.(taskId) : fresh
+    if (!task) {
+      if (fresh === undefined) throw new Error('Couldn’t read the task')
+      return { stale: 'the task is gone' }
+    }
+    if (!taskHolds(task, from) || (extra?.holds && !(await extra.holds(which))))
+      return { stale: 'it changed since' }
+    options.beforeWrite?.(which)
+    if (fieldsWritten !== which) {
+      // An edit of no field (tags): its `extra` is the write.
+      if (Object.keys(to).length) await client.task.update.mutate({ id: taskId, ...to })
+      fieldsWritten = which
+    }
+    await extra?.[which]()
+    fieldsWritten = undefined
+    return undefined
+  }
 }
 
 type TagsEdit = { initial: readonly string[]; value: readonly string[] }

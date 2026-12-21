@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { landedPatches, taskHolds, taskPatchOf } from './taskChange'
+import { landedPatches, replayTaskChange, taskHolds, taskPatchOf } from './taskChange'
 
 const task = {
   needs_attention: true,
@@ -89,5 +89,60 @@ describe('task changes (Slay Mode undo)', () => {
 
   it('an edit writing no field (tags) holds', () => {
     expect(taskHolds(task, {})).toBe(true)
+  })
+})
+
+describe('replayTaskChange: undo writes before, redo after, while the task holds', () => {
+  const change = {
+    kind: 'back-to-todo' as const,
+    taskId: 't1',
+    before: { status: 'in_progress', needsAttention: true },
+    after: { status: 'todo', needsAttention: false }
+  }
+  const clientWith = (row: Record<string, unknown> | null) => {
+    const writes: unknown[] = []
+    let current = row
+    const client = {
+      task: {
+        get: { query: async () => current },
+        update: {
+          mutate: async (input: Record<string, unknown>) => {
+            writes.push(input)
+            if (current && typeof input.status === 'string')
+              current = { ...current, status: input.status }
+            return current
+          }
+        }
+      }
+    }
+    return { client: client as never, writes }
+  }
+
+  it('undo writes `before`; redo `after`', async () => {
+    const { client, writes } = clientWith({ ...task, status: 'todo' })
+    const replay = replayTaskChange(client, change)
+    expect(await replay('undo')).toBeUndefined()
+    expect(writes).toEqual([{ id: 't1', status: 'in_progress', needsAttention: true }])
+    expect(await replay('redo')).toBeUndefined()
+    expect(writes[1]).toEqual({ id: 't1', status: 'todo', needsAttention: false })
+  })
+
+  it('stale once the task changed since; gone: stale too; nothing written', async () => {
+    const moved = clientWith({ ...task, status: 'review' })
+    expect(await replayTaskChange(moved.client, change)('undo')).toEqual({
+      stale: 'it changed since'
+    })
+    const gone = clientWith(null)
+    expect(await replayTaskChange(gone.client, change)('undo')).toEqual({
+      stale: 'the task is gone'
+    })
+    expect([...moved.writes, ...gone.writes]).toEqual([])
+  })
+
+  it('beforeWrite runs just before the write', async () => {
+    const { client } = clientWith({ ...task, status: 'in_progress' })
+    const seen: string[] = []
+    await replayTaskChange(client, change, { beforeWrite: (which) => seen.push(which) })('redo')
+    expect(seen).toEqual(['redo'])
   })
 })

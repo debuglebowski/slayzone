@@ -2576,7 +2576,8 @@ run_vitest_files 'Needs you rules page; Slay Mode header buttons, triage from th
   packages/domains/task/src/client/slay-mode/SlayModeTaskActions.test.tsx \
   packages/domains/task/src/client/slay-mode/SlayModeTriageTaskActions.test.tsx \
   packages/domains/task/src/client/slay-mode/triageFromQueue.test.ts \
-  packages/domains/task/src/client/slay-mode/SlayModeRefine.test.tsx
+  packages/domains/task/src/client/slay-mode/SlayModeRefine.test.tsx \
+  packages/domains/task/src/client/taskChangeUndo.test.ts
 # Agents: the settled flag (no loader flips on open, reload or a Slay Mode move).
 run_vitest_files 'agents: settled flag' packages/domains/terminal/src/client/settled-flag.test.tsx
 
