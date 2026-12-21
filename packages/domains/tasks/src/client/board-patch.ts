@@ -190,8 +190,8 @@ export function mergeRow<T extends object>(base: T | undefined, local: T, remote
  * `settled`: a mirror row that is the server's own copy, older than `next`'s rows (a
  * write's answer put into the mirror before the patch read them). It holds no pending
  * edit, so the server's row wins whole. Without it such a row's values all count as
- * local edits, and one the server undid since (A → B → A, e.g. Acknowledge, then the
- * hub clearing it again, both in one event) would stick against the server.
+ * local edits, and one the server undid since (A → B → A, e.g. Mark as read, then the
+ * hub marking it unread again, both in one event) would stick against the server.
  */
 export function patchMirrorTasks(
   mirror: Task[],

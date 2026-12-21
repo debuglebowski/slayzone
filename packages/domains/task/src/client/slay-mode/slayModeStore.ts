@@ -63,7 +63,7 @@ export interface SlayModeState {
    */
   mode: SlayModeFocus
   /**
-   * Triage mode (I): walking the Inbox — tasks in triage, not yet accepted — one by one
+   * Triage mode (I): walking tasks in triage, not yet accepted, one by one
    * instead of the queue. Off each time Slay Mode opens.
    */
   triaging: boolean

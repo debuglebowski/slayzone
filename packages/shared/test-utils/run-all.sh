@@ -107,9 +107,9 @@ run_vitest_files 'task delete confirmation + result handling' \
   packages/domains/task/src/client/useTaskPath.test.tsx \
   packages/domains/task/src/client/task-detail/TaskOverviewRow.test.tsx \
   packages/domains/tasks/src/client/TaskContextMenu.delete.test.tsx
-# Task context menu: Acknowledge (Needs you → Idle) and Mark as unread (dot only).
-run_vitest_files 'task context menu: acknowledge + mark unread' \
-  packages/domains/tasks/src/client/TaskContextMenu.acknowledge.test.tsx
+# Task context menu: Mark as unread / Mark as read (the dot only).
+run_vitest_files 'task context menu: mark unread' \
+  packages/domains/tasks/src/client/TaskContextMenu.mark-unread.test.tsx
 # Board undo restores what the hub wrote for a named action (block acknowledges...).
 run_vitest_files 'board undo: named task actions' \
   packages/domains/tasks/src/client/useUndoableTaskActions.actions.test.tsx
@@ -1697,9 +1697,9 @@ run_harness packages/domains/task-terminals/src/client/get-tab-label.test.ts
 run_harness packages/domains/task/src/server/ops/create-project-guard.test.ts
 run_harness packages/domains/task/src/server/ops/create-warm-reserve.test.ts
 run_harness packages/domains/task/src/server/ops/triage.test.ts
-# Snooze waking: clearing a snooze wakes the task (unread + unacknowledged); the hub scheduler.
+# Snooze waking: clearing a snooze wakes the task (unread); the hub scheduler.
 run_harness packages/domains/task/src/server/snooze-wake.test.ts
-run_harness packages/domains/task/src/server/close-acknowledges.test.ts
+run_harness packages/domains/task/src/server/close-reads.test.ts
 run_harness packages/domains/task/src/server/complete-tasks.test.ts
 run_harness packages/domains/task/src/server/complete-linked.test.ts
 run_harness packages/domains/task/src/server/task-actions.test.ts
@@ -2459,11 +2459,11 @@ run_harness packages/domains/projects-contracts/src/project-ref.test.ts
 run_harness packages/domains/tasks/src/client/cross-hub-moves.test.ts
 run_harness packages/apps/api/src/http/owner-scope-project-ref.test.ts
 run_harness packages/apps/api/src/http/rest-api/tasks/worktree.test.ts
-run_vitest_files 'tasks: estimates, Complete dialog, Acknowledge, places, projects on other hubs' \
+run_vitest_files 'tasks: estimates, Complete dialog, Back to Todo, places, projects on other hubs' \
   packages/domains/task/src/client/EstimateCard.test.tsx \
   packages/domains/tasks/src/client/TaskEstimate.test.tsx \
   packages/domains/task/src/client/CompleteTaskDialog.test.tsx \
-  packages/domains/task/src/client/layout/header/AcknowledgeButton.test.tsx \
+  packages/domains/task/src/client/layout/header/BackToTodoButton.test.tsx \
   packages/domains/task/src/client/places.test.tsx \
   packages/domains/task/src/client/useOtherHubProjects.test.tsx
 
@@ -2559,6 +2559,26 @@ run_vitest_files 'Slay Mode + snooze: Blocked dialog, watch state, tips, message
   packages/domains/task/src/client/keysAbove.test.ts \
   packages/domains/task/src/client/taskPageFocus.test.ts \
   packages/domains/task/src/client/slay-mode/SlayModeView.focus.test.tsx
+
+# Needs you rules (which tasks need you), Back to Todo, the auto-move on a real turn
+# (v270), blocked_now (v269); Slay Mode: header buttons, triage from the queue, Refine.
+run_harness packages/domains/task-contracts/src/needs-you-rules.test.ts
+run_harness packages/domains/task-contracts/src/back-to-todo.test.ts
+run_harness packages/domains/task-contracts/src/refine.test.ts
+run_harness packages/domains/projects-contracts/src/task-automation.test.ts
+run_harness packages/shared/workflow/src/todo-status.test.ts
+run_harness packages/shared/db-migrations/src/v269-task-blocked-now-migration.test.ts
+run_harness packages/shared/db-migrations/src/v270-auto-move-on-start-migration.test.ts
+run_vitest_files 'Needs you rules page; Slay Mode header buttons, triage from the queue, Refine' \
+  packages/domains/task/src/client/needs-you/NeedsYouSettingsPage.test.tsx \
+  packages/domains/task/src/client/needs-you/useNeedsYouRules.test.tsx \
+  packages/domains/task/src/client/slay-mode/SlayModeHeaderButtonsEditor.test.tsx \
+  packages/domains/task/src/client/slay-mode/SlayModeTaskActions.test.tsx \
+  packages/domains/task/src/client/slay-mode/SlayModeTriageTaskActions.test.tsx \
+  packages/domains/task/src/client/slay-mode/triageFromQueue.test.ts \
+  packages/domains/task/src/client/slay-mode/SlayModeRefine.test.tsx
+# Agents: the settled flag (no loader flips on open, reload or a Slay Mode move).
+run_vitest_files 'agents: settled flag' packages/domains/terminal/src/client/settled-flag.test.tsx
 
 run_suites
 

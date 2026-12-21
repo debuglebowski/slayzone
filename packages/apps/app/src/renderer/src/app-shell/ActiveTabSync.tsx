@@ -58,7 +58,7 @@ export const ActiveTabSync = memo(function ActiveTabSync({
   }, [activeTaskId, trpcClient])
 
   // The unread dot (`needs_attention`) never stands on the task on screen. Reading
-  // does not move the task out of Needs you: that is Acknowledge.
+  // does not move the task out of Needs you: the Needs you rules decide that.
   //  - Opening a task (it becomes the active tab) clears it.
   //  - A rise while the task stays active (its agent finished while the user
   //    watched) clears it too — unless the user asked for it ("Mark as unread",

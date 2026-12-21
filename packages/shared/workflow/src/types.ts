@@ -18,7 +18,7 @@ export interface ColumnConfig {
 }
 
 export const DEFAULT_COLUMNS: ColumnConfig[] = [
-  { id: 'inbox', label: 'Inbox', color: 'gray', position: 0, category: 'triage' },
+  { id: 'inbox', label: 'Triage', color: 'gray', position: 0, category: 'triage' },
   { id: 'backlog', label: 'Backlog', color: 'slate', position: 1, category: 'backlog' },
   { id: 'todo', label: 'Todo', color: 'blue', position: 2, category: 'unstarted' },
   { id: 'in_progress', label: 'In Progress', color: 'yellow', position: 3, category: 'started' },

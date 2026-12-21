@@ -103,7 +103,7 @@ describe('victoryActions: the buttons under the card', () => {
     })
   })
 
-  it('an empty Inbox: no Triage; the break is the one way on', () => {
+  it('nothing in triage: no Triage; the break is the one way on', () => {
     expect(victoryActions({ breakDue: false, working: 0, inbox: 0 })).toEqual({
       order: ['break'],
       primary: 'break'
@@ -117,7 +117,7 @@ describe('victoryActions: the buttons under the card', () => {
     })
   })
 
-  it('an empty Inbox, tasks to refine: Refine leads', () => {
+  it('nothing in triage, tasks to refine: Refine leads', () => {
     expect(victoryActions({ breakDue: false, working: 2, inbox: 0, refine: 9 })).toEqual({
       order: ['refine', 'break'],
       primary: 'refine'

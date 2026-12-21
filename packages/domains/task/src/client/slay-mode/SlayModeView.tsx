@@ -304,7 +304,7 @@ export function SlayModeView({
   const shown: SlayModePanel[] = spotlight ? ['task'] : slayModePanelsOnScreen(settings.layout)
   const taskShown = shown.includes('task')
   const currentId = useSlayMode((s) => s.currentId)
-  // Triage mode: the Inbox one by one; it takes the keys (`SlayModeTriage`).
+  // Triage mode: tasks in triage, one by one; it takes the keys (`SlayModeTriage`).
   const triaging = useSlayMode((s) => s.triaging) && !!triage
   // Refine mode: Todo, then Backlog, one by one; it takes the keys (`SlayModeRefine`).
   const refining = useSlayMode((s) => s.refining)
@@ -1004,7 +1004,7 @@ export function SlayModeView({
       m: openMessage,
       s: toggleSpotlight,
       v: selection.openPicker,
-      // Triage mode: the Inbox, one by one.
+      // Triage mode: tasks in triage, one by one.
       i: () => triage && setTriaging(true),
       // Refine mode: Todo, then Backlog, by priority.
       f: () => setRefining('key'),

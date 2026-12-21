@@ -49,7 +49,7 @@ interface TaskContextMenuProps {
   tags?: Tag[]
   taskTagIds?: string[]
   isBlocked?: boolean
-  /** Plain fields, or a named action (Acknowledge, Blocked, Snooze: `board-task-action`). */
+  /** Plain fields, or a named action (Blocked, Snooze: `board-task-action`). */
   onUpdateTask: (taskId: string, edit: TaskEdit) => void
   onArchiveTask: (taskId: string) => void
   /** Reports its own outcome; rejects when the task was not deleted. */

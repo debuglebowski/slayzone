@@ -6,7 +6,7 @@
  *   run [-p|--project <project>] <instr.>  → start an agent on a temporary task
  *   link <project>                         → this channel's tasks go to <project>
  *   unlink                                 → this channel follows the main project again
- *   [-p|--project <project>] <title>       → a task in the sender's Inbox
+ *   [-p|--project <project>] <title>       → a task in triage, assigned to the sender
  *
  * A project with spaces is quoted: `-p "SlayZone Deploy"`. A capture's first line is
  * the title, the rest its description.
@@ -83,7 +83,7 @@ export function parseSlackCommand(input: string): SlackCommand {
 
 export const HELP_TEXT = [
   '*SlayZone*',
-  '• `/slay <title>` creates a task in your Inbox. Lines after the first become its description.',
+  '• `/slay <title>` creates a task in Triage, assigned to you. Lines after the first become its description.',
   '• `/slay run <instruction>` starts an agent on a temporary task. It replies in this thread when it is done or needs you.',
   '• Add `-p <project>` (quote names with spaces) to pick the project. Otherwise the channel’s project is used, or the app’s main project.',
   '• `/slay link <project>` sends this channel’s tasks to that project; `/slay unlink` undoes it.',

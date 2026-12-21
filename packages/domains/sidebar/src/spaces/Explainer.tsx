@@ -480,11 +480,11 @@ export const EXPLAINERS = {
         rows: [
           titleRow('t', 'By agent'),
           none('z', 'No tasks'),
-          titleRow('t2', 'Inbox'),
+          titleRow('t2', 'Triage'),
           task('b', 'Plan launch', 'todo')
         ]
       },
-      { l: 'On', rows: [titleRow('t2', 'Inbox'), task('b', 'Plan launch', 'todo')] }
+      { l: 'On', rows: [titleRow('t2', 'Triage'), task('b', 'Plan launch', 'todo')] }
     ]
   },
   whichProjects: {

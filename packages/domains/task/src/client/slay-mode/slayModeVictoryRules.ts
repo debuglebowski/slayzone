@@ -70,7 +70,7 @@ export type VictoryAction = 'break' | 'triage' | 'refine'
 
 /**
  * The buttons under the card, in order, and the one that leads. A break due while agents
- * work leads; else the work does: Triage, then Refine. No Triage with an empty Inbox, no
+ * work leads; else the work does: Triage, then Refine. No Triage with nothing in triage, no
  * Refine with nothing in Todo or Backlog.
  */
 export function victoryActions({

@@ -16,7 +16,7 @@ const TASK_STATUS_STYLES: Record<string, TaskStatusStyle> = {
   inbox: {
     bg: 'bg-gray-200',
     text: 'text-gray-700',
-    label: 'Inbox',
+    label: 'Triage',
     icon: Inbox,
     iconClass: 'text-gray-500'
   },

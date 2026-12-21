@@ -33,7 +33,7 @@ export interface SlayModeVictoryProps {
   done: number
   /** When the session started (epoch ms). */
   sessionStartedAt: number | null
-  /** Tasks in the Inbox; 0: no Triage. */
+  /** Tasks in triage; 0: no Triage. */
   inbox: number
   /** Tasks in Todo and Backlog (Refine mode); 0: no Refine. */
   refine: number
@@ -233,7 +233,7 @@ export function SlayModeVictory({
                 <Moon className="size-11" strokeWidth={1.5} />
               </span>
               <span className="smv-card-s">
-                {inbox > 0 ? 'Start a task or triage the Inbox' : 'Start a task'}
+                {inbox > 0 ? 'Start a task or triage new ones' : 'Start a task'}
               </span>
             </>
           ) : (

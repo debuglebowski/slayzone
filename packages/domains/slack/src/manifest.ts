@@ -33,7 +33,7 @@ features:
     - name: Create SlayZone task
       type: message
       callback_id: ${SLACK_SHORTCUT_CALLBACK_ID}
-      description: Turn this message into a task in your Inbox
+      description: Turn this message into a task in Triage
 oauth_config:
   scopes:
     bot:

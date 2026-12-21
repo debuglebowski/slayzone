@@ -3,7 +3,7 @@
  * accepts, declines, marks it a duplicate or snoozes it (Linear-style, SlayZone-native).
  *
  * A task is in triage when its status is a `triage` column of its project (the default
- * columns' Inbox). Nothing else marks it: accepting moves it to the column asked for, else
+ * columns' Triage, id `inbox`). Nothing else marks it: accepting moves it to the column asked for, else
  * the project's default column (`getDefaultStatus`), declining and duplicates to its canceled one
  * (`getCanceledStatus`), snoozing hides it until a date (`snoozed_until`).
  *

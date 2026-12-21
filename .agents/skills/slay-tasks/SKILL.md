@@ -17,7 +17,7 @@ Task commands are the core of the slay CLI. Most commands accept an optional `[i
   - If `--template` is omitted, the project's default template auto-applies (if one exists). Templates set agent, initial status, priority, and provider config
   - `--external-id` enables idempotent creation: if a task with the same `(project, provider, external_id)` exists, prints "Exists" and exits cleanly — useful for sync scripts
   - Reference artifacts in descriptions via `[title](artifact:<artifact-id>)`
-  - `--triage` lands the task in the project's triage column (Inbox) for someone to accept or decline in the Triage view. Without `--status`, a task from the CLI also lands there when the project's "New external tasks land in Triage" setting is on
+  - `--triage` lands the task in the project's triage column (Triage by default) for someone to accept or decline in the Triage view. Without `--status`, a task from the CLI also lands there when the project's "New external tasks land in Triage" setting is on
 
 - `slay tasks view [id] [--json]` — show task details including status, priority, description, tags, subtasks, and its worktree / base dir (read from its computer).
 
@@ -36,7 +36,7 @@ Task commands are the core of the slay CLI. Most commands accept an optional `[i
   - `--no-worktree-path` unlinks the task's worktree (deletes nothing), e.g. after its folder was deleted and its agent fails to start; the agent then runs in the project folder
   - `--pr <url>` links the task's pull request (a PR you opened with `gh pr create`: link it here so the task shows it); `--no-pr` unlinks it
   - `--issue <url>` links the issue the task works on (shown as a chip after its title); `--no-issue` unlinks it
-  - `--needs-attention` flags the task as needing the user: unread and not acknowledged, so it stands in the Needs you group while its main agent is stopped (a running agent stays Running; a snoozed task waits until it wakes). `--no-needs-attention` acknowledges it, as the app's Acknowledge: unread cleared, Needs you → Idle. The task the user has on screen loses its unread dot at once but stays in Needs you
+  - `--needs-attention` marks the task unread (its card shows the unread dot); `--no-needs-attention` marks it read. Neither moves it in or out of Needs you: the user's Needs you rules decide that (by default: a task in In progress or Review whose agent isn't working, or one whose agent asks; never a done, snoozed or blocked one). To take a task out of Needs you, change what the rules read: `--status` (e.g. back to Todo), `slay tasks snooze`, `slay tasks blocked --on` or `slay tasks done`
 
 - `slay tasks progress <idOrValue> [value]` — set task progress: the share of the whole task done (integer 0-100).
   - Two-arg form: `slay tasks progress <id> <value>`
@@ -66,7 +66,7 @@ Task commands are the core of the slay CLI. Most commands accept an optional `[i
 
 ## Triage
 
-New work nobody has looked at yet sits in triage (a project's `triage` column, Inbox by default): off the board, listed in the app's Triage view. Each action is one command; the hub decides the column.
+New work nobody has looked at yet sits in triage (a project's `triage` column, Triage by default): off the board, listed in the app's Triage view. Each action is one command; the hub decides the column.
 
 - `slay tasks triage list [--project <name|id>] [--limit <n>] [--json]` — triage tasks of every project, newest first (snoozed ones left out).
 - `slay tasks triage accept [id]` — accept: to the project's default column (Backlog by default).
@@ -122,7 +122,7 @@ Two independent blocking mechanisms: dependency-based blockers (task A blocks ta
   - `--no-comment` clears only the comment
   - `--until <time>` (read as in `slay tasks snooze`) sets blocked until then (implies `--on`): the hub lifts the block at that time and the task becomes unread (unless a blocker task still blocks it). `--no-until` drops only the time; `--off` clears it too
   - When the hub clears a task's last blocker, or lifts it at its time, the blocked comment goes with it
-  - Blocking a task (flag or blocker) acknowledges it: read, out of Needs you. Unblocking it by hand (`--off`, removing its last blocker) makes it unread and unacknowledged again
+  - Blocking a task (flag or blocker) marks it read and holds it out of Needs you while it stays blocked (an agent asking still needs the user). Unblocking it by hand (`--off`, removing its last blocker) makes it unread; the Needs you rules then decide whether it needs the user
 
 ## Task tags
 

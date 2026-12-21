@@ -69,7 +69,7 @@ export function SlayModeTriage({
   onOpen,
   onExit
 }: {
-  /** The Inbox, in order (`SlayModeData.inbox`). */
+  /** Tasks in triage, in order (`SlayModeData.inbox`). */
   inbox: readonly Task[]
   /** Every task (Mark duplicate picks the original among them). */
   tasks: readonly Task[]
@@ -104,7 +104,7 @@ export function SlayModeTriage({
   }
 
   const run = (task: Task, request: TriageRequest): void => {
-    // The next one shows once this one leaves the Inbox (a snooze leaves it too).
+    // The next one shows once this one leaves triage (a snooze leaves it too).
     const i = inbox.findIndex((t) => t.id === task.id)
     const next = inbox[i + 1] ?? inbox[i - 1] ?? null
     setBusy(task.id)
@@ -235,7 +235,7 @@ export function SlayModeTriage({
             className="flex flex-1 flex-col items-center justify-center gap-2 text-center"
           >
             <Inbox className="size-6 text-muted-foreground" />
-            <div className="text-base font-semibold text-foreground">Inbox clear</div>
+            <div className="text-base font-semibold text-foreground">Triage clear</div>
             <div className="text-sm text-muted-foreground">
               Every new task is accepted, declined or snoozed.
             </div>

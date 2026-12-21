@@ -223,7 +223,7 @@ test('/slay <title> lands in the main project, assigned to the sender, answered 
     }
   ])
   expect(responses[0].body.response_type).toBe('ephemeral')
-  expect(lastResponse()).toBe('Added <slayzone://task/t1|Fix the login> to the Inbox of Main.')
+  expect(lastResponse()).toBe('Added <slayzone://task/t1|Fix the login> to Triage in Main.')
 })
 
 test('the project: -p, else the channel link, else the main project', async () => {

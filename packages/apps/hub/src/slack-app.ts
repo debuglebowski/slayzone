@@ -111,7 +111,7 @@ export function createHubSlackApp(deps: {
             isTemporary: input.temporary,
             agentId: input.agentId,
             // A capture is triaged like anything else that arrives from outside: the
-            // project's Inbox column. A run is the sender's own work in progress.
+            // project's triage column. A run is the sender's own work in progress.
             intake: input.temporary ? 'board' : 'triage'
           },
           { ipcMain: deps.taskBus, onMutation: deps.notifyTasksChanged },

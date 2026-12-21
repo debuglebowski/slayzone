@@ -36,7 +36,7 @@ export interface TriageListProps {
   /** The view's projects; empty: every project. */
   projectIds: readonly string[]
   /** Do `request` to `task` on its hub; rejects when the hub refused (the list says so). */
-  onTriage: (task: Task, request: TriageRequest) => Promise<void>
+  onTriage: (task: Task, request: TriageRequest) => Promise<unknown>
   onOpenTask: (taskId: string) => void
 }
 

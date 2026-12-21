@@ -1528,7 +1528,7 @@ export function useTasksData(): UseTasksDataReturn {
   )
 
   /**
-   * A named action (Acknowledge, Blocked, Snooze) on `ids`, through its one shared
+   * A named action (Blocked, Snooze) on `ids`, through its one shared
    * client function, per owning hub: the board's guess first, then the rows as each
    * hub wrote them; a failed hub's tasks snap back.
    */

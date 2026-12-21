@@ -77,7 +77,11 @@ describe('parseColumnsConfig/resolveColumns', () => {
     expect(resolved).toEqual(DEFAULT_COLUMNS)
     expect(resolved === DEFAULT_COLUMNS).toBe(false)
     resolved[0].label = 'Mutated'
-    expect(DEFAULT_COLUMNS[0].label).toBe('Inbox')
+    expect(DEFAULT_COLUMNS[0].label).toBe('Triage')
+  })
+
+  test('the triage column is labelled Triage; its id stays inbox', () => {
+    expect(DEFAULT_COLUMNS[0]).toMatchObject({ id: 'inbox', label: 'Triage', category: 'triage' })
   })
 })
 

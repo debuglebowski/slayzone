@@ -51,7 +51,7 @@ import { createSlackWebApi, SlackApiError, type SlackWebApi } from './web-api'
  * WHERE: the command's `-p <project>`, else the channel's linked project, else the
  * app's main project.
  *
- * A capture lands in the project's Inbox (its triage column), assigned to the sender.
+ * A capture lands in the project's triage column, assigned to the sender.
  * A run creates a temporary task with a chat agent (it starts with no app window open;
  * a terminal agent needs one) and sends it the instruction plus where it came from.
  * When that task enters Needs you, the thread hears about it once per entry, after the
@@ -411,7 +411,7 @@ export function createSlackService(deps: SlackHubDeps): SlackService {
     })
     await reply(
       origin,
-      `Added ${taskRef(task.id, task.title)} to the Inbox of ${escapeSlack(project.name)}.`
+      `Added ${taskRef(task.id, task.title)} to Triage in ${escapeSlack(project.name)}.`
     )
   }
 
@@ -453,7 +453,7 @@ export function createSlackService(deps: SlackHubDeps): SlackService {
       })
       await reply(
         origin,
-        `Added ${taskRef(task.id, task.title)} to the Inbox of ${escapeSlack(project.name)}.`
+        `Added ${taskRef(task.id, task.title)} to Triage in ${escapeSlack(project.name)}.`
       )
     } catch (err) {
       if (err instanceof Refusal) return reply(origin, err.message)
