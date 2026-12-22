@@ -872,6 +872,7 @@ run_harness packages/apps/app/src/main/dev-launcher-contract.test.ts
 # macOS update manifest: OS-minimum stamp (Electron 44 = macOS 13+) survives the arch merge.
 run_harness scripts/release/update-manifest.test.mjs
 run_harness scripts/release/mac-update-feeds.test.mjs
+run_harness scripts/release/keep-mac-update-files.test.mjs
 # Linux glibc-floor release gate (#165): ELF symbol-version parser + floor check.
 run_harness scripts/release/check-glibc-floor.test.mjs
 # Native-arch release gate: cross-built releases ship the TARGET arch's natives
