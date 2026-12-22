@@ -217,7 +217,7 @@ test.describe('Slay Mode moving on', () => {
     await expect(value(mainWindow, 'waiting')).toHaveText('1', { timeout: 15_000 })
   })
 
-  test('O and ⌘O open the task in its tab and leave Slay Mode', async ({ mainWindow }) => {
+  test('O and ⌘⇧O open the task in its tab and leave Slay Mode', async ({ mainWindow }) => {
     const pane = (id: string) => mainWindow.locator(`[data-task-pane-id="${id}"]:not([inert])`)
     const shown = await shownTaskId(mainWindow)
     await press(mainWindow, 'o')

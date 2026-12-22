@@ -632,10 +632,25 @@ describe('taking and releasing focus', () => {
     expectControl('b')
   })
 
-  it('Shift+Esc from the Agent panel after Cmd+O in a task actually releases the composer', () => {
+  it('leaves Mod+O alone in both modes and opens the message window with M', () => {
+    const { press, unfocus } = mount()
+    expect(press('o', mod)).toBe(false)
+    expect(screen.queryByTestId('message')).toBeNull()
+    press('Enter')
+    expect(press('o', mod)).toBe(false)
+    expect(screen.queryByTestId('message')).toBeNull()
+    expect(document.activeElement).toBe(byId('composer-a'))
+    unfocus()
+    press('m')
+    tick()
+    expect(document.activeElement).toBe(byId('message'))
+  })
+
+  it('Shift+Esc releases the Agent composer after a custom message shortcut in a task', () => {
+    useShortcutStore.setState({ overrides: { 'slay-mode-message': 'mod+alt+o' } })
     const { press, unfocus } = mount({ agentTaskId: 'c' })
     press('Enter')
-    press('o', mod)
+    press('o', { ...mod, altKey: true })
     expect(document.activeElement).toBe(byId('agent'))
     expect(press('j')).toBe(false)
     unfocus()
@@ -772,9 +787,10 @@ describe('ownership boundaries', () => {
   })
 
   it('a message opened from the task returns to that composer on Escape', () => {
+    useShortcutStore.setState({ overrides: { 'slay-mode-message': 'mod+alt+o' } })
     const { press } = mount()
     press('Enter')
-    press('o', mod)
+    press('o', { ...mod, altKey: true })
     tick()
     expect(document.activeElement).toBe(byId('message'))
     press('Escape')

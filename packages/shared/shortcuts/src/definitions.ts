@@ -183,11 +183,11 @@ export const shortcutDefinitions: ShortcutDefinition[] = [
     scope: 'global'
   },
   {
-    // A line to the Agent panel's task (your orchestrator) without its panel; M on Slay Mode.
+    // M in Slay Mode. Optionally bind a shortcut that also works inside the task.
     id: 'slay-mode-message',
     label: 'Message Orchestrator',
     group: 'Slay Mode',
-    defaultKeys: 'mod+o',
+    defaultKeys: null,
     scope: 'global'
   },
 

@@ -145,9 +145,14 @@ describe('Slay Mode shortcuts', () => {
     ])
   })
 
-  it('open task (⌘⇧O) is taken by nothing else; message your orchestrator: ⌘O', async () => {
+  it('leaves ⌘O to the terminal panel and has no default modifier shortcut for messaging', async () => {
     const d = await defaultsOn('mac')
-    expect(d['slay-mode-message']).toBe('mod+o')
+    expect(d['slay-mode-message']).toBeNull()
+    expect(Object.keys(d).filter((id) => d[id] === 'mod+o')).toEqual(['panel-terminal'])
+  })
+
+  it('open task (⌘⇧O) is taken by nothing else', async () => {
+    const d = await defaultsOn('mac')
     expect(
       Object.entries(d).filter(([id, k]) => id !== 'slay-mode-open-task' && k === 'mod+shift+o')
     ).toEqual([])

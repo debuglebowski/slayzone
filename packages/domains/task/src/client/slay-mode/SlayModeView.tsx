@@ -267,10 +267,8 @@ const PANEL_KEYS: Record<string, SlayModePanel> = {
  * O open the task's tab, M message your orchestrator (the Agent panel's task), ⏎ into the
  * task (or the control it has keyboard focus on), ? the shortcuts, Esc exit; the Unfocus
  * key does nothing there, and no other key reaches the task. ⌘[ ⌘] ⌘⇧O and ⌘⇧D (mark the task done) work in
- * both modes. In the task (after ⏎ or a click in it) every key is the task's but Unfocus
- * (⇧Esc), which only comes back (never goes in), and ⌘O, the message window; a press
- * anywhere outside the task comes back too. The glow behind the panels is
- * the task's project color, brighter while the keys are the task's.
+ * both modes. In the task, Unfocus (⇧Esc) or a click outside returns control to Slay Mode.
+ * The panels glow in the task's project color, brighter while the task has focus.
  */
 export function SlayModeView({
   board,
@@ -337,7 +335,7 @@ export function SlayModeView({
   const [keysOpen, setKeysOpen] = useState(false)
   // How Slay Mode works (the ? button): the loop, step by step.
   const [guideOpen, setGuideOpen] = useState(false)
-  // The message window (M, ⌘O): a line to the Agent panel's task while that panel is off.
+  // The message window (M) reaches the Agent panel's task while that panel is off.
   const [messageOpen, setMessageOpen] = useState(false)
   const [resizing, setResizing] = useState(false)
   // The shown page's task actions, held in the header (A H B D).
@@ -488,8 +486,7 @@ export function SlayModeView({
     if (inTask !== (getSlayModeState().mode === 'task'))
       setSlayModeState({ mode: inTask ? 'task' : 'control' })
   })
-  // M / ⌘O: the Agent panel, shown with its task, takes the line in its own composer;
-  // else the message window opens, its composer focused.
+  // M focuses the visible Agent panel's composer or opens the message window.
   const openMessage = useStableCallback((): void => {
     cancelFocus()
     const agent = rootRef.current?.querySelector(AGENT_FRAME)
