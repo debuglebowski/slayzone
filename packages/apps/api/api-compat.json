@@ -56,7 +56,13 @@
     "automations.getByProject output": "Same as automations.create output: TriggerType gained 'recurring'; an older app shows no trigger text for it.",
     "automations.resolveRef output": "Same as automations.create output: TriggerType gained 'recurring'; an older app shows no trigger text for it.",
     "automations.toggle output": "Same as automations.create output: TriggerType gained 'recurring'; an older app shows no trigger text for it.",
-    "automations.update output": "Same as automations.create output: TriggerType gained 'recurring'; an older app shows no trigger text for it."
+    "automations.update output": "Same as automations.create output: TriggerType gained 'recurring'; an older app shows no trigger text for it.",
+    "chat.hydrate output": "A chat attachment's `kind` gained 'file' (any file type). A v0.48 app shows it as a generic file chip with its name and size, and opens and resends it as any other; the phone's VoiceOver label misses the kind word.",
+    "chat.timelinePages output": "A chat attachment's `kind` gained 'file' (any file type). A v0.48 app shows it as a generic file chip with its name and size, and opens and resends it as any other; the phone's VoiceOver label misses the kind word.",
+    "chat.queue.list output": "A chat attachment's `kind` gained 'file' (any file type). A v0.48 app shows it as a generic file chip with its name and size, and opens and resends it as any other; the phone's VoiceOver label misses the kind word.",
+    "chat.queue.push output": "A chat attachment's `kind` gained 'file' (any file type). A v0.48 app shows it as a generic file chip with its name and size, and opens and resends it as any other; the phone's VoiceOver label misses the kind word.",
+    "chat.abortAndPop output": "A chat attachment's `kind` gained 'file' (any file type). A v0.48 app shows it as a generic file chip with its name and size, and opens and resends it as any other; the phone's VoiceOver label misses the kind word. A message given back with one can be sent again: this hub takes the kind.",
+    "chat.tabState.get output": "A chat attachment's `kind` gained 'file' (any file type). A v0.48 app shows it as a generic file chip with its name and size, and opens and resends it as any other; the phone's VoiceOver label misses the kind word. In a draft, its device-side copy (the journal) is not read back after a reload, since that app checks the kind there; it then restores the hub's saved draft. An edit the hub had not saved yet is lost in that case."
   },
   "newClient": {
     "chat.hydrate input.timelineVersion dropped": "Older hubs and computers strip the optional projection version. Without initialHistory in the response, the client uses the existing openTimeline and getReplay reads.",
@@ -234,6 +240,13 @@
     "pty.onData input.gapFill dropped": "Harmless: `gapFill` only lets a newer hub hold output the client reads back; an older hub strips it and sends every chunk, as before.",
     "pty.write input.order dropped": "Gated: writes are numbered only when the hub has 'pty-write-order' (`knownToHaveFeature`); an older hub gets one unnumbered write at a time, as before.",
     "reports.recentSince added": "Gated by reports-recent-delta. On older hubs the client reads the whole page with reports.recent, as before.",
-    "notify.onTasksChanged input.changeKinds dropped": "Older hubs ignore the unknown input key and send events without kinds; the client then refetches every per-task query of the named tasks and polls reports every 15 s, as before."
+    "notify.onTasksChanged input.changeKinds dropped": "Older hubs ignore the unknown input key and send events without kinds; the client then refetches every per-task query of the named tasks and polls reports every 15 s, as before.",
+    "artifacts.uploadChatChunk added": "Gated: a file goes as kind 'file' only when the hub has 'chat-any-file' (desktop `useChatAttachments`, phone `useChatAttach`); on an older hub it is refused before the upload, with why, and images, PDFs and text attach as before. Only files over 10 MB use this procedure, and those are always kind 'file'.",
+    "agentMessage.send input": "Gated: a file goes as kind 'file' only when the hub has 'chat-any-file' (desktop `useChatAttachments`, phone `useChatAttach`); on an older hub it is refused before the upload, with why, and images, PDFs and text attach as before. Slay Mode's message window attaches through the same `useChatAttachments`.",
+    "chat.send input": "Gated: a file goes as kind 'file' only when the hub has 'chat-any-file' (desktop `useChatAttachments`, phone `useChatAttach`); on an older hub it is refused before the upload, with why, and images, PDFs and text attach as before.",
+    "chat.queue.push input": "Gated: a file goes as kind 'file' only when the hub has 'chat-any-file' (desktop `useChatAttachments`, phone `useChatAttach`); on an older hub it is refused before the upload, with why, and images, PDFs and text attach as before.",
+    "chat.queue.update input": "Gated: a file goes as kind 'file' only when the hub has 'chat-any-file' (desktop `useChatAttachments`, phone `useChatAttach`); on an older hub it is refused before the upload, with why, and images, PDFs and text attach as before.",
+    "chat.tabState.saveDraft input": "Gated: a file goes as kind 'file' only when the hub has 'chat-any-file' (desktop `useChatAttachments`, phone `useChatAttach`); on an older hub it is refused before the upload, with why, and images, PDFs and text attach as before. So no draft on an older hub holds one.",
+    "chat.archives.attachment input": "Reads a file named by an archive on the same hub: an older hub's archives hold no attachment of kind 'file' (it refuses the kind), so the client never sends one there."
   }
 }

@@ -200,7 +200,11 @@ export const HUB_FEATURES = [
   /** `reports.recentSince`: the newest reports across tasks as a delta (a cursor, the
    *  reports since it, and the current refs of asked tasks). An older hub has only
    *  `reports.recent`: the app re-reads the whole page, as before. */
-  'reports-recent-delta'
+  'reports-recent-delta',
+  /** Chat messages take files of any type (attachment kind `file`: the agent gets a path)
+   *  and `artifacts.uploadChatChunk` uploads the big ones in parts. An older hub refuses
+   *  the kind: the app attaches only images, PDFs and text there. */
+  'chat-any-file'
 ] as const
 export type HubFeature = (typeof HUB_FEATURES)[number]
 

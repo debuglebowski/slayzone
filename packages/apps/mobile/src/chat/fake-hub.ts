@@ -42,6 +42,7 @@ export function fakeHub(opts: {
   >()
   const emptyReplay = { events: [], live: { afterSeq: -1, liveSeq: 0, events: [] } }
   const handlers: Record<string, Handler> = {
+    'hub.describe': () => ({ features: ['chat-any-file'] }),
     'chat.getInfo': () => opts.session ?? null,
     'task.get': () =>
       opts.task === undefined

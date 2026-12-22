@@ -150,6 +150,29 @@ describe('ChatSession: attaching a photo', () => {
     }
   })
 
+  it('a hub that predates files of any type: the file is refused, not uploaded', async () => {
+    mockUploads.length = 0
+    mockPicked.files = [
+      { uri: 'file:///tmp/archive.zip', name: 'archive.zip' },
+      { uri: 'file:///tmp/IMG_1.png', name: 'IMG_1.png' }
+    ]
+    const hub = fakeHub({ tabId: TAB, taskId: TASK, session: { taskId: TASK, cwd: '/w' } })
+    hub.on('hub.describe', () => ({ features: [] }))
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
+    try {
+      await openWithHub(hub)
+      const user = userEvent.setup()
+      await user.press(await screen.findByLabelText('Attach files'))
+      await user.press(await screen.findByText('Files'))
+      expect(await screen.findByText(/archive\.zip.*update the hub/i)).toBeOnTheScreen()
+      expect(await screen.findByLabelText('Remove IMG_1.png')).toBeOnTheScreen()
+      expect(mockUploads.map((u) => u.file.name)).toEqual(['IMG_1.png'])
+      expect(alert).not.toHaveBeenCalled()
+    } finally {
+      alert.mockRestore()
+    }
+  })
+
   it('without the hub to upload to, there is no ＋', async () => {
     const hub = fakeHub({ tabId: TAB, taskId: TASK, session: { taskId: TASK, cwd: '/w' } })
     await open(hub)
