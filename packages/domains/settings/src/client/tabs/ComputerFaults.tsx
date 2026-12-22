@@ -30,6 +30,7 @@ const PASS_LABELS: Record<string, string> = {
   'computer.chat-retention': 'Old chat history not pruned yet',
   'computer.chat-inventory': 'Chat cannot be read on this computer',
   'chat-backup-rotation': 'Old chat backup not removed yet',
+  'chat-agent-files': 'Agent’s copy of a chat file not removed yet',
   'hub-backup': 'Backup cannot be read',
   'hub-backup-pins': 'Backup files not protected yet',
   'hub-backup-rotation': 'Old backup not removed yet',

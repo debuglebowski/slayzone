@@ -18,6 +18,7 @@ import {
   type ChatAttachment
 } from '@slayzone/terminal-contracts'
 import type { ChatAttachmentReader } from '@slayzone/terminal/runtime'
+import { forEachIsolatedSync, isStorageFatal } from '@slayzone/platform/isolation'
 import { assertPathSafeId, containedPath, isPathSafeId } from '@slayzone/platform/safe-path'
 import type { ChatStorage } from './storage'
 import { readFileRangePage, readVerifiedFirstRange } from './blob-store'
@@ -332,16 +333,32 @@ export function createLocalAttachments(
             const taskId = store.conversation(conversationId)?.identity.taskId
             if (taskId) copies.add(copyPath(taskId, file))
           }
-          for (const task of readdirSync(copiesRoot, { withFileTypes: true })) {
-            if (!task.isDirectory() || !isPathSafeId(task.name)) continue
-            const folder = containedPath(copiesRoot, task.name)
-            for (const entry of readdirSync(folder, { withFileTypes: true })) {
-              if (!entry.isFile() || !/^agent-[a-f0-9]{64}(?:\.[a-z0-9]{1,16})?$/i.test(entry.name))
-                continue
-              const path = containedPath(folder, entry.name)
-              if (!copies.has(path)) unlinkSync(path)
-            }
+          // A copy or folder that cannot be removed is recorded and retried by a later
+          // pass; the other copies and the blobs below are still collected.
+          const pass = {
+            pass: 'chat-agent-files',
+            ledger: store.faults,
+            isFatal: isStorageFatal
           }
+          forEachIsolatedSync(
+            readdirSync(copiesRoot, { withFileTypes: true }).filter(
+              (task) => task.isDirectory() && isPathSafeId(task.name)
+            ),
+            { ...pass, key: (task) => task.name },
+            (task) => {
+              const folder = containedPath(copiesRoot, task.name)
+              forEachIsolatedSync(
+                readdirSync(folder, { withFileTypes: true }).filter(
+                  (entry) =>
+                    entry.isFile() &&
+                    /^agent-[a-f0-9]{64}(?:\.[a-z0-9]{1,16})?$/i.test(entry.name) &&
+                    !copies.has(containedPath(folder, entry.name))
+                ),
+                { ...pass, key: (entry) => `${task.name}/${entry.name}` },
+                (entry) => unlinkSync(containedPath(folder, entry.name))
+              )
+            }
+          )
         }
         const referenced = new Set([
           ...pins.map(({ value }) => (value as ChatAttachment).contentHash),
