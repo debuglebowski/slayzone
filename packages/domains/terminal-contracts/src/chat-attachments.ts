@@ -32,10 +32,6 @@ export type ChatAttachmentMediaType = (typeof CHAT_ATTACHMENT_MEDIA_TYPES)[numbe
 /** Opaque bytes stay on the agent's computer. Only the path goes into the prompt. */
 export const CHAT_FILE = { kind: 'file', mediaType: 'application/octet-stream' } as const
 
-/** Why a {@link CHAT_FILE} is refused on a hub without the 'chat-any-file' feature. */
-export const CHAT_FILE_HUB_TOO_OLD =
-  "this hub can't take this file yet. Update the hub to attach files of any type."
-
 /** A file attached to a user message: a task artifact plus what it is. */
 export interface ChatAttachment {
   artifactId: string
