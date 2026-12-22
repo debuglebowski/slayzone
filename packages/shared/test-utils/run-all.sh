@@ -2136,6 +2136,7 @@ run_vitest_files "vitest (jsdom client suites)" \
   packages/domains/terminal/src/client/terminal-focus-watch.test.ts \
   packages/domains/terminal/src/client/TerminalStatusPopover.test.tsx \
   packages/domains/terminal/src/client/useAgents.test.tsx \
+  packages/domains/terminal/src/client/settled-flag.test.tsx \
   packages/domains/worktrees/src/client/CopyFilesDialog.test.tsx \
   packages/domains/worktrees/src/client/DiffRestButton.test.tsx \
   packages/domains/worktrees/src/client/DiffLoadIssue.test.tsx \
