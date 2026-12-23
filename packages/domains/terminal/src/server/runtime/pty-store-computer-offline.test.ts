@@ -1,6 +1,6 @@
 /**
  * A terminal opened while its computer is not connected (the app just started: tabs
- * restore before the local computer is up). The start is refused as `computer-offline`
+ * restore before the local computer is up). The start is refused as unavailable
  * — nothing was sent — so the pane can start again by itself once the computer is there,
  * instead of ending on a raw transport error.
  */
@@ -59,7 +59,7 @@ test('not connected: refused as computer-offline, and the same start works once 
   resolveComputerId.mockRejectedValueOnce(rpcError(-32004, "computer 'pc' is not connected"))
   expect(await start()).toEqual({
     success: false,
-    code: 'computer-offline',
+    unavailable: 'computer-offline',
     error: "computer 'pc' is not connected"
   })
   expect(createPty).not.toHaveBeenCalled()

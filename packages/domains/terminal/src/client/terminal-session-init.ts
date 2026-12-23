@@ -858,9 +858,9 @@ export async function initTerminalSession(
       timeline.flush(result.success ? 'created' : 'create_error')
       if (!result.success) {
         const message = result.error || 'Failed to create terminal process'
-        if (result.code !== 'computer-offline') terminal.writeln(`\x1b[31mError: ${message}\x1b[0m`)
+        if (!result.unavailable) terminal.writeln(`\x1b[31mError: ${message}\x1b[0m`)
         setInitError(message)
-        setInitErrorCode(result.code ?? null)
+        setInitErrorCode(result.unavailable ?? result.code ?? null)
         setPtyState('error')
         inputGate.drop()
         return

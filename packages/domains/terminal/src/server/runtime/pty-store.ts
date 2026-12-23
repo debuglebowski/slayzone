@@ -455,7 +455,7 @@ export function createPtyOps(db: SlayzoneDb, taskStore: TaskSessionStore) {
       ).catch((err: unknown): PtyCreateResult => {
         // What the start needs from the task's computer first (its session ledger).
         if (opts.attach || !isComputerNotConnected(err)) throw err
-        return { success: false, error: (err as Error).message, code: 'computer-offline' }
+        return { success: false, error: (err as Error).message, unavailable: 'computer-offline' }
       })
       if (result.success && replacement && replaceNext.get(opts.sessionId) === replacement) {
         replaceNext.delete(opts.sessionId)
