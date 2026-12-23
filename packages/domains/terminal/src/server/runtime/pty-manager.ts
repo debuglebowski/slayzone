@@ -111,6 +111,7 @@ import {
 } from './live-conversations'
 import { markSessionUserInput, clearSessionUserInputMark } from '../user-input-tracker'
 import { agentStarts } from './agent-starts'
+import { isComputerNotConnected } from './computer-not-connected'
 export { filterBufferData }
 
 /** What `createPty` answers; `code` names a refusal the UI can act on. */
@@ -124,6 +125,8 @@ export interface PtyCreateResult {
     | 'conversation-in-use'
     | 'conversation-in-other-tab'
     | 'session-ledger-unreadable'
+    /** Its computer is not connected; nothing was started. The same start works once it is. */
+    | 'computer-offline'
     /** An attach (`CreatePtyOptions.attach`) the owner refused: see `attachRefusal`. */
     | 'attach-refused'
   /** With `attach-refused`: why the live session could not be taken over
@@ -4181,7 +4184,11 @@ async function createPtyImpl(
         taskId: taskIdFromSessionId(sessionId),
         message: err.message
       })
-      return { success: false, error: err.message, code: err.code }
+      return {
+        success: false,
+        error: err.message,
+        code: isComputerNotConnected(err.cause) ? 'computer-offline' : err.code
+      }
     }
     recordDiagnosticEvent({
       level: 'error',
@@ -4203,7 +4210,8 @@ async function createPtyImpl(
     if (isHubSwitchedOffError(err)) throw err
     return {
       success: false,
-      error: `${err.message} (shell=${spawnAttempt?.shell ?? '?'}, cwd=${cwd || '?'})`
+      error: `${err.message} (shell=${spawnAttempt?.shell ?? '?'}, cwd=${cwd || '?'})`,
+      ...(isComputerNotConnected(err) ? { code: 'computer-offline' as const } : {})
     }
   } finally {
     if (!adoptionAccepted) releaseAdoption()

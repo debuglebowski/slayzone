@@ -40,6 +40,7 @@ import {
   warmAdoptionSettled
 } from './warm-process-manager'
 import { resolveSpawnTarget } from './spawn-target'
+import { isComputerNotConnected } from './computer-not-connected'
 import { awaitPtyOperation, getPtyBackend, onPtyBackendChange } from './pty-backend'
 import { createKeyedSerializer } from './keyed-serializer'
 import { createUnattachedSessions, type UnattachedLaunchResolver } from './unattached-sessions'
@@ -451,7 +452,11 @@ export function createPtyOps(db: SlayzoneDb, taskStore: TaskSessionStore) {
       const result = await awaitPtyOperation(
         () => ptyCreateNow(opts, win, replacement !== undefined),
         signal
-      )
+      ).catch((err: unknown): PtyCreateResult => {
+        // What the start needs from the task's computer first (its session ledger).
+        if (opts.attach || !isComputerNotConnected(err)) throw err
+        return { success: false, error: (err as Error).message, code: 'computer-offline' }
+      })
       if (result.success && replacement && replaceNext.get(opts.sessionId) === replacement) {
         replaceNext.delete(opts.sessionId)
       }

@@ -151,6 +151,7 @@ import {
   useTerminalGroupsApi,
   useTaskTerminalRows,
   useTerminalTabDeletion,
+  useTerminalTabFocusRequest,
   beginModeSwitch
 } from '@slayzone/task-terminals'
 import {
@@ -1459,6 +1460,10 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
       const mainSessionId = mainAgentSessionId(task)
       // Reset state FIRST to ignore any in-flight data
       resetTaskState(mainSessionId)
+      // The pane is replaced as soon as the hub announces the new mode (its key has the
+      // mode, `TerminalSplitGroup`), maybe before the reply below: say now that the old
+      // agent's terminal is not to be kept.
+      markSkipCache(mainSessionId)
       // The hub stops the main agent and stores the mode with every conversation
       // id cleared (fresh start) — the same op mobile and `slay tasks update
       // --agent` call. Data the old agent still sends is ignored.
@@ -1466,9 +1471,6 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
       // Small delay to let any remaining PTY data be processed and ignored
       await new Promise((r) => setTimeout(r, 100))
       onTaskUpdated(updated)
-      // Remount terminal (mark skip to prevent cleanup from re-caching old content)
-      markSkipCache(mainSessionId)
-      setTerminalKey((k) => k + 1)
       track('terminal_mode_switched', { from: oldMode, to: mode })
     },
     [task, onTaskUpdated, resetTaskState, trpcClient, track]
@@ -1848,6 +1850,10 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
           beginModeSwitch(sessionId)
           await trpcClient.pty.kill.mutate({ sessionId })
         }
+        // The restarted pane starts its agent at once. Said before the mode is stored:
+        // another mode's pane mounts as soon as the hub announces it.
+        markForceStart(sessionId)
+        markSkipCache(sessionId)
         if (picked) {
           await trpcClient.task.switchConversation.mutate({
             id: taskId,
@@ -1864,9 +1870,8 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
             if (updated) onTaskUpdated(updated)
           }
           await terminalGroups.updateTabMode(tabId, mode)
+          return
         }
-        markForceStart(sessionId)
-        markSkipCache(sessionId)
         setPanelSessionEpochs((epochs) => ({ ...epochs, [tabId]: (epochs[tabId] ?? 0) + 1 }))
       }
       await change().catch((error: unknown) => {
@@ -1942,6 +1947,25 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     )
     if (panel) closePanelInstance(panel.id)
   })
+
+  // A tab opened from outside (`slay pty create` / `split`) is shown once the layout
+  // holds its panel: the request can arrive before the tab list or the layout does.
+  const [focusRequestTabId, setFocusRequestTabId] = useState<string | null>(null)
+  useTerminalTabFocusRequest(task?.id ?? null, setFocusRequestTabId)
+  const focusRequestPanelId =
+    focusRequestTabId === null
+      ? null
+      : (Object.values(taskLayout.layout.instances).find(
+          (instance) => terminalTabIdOf(instance) === focusRequestTabId
+        )?.id ?? null)
+  const showRequestedPanel = useStableCallback((instanceId: string) => {
+    if (!isInstanceShown(instanceId)) setPanelVisible(instanceId, true)
+    else activateTab(instanceId)
+    setFocusRequestTabId(null)
+  })
+  useEffect(() => {
+    if (focusRequestPanelId !== null) showRequestedPanel(focusRequestPanelId)
+  }, [focusRequestPanelId, showRequestedPanel])
 
   // ── Layout definitions (docs/plans/panel-model.md step 10) ──────────────────────
   const layoutDefs = resolveClientLayouts(taskLayouts.setting, panelConfig)
@@ -2426,10 +2450,6 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
       if (template.panel_visibility) replaceVisibilityLocally(template.panel_visibility)
       if (template.browser_tabs) setBrowserTabs(template.browser_tabs)
       if (template.web_panel_urls) webPanelUrlsRef.current = { ...template.web_panel_urls }
-
-      if (modeChanged) {
-        setTerminalKey((k) => k + 1)
-      }
     },
     [
       task,

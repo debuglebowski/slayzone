@@ -130,7 +130,9 @@ test.describe('Layout: two browser panels', () => {
     expect(await hrefOf(taskId)).toContain('two-primary')
     // …until the other panel is used.
     // A press in its chrome (the tab is agent-locked now: its banner covers the bar).
-    await addressBar(page, SECOND).dispatchEvent('pointerdown')
+    // A mouse press: without a type it counts as touch, whose long-press opens the bar's
+    // context menu 700 ms later, over whatever runs then.
+    await addressBar(page, SECOND).dispatchEvent('pointerdown', { pointerType: 'mouse' })
     await expect.poll(() => hrefOf(taskId), { timeout: 10_000 }).toContain('two-second')
   })
 

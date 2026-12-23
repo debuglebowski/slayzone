@@ -83,6 +83,11 @@ export interface ElectronBootstrapApp {
    */
   onHostWake?: (listener: () => void) => () => void
   /**
+   * The local hub this host supervises serves (first start and every restart), on this
+   * loopback port. Absent where the host runs no hub (transport `localHubUp.ts`).
+   */
+  onLocalHubUp?: (listener: (port: number) => void) => () => void
+  /**
    * Whether the bearer stored for a remote hub still signs in there: `expired` = the
    * hub refused it (sign in again), `unreachable` = no answer, `none` = no bearer.
    */

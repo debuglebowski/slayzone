@@ -45,6 +45,9 @@ The tRPC client: links, the boot singleton, multi-hub federation (`FederationPro
   IPC and checks each socket (same per-socket verdict; older hub: 3 s of silence).
   Without host wake events a ticker freeze counts past 10 s visible, 75 s hidden.
   The network returning only nudges a waiting reconnect loop.
+- The local hub back after a restart (`localHubUp.ts`): desktop main supervises it and
+  tells every window its port once it serves; that hub's client connects at once instead
+  of waiting out the backoff.
 - Every close this client makes has its own code and reason (`socketCloseCodes.ts`,
   4100–4106), shown in Settings → Diagnostics → Hub connections.
 - `hubCallStats.ts`: per hub and procedure, calls, errors, p50/p95 latency and

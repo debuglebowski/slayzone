@@ -4,6 +4,7 @@ import * as React from 'react'
 import * as SheetPrimitive from '@radix-ui/react-dialog'
 import { XIcon } from 'lucide-react'
 
+import { ModalLayer } from './modal-layer'
 import { cn } from './utils'
 
 // The Root's `modal`, for `SheetContent`: only a modal sheet has an overlay to nest the
@@ -90,7 +91,13 @@ function SheetContent({
           AFTER the still-mounted content, and the equal-z-index overlay then covered the
           sheet and swallowed every click in it. Nested, the content cannot end up beneath
           its own overlay. A non-modal sheet has no overlay. */}
-      {modal ? <SheetOverlay>{content}</SheetOverlay> : content}
+      {modal ? (
+        <SheetOverlay>
+          <ModalLayer>{content}</ModalLayer>
+        </SheetOverlay>
+      ) : (
+        content
+      )}
     </SheetPortal>
   )
 }

@@ -63,7 +63,12 @@ export interface CodexChatHarness {
   fake: FakeCodex
   openTask(opts: OpenCodexChatTaskOpts): Promise<CodexChatTask>
   setWatchdogTimings(
-    timings: { startingBoundMs: number; runningStallMs: number; killGraceMs: number } | null
+    timings: {
+      startingBoundMs: number
+      runningStallMs: number
+      killGraceMs: number
+      probeTimeoutMs?: number
+    } | null
   ): Promise<void>
 }
 

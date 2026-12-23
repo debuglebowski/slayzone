@@ -567,3 +567,54 @@ describe('activity view: messages outside Activities', () => {
     expect(DEFAULT_CHAT_ACTIVITY_SETTINGS.messagesOutsideActivities).toBe(false)
   })
 })
+
+describe("a turn's key", () => {
+  const user = { kind: 'user-text', id: 'u1', text: 'Go', timestamp: 0 } as TimelineItem
+  const thinking = (text: string, stream?: 'open') =>
+    ({
+      kind: 'thinking',
+      messageId: 'm',
+      blockOrdinal: 0,
+      text,
+      stream,
+      timestamp: 0
+    }) as TimelineItem
+  const tool = {
+    kind: 'tool',
+    timestamp: 0,
+    invocation: { id: 't1', name: 'Bash', input: {}, status: 'done' }
+  } as unknown as TimelineItem
+  const only = (view: ReturnType<typeof activityView>) => [...view.turns.entries()][0]
+
+  it('is the same while it runs under the message and once its answer hosts it', () => {
+    const [liveHost, live] = only(activityView([user, tool], true))
+    const [endHost, end] = only(activityView([user, tool, reply, result], false))
+    expect(liveHost).toBe(user)
+    expect(endHost).toBe(reply)
+    expect(live.key).toBeTruthy()
+    expect(end.key).toBe(live.key)
+    expect(end.itemsKey).toBe(live.itemsKey)
+  })
+
+  it('is the same without a message, also when its first thinking turns out hidden', () => {
+    const live = only(activityView([thinking('', 'open'), tool], true))[1]
+    const end = only(activityView([thinking(''), tool, reply, result], false))[1]
+    expect(live.key).toBeTruthy()
+    expect(end.key).toBe(live.key)
+  })
+
+  it('differs between turns', () => {
+    const next = { ...user, id: 'u2' } as TimelineItem
+    const view = activityView([user, tool, reply, result, next], true)
+    const keys = [...view.turns.values()].map((turn) => turn.key)
+    expect(new Set(keys).size).toBe(2)
+  })
+
+  it('with messages outside the Activities, each stretch belongs to its row', () => {
+    const view = activityView([user, tool, reply], true, undefined, {
+      messagesOutsideActivities: true
+    })
+    expect([...view.turns.values()].map((turn) => turn.itemsKey)).toEqual([undefined, undefined])
+    expect(view.turns.get(reply)?.key).toBeTruthy()
+  })
+})

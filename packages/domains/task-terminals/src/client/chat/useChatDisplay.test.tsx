@@ -43,7 +43,8 @@ const detachedFollow = () => ({
   isStuck: () => true,
   followBottom: () => {},
   unstick: () => {},
-  scrollToBottom: () => {},
+  takeView: () => {},
+  onViewTaken: () => () => {},
   restoreAnchor: () => false
 })
 
@@ -559,5 +560,56 @@ describe('useChatDisplay paged history', () => {
     )
     await settle()
     expect(unloadPages).not.toHaveBeenCalled()
+  })
+
+  describe('copying the whole conversation', () => {
+    const PAGING = { pageRows: 8, sealed: 2, summaries: [] }
+    const setup = () => {
+      const loadPages = vi.fn()
+      const write = vi.spyOn(ui, 'safeClipboardWriteText').mockResolvedValue(true)
+      const failed = vi.spyOn(ui.toast, 'error')
+      const hook = renderHook(
+        (props: { timeline: Array<TimelineItem | undefined>; paging: typeof PAGING }) =>
+          useChatDisplay({
+            ...props,
+            finalOnly: false,
+            showLastMessageTools: false,
+            follow: detachedFollow(),
+            loadPages
+          }),
+        { initialProps: { timeline: paged(20, 4), paging: PAGING } }
+      )
+      return { ...hook, loadPages, write, failed }
+    }
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
+    it('asks for the pages again when the chat reopens meanwhile, then copies all', async () => {
+      const { result, rerender, loadPages, write } = setup()
+      act(() => result.current.copyAllMessages())
+      expect(loadPages.mock.calls).toEqual([[[0, 1]]])
+      // Its rows came in part, then the history was opened again: older rows are gone.
+      rerender({ timeline: paged(20, 12), paging: PAGING })
+      expect(loadPages).toHaveBeenCalledTimes(1)
+      rerender({ timeline: paged(20, 4), paging: { ...PAGING } })
+      expect(loadPages.mock.calls).toEqual([[[0, 1]], [[0, 1]]])
+      expect(write).not.toHaveBeenCalled()
+      await act(async () => rerender({ timeline: paged(20, 20), paging: PAGING }))
+      expect(write).toHaveBeenCalledTimes(1)
+      const all = Array.from({ length: 20 }, (_, i) => `item ${i}`)
+      expect(write.mock.calls[0][0]).toBe(all.join('\n\n'))
+    })
+
+    it('says so when the pages never come, and can be asked again', () => {
+      const { result, rerender, loadPages, write, failed } = setup()
+      act(() => result.current.copyAllMessages())
+      for (let i = 0; i < 20; i++) rerender({ timeline: paged(20, 4), paging: { ...PAGING } })
+      expect(failed.mock.calls).toEqual([['Could not load the whole conversation']])
+      expect(write).not.toHaveBeenCalled()
+      const asked = loadPages.mock.calls.length
+      act(() => result.current.copyAllMessages())
+      expect(loadPages).toHaveBeenCalledTimes(asked + 1)
+    })
   })
 })

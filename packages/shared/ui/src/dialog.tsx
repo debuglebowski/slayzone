@@ -6,6 +6,7 @@ import { XIcon } from 'lucide-react'
 
 import { cn } from './utils'
 import { AppRootPointerHold } from './app-root-pointer-hold'
+import { ModalLayer } from './modal-layer'
 
 // `@slayzone/ui` is consumed by the Electron renderer, the Chromium-fork shell
 // and jsdom tests, so it can't depend on any one of their `window.api` types.
@@ -142,7 +143,7 @@ function DialogContent({
           cannot end up beneath its own overlay. A non-modal dialog has no overlay. */}
       {modal ? (
         <DialogOverlay className={overlayClassName} instant={instant}>
-          {content}
+          <ModalLayer>{content}</ModalLayer>
         </DialogOverlay>
       ) : (
         content

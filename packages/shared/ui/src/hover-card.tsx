@@ -1,21 +1,34 @@
 import * as React from 'react'
 import * as HoverCardPrimitive from '@radix-ui/react-hover-card'
 
+import {
+  GoesUnderModal,
+  HoverSurfaceProvider,
+  useHoverOpen,
+  useIsSurfaceCovered
+} from './modal-layer'
 import { cn } from './utils'
 
 /** A preview shown while the pointer rests on its trigger (Radix HoverCard). */
 function HoverCard({
   openDelay = 400,
   closeDelay = 120,
+  open,
+  defaultOpen,
+  onOpenChange,
   ...props
 }: React.ComponentProps<typeof HoverCardPrimitive.Root>) {
+  const { surface, ...openState } = useHoverOpen({ open, defaultOpen, onOpenChange })
   return (
-    <HoverCardPrimitive.Root
-      data-slot="hover-card"
-      openDelay={openDelay}
-      closeDelay={closeDelay}
-      {...props}
-    />
+    <HoverSurfaceProvider surface={surface}>
+      <HoverCardPrimitive.Root
+        data-slot="hover-card"
+        openDelay={openDelay}
+        closeDelay={closeDelay}
+        {...props}
+        {...openState}
+      />
+    </HoverSurfaceProvider>
   )
 }
 
@@ -27,8 +40,10 @@ function HoverCardContent({
   className,
   align = 'start',
   sideOffset = 6,
+  children,
   ...props
 }: React.ComponentProps<typeof HoverCardPrimitive.Content>) {
+  if (useIsSurfaceCovered()) return null
   return (
     <HoverCardPrimitive.Portal>
       <HoverCardPrimitive.Content
@@ -40,7 +55,10 @@ function HoverCardContent({
           className
         )}
         {...props}
-      />
+      >
+        {children}
+        <GoesUnderModal />
+      </HoverCardPrimitive.Content>
     </HoverCardPrimitive.Portal>
   )
 }

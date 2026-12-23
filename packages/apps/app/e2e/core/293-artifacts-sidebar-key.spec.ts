@@ -21,6 +21,7 @@ import {
 } from '../fixtures/electron'
 import { layoutOf, openTaskWithLayout, panel } from '../fixtures/task-layout'
 import { shortcutKey } from '../fixtures/shortcuts'
+import { waitForChildFrameFocus } from '../fixtures/frame-focus'
 import { testInvoke } from '../fixtures/browser-view'
 import { getMainSessionId, waitForPtySession } from '../fixtures/terminal'
 
@@ -64,6 +65,7 @@ async function pressNative(app: ElectronApplication): Promise<void> {
  * artifact): `sendInputEvent` would land on the main frame instead (see 94).
  */
 async function pressInFocusedFrame(app: ElectronApplication): Promise<boolean> {
+  await waitForChildFrameFocus(app)
   return app.evaluate(
     ({ BrowserWindow }, { mac }) => {
       // The app window: e2e windows may be hidden, helper windows show blank/data pages.

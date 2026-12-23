@@ -25,6 +25,7 @@ export {
   useTerminalGroupMode,
   useTaskTerminalRows,
   useTerminalTabDeletion,
+  useTerminalTabFocusRequest,
   useTerminalGroupsApi,
   type TerminalGroupsApi
 } from './useTerminalGroupsApi'

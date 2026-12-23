@@ -75,6 +75,11 @@ export const electronBootstrap = {
     const onHostWake = api().app.onHostWake
     return onHostWake ? (listener) => onHostWake(listener) : null
   },
+  /** The host's local-hub events, or null where it runs none (localHubUp.ts). */
+  localHubUpBridge: (): ((listener: (port: number) => void) => () => void) | null => {
+    const onLocalHubUp = api().app.onLocalHubUp
+    return onLocalHubUp ? (listener) => onLocalHubUp(listener) : null
+  },
   // A host without the check (a main/preload from before it) cannot say whether a
   // bearer is stored, so `unreachable` (unknown), never `none` (no bearer). Hosts with
   // no bearer store at all (web shell, fork shim) implement it and answer `none`.

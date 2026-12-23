@@ -4,6 +4,7 @@
  * the background-jobs banner tracks it by the CLI's task events, Stop kills it
  * (`stop_task`), and the turn the CLI starts by itself when it finishes renders.
  */
+import { writeFileSync } from 'node:fs'
 import { resetApp } from '../fixtures/electron'
 import { ev, expect, step, taskStep, test } from '../fixtures/chat'
 import { openActivityTool } from '../fixtures/chat-activity'
@@ -18,7 +19,10 @@ test.describe('Chat background commands', () => {
 
   test('live output after the turn, final output saved, banner, CLI follow-up turn', async ({
     chat
-  }) => {
+  }, testInfo) => {
+    // The loop ends when the test says so: what it asserts on the running job must
+    // not race a clock.
+    const loopEnd = testInfo.outputPath('loop-end')
     const t = await chat.openTask({
       title: 'Chat background task',
       scenario: {
@@ -40,7 +44,7 @@ test.describe('Chat background commands', () => {
                   description: 'Loop',
                   background: true,
                   output: ticks(3, 1_500, 300),
-                  endAtMs: 4_500,
+                  endOnFile: loopEnd,
                   afterBackgroundExit: [
                     step.emit(
                       ev.init(),
@@ -76,8 +80,10 @@ test.describe('Chat background commands', () => {
     const live = card.getByTestId('bash-live-output')
     await expect(live).toContainText('tick 1', { timeout: 4_000 })
     await expect(live).toContainText('tick 2', { timeout: 4_000 })
+    await expect(live).toContainText('tick 3', { timeout: 4_000 })
 
     // It exits: final output is saved; no active jobs remain in the composer.
+    writeFileSync(loopEnd, '')
     await expect(card).toHaveAttribute('data-task-state', 'exited', { timeout: 8_000 })
     await expect(card.getByTestId('bash-output')).toContainText('tick 3')
     await expect(card.getByTestId('bash-output')).toContainText('[exited with code 0]')

@@ -204,6 +204,23 @@ describe('useArtifacts selection: a tab re-show keeps the selection made here', 
     expect(latest.selectedId).toBe('a3')
   })
 
+  it("a selection made while the previous one's save was still on its way", () => {
+    const view = render(<Tab mode="visible" saved="a1" />)
+    select('a2')
+    select('a3')
+    view.rerender(<Tab mode="visible" saved="a2" />) // a2's save lands, late
+
+    view.rerender(<Tab mode="hidden" saved="a2" />)
+    view.rerender(<Tab mode="visible" saved="a2" />)
+    expect(latest.selectedId).toBe('a3')
+
+    // a3's lands too; then one saved from outside is adopted again, a2 included.
+    view.rerender(<Tab mode="visible" saved="a3" />)
+    view.rerender(<Tab mode="hidden" saved="a2" />)
+    view.rerender(<Tab mode="visible" saved="a2" />)
+    expect(latest.selectedId).toBe('a2')
+  })
+
   it('a selection made after one saved from outside', () => {
     const view = render(<Tab mode="visible" saved="a1" />)
     view.rerender(<Tab mode="visible" saved="a2" />) // saved from outside

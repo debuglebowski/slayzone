@@ -109,6 +109,8 @@ test.describe('Slay Mode: every show is at the agent’s latest (chat)', () => {
   test('entering, J, K, a pick: the shown chat and the Agent panel at the newest message', async ({
     chat
   }) => {
+    // Its 7 settle checks alone wait 10.5 s: 18 s in all on a quiet machine.
+    test.setTimeout(60_000)
     const open = (title: string) =>
       chat.openTask({
         title,

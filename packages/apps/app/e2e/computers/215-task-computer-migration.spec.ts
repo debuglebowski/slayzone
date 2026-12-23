@@ -89,7 +89,6 @@ async function fixture(startAgent = false) {
     const ids = await withHubClient(hub, async (c) => {
       const project = (await c.projects.create.mutate({
         name: 'Migration E2E',
-        iconLetters: 'MV',
         color: '#2563eb',
         computerId: source.computerId,
         path: sourceRepo
@@ -146,7 +145,15 @@ async function fixture(startAgent = false) {
     await app.page.waitForSelector('#root')
     await authorizeHubInApp(app.page, 'migration-hub', hub.token)
     const open = async (page: Page) => {
-      await clickProject(page, 'MV')
+      // The project ("Migration E2E") arrives from the remote hub, a while after a relaunch:
+      // `clickProject` gives up sooner and types into the command palette instead.
+      await expect(
+        page
+          .locator('[data-slot="sidebar"]')
+          .first()
+          .getByRole('button', { name: 'MI', exact: true })
+      ).toBeVisible({ timeout: 30_000 })
+      await clickProject(page, 'MI')
       try {
         await openTaskById(page, ids.taskId)
       } catch (error) {
@@ -405,7 +412,8 @@ test.describe('Computer field: full task migration', () => {
         .toBe(false)
       const dialog = await openChangeComputer(f)
       await dialog.getByRole('combobox', { name: 'Computer', exact: true }).click()
-      await f.page.getByRole('option', { name: /migration-target/ }).click()
+      // The list follows the computer: away now, back again below (`chooseDestination`).
+      await f.page.getByRole('option', { name: /^migration-target\s*offline$/ }).click()
       await expect(dialog.getByText(/must be online/)).toBeVisible()
       await expect(
         dialog.getByRole('button', { name: 'Move to migration-target', exact: true })

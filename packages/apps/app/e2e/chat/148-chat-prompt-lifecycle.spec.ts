@@ -5,7 +5,9 @@
  * app doesn't implement is answered at once, questions with previews, and the
  * task's "needs you" flag following the prompt. Against the scripted fake CLI.
  */
-import { resetApp } from '../fixtures/electron'
+import fs from 'node:fs'
+import path from 'node:path'
+import { goHome, newRuntimeDir, resetApp } from '../fixtures/electron'
 import { openActivityTool } from '../fixtures/chat-activity'
 import { ev, expect, reply, step, test, transcriptPath, type Step } from '../fixtures/chat'
 
@@ -232,7 +234,12 @@ test.describe('Chat prompt lifecycle', () => {
     chat,
     electronApp
   }) => {
-    // After the answer the tool keeps running for a while, then the turn ends.
+    // The task on screen is never left unread (`ActiveTabSync`): the user is on Home
+    // when the agent asks, and stays there. After the answer the tool keeps running for
+    // a while, then the turn ends.
+    const goDir = newRuntimeDir('prompt-attention')
+    fs.mkdirSync(goDir, { recursive: true })
+    const go = path.join(goDir, 'go')
     const t = await chat.openTask({
       title: 'Prompt attention',
       scenario: {
@@ -240,6 +247,7 @@ test.describe('Chat prompt lifecycle', () => {
           {
             turns: [
               [
+                step.waitForFile(go),
                 step.emit(ev.init(), ev.toolUse({ id: 'toolu_build', name: 'Bash', input: BUILD })),
                 step.request(
                   { tool_name: 'Bash', input: BUILD, tool_use_id: 'toolu_build' },
@@ -269,14 +277,23 @@ test.describe('Chat prompt lifecycle', () => {
         return rows[0]?.needs_attention
       }, t.taskId)
     await t.send('build it')
-    await expect(t.panel.getByText('Bash command')).toBeVisible()
+    await goHome(t.page)
+    fs.writeFileSync(go, '')
     await expect.poll(flag).toBe(1)
-    await t.panel.getByRole('button', { name: /^Yes$/ }).click()
+    const request = (await t.events()).find((e) => e.event.kind === 'permission-request')
+    await t.page.evaluate(
+      ({ tabId, requestId }) =>
+        window.getTrpcVanillaClient().chat.respondPermission.mutate({
+          tabId,
+          args: { requestId, decision: { behavior: 'allow', updatedInput: {} } }
+        }),
+      { tabId: t.tabId, requestId: String(request?.event.requestId) }
+    )
     // Answered: the agent is working again — not "needs you".
     await expect.poll(flag, { timeout: 3_000 }).toBe(0)
     // The finished turn flags the task again, as the TUI's does.
-    await expect(t.panel.getByText('Build done.')).toBeVisible({ timeout: 10_000 })
-    await expect.poll(flag).toBe(1)
+    await expect.poll(flag, { timeout: 10_000 }).toBe(1)
+    expect((await t.events()).some((e) => e.event.kind === 'result')).toBe(true)
   })
 
   test('agent group: a pending prompt keeps the task in Needs you, even acknowledged; answering clears it', async ({

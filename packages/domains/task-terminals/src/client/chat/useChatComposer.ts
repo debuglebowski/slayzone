@@ -814,10 +814,11 @@ export function useChatComposer({
       (err: unknown) => {
         stopRequestRef.current = false
         setStopTurnId(null)
-        throw err
+        toast(`Couldn't stop the agent: ${err instanceof Error ? err.message : String(err)}`)
+        return null
       }
     )
-    if (!result.popped) return
+    if (!result?.popped) return
     if (draft.trim() !== '') return
     // The popped message is what comes back — the one Stop withdrew, which may
     // not be the one sent from here (a queued message the hub sent next, a

@@ -6,6 +6,7 @@
  */
 import type { ChatHistoryDisplay } from '@slayzone/terminal-contracts'
 import type { TimelineItem } from './chat-timeline'
+import { stableAnchorKey } from './chat-presentation'
 import { turnChangeSources, unifiedChangeRows, workspaceChangesShows } from './chat-turn-changes'
 import { artifactRefsOf, type ArtifactCreatedRef } from './turn-artifacts'
 
@@ -18,6 +19,17 @@ export interface TurnArtifact extends ArtifactCreatedRef {
 }
 
 export interface ActivityTurn {
+  /**
+   * The turn's own key, the same whichever row hosts it: the host moves (the user's
+   * message while the turn runs, its answer once it ends), and what the user opened
+   * must not close with that. Absent: nothing in the turn identifies it.
+   */
+  key?: string
+  /**
+   * The same for its Activities (`items`). Absent when they belong to their row
+   * (`messagesOutsideActivities`: one stretch of work per row).
+   */
+  itemsKey?: string
   items: ActivityItem[]
   /** The artifacts the turn's calls created, in order, each once: shown under the turn. */
   artifacts: TurnArtifact[]
@@ -92,6 +104,7 @@ export function activityView(
    */
   const flushParts = (
     turn: {
+      key: string | undefined
       entries: ActivityItem[]
       final: Extract<TimelineItem, { kind: 'text' }> | null
       result: Extract<TimelineItem, { kind: 'result' }> | undefined
@@ -156,6 +169,7 @@ export function activityView(
       // Not yet a row (sub-agents / files only): the host shows as its activity.
       if (!main) kept.push(host)
       turns.set(host, {
+        ...(turn.key ? { key: turn.key } : {}),
         items: main?.items ?? [],
         artifacts,
         subAgents,
@@ -245,9 +259,23 @@ export function activityView(
       }
     }
     const trigger = segment.find((item): item is TurnTriggerItem => item.kind === 'turn-trigger')
+    // With no message to name the turn: its first block, even one that ended up empty
+    // (hidden thinking), so the key stays the same from the turn's start to its end.
+    const first = segment.find(
+      (item) =>
+        item.kind === 'text' ||
+        item.kind === 'thinking' ||
+        item.kind === 'tool' ||
+        item.kind === 'sub-agent'
+    )
+    const anchor =
+      (user && stableAnchorKey(user)) ??
+      (trigger ? `trigger:${trigger.timestamp}` : first && stableAnchorKey(first))
+    const key = anchor ? `turn:${anchor}` : undefined
     if (messagesOutsideActivities) {
       flushParts(
         {
+          key,
           entries,
           final,
           result,
@@ -286,6 +314,7 @@ export function activityView(
       kept = rest
       if (hostIsActivity) kept.push(host)
       turns.set(host, {
+        ...(key ? { key, itemsKey: key } : {}),
         items: entries,
         artifacts,
         subAgents,

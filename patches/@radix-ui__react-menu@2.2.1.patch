@@ -1,5 +1,5 @@
 diff --git a/dist/index.js b/dist/index.js
-index 16093978940f31b3c2e0947caf971b764f0ca454..635bf97f0878a72eaaed61a6f5337ccee274278e 100644
+index 16093978940f31b3c2e0947caf971b764f0ca454..ab84aac9ce485a1892684fa056b629ebb0aeb9bd 100644
 --- a/dist/index.js
 +++ b/dist/index.js
 @@ -118,27 +118,40 @@ var usePopperScope = (0, import_react_popper.createPopperScope)();
@@ -58,8 +58,36 @@ index 16093978940f31b3c2e0947caf971b764f0ca454..635bf97f0878a72eaaed61a6f5337cce
    React.useEffect(() => {
      if (!open) {
        return;
+@@ -323,19 +336,23 @@ var MenuContentImpl = /* @__PURE__ */ React.forwardRef(
+       {
+         scope: __scopeMenu,
+         searchRef,
++        // SlayZone patch: a closing menu takes no focus. While it fades out it also shrinks,
++        // so the pointer leaves the clicked item (or lands on another one) without moving;
++        // upstream then focused the menu, taking the keys from what the item had opened,
++        // and its unmount handed them to the trigger.
+         onItemEnter: React.useCallback(
+           (event) => {
+-            if (isPointerMovingToSubmenu(event)) event.preventDefault();
++            if (!context.open || isPointerMovingToSubmenu(event)) event.preventDefault();
+           },
+-          [isPointerMovingToSubmenu]
++          [context.open, isPointerMovingToSubmenu]
+         ),
+         onItemLeave: React.useCallback(
+           (event) => {
+-            if (isPointerMovingToSubmenu(event)) return;
++            if (!context.open || isPointerMovingToSubmenu(event)) return;
+             contentRef.current?.focus();
+             setCurrentItemId(null);
+           },
+-          [isPointerMovingToSubmenu]
++          [context.open, isPointerMovingToSubmenu]
+         ),
+         onTriggerLeave: React.useCallback(
+           (event) => {
 diff --git a/dist/index.mjs b/dist/index.mjs
-index 10ac48bd44116ba4ce0f131020b7d13a3a65cb0e..87daa0fa990c4ff878681dc7df805501e72b60d7 100644
+index 10ac48bd44116ba4ce0f131020b7d13a3a65cb0e..738461a768c45d066e8824a3a9c2370fda194c76 100644
 --- a/dist/index.mjs
 +++ b/dist/index.mjs
 @@ -57,27 +57,40 @@ var usePopperScope = createPopperScope();
@@ -118,3 +146,31 @@ index 10ac48bd44116ba4ce0f131020b7d13a3a65cb0e..87daa0fa990c4ff878681dc7df805501
    React.useEffect(() => {
      if (!open) {
        return;
+@@ -262,19 +275,23 @@ var MenuContentImpl = /* @__PURE__ */ React.forwardRef(
+       {
+         scope: __scopeMenu,
+         searchRef,
++        // SlayZone patch: a closing menu takes no focus. While it fades out it also shrinks,
++        // so the pointer leaves the clicked item (or lands on another one) without moving;
++        // upstream then focused the menu, taking the keys from what the item had opened,
++        // and its unmount handed them to the trigger.
+         onItemEnter: React.useCallback(
+           (event) => {
+-            if (isPointerMovingToSubmenu(event)) event.preventDefault();
++            if (!context.open || isPointerMovingToSubmenu(event)) event.preventDefault();
+           },
+-          [isPointerMovingToSubmenu]
++          [context.open, isPointerMovingToSubmenu]
+         ),
+         onItemLeave: React.useCallback(
+           (event) => {
+-            if (isPointerMovingToSubmenu(event)) return;
++            if (!context.open || isPointerMovingToSubmenu(event)) return;
+             contentRef.current?.focus();
+             setCurrentItemId(null);
+           },
+-          [isPointerMovingToSubmenu]
++          [context.open, isPointerMovingToSubmenu]
+         ),
+         onTriggerLeave: React.useCallback(
+           (event) => {

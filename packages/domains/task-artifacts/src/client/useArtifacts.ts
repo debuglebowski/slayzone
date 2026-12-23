@@ -157,16 +157,37 @@ interface Selection {
   id: string | null
   /** The task's saved selection, as last seen. */
   saved: string | null
-  /** `saved` changed to another artifact after the last selection made here. */
+  /** `saved` was changed elsewhere after the last selection made here. */
   savedIsNewer: boolean
+  /** Selected here and not seen saved yet, oldest first. One landing as `saved` is this
+   *  panel's own save, late when another artifact was selected since. */
+  unsaved: readonly (string | null)[]
 }
 
 const selectionFor = (taskId: string | null | undefined, saved: string | null): Selection => ({
   taskId,
   id: saved,
   saved,
-  savedIsNewer: false
+  savedIsNewer: false,
+  unsaved: []
 })
+
+/** A selection made here: newer than anything saved so far. */
+const selectHere = (s: Selection, id: string | null): Selection => ({
+  ...s,
+  id,
+  savedIsNewer: false,
+  unsaved: [...s.unsaved.filter((u) => u !== id), id]
+})
+
+/** The task's saved selection changed: a save made here landing (a quick second one
+ *  replaces the first, so those before it never do), or one made elsewhere. */
+function savedChanged(s: Selection, saved: string | null): Selection {
+  const own = s.unsaved.indexOf(saved)
+  return own === -1
+    ? { ...s, saved, savedIsNewer: saved !== s.id }
+    : { ...s, saved, savedIsNewer: false, unsaved: s.unsaved.slice(own + 1) }
+}
 
 export function useArtifacts(
   taskId: string | null | undefined,
@@ -188,7 +209,7 @@ export function useArtifacts(
   // selection), or a selection saved from another window or client. Recorded while
   // rendering; adopted by the sync below.
   if (Object.is(selection.taskId, taskId) && !Object.is(selection.saved, saved)) {
-    setSelection((s) => ({ ...s, saved, savedIsNewer: saved !== s.id }))
+    setSelection((s) => savedChanged(s, saved))
   }
   // On mount, a task change, and every tab re-show (<Activity> re-runs this): a task
   // change selects that task's saved artifact (the stable callback reads the latest
@@ -207,7 +228,7 @@ export function useArtifacts(
   // A selection made here (a click, the search panel, the panel's imperative handle,
   // create / upload): newer than anything saved so far.
   const setSelectedId = useCallback((id: string | null) => {
-    setSelection((s) => (s.id === id && !s.savedIsNewer ? s : { ...s, id, savedIsNewer: false }))
+    setSelection((s) => (s.id === id && !s.savedIsNewer ? s : selectHere(s, id)))
   }, [])
   // Fetch artifacts + folders. The two queries are the source of truth; local
   // state mirrors them so optimistic mutation updates stay instant and consumers
@@ -254,7 +275,7 @@ export function useArtifacts(
     setSelection((s) => {
       if (!Object.is(s.taskId, taskId)) return s
       if (s.id !== null && shownArtifacts.some((a) => a.id === s.id)) return s
-      return { ...s, id, savedIsNewer: false }
+      return selectHere(s, id)
     })
   })
   /** Apply a server row to whichever list holds it (own or linked). */
@@ -393,7 +414,7 @@ export function useArtifacts(
     async (id: string): Promise<void> => {
       await deleteMutate({ id })
       setArtifacts((prev) => prev.filter((a) => a.id !== id))
-      setSelection((s) => (s.id === id ? { ...s, id: null, savedIsNewer: false } : s))
+      setSelection((s) => (s.id === id ? selectHere(s, null) : s))
       trackTask(taskId, 'asset_deleted')
     },
     [deleteMutate, taskId, trackTask]
@@ -733,9 +754,7 @@ export function useArtifacts(
       // A linked artifact no other link still shows leaves the selection.
       const still = new Set(next.artifacts.map((a) => a.id))
       setSelection((s) =>
-        s.id && wasLinked.has(s.id) && !still.has(s.id)
-          ? { ...s, id: null, savedIsNewer: false }
-          : s
+        s.id && wasLinked.has(s.id) && !still.has(s.id) ? selectHere(s, null) : s
       )
     },
     [taskId, linksAvailable, linked.artifacts, unlinkMutate, refreshLinks]

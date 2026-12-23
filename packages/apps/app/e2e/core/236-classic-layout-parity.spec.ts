@@ -183,8 +183,15 @@ async function openScenario(page: Page, taskId: string, sc: Scenario) {
                 Array.from(el.children).flatMap((c) =>
                   getComputedStyle(c).display === 'contents' ? items(c) : [c as HTMLElement]
                 )
+              // The agent's group is a box of its own (its header holds the session
+              // tabs), so its item stands for the panel in it.
               return items(root)
-                .map((el) => el.dataset.panelId)
+                .map(
+                  (el) =>
+                    el.dataset.panelId ??
+                    el.querySelector<HTMLElement>('[data-tab-panel] [data-panel-id]')?.dataset
+                      .panelId
+                )
                 .filter((id): id is string => !!id)
                 .sort()
             })
@@ -275,6 +282,7 @@ async function stripBoxes(page: Page): Promise<Box[]> {
       if (b.width === 0 && b.height === 0) continue
       const id =
         el.dataset.panelId ??
+        el.querySelector<HTMLElement>('[data-tab-panel] [data-panel-id]')?.dataset.panelId ??
         (el.dataset.testid === 'panel-resize-handle'
           ? '|'
           : el.dataset.testid === 'panel-gap'

@@ -31,7 +31,11 @@ import type {
   SessionWaiting,
   TerminalState
 } from '@slayzone/terminal-contracts'
-import { backgroundWorkOf, isAliveTerminalState } from '@slayzone/terminal-contracts'
+import {
+  backgroundWorkOf,
+  isAliveTerminalState,
+  isSessionBlocked
+} from '@slayzone/terminal-contracts'
 import { listHibernatedSessionIds } from './hibernated-sessions-source'
 import { taskIdFromSessionId } from './session-id'
 import {
@@ -145,6 +149,17 @@ export function useSessionStateRaw(sessionId: string): TerminalState | undefined
   return useTerminalStateStore((s) => s.byId[sessionId])
 }
 
+/** Whether the session's main turn runs, by its pushed state; null when that does not
+ *  say (session unknown or starting, or its turn waits on the user) or not `enabled`. */
+export function useSessionTurnOpen(sessionId: string, enabled: boolean): boolean | null {
+  return useTerminalStateStore((s) => {
+    const state = enabled ? s.byId[sessionId] : undefined
+    if (state === undefined || state === 'starting') return null
+    if (state === 'running') return true
+    return isSessionBlocked(s.waitingById[sessionId]) ? null : false
+  })
+}
+
 /** When this client saw the session enter its current state (epoch ms); undefined =
  *  unknown (hydrated, or adopted from a snapshot). */
 export function useSessionSince(sessionId: string): number | undefined {
@@ -250,8 +265,15 @@ export function midReplyTaskIds(byId: Readonly<Record<string, TerminalState>>): 
 // ready, plus the E2E window handle.
 // ---------------------------------------------------------------------------
 let _reconciling = false
+let _reconcileAgain = false
 async function pullReconcile(): Promise<void> {
-  if (_reconciling || typeof window === 'undefined') return
+  if (typeof window === 'undefined') return
+  // The read in flight may have left the hub before what this request is about (a
+  // stream started again, a session made since): read once more when it is done.
+  if (_reconciling) {
+    _reconcileAgain = true
+    return
+  }
   _reconciling = true
   // Stamped before the fetch fires so `reconcile` can tell a push that landed
   // WHILE this fetch was in flight (fresher than what the snapshot could see)
@@ -317,6 +339,10 @@ async function pullReconcile(): Promise<void> {
     // ready window right after boot — the React hook's initial hydrate fills it).
   } finally {
     _reconciling = false
+    if (_reconcileAgain) {
+      _reconcileAgain = false
+      void pullReconcile()
+    }
   }
 }
 
@@ -400,4 +426,13 @@ if (typeof window !== 'undefined') {
   // E2E/CDP handle (matches window.__slayzone_tabStore convention).
   ;(window as unknown as Record<string, unknown>).__slayzone_terminalStateStore =
     useTerminalStateStore
+}
+
+/**
+ * What an ended session reads as: 'dead', or 'hibernated' when it was paused. Read it
+ * before `clearSession`: the exit and the cleanup it triggers land in the same tick,
+ * so a component never renders the store's own 'dead' in between.
+ */
+export function endedSessionState(sessionId: string): 'dead' | 'hibernated' {
+  return useTerminalStateStore.getState().hibernated[sessionId] ? 'hibernated' : 'dead'
 }

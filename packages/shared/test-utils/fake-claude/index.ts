@@ -29,6 +29,9 @@ export * from './transcript'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 
+/** Control requests the Claude driver writes at every spawn. */
+const SPAWN_SETUP: ReadonlySet<string> = new Set(['initialize', 'get_settings'])
+
 /** Absolute path of the fake CLI script. */
 export const FAKE_CLAUDE_SCRIPT = path.join(HERE, 'fake-claude.mjs')
 /** Exit codes the fake uses for harness failures (never a scripted exit). */
@@ -104,15 +107,17 @@ export class FakeRun extends FakeCliRun {
   }
   /**
    * The app's control requests (`interrupt`, `set_model`, …), in order; one
-   * subtype when given. Without one, the `initialize` the Claude driver writes
-   * at every spawn is left out (session setup, not something the conversation
-   * did); `controlRequests('initialize')` has it.
+   * subtype when given. Without one, the `initialize` and `get_settings` the Claude
+   * driver writes at every spawn are left out (session setup, not something the
+   * conversation did); `controlRequests('initialize')` has them.
    */
   controlRequests(subtype?: string): Array<Record<string, unknown>> {
     return this.stdin()
       .filter((m) => m.type === 'control_request')
       .map((m) => m.request as Record<string, unknown>)
-      .filter((r) => (subtype === undefined ? r.subtype !== 'initialize' : r.subtype === subtype))
+      .filter((r) =>
+        subtype === undefined ? !SPAWN_SETUP.has(String(r.subtype)) : r.subtype === subtype
+      )
   }
   /** The app's decisions on `can_use_tool` requests the fake made. */
   decisions(): Array<{ requestId: string; toolName: string; behavior: string; reply: unknown }> {

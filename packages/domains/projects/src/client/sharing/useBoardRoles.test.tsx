@@ -28,6 +28,7 @@ function hubClient(enabled: boolean, role: string) {
 const local = hubClient(false, 'manage')
 const remote = hubClient(true, 'view')
 const hubByTask = new Map([['r1', 'remote']])
+let federation: { defaultHubId: string } | null = { defaultHubId: 'local' }
 
 vi.mock('../trpc', () => ({
   useTRPC: () => ({
@@ -45,14 +46,18 @@ vi.mock('../trpc', () => ({
 }))
 vi.mock('@slayzone/transport/client', () => ({
   useSubscription: () => undefined,
-  useFederationOrNull: () => ({ defaultHubId: 'local' }),
+  useFederationOrNull: () => federation,
   useHubOwnershipStore: { getState: () => ({ hubIdByTask: hubByTask }) }
 }))
 vi.mock('@slayzone/ui', () => ({ toast: { error: () => undefined } }))
 
 const { useBoardRoles, useIsTaskViewOnly } = await import('./useSharing')
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  federation = { defaultHubId: 'local' }
+  hubByTask.delete('w1')
+})
 
 it("asks each task's own hub, and only a hub with sharing", async () => {
   const queryClient = new QueryClient()
@@ -84,4 +89,18 @@ it("a hub that fails to answer keeps its tasks' last roles", async () => {
   const r1 = renderHook(() => useIsTaskViewOnly('r1'), { wrapper })
   await waitFor(() => expect(queryClient.isFetching()).toBe(0))
   expect(r1.result.current).toBe(true)
+})
+
+it('with one hub and no federation (web shell), asks it whatever hub the board names', async () => {
+  federation = null
+  hubByTask.set('w1', 'local-fallback')
+  local.client.sharing.status.query.mockResolvedValueOnce({ enabled: true, userId: 'u' })
+  local.client.sharing.myRoles.query.mockResolvedValueOnce({ 'task:w1': 'view' })
+  const queryClient = new QueryClient()
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+  )
+  renderHook(() => useBoardRoles(['w1']), { wrapper })
+  const w1 = renderHook(() => useIsTaskViewOnly('w1'), { wrapper })
+  await waitFor(() => expect(w1.result.current).toBe(true))
 })

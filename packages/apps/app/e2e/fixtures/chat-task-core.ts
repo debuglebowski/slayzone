@@ -208,7 +208,12 @@ export async function openChatTaskCore<M extends ChatMode>(
 /** Shorten the chat watchdog (test-only tRPC seam); `null` restores the defaults. */
 export async function setChatWatchdogTimings(
   page: Page,
-  timings: { startingBoundMs: number; runningStallMs: number; killGraceMs: number } | null
+  timings: {
+    startingBoundMs: number
+    runningStallMs: number
+    killGraceMs: number
+    probeTimeoutMs?: number
+  } | null
 ): Promise<void> {
   await page.evaluate(
     (t) => window.getTrpcVanillaClient().chat.testSetWatchdogTimings.mutate({ timings: t }),

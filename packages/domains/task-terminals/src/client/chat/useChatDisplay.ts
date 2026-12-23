@@ -36,7 +36,7 @@ export interface UseChatDisplayOpts {
   searchThinking?: boolean
   readTextDetail?: ChatTextDetailReader
   /** The timeline's follow-bottom lock (`useFollowBottom`). */
-  follow: TimelineFollow & Pick<FollowBottomApi, 'restoreAnchor' | 'scrollToBottom'>
+  follow: TimelineFollow & Pick<FollowBottomApi, 'restoreAnchor' | 'takeView' | 'onViewTaken'>
   /** Paged history (`useChatSession`): page summaries, and loading pages. */
   paging?: ChatPaging | null
   loadPages?: (pages: readonly number[]) => void
@@ -58,6 +58,8 @@ const MAX_LOADED_ROWS = 24 * 256
 
 /** Typing settles this long before a search asks the hub for pages. */
 const SEARCH_PAGES_DELAY_MS = 150
+/** Copying the whole conversation gives up once the history opened again this often. */
+const COPY_ALL_MAX_ASKS = 5
 
 /** Pages a row run `from`..`to` touches. */
 function pagesOf(from: number, to: number, pageRows: number): number[] {
@@ -465,11 +467,13 @@ export function useChatDisplay({
     [rowOf]
   )
 
+  const { takeView, onViewTaken } = follow
   // Scroll to the active match — wherever it is in the history.
   useEffect(() => {
     if (search.activeItemIdx < 0) return
+    takeView()
     virtual.revealIndex(search.activeItemIdx, { align: 'center' })
-  }, [search.activeItemIdx, virtual])
+  }, [search.activeItemIdx, virtual, takeView])
 
   const copyController = useRef<AbortController | null>(null)
   useEffect(() => () => copyController.current?.abort(), [])
@@ -521,24 +525,44 @@ export function useChatDisplay({
   }, [baseTimeline, readTextDetail])
   // Paged history: the whole conversation loads first (held while it does).
   const hasUnloaded = useMemo(() => timeline.some((row) => row === undefined), [timeline])
-  const copyPendingRef = useRef(false)
+  // The history as it was open when the pages were last asked for, and how often.
+  const copyPendingRef = useRef<{ paging: typeof paging; asks: number } | null>(null)
+  const askForWholeHistory = useStableCallback((): void => {
+    if (!paging || !loadPages) return
+    const all = Array.from({ length: paging.sealed }, (_, p) => p)
+    pinPages('copy-all', all)
+    loadPages(all)
+  })
   const copyAllMessages = useStableCallback((): void => {
     if (!paging || !loadPages || !hasUnloaded) {
       void copyNow()
       return
     }
-    const all = Array.from({ length: paging.sealed }, (_, p) => p)
-    pinPages('copy-all', all)
-    loadPages(all)
-    copyPendingRef.current = true
+    copyPendingRef.current = { paging, asks: 1 }
+    askForWholeHistory()
     toast('Loading the whole conversation to copy it…')
   })
   useEffect(() => {
-    if (!copyPendingRef.current || hasUnloaded) return
-    copyPendingRef.current = false
-    pinPages('copy-all', null)
-    void copyNow()
-  }, [hasUnloaded, pinPages, copyNow])
+    const pending = copyPendingRef.current
+    if (!pending) return
+    if (!hasUnloaded) {
+      copyPendingRef.current = null
+      pinPages('copy-all', null)
+      void copyNow()
+      return
+    }
+    if (pending.paging === paging) return
+    // Opened again meanwhile (the connection switched, the pages expired): what was
+    // loaded is gone with the old one.
+    if (pending.asks >= COPY_ALL_MAX_ASKS) {
+      copyPendingRef.current = null
+      pinPages('copy-all', null)
+      toast.error('Could not load the whole conversation')
+      return
+    }
+    copyPendingRef.current = { paging, asks: pending.asks + 1 }
+    askForWholeHistory()
+  }, [hasUnloaded, paging, pinPages, copyNow, askForWholeHistory])
 
   const copyLastResponse = useCallback(async () => {
     const last = [...displayedTimeline]
@@ -585,6 +609,7 @@ export function useChatDisplay({
     inner?: string
   } | null>(null)
   const revealItem = useStableCallback<Parameters<RevealTimelineItem>, void>((key, opts) => {
+    takeView()
     const align = opts?.align ?? 'start'
     const inner = opts?.inner
     const target = baseTimeline.find((it, i) => itemKey(it, i) === key)
@@ -641,15 +666,17 @@ export function useChatDisplay({
     virtual.revealKey(pending.key, { align: pending.align, inner: pending.inner })
   }, [displayedTimeline, baseTimeline, activity, itemKey, virtual])
 
-  // The newest message, wherever the view was (a host showing the chat at its latest,
-  // `ShowLatestContext`): a saved place or a reveal still on its way (its row loading)
-  // must not pull the view up again after.
-  const showLatest = useStableCallback((): void => {
-    pendingAnchorRef.current = null
-    pendingRevealRef.current = null
-    virtual.cancelReveal()
-    follow.scrollToBottom()
-  })
+  // The view was sent elsewhere on purpose (the end, the top, another row): a saved
+  // place or a reveal still on its way (its row loading) must not pull it back after.
+  useEffect(
+    () =>
+      onViewTaken(() => {
+        pendingAnchorRef.current = null
+        pendingRevealRef.current = null
+        virtual.cancelReveal()
+      }),
+    [onViewTaken, virtual]
+  )
 
   return {
     displayedTimeline,
@@ -664,7 +691,6 @@ export function useChatDisplay({
     virtual,
     revealAnchor,
     restoreAnchor,
-    showLatest,
     itemKey,
     search,
     copyAllMessages,

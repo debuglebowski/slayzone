@@ -5,6 +5,7 @@
  * stale "working" or "idle". The hub (sidecar) is SIGKILLed mid-turn, the tab on
  * the hub stream (remote computers, mobile, before a direct link is up).
  */
+import { directSockets } from '../fixtures/direct-sockets'
 import { resetApp } from '../fixtures/electron'
 import { echoTurn, ev, expect, step, test } from '../fixtures/chat'
 
@@ -20,8 +21,9 @@ test.describe('Chat reconnect recovery', () => {
   }) => {
     test.setTimeout(180_000)
     // The hub stream, not the direct link to the computer (which the hub's death
-    // does not cut; its own loss reloads the tab): refuse the direct socket.
-    await mainWindow.routeWebSocket(/\/direct\/v1/, (ws) => ws.close())
+    // does not cut).
+    const direct = await directSockets(mainWindow)
+    await direct.cut()
     const t = await chat.openTask({
       title: 'Reconnect mid-turn',
       scenario: {
@@ -88,5 +90,6 @@ test.describe('Chat reconnect recovery', () => {
         () => (window as unknown as { __reconnectMark?: number }).__reconnectMark
       )
     ).toBe(1)
+    await direct.dispose()
   })
 })

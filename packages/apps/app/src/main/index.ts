@@ -2959,6 +2959,12 @@ app
                 // port in the host process (e2e helpers, diagnostics) targets the
                 // side-car — NOT the host's writePort:false reverse-proxy REST.
                 ;(globalThis as Record<string, unknown>).__serverPort = info.port
+                // Windows waiting out a reconnect backoff connect now (transport localHubUp.ts).
+                for (const win of BrowserWindow.getAllWindows()) {
+                  if (!win.isDestroyed()) {
+                    win.webContents.send('app:local-hub-up', { port: info.port })
+                  }
+                }
               },
               onPermanentFailure: (info) => {
                 console.error(

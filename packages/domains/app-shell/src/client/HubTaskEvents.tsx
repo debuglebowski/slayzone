@@ -1,5 +1,7 @@
+import { useEffect, useState } from 'react'
 import {
   HubScope,
+  hubAllows,
   useClientHostEvent,
   useFederationOrNull,
   useSubscription
@@ -65,7 +67,24 @@ function HubTaskEventsListener({
     void trpcClient.processes.removeForTask.mutate({ taskId })
   })
 
-  useSubscription(trpc.menu.onOpenTask.subscriptionOptions(undefined, { onData: onOpen }))
-  useSubscription(trpc.menu.onCloseTask.subscriptionOptions(undefined, { onData: onClose }))
+  // A web session may not subscribe to either (`scopes.ts`): ask first (`hubAllows`)
+  // rather than open subscriptions the hub only refuses.
+  const [allowed, setAllowed] = useState(false)
+  useEffect(() => {
+    let current = true
+    void hubAllows(trpcClient as Parameters<typeof hubAllows>[0], 'menu.onOpenTask').then((ok) => {
+      if (current) setAllowed(ok)
+    })
+    return () => {
+      current = false
+    }
+  }, [trpcClient])
+
+  useSubscription(
+    trpc.menu.onOpenTask.subscriptionOptions(undefined, { enabled: allowed, onData: onOpen })
+  )
+  useSubscription(
+    trpc.menu.onCloseTask.subscriptionOptions(undefined, { enabled: allowed, onData: onClose })
+  )
   return null
 }

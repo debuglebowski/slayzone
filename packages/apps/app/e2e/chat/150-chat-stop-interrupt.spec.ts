@@ -6,7 +6,9 @@
  * pending prompts (two parallel prompts: one answer does not end "needs you").
  * Against the scripted fake CLI (2.1.312 behaviour, chat-a real-CLI checks R4).
  */
-import { resetApp } from '../fixtures/electron'
+import fs from 'node:fs'
+import path from 'node:path'
+import { goHome, newRuntimeDir, openTaskById, resetApp } from '../fixtures/electron'
 import { expandActivities } from '../fixtures/chat-activity'
 import { echoTurn, ev, expect, step, test } from '../fixtures/chat'
 
@@ -110,6 +112,10 @@ test.describe('Chat Stop as a live interrupt', () => {
   }) => {
     const one = { command: 'echo one' }
     const two = { command: 'echo two' }
+    // The task on screen is never left unread: the user is on Home when the agent asks.
+    const goDir = newRuntimeDir('two-prompts')
+    fs.mkdirSync(goDir, { recursive: true })
+    const go = path.join(goDir, 'go')
     const t = await chat.openTask({
       title: 'Two prompts',
       scenario: {
@@ -117,6 +123,7 @@ test.describe('Chat Stop as a live interrupt', () => {
           {
             turns: [
               [
+                step.waitForFile(go),
                 step.emit(
                   ev.init(),
                   ev.toolUse({ id: 'tu_one', name: 'Bash', input: one }),
@@ -167,6 +174,8 @@ test.describe('Chat Stop as a live interrupt', () => {
       )
 
     await t.send('run both')
+    await goHome(t.page)
+    fs.writeFileSync(go, '')
     await expect.poll(async () => (await requestIds()).length).toBe(2)
     await expect.poll(flag).toBe(1)
     await t.page.evaluate(
@@ -190,6 +199,7 @@ test.describe('Chat Stop as a live interrupt', () => {
     expect((await t.run(0)).userMessages()).toEqual(['run both'])
 
     expect(await allow(second)).toBe(true)
+    await openTaskById(t.page, t.taskId)
     await expect(t.panel.getByText('both ran')).toBeVisible()
     await expect(t.panel.getByText('echo: queued meanwhile')).toBeVisible()
   })

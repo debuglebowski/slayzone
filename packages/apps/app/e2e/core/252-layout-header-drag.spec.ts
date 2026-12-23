@@ -7,7 +7,8 @@ import {
   panel,
   settled,
   storedLayout,
-  strip
+  strip,
+  stripIds
 } from '../fixtures/task-layout'
 
 // A panel alone in its group has no tab strip: its own header is the drag handle
@@ -26,7 +27,7 @@ const visibleShapeOf = (layout: Stored) =>
     )
     .filter((slots) => slots.length > 0)
 
-/** Agent and Settings, each alone in its own column (no tab strips). */
+/** Agent and Settings, each alone in its own column (only the agent's sessions have a strip). */
 const START = layoutOf([
   { id: 'terminal', slots: [{ id: 'terminal', tabs: ['terminal'] }] },
   { id: 'settings', slots: [{ id: 'settings', tabs: ['settings'] }] }
@@ -57,7 +58,7 @@ test.describe('Layout: drag a panel by its header', () => {
     mainWindow: page
   }) => {
     const taskId = await open(page)
-    await expect(page.locator('[data-tabstrip]')).toHaveCount(0)
+    await expect.poll(() => stripIds(page)).toEqual(['terminal'])
     const target = await box(panel(page, 'terminal'))
     await dragTo(page, header(page, 'settings'), panel(page, 'terminal'), 0.5, 0.5, async () => {
       await expect(page.locator('[data-testid="layout-drop-indicator"]')).toHaveAttribute(
@@ -81,9 +82,11 @@ test.describe('Layout: drag a panel by its header', () => {
     mainWindow: page
   }) => {
     const taskId = await open(page)
-    // The agent's header: its top edge, where the body would stack it above.
-    const target = await box(header(page, 'terminal'))
-    await dragTo(page, header(page, 'settings'), header(page, 'terminal'), 0.6, 0.5, async () => {
+    // The agent's header (its group's session tabs): its top edge, where the body would
+    // stack it above.
+    const agentHeader = strip(page).getByTestId('terminal-tabbar')
+    const target = await box(agentHeader)
+    await dragTo(page, header(page, 'settings'), agentHeader, 0.6, 0.5, async () => {
       await expect(page.locator('[data-testid="layout-drop-indicator"]')).toHaveAttribute(
         'data-drop',
         'merge'

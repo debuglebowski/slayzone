@@ -73,6 +73,7 @@ export class FakeCliEpoch<R extends FakeCliRun> {
     private readonly label: string
   ) {}
 
+  /** The spawns that logged their start: a spawn's folder is there a moment before. */
   runs(): R[] {
     const procs = path.join(this.dir, 'procs')
     if (!fs.existsSync(procs)) return []
@@ -82,6 +83,7 @@ export class FakeCliEpoch<R extends FakeCliRun> {
       .filter((n) => Number.isInteger(n))
       .sort((a, b) => a - b)
       .map((i) => this.makeRun(i, path.join(procs, String(i), 'log.jsonl')))
+      .filter((run) => run.has('start'))
   }
 
   run(index: number): R | undefined {

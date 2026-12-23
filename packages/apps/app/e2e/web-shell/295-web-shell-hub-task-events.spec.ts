@@ -6,6 +6,7 @@ import path from 'path'
 import { fileURLToPath } from 'url'
 import { createRequire } from 'module'
 import { chromium, test, expect, type Browser } from '@playwright/test'
+import { E2E_OWNER_ENV } from '../fixtures/stale-processes'
 
 /**
  * The hub's own task open/close requests reach the REAL web shell, as they reach the
@@ -78,6 +79,7 @@ async function spawnHub(): Promise<Hub> {
       ...scrubbedEnv(),
       ELECTRON_RUN_AS_NODE: '1',
       PLAYWRIGHT: '1',
+      [E2E_OWNER_ENV]: String(process.pid),
       SLAYZONE_ROOT: root,
       SLAYZONE_HUB_LISTEN_ADDRESS: `127.0.0.1:${port}`,
       SLAYZONE_HUB_REQUIRE_LOGIN: '0'

@@ -1,4 +1,4 @@
-import { useTerminalStateStore } from './useTerminalStateStore'
+import { useSessionTurnOpen, useTerminalStateStore } from './useTerminalStateStore'
 import {
   useCallback,
   useEffect,
@@ -88,6 +88,10 @@ export type { ChatPaging } from './chat-direct'
  * extra wait after it ends.
  */
 export const MOVING_PROBE_MS = 3_000
+
+/** How soon a catch-up that could not read tries again; doubles up to the maximum. */
+const CATCH_UP_RETRY_MS = 500
+const CATCH_UP_RETRY_MAX_MS = 15_000
 
 export interface UseChatSessionResult {
   state: ChatTimelineState
@@ -284,8 +288,8 @@ interface HydrateChatCtx {
   hydratedRef: RefObject<boolean>
   /** True once any load of this hook finished — the next one is a reload. */
   loadedOnceRef: RefObject<boolean>
-  liveQueueRef: RefObject<Array<{ event: AgentEvent; seq: number; live?: number; at?: number }>>
-  applyLive: (event: AgentEvent, seq: number, live?: number, at?: number) => void
+  /** Apply the events that waited for this load. */
+  drainLiveQueue: () => void
   /** Apply saved events (seq order) as ONE reducer batch. */
   applySaved: (saved: ReadonlyArray<{ seq: number; event: AgentEvent; at?: number }>) => void
   /** Apply the stream fragments waiting for the next frame now. */
@@ -333,8 +337,7 @@ async function hydrateAndReplay({
   sessionReady,
   hydratedRef,
   loadedOnceRef,
-  liveQueueRef,
-  applyLive,
+  drainLiveQueue,
   applySaved,
   flushLive,
   applySnapshot,
@@ -409,8 +412,7 @@ async function hydrateAndReplay({
       // so anything already covered by the replay buffer is skipped.
       hydratedRef.current = true
       loadedOnceRef.current = true
-      for (const { event, seq, live, at } of liveQueueRef.current) applyLive(event, seq, live, at)
-      liveQueueRef.current = []
+      drainLiveQueue()
       // The loaded state is complete at once, not a frame later.
       flushLive()
       onHydrated()
@@ -631,7 +633,11 @@ export function useChatSession(opts: UseChatSessionOpts): UseChatSessionResult {
         }
         return
       }
-      if (positionRef.current.saved(seq) === 'duplicate') return
+      const verdict = positionRef.current.saved(seq)
+      // One before it is missing: read both. Not shown: usually the other stream
+      // is just a moment behind (hub ↔ direct link).
+      if (verdict === 'resync') resyncRef.current(false)
+      if (verdict !== 'apply') return
       flushLive()
       tapEvent(event)
       dispatch({ type: 'event', event, at, seq })
@@ -647,7 +653,7 @@ export function useChatSession(opts: UseChatSessionOpts): UseChatSessionResult {
       const at: Array<number | undefined> = []
       const seq: number[] = []
       for (const b of saved) {
-        if (positionRef.current.saved(b.seq) === 'duplicate') continue
+        if (positionRef.current.loaded(b.seq) === 'duplicate') continue
         tapEvent(b.event)
         events.push(b.event)
         at.push(b.at)
@@ -659,6 +665,16 @@ export function useChatSession(opts: UseChatSessionOpts): UseChatSessionResult {
     },
     [flushLive, tapEvent]
   )
+  // The events that waited while a load or a catch-up ran. One of them can show a gap
+  // and start another catch-up: the rest keep waiting for that one.
+  const drainLiveQueue = useCallback((): void => {
+    const queued = liveQueueRef.current
+    liveQueueRef.current = []
+    for (const waiting of queued) {
+      if (hydratedRef.current) applyLive(waiting.event, waiting.seq, waiting.live, waiting.at)
+      else liveQueueRef.current.push(waiting)
+    }
+  }, [applyLive])
   useEffect(() => discardPendingLive, [discardPendingLive])
 
   // Paged history (`openTimeline`): the page table, and the pages on their way.
@@ -666,6 +682,8 @@ export function useChatSession(opts: UseChatSessionOpts): UseChatSessionResult {
   // Bumped to open the tab again (pages asked for no longer fit: rows moved).
   const [reopenToken, setReopenToken] = useState(0)
   const loadingPagesRef = useRef<Set<number>>(new Set())
+  // Pages asked for while the history opens, and those in flight when it opened again.
+  const pagesAfterOpenRef = useRef<Set<number>>(new Set())
   // Renderer actions (a message sent) while a load runs: a paged open replaces
   // the state, so they are applied again on top of it.
   const localActionsRef = useRef<ChatTimelineAction[]>([])
@@ -768,7 +786,12 @@ export function useChatSession(opts: UseChatSessionOpts): UseChatSessionResult {
     }
   )
   const loadPages = useStableCallback((pages: readonly number[]): void => {
-    if (!paging || loadRunningRef.current) return
+    // Asked while the history opens (again): read once it is open.
+    if (loadRunningRef.current) {
+      for (const page of pages) pagesAfterOpenRef.current.add(page)
+      return
+    }
+    if (!paging) return
     const wanted = wantedTimelinePages(pages, state.timeline, paging, loadingPagesRef.current)
     if (wanted.length === 0) return
     for (const page of wanted) loadingPagesRef.current.add(page)
@@ -779,6 +802,11 @@ export function useChatSession(opts: UseChatSessionOpts): UseChatSessionResult {
     for (let at = 0; at < wanted.length; at += PAGES_PER_REQUEST) {
       requestPages(wanted.slice(at, at + PAGES_PER_REQUEST), gen, epoch, asOfSeq)
     }
+  })
+  const loadPagesAfterOpen = useStableCallback((): void => {
+    const pages = [...pagesAfterOpenRef.current]
+    pagesAfterOpenRef.current.clear()
+    if (pages.length > 0) loadPages(pages)
   })
   const searchPages = useStableCallback(
     (query: string, caseSensitive?: boolean): Promise<number[] | ChatToolSearchResult> =>
@@ -858,22 +886,49 @@ export function useChatSession(opts: UseChatSessionOpts): UseChatSessionResult {
   // Stable: refs + dispatch only.
   const applySnapshot = useCallback(
     (events: AgentEvent[], afterSeq: number, liveSeq: number): void => {
-      if (positionRef.current.snapshot({ afterSeq, liveSeq, events }) === 'skip') return
-      for (const event of events) applyCliMetadata(event)
-      if (events.length > 0) dispatch({ type: 'events', events })
+      const missing = positionRef.current.snapshot({ afterSeq, liveSeq, events })
+      if (missing === 'skip') return
+      for (const event of missing) applyCliMetadata(event)
+      // It goes on from the fragments that wait for their frame.
+      flushLive()
+      if (missing.length > 0) dispatch({ type: 'events', events: missing })
     },
-    [applyCliMetadata]
+    [applyCliMetadata, flushLive]
   )
   // The lease whose computer stream has started (onStarted). Make-before-break: the
   // hub stream stays on until then, so an event saved while the direct subscription
   // is being set up arrives on the hub stream (seq dedupe drops the overlap).
   const [directStartedFor, setDirectStartedFor] = useState<typeof directChat>(null)
   const directLive = directChat !== null && directStartedFor === directChat
+  // The stream switched path (hub → direct link, or back once the link dropped). An event
+  // may be on neither: still on its way on the one that stopped, or saved before the other
+  // started. Read what is new once. Without it such an event was lost for good when nothing
+  // followed (a reply's end: the chat kept "working"). A load or catch-up that runs may
+  // have read before that event: after it (`catchUpAfterSwitch`).
+  const switchedRef = useRef(false)
+  const catchUpAfterSwitch = useStableCallback((): void => {
+    if (!switchedRef.current || !hydratedRef.current) return
+    switchedRef.current = false
+    resyncRef.current(false)
+  })
+  // The direct stream ran: the hub stream's next start is the way back from it.
+  const wasDirectRef = useRef(false)
+  const directStreamStarted = useStableCallback((chat: typeof directChat): void => {
+    setDirectStartedFor(chat)
+    wasDirectRef.current = true
+    switchedRef.current = true
+    catchUpAfterSwitch()
+  })
   // The hub stream was down since the panel loaded (`connecting`: tRPC reconnects).
   const streamDroppedRef = useRef(false)
   const hubStreamStarted = useStableCallback(() => {
     const dropped = streamDroppedRef.current
     streamDroppedRef.current = false
+    // Back from the direct link while a load (or catch-up) runs: again after it. Never a
+    // load of its own: that dropped every older page loaded so far, and a slow computer
+    // loses its link again and again.
+    if (wasDirectRef.current && !hydratedRef.current) switchedRef.current = true
+    wasDirectRef.current = false
     resyncRef.current(dropped)
   })
   // The hub relays this tab — and asks its computer for the full events — only
@@ -895,7 +950,7 @@ export function useChatSession(opts: UseChatSessionOpts): UseChatSessionResult {
     const sub = directChat.client.chat.onEvent.subscribe(
       { tabId },
       {
-        onStarted: () => setDirectStartedFor(directChat),
+        onStarted: () => directStreamStarted(directChat),
         onData: (event) => {
           noteDirectChatEvent()
           handleEvent(event)
@@ -908,7 +963,7 @@ export function useChatSession(opts: UseChatSessionOpts): UseChatSessionResult {
       noteDirectChatLink(tabId, false)
       sub.unsubscribe()
     }
-  }, [directChat, directChatLost, handleEvent, opts.tabId])
+  }, [directChat, directChatLost, directStreamStarted, handleEvent, opts.tabId])
 
   // Stable (reads refs: fragments still waiting for their frame go first).
   const handleExit = useStableCallback(
@@ -956,6 +1011,9 @@ export function useChatSession(opts: UseChatSessionOpts): UseChatSessionResult {
     keptView ? conversation : null
   )
   const [loads, setLoads] = useState(0)
+  useEffect(() => {
+    if (loads > 0) loadPagesAfterOpen()
+  }, [loads, loadPagesAfterOpen])
   const reload = useCallback(() => {
     setLoadedInputs(null)
     setReopenToken((n) => n + 1)
@@ -1030,6 +1088,9 @@ export function useChatSession(opts: UseChatSessionOpts): UseChatSessionResult {
   // shows a gap. What streams meanwhile waits, as during a load. A server behind
   // this panel (its log restarted, or it lost the tab) needs the full reload.
   const catchingUpRef = useRef(false)
+  const catchUpFailuresRef = useRef(0)
+  const catchUpRetryRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => () => clearTimeout(catchUpRetryRef.current), [])
   const [resyncing, setResyncing] = useState(false)
   const catchUp = useStableCallback((shown: boolean) => {
     // A load runs: it reads what is new itself.
@@ -1050,36 +1111,39 @@ export function useChatSession(opts: UseChatSessionOpts): UseChatSessionResult {
         applySaved(replay.events as Array<{ seq: number; event: AgentEvent; at?: number }>)
         applySnapshot(replay.live.events as AgentEvent[], replay.live.afterSeq, replay.live.liveSeq)
       })
-      // Unreadable now: the availability check reloads a tab it cannot read.
-      .catch(() => undefined)
-      .finally(() => {
+      .then(
+        () => true,
+        // Unreadable now (the hub is back before the tab's computer is).
+        () => false
+      )
+      .then((caughtUp) => {
         catchingUpRef.current = false
-        setResyncing(false)
-        if (gen !== genRef.current) return
+        const current = gen === genRef.current
+        // Not caught up: this panel is still out of step, and says so until a later
+        // try reads it (or a reload replaces it).
+        if (caughtUp || !current) setResyncing(false)
+        if (!current) return
         hydratedRef.current = true
-        const queued = liveQueueRef.current
-        liveQueueRef.current = []
-        for (const { event, seq, live, at } of queued) applyLive(event, seq, live, at)
+        drainLiveQueue()
         flushLive()
+        catchUpAfterSwitch()
+        if (caughtUp) {
+          catchUpFailuresRef.current = 0
+          return
+        }
+        const wait = CATCH_UP_RETRY_MS * 2 ** catchUpFailuresRef.current++
+        clearTimeout(catchUpRetryRef.current)
+        catchUpRetryRef.current = setTimeout(
+          () => {
+            if (gen === genRef.current) resyncRef.current(false)
+          },
+          Math.min(wait, CATCH_UP_RETRY_MAX_MS)
+        )
       })
   })
   useEffect(() => {
     resyncRef.current = catchUp
   }, [catchUp])
-  // Back from the direct link to the hub: events saved between the end of the
-  // direct stream and the hub's first relayed one are not on either stream, so load
-  // the tab again (rare: the link dropped). Going direct needs nothing: the hub stream
-  // stops only once the direct one has started (`directLive`).
-  const wasDirectRef = useRef(false)
-  useEffect(() => {
-    if (directChat) {
-      wasDirectRef.current = true
-      return
-    }
-    if (!wasDirectRef.current) return
-    wasDirectRef.current = false
-    reload()
-  }, [directChat, reload])
 
   const inputsChanged = (a: typeof loadInputs, b: typeof loadInputs): boolean =>
     a.tabId !== b.tabId ||
@@ -1094,6 +1158,13 @@ export function useChatSession(opts: UseChatSessionOpts): UseChatSessionResult {
   }
   const loading = loadedInputs === null || inputsChanged(loadedInputs, loadInputs)
   const hydrating = loading && shownConversation !== conversation
+  // A kept view's turn state is from when its panel went: a turn that ended since still
+  // read as working (Stop shown, a message queued instead of sent) until the refresh
+  // landed. The session's live state, pushed apart from the chat, stands in till then.
+  const liveTurnOpen = useSessionTurnOpen(
+    `${opts.taskId}:${opts.tabId}`,
+    keptView !== null && loadedInputs === null
+  )
   // Kept for the tab's next panel when this one goes (`chat-view-cache.ts`): only a
   // history this panel showed, never the empty start of a first load.
   const keptRef = useRef({ shown: shownConversation, paging })
@@ -1136,6 +1207,11 @@ export function useChatSession(opts: UseChatSessionOpts): UseChatSessionResult {
             (it.optimistic === true || it.delivery === 'failed')
         )
       : []
+    // The pages in flight are cancelled with the load they belong to: asked again once
+    // this one is open (whoever asked still waits for them).
+    if (sameTarget) for (const page of loadingPagesRef.current) pagesAfterOpenRef.current.add(page)
+    else pagesAfterOpenRef.current.clear()
+    loadingPagesRef.current.clear()
     loadedTargetRef.current = targetKey
     if (loadedOnceRef.current || !sameTarget) localActionsRef.current = []
     discardPendingLive()
@@ -1169,8 +1245,7 @@ export function useChatSession(opts: UseChatSessionOpts): UseChatSessionResult {
       sessionReady,
       hydratedRef,
       loadedOnceRef,
-      liveQueueRef,
-      applyLive,
+      drainLiveQueue,
       applySaved,
       flushLive,
       applySnapshot,
@@ -1182,6 +1257,10 @@ export function useChatSession(opts: UseChatSessionOpts): UseChatSessionResult {
       onHydrateError: noteHydrateError,
       onHydrated: () => {
         loadRunningRef.current = false
+        // In step with what it read, whatever a catch-up before it could not read.
+        catchUpFailuresRef.current = 0
+        setResyncing(false)
+        catchUpAfterSwitch()
         setLoadedInputs(inputs)
         setShownConversation(targetKey)
         setLoads((n) => n + 1)
@@ -1214,7 +1293,8 @@ export function useChatSession(opts: UseChatSessionOpts): UseChatSessionResult {
     opts.mode,
     opts.cwd,
     opts.providerFlagsOverride,
-    applyLive,
+    drainLiveQueue,
+    catchUpAfterSwitch,
     applySaved,
     flushLive,
     discardPendingLive,
@@ -1413,7 +1493,7 @@ export function useChatSession(opts: UseChatSessionOpts): UseChatSessionResult {
     readTextDetail,
     timeline: state.timeline,
     // A user's turn, or one the agent started by itself (TUI parity).
-    inFlight: isTurnOpen(state),
+    inFlight: liveTurnOpen ?? isTurnOpen(state),
     hydrating,
     loading,
     loads,

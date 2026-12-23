@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import {
   DropdownMenu,
@@ -7,7 +7,10 @@ import {
   DropdownMenuTrigger
 } from './dropdown-menu'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
 
 /** A menu whose one item runs `onSelect`, opened by keyboard on its trigger. */
 function openMenu(onSelect: () => void) {
@@ -44,4 +47,32 @@ describe('DropdownMenu closing', () => {
     await new Promise((r) => setTimeout(r, 20))
     expect(document.activeElement).toBe(elsewhere())
   })
+
+  // Fading out, the menu shrinks away from the pointer: the browser reports a leave (or
+  // a move onto another item), which took the keys back from what the item had opened,
+  // and the menu's end then gave them to the trigger.
+  it.each(['pointerOut', 'pointerMove'] as const)(
+    'a %s on the menu while it fades out leaves focus where the item moved it',
+    (event) => {
+      const real = window.getComputedStyle.bind(window)
+      vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
+        const style = real(el, pseudo)
+        return new Proxy(style, {
+          get: (target, key) => {
+            if (key === 'animationName') return `menu-${el.getAttribute('data-state')}`
+            const value = Reflect.get(target, key, target)
+            return typeof value === 'function' ? value.bind(target) : value
+          }
+        })
+      })
+      const { item } = openMenu(() => {})
+      fireEvent.keyDown(item, { key: 'Enter' })
+      expect(screen.getByRole('menu').getAttribute('data-state')).toBe('closed')
+      const elsewhere = screen.getByLabelText('Elsewhere')
+      elsewhere.focus()
+      expect(document.activeElement).toBe(elsewhere)
+      fireEvent[event](item, { pointerType: 'mouse' })
+      expect(document.activeElement).toBe(elsewhere)
+    }
+  )
 })

@@ -5,6 +5,7 @@ import { useSubscription } from '@slayzone/transport/client'
 import { KeptBrowserRelays, useBrowserEngagementForwarder } from '@slayzone/task-browser/client'
 import { useTRPC, useTRPCClient } from '../trpc'
 import type { Task, PanelVisibility } from '@slayzone/task-contracts'
+import { ComputerListFresh } from '@slayzone/task/client/ComputerListFresh'
 import { TaskShell } from '@slayzone/task/client/TaskShell'
 import { settleDeleteTaskResult } from '@slayzone/task/client/deleteTaskResult'
 
@@ -185,6 +186,7 @@ export function SecondaryTaskWindow({ taskId: initialTaskId }: Props) {
       </div>
       {/* This window's browser tabs no panel shows (a task it followed away from). */}
       <KeptBrowserRelays />
+      <ComputerListFresh />
       <div className="flex-1 min-h-0 flex">
         {/* Like the main window's: no frame or corners, it runs to the window's edges;
             the task page draws its own 16px frame (header, panel strip). */}

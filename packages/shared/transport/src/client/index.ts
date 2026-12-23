@@ -39,6 +39,7 @@ export {
 } from './inProcessLink'
 export { setHubConnectProbe, type HubConnectProbe } from './connectPacing'
 export { type HostWakeBridge, setHostWakeBridge } from './hostResume'
+export { type LocalHubUpBridge, setLocalHubUpBridge } from './localHubUp'
 export {
   type HubCallStatsRow,
   type HubCallStatsSnapshot,

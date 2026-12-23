@@ -31,6 +31,8 @@ export interface CommandTaskSpec {
   output: Array<{ atMs: number; text: string }>
   /** When the command exits, ms after the step starts. Default: last chunk + 100. */
   endAtMs?: number
+  /** Exits once the test creates this file instead (assertions on the running command first). */
+  endOnFile?: string
   /** Default 0. */
   exitCode?: number
   /** `task_type`. Default `local_bash`. */

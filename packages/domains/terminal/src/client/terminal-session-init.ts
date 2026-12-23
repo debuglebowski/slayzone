@@ -584,29 +584,50 @@ export async function initTerminalSession(
         // (tracks PtyContext receives — advances even when terminalRef is null).
         const attached = await attachPty(trpcClient, sessionId, lastRenderedSeqRef.current)
         if (signal.aborted) return // Don't setState if unmounted
-        if (attached.state) setPtyState(attached.state)
-        if (attached.unavailable) markComputerOffline()
-        const missed = attached.buffer
-        if (missed && missed.chunks.length > 0) {
-          cached.terminal.write('\x1b[0m')
-          for (const chunk of missed.chunks) {
-            cached.terminal.write(chunk.data)
+        if (attached.exists || attached.unavailable) {
+          if (attached.state) setPtyState(attached.state)
+          if (attached.unavailable) markComputerOffline()
+          const missed = attached.buffer
+          if (missed && missed.chunks.length > 0) {
+            cached.terminal.write('\x1b[0m')
+            for (const chunk of missed.chunks) {
+              cached.terminal.write(chunk.data)
+            }
+            cached.terminal.write('\x1b[0m')
+            lastRenderedSeqRef.current = missed.currentSeq
           }
-          cached.terminal.write('\x1b[0m')
-          lastRenderedSeqRef.current = missed.currentSeq
+
+          // Expose API for programmatic input and focus
+          onReadyRef.current?.({
+            sendInput: async (text) => {
+              cached.terminal.input(text)
+            },
+            write: (data) => ptyWrite(trpcClient, sessionId, data),
+            focus: () => cached.terminal.focus(),
+            clearBuffer: clearBufferWithoutRestart
+          })
+          timeline.flush('reattach')
+          return
         }
 
-        // Expose API for programmatic input and focus
-        onReadyRef.current?.({
-          sendInput: async (text) => {
-            cached.terminal.input(text)
-          },
-          write: (data) => ptyWrite(trpcClient, sessionId, data),
-          focus: () => cached.terminal.focus(),
-          clearBuffer: clearBufferWithoutRestart
-        })
-        timeline.flush('reattach')
-        return
+        // The session is over: it ended just before its pane went away (a closed
+        // scratch tab stops its shell), so the exit had no cached xterm to drop and
+        // this one was kept. Its screen has no process behind it: let it go and
+        // start a new session below, as for any other ended one.
+        if (webglRafIdRef.current !== null) {
+          cancelAnimationFrame(webglRafIdRef.current)
+          webglRafIdRef.current = null
+        }
+        frameTimeStopRef.current?.()
+        frameTimeStopRef.current = null
+        scrambleProbeRef.current?.dispose()
+        scrambleProbeRef.current = null
+        ensureRendererRef.current = null
+        webglAddonRef.current = null
+        terminalRef.current = null
+        lastRenderedSeqRef.current = -1
+        cached.element.remove()
+        disposeTerminal(sessionId)
       }
     }
 
@@ -837,7 +858,7 @@ export async function initTerminalSession(
       timeline.flush(result.success ? 'created' : 'create_error')
       if (!result.success) {
         const message = result.error || 'Failed to create terminal process'
-        terminal.writeln(`\x1b[31mError: ${message}\x1b[0m`)
+        if (result.code !== 'computer-offline') terminal.writeln(`\x1b[31mError: ${message}\x1b[0m`)
         setInitError(message)
         setInitErrorCode(result.code ?? null)
         setPtyState('error')

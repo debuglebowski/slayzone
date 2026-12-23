@@ -159,7 +159,7 @@ export class ChatSync {
     const at: Array<number | undefined> = []
     const seq: number[] = []
     for (const entry of replay.events) {
-      if (this.position.saved(entry.seq) === 'duplicate') continue
+      if (this.position.loaded(entry.seq) === 'duplicate') continue
       events.push(entry.event as AgentEvent)
       at.push(entry.at)
       seq.push(entry.seq)
@@ -170,10 +170,11 @@ export class ChatSync {
       this.sink.dispatch({ type: 'events', events, at, seq })
     }
     // A reply mid-stream: its fragments are live-only (never saved) — redraw them.
-    if (this.position.snapshot(replay.live) === 'apply') {
-      if (replay.live.events.length > 0) {
-        this.sink.dispatch({ type: 'events', events: replay.live.events as AgentEvent[] })
-      }
+    // A catch-up gets only what is missing here, after the fragments waiting for their frame.
+    const live = this.position.snapshot(replay.live)
+    if (live !== 'skip' && live.length > 0) {
+      this.flush()
+      this.sink.dispatch({ type: 'events', events: live })
     }
     if (ticket.kind === 'full' && keep.length > 0) {
       this.sink.dispatch({ type: 'restore-local-messages', messages: keep })
@@ -191,7 +192,7 @@ export class ChatSync {
   /**
    * One `chat.onEvent` message. `regressed`: a saved event older than the newest
    * applied one arrived while live — the log restarted elsewhere; nothing applied.
-   * `resync`: a live event shows this client missed something (a saved event, or
+   * `resync`: an event shows this client missed something (a saved event, or
    * its computer restarted: `ChatStreamPosition`) — catch up; nothing applied.
    */
   receive(msg: ChatWireEvent): 'applied' | 'queued' | 'ignored' | 'regressed' | 'resync' {
@@ -272,8 +273,10 @@ export class ChatSync {
     return true
   }
 
-  private applySaved(event: AgentEvent, seq: number, at?: number): boolean {
-    if (this.position.saved(seq) === 'duplicate') return false
+  private applySaved(event: AgentEvent, seq: number, at?: number): boolean | 'resync' {
+    const verdict = this.position.saved(seq)
+    if (verdict === 'resync') return 'resync'
+    if (verdict === 'duplicate') return false
     this.flush()
     if (this.hasLoaded) this.sink.tap?.(event)
     this.sink.dispatch({ type: 'event', event, seq, at })

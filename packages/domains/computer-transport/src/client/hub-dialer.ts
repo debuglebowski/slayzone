@@ -241,6 +241,12 @@ interface Connection {
   heartbeatTimer: ReturnType<typeof setInterval> | null
   heartbeatInFlight: boolean
   authenticated: boolean
+  /**
+   * Hub requests read before `onAuthenticated` ran: the hub sends as soon as it accepts
+   * us, so its first requests can arrive with the hello/enroll reply itself. Handled,
+   * in order, once this computer knows its identity; dropped with the connection.
+   */
+  heldRequests: Array<() => void>
   /** The socket failed on this side (no DNS, no route): see `networkDownMaxDelayMs`. */
   failedLocally: boolean
   /** The hub fills a seq gap before it ends a session: live output may be held. */
@@ -467,6 +473,7 @@ export class HubDialer {
       heartbeatInFlight: false,
       failedLocally: false,
       authenticated: false,
+      heldRequests: [],
       ptyDataBackpressure: false,
       heldPtyData: new Map(),
       holdTimer: null,
@@ -769,6 +776,7 @@ export class HubDialer {
     this.startHeartbeat(conn)
     this.events.emit('connected', { computerId, mode })
     this.log('computer dialer connected', { computerId, mode })
+    for (const run of conn.heldRequests.splice(0)) run()
   }
 
   private startHeartbeat(conn: Connection): void {
@@ -856,6 +864,10 @@ export class HubDialer {
       conn.rpc.respond(id, { ts: Date.now() })
       return
     }
+    if (!conn.authenticated) {
+      conn.heldRequests.push(() => this.handleHubRequest(conn, method, params, id, actor, signal))
+      return
+    }
     const handler = this.opts.onHubRequest
     if (!handler) {
       conn.rpc.respondError(
@@ -923,6 +935,7 @@ export class HubDialer {
     if (conn.heartbeatTimer) clearInterval(conn.heartbeatTimer)
     // Held output is in the computer's buffer: the hub replays it on reattach.
     this.stopHolding(conn)
+    conn.heldRequests = []
     conn.rpc.dispose('socket closed')
     const detail = reason.trim().length > 0 ? reason : `socket closed (${code})`
     this.events.emit('disconnected', { reason: detail })

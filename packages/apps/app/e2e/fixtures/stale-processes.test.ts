@@ -16,6 +16,9 @@
  * Selection fails CLOSED: an unreadable environment is not killed. A missed
  * orphan costs a warning; a killed dev computer costs every running agent.
  */
+import { readdirSync, readFileSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { expect, test } from 'vitest'
 import { parsePgrepOutput, selectTestRunPids, type StaleCandidate } from './stale-processes.js'
 
@@ -114,4 +117,17 @@ test('a marker without an owner (pre-owner build) is still reaped', () => {
     selectTestRunPids(candidates, reader({ 4252: e2eEnv }), [], () => true),
     'legacy orphan'
   ).toEqual([4252])
+})
+
+test('every e2e file that marks a process with PLAYWRIGHT also names its owner', () => {
+  // Without one it is "a leftover by definition": the next shard's global setup
+  // SIGTERMs it mid-test (a web shell spec's hub: `ECONNREFUSED`).
+  const e2eDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
+  const untagged = readdirSync(e2eDir, { recursive: true, encoding: 'utf8' })
+    .filter((file) => file.endsWith('.ts') && !file.endsWith('.test.ts'))
+    .filter((file) => {
+      const source = readFileSync(path.join(e2eDir, file), 'utf8')
+      return /\bPLAYWRIGHT: '/.test(source) && !source.includes('[E2E_OWNER_ENV]:')
+    })
+  expect(untagged).toEqual([])
 })

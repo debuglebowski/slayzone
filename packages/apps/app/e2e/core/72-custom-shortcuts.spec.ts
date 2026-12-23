@@ -169,22 +169,22 @@ test.describe('Custom keyboard shortcuts', () => {
   })
 
   test('a rebound Search answers its new combo, not its old one', async ({ mainWindow }) => {
-    await rebind(mainWindow, 'General', 'Search', `${MOD}+Shift+O`)
+    await rebind(mainWindow, 'General', 'Search', `${MOD}+Shift+P`)
     const row = await shortcutRow(mainWindow, 'General', 'Search')
-    await expect(row.getByText(formatKeysForDisplay('mod+shift+o') ?? '')).toBeVisible()
+    await expect(row.getByText(formatKeysForDisplay('mod+shift+p') ?? '')).toBeVisible()
     await closeShortcuts(mainWindow)
 
     await goHome(mainWindow)
     await expectInert(mainWindow, shortcutKey('search'), searchInput(mainWindow))
-    await expectOpens(mainWindow, `${MOD}+Shift+O`, searchInput(mainWindow))
+    await expectOpens(mainWindow, `${MOD}+Shift+P`, searchInput(mainWindow))
 
     await openTaskById(mainWindow, taskId)
     await expectInert(mainWindow, shortcutKey('search'), searchInput(mainWindow))
-    await expectOpens(mainWindow, `${MOD}+Shift+O`, searchInput(mainWindow))
+    await expectOpens(mainWindow, `${MOD}+Shift+P`, searchInput(mainWindow))
   })
 
   test('Reset to Defaults brings the original binding back', async ({ mainWindow }) => {
-    await rebind(mainWindow, 'General', 'Search', `${MOD}+Shift+O`)
+    await rebind(mainWindow, 'General', 'Search', `${MOD}+Shift+P`)
     await restoreDefaults(mainWindow)
 
     const row = await shortcutRow(mainWindow, 'General', 'Search')
@@ -206,15 +206,15 @@ test.describe('Custom keyboard shortcuts', () => {
   })
 
   test('a custom binding survives a reload', async ({ mainWindow }) => {
-    await rebind(mainWindow, 'General', 'Search', `${MOD}+Shift+O`)
+    await rebind(mainWindow, 'General', 'Search', `${MOD}+Shift+P`)
     await mainWindow.reload({ waitUntil: 'domcontentloaded' })
     await mainWindow.waitForSelector('#root', { timeout: 10_000 })
     await goHome(mainWindow)
 
     const row = await shortcutRow(mainWindow, 'General', 'Search')
-    await expect(row.getByText(formatKeysForDisplay('mod+shift+o') ?? '')).toBeVisible()
+    await expect(row.getByText(formatKeysForDisplay('mod+shift+p') ?? '')).toBeVisible()
     await closeShortcuts(mainWindow)
-    await expectOpens(mainWindow, `${MOD}+Shift+O`, searchInput(mainWindow))
+    await expectOpens(mainWindow, `${MOD}+Shift+P`, searchInput(mainWindow))
   })
 
   test("taking another shortcut's combo offers a swap", async ({ mainWindow }) => {
@@ -293,10 +293,10 @@ test.describe('Custom keyboard shortcuts', () => {
   })
 
   test('the rebound search opens from inside a task tab', async ({ mainWindow }) => {
-    await rebind(mainWindow, 'General', 'Search', `${MOD}+Shift+O`)
+    await rebind(mainWindow, 'General', 'Search', `${MOD}+Shift+P`)
     await openTaskById(mainWindow, taskId)
     await expect.poll(() => activeTaskId(mainWindow)).toBe(taskId)
-    await expectOpens(mainWindow, `${MOD}+Shift+O`, searchInput(mainWindow))
+    await expectOpens(mainWindow, `${MOD}+Shift+P`, searchInput(mainWindow))
   })
 
   test('a rebound Next Task Tab works from a focused terminal', async ({ mainWindow }) => {

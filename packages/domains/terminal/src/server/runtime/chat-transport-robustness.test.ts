@@ -625,6 +625,47 @@ test('an untested (older) CLI version gets a notice, once', async () => {
   expect((notices[0] as { text: string }).text).toContain('Untested Claude Code version 2.1.100')
 })
 
+// The refusal comes back in milliseconds: before, during or after whatever else the
+// restart waits for.
+test.each([0, 5, 30])('a restart whose start fails after %i ms is one start', async (refusalMs) => {
+  mgr.__resetForTests()
+  const errors: AgentEvent[] = []
+  let spawns = 0
+  mgr.setTransportDepsForTests({
+    // A computer that refuses: the handle exists, then reports the failed start.
+    backend: {
+      spawn: async () => {
+        spawns++
+        const emitter = new EventEmitter()
+        const child = Object.assign(emitter, {
+          stdout: new PassThrough(),
+          stderr: new PassThrough(),
+          stdin: { write: (_s: string, cb?: () => void) => (cb?.(), true) },
+          pid: 0,
+          kill: () => true
+        }) as unknown as ChildProcess
+        const handle = childProcessToHandle(child)
+        handle.onError = (cb) => {
+          setTimeout(() => cb(new Error('working folder is gone')), refusalMs)
+          return { dispose: () => undefined }
+        }
+        return handle
+      }
+    },
+    beforeSpawn: () => wait(15),
+    broadcastEvent: (_t, e) => errors.push(e),
+    broadcastExit: () => {},
+    broadcastStateChange: () => {}
+  })
+  await mgr.hydrateSession({ ...OPTS })
+  await expect(mgr.ensureSpawned(OPTS.tabId)).rejects.toThrow()
+  expect(spawns).toBe(1)
+  await expect(mgr.respawn(OPTS.tabId, { ...OPTS })).rejects.toThrow()
+  await wait(60)
+  expect(spawns).toBe(2)
+  expect(errors.filter((e) => e.kind === 'error')).toHaveLength(2)
+})
+
 test('a respawn resumes the conversation the tab already confirmed, even before the DB has its id', async () => {
   const h = harness({ exitOnKill: true })
   const spawned: string[][] = []

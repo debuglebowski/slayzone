@@ -41,8 +41,10 @@ export class RowUiStateStore {
   /** Rows with a lower timeline index existed at the last "Collapse all". */
   private collapsedBefore = 0
 
-  read<T>(rowKey: string, name: string, initial: T, closed?: T, row?: number): T {
-    const entry = this.values.get(`${rowKey}/${name}`)
+  read<T>(rowKey: string, name: string, initial: T, closed?: T, row?: number, owner?: string): T {
+    const entry =
+      (owner !== undefined ? this.values.get(`${owner}/${name}`) : undefined) ??
+      this.values.get(`${rowKey}/${name}`)
     if (entry) return entry.value as T
     if (closed !== undefined) {
       if (this.collapsedRoots.has(rootOf(rowKey))) return closed
@@ -91,14 +93,24 @@ export const RowUiStateContext = createContext<RowUiStateStore | null>(null)
  * (scrolled away) and remounting. `closed` makes it a disclosure: "Collapse
  * all" (`collapseSignal`) sets it to `closed` — on rows on screen at once, and
  * on rows off screen when they mount. Outside a timeline row it is plain state.
+ *
+ * `owner`: the key of what the state belongs to when that can move to another row
+ * (a turn: from the user's message to the answer when it ends). It is kept under
+ * both, so it follows the turn, and stays with the row if only the turn's key
+ * changes (older history loading in front of it).
  */
-export function useRowUiState<T>(name: string, initial: T, closed?: T): [T, (next: T) => void] {
+export function useRowUiState<T>(
+  name: string,
+  initial: T,
+  closed?: T,
+  owner?: string
+): [T, (next: T) => void] {
   const rowKey = useContext(TimelineRowKeyContext)
   const rowIndex = useContext(TimelineRowIndexContext)
   const store = useContext(RowUiStateContext)
   const { collapseSignal } = useChatView()
   const [value, setValue] = useState<T>(() =>
-    store && rowKey !== null ? store.read(rowKey, name, initial, closed, rowIndex) : initial
+    store && rowKey !== null ? store.read(rowKey, name, initial, closed, rowIndex, owner) : initial
   )
   // "Collapse all": on a CHANGE of the signal only, adjusted during render — so
   // mounting (incl. under an already-bumped signal) keeps what `read` gave.
@@ -106,7 +118,9 @@ export function useRowUiState<T>(name: string, initial: T, closed?: T): [T, (nex
   if (collapseBumped && closed !== undefined && !Object.is(value, closed)) setValue(closed)
   const set = useStableCallback((next: T): void => {
     setValue(next)
-    if (store && rowKey !== null) store.write(rowKey, name, next, closed !== undefined)
+    if (!store || rowKey === null) return
+    store.write(rowKey, name, next, closed !== undefined)
+    if (owner !== undefined) store.write(owner, name, next, closed !== undefined)
   })
   return [value, set]
 }

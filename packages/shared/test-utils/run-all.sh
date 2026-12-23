@@ -1453,6 +1453,7 @@ run_harness packages/domains/terminal/src/server/runtime/pty-adoption-handoff.te
 run_harness packages/domains/terminal/src/server/runtime/unattached-sessions.test.ts
 run_harness packages/domains/terminal/src/server/runtime/keyed-serializer.test.ts
 run_harness packages/domains/terminal/src/server/runtime/pty-store-kill.test.ts
+run_harness packages/domains/terminal/src/server/runtime/pty-store-computer-offline.test.ts
 run_harness packages/domains/terminal/src/server/runtime/live-conversations.test.ts
 
 
@@ -1950,6 +1951,7 @@ run_vitest_files "vitest (jsdom client suites)" \
   packages/domains/terminal/src/client/useChatSession.test.tsx \
   packages/domains/terminal/src/client/useChatAvailability.test.tsx \
   packages/domains/terminal/src/client/useComputerOffline.test.tsx \
+  packages/domains/terminal/src/client/useTerminalStateStore.reconcile.test.tsx \
   packages/domains/terminal/src/client/review-integration-upgrade.test.tsx \
   packages/domains/worktrees/src/server/composite-ops.test.ts \
   packages/domains/worktrees/src/server/gh-pr-for-checkout.test.ts \
@@ -2290,6 +2292,7 @@ run_vitest_files "vitest (tasks-changed refresh)" \
   packages/domains/tasks/src/client/archived-rows.test.ts \
   packages/domains/tasks/src/client/assignee-filter.test.ts \
   packages/domains/task/src/client/taskScopedQueries.test.tsx \
+  packages/domains/task/src/client/ComputerListFresh.test.tsx \
   packages/domains/task/src/client/usePanelConfig.test.tsx \
   packages/domains/settings/src/client/theme-cache.test.ts
 

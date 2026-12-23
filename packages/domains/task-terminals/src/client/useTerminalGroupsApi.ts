@@ -92,6 +92,25 @@ export function useTerminalTabDeletion(
   )
 }
 
+/**
+ * A tab was opened outside the layout and asks to be shown (`slay pty create` /
+ * `split`): its terminal starts only once its panel is on screen.
+ */
+export function useTerminalTabFocusRequest(
+  taskId: string | null,
+  onFocus: (tabId: string) => void
+): void {
+  const trpc = useTRPC()
+  useSubscription(
+    trpc.taskTerminals.onChanged.subscriptionOptions(undefined, {
+      enabled: taskId !== null,
+      onData: (event) => {
+        if (event.taskId === taskId && event.focusTabId) onFocus(event.focusTabId)
+      }
+    })
+  )
+}
+
 /** A group's agent: its first terminal by position. */
 function agentTabOf(tabs: readonly TerminalTab[], groupId: string): TerminalTab | null {
   return (

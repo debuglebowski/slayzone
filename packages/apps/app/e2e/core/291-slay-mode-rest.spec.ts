@@ -24,7 +24,12 @@ const pill = (page: Page) => page.getByTestId('slay-mode-break-pill')
 const screen = (page: Page) => page.getByTestId('slay-mode-break-screen')
 
 test.describe('Slay Mode rest', () => {
-  test.beforeAll(async ({ mainWindow }) => {
+  test.beforeAll(async ({ electronApp, mainWindow }) => {
+    // Someone is at the computer: on an unattended one this machine's real idle time is
+    // logged as time away, which is rest, and no break is due.
+    await electronApp.evaluate(({ powerMonitor }) => {
+      powerMonitor.getSystemIdleTime = () => 0
+    })
     // Slay Mode is a labs feature; the flag is this device's, so set it before the reset.
     await enableSlayModeLab(mainWindow)
     await resetApp(mainWindow)
@@ -37,7 +42,11 @@ test.describe('Slay Mode rest', () => {
     await expect(meter(mainWindow)).toContainText('break in')
   })
 
-  test.afterAll(async ({ mainWindow }) => {
+  test.afterAll(async ({ electronApp, mainWindow }) => {
+    await electronApp.evaluate(({ powerMonitor }) => {
+      // The own property goes; the prototype's real one shows again.
+      delete (powerMonitor as { getSystemIdleTime?: unknown }).getSystemIdleTime
+    })
     await seed(mainWindow).setSetting('slay-mode', '{}')
   })
 

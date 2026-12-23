@@ -19,7 +19,7 @@ import {
 } from 'react'
 import { useRefOpener, useRefScope } from '@slayzone/refs/client'
 import type { RefTarget } from '@slayzone/refs'
-import { useSubscription } from '@slayzone/transport/client'
+import { useResubscribeOnComputerConnect, useSubscription } from '@slayzone/transport/client'
 import { useTRPC, useTRPCClient } from './trpc'
 import { Terminal as XTerm } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
@@ -67,6 +67,7 @@ import { downgradedSessions, fakeDowngradeRegistry } from './terminal-webgl-sess
 import {
   getTerminal,
   setTerminal,
+  markSkipCache,
   disposeTerminal,
   updateAllThemes,
   unregisterActiveAddon,
@@ -75,7 +76,7 @@ import {
 } from './terminal-cache'
 import { usePty } from './PtyContext'
 import { holdAtLatest, useShowLatest } from './show-latest'
-import { useSessionState } from './useTerminalStateStore'
+import { endedSessionState, useSessionState } from './useTerminalStateStore'
 import { useTheme, useAppearance } from '@slayzone/ui'
 import { getThemeTerminalColors } from '@slayzone/ui'
 import { TerminalSearchBar } from './TerminalSearchBar'
@@ -197,6 +198,8 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
   }, [])
   const [initError, setInitError] = useState<string | null>(null)
   const [initErrorCode, setInitErrorCode] = useState<string | null>(null)
+  /** Bumped to initialise again from scratch, in place. */
+  const [initAttempt, setInitAttempt] = useState(0)
   const [deadExitCode, setDeadExitCode] = useState<number | null>(null)
   const [deadCrashOutput, setDeadCrashOutput] = useState<string | null>(null)
   // Structured error code from the CLI at exit (e.g. SESSION_NOT_FOUND), carried
@@ -716,7 +719,20 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
       const shown = getTerminal(sessionId)?.element
       if (shown && container && shown.parentNode === container) shown.remove()
     }
-  }, [initTerminal, sessionId, mode])
+  }, [initTerminal, sessionId, mode, initAttempt])
+
+  // Opened while its computer was not connected (the app just started: tabs restore
+  // before the local computer is up). Nothing was started, so start on the next connect.
+  const startRefusedOffline = initErrorCode === 'computer-offline'
+  const startAgain = useStableCallback(() => {
+    markSkipCache(sessionId)
+    setPtyState('starting')
+    setInitAttempt((n) => n + 1)
+  })
+  useResubscribeOnComputerConnect({
+    status: startRefusedOffline ? 'error' : 'pending',
+    reset: startAgain
+  })
 
   // Subscribe to PTY events via context (survives view switches)
   // Batch writes with rAF to avoid per-chunk canvas repaints during fast output.
@@ -826,6 +842,8 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
       const raw = getCrashOutput(sessionId)
       // Clean up cached terminal and context state on exit
       disposeTerminal(sessionId)
+      // The cleanup forgets the store's state for this session: keep how it ended.
+      setPtyState(endedSessionState(sessionId))
       cleanupTask(sessionId)
       // Show dead overlay for AI modes. `reason` (e.g. SESSION_NOT_FOUND) drives
       // an error-specific message instead of the generic exit-code line.
@@ -1515,7 +1533,8 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
             <PulseGrid />
           </div>
         )}
-        {initError && (
+        {startRefusedOffline && <TerminalComputerOffline notStarted />}
+        {initError && !startRefusedOffline && (
           <TerminalStartError
             message={initError}
             code={initErrorCode}

@@ -616,3 +616,21 @@ describe('auto-scroll preference', () => {
     expect(result.current.isStuck()).toBe(true)
   })
 })
+
+describe('useFollowBottom: the view taken on purpose', () => {
+  it('scrollToBottom and takeView tell the listeners; an unsubscribed one hears nothing', () => {
+    const { result } = renderHook(() => useFollowBottom())
+    const heard = vi.fn()
+    const off = result.current.onViewTaken(heard)
+    act(() => result.current.scrollToBottom())
+    expect(heard).toHaveBeenCalledTimes(1)
+    act(() => result.current.takeView())
+    expect(heard).toHaveBeenCalledTimes(2)
+    // A reveal's own unstick is not the user's jump (a restore reveals its row too).
+    act(() => result.current.unstick())
+    expect(heard).toHaveBeenCalledTimes(2)
+    off()
+    act(() => result.current.takeView())
+    expect(heard).toHaveBeenCalledTimes(2)
+  })
+})

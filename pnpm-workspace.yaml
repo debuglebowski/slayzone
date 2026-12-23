@@ -87,12 +87,19 @@ patchedDependencies:
   'posix@4.2.0': patches/posix@4.2.0.patch
   'electron-chrome-extensions@4.10.0': patches/electron-chrome-extensions@4.10.0.patch
   'node-pty@1.1.0': patches/node-pty@1.1.0.patch
+  # One keyboard-modality tracker for all menus, and a closing menu takes no focus (its
+  # fade shrinks it away from the pointer). On a bump, revalidate CJS + ESM with
+  # packages/shared/ui/src/dropdown-menu.test.tsx.
   '@radix-ui/react-menu@2.2.1': patches/@radix-ui__react-menu@2.2.1.patch
   # Wakeable reconnect backoff: `wakeReconnect()` (runtime.ts requires it) brings the
   # loop's next attempt forward; an operation needing the socket makes one extra attempt
   # that keeps the loop's schedule (connectPacing.ts relies on it). On a tRPC bump,
   # revalidate CJS + ESM with transport/client/wsReconnect.test.ts.
   '@trpc/client@11.29.0': patches/@trpc__client@11.29.0.patch
+  # A toast updated by its id (`toast(text, { id })`) is a new message: shown for its
+  # whole duration, and kept when the old one was already leaving (it was dropped with
+  # it). On a bump, revalidate with shared/ui/src/toast.test.tsx.
+  'sonner@2.0.8': patches/sonner@2.0.8.patch
 permissions:
   '@trpc/client':
     skills: true

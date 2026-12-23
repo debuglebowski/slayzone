@@ -32,6 +32,7 @@
     "./client/taskScopedQueries": "./src/client/taskScopedQueries.ts",
     "./client/useTaskPath": "./src/client/useTaskPath.ts",
     "./client/acrossHubs": "./src/client/views/acrossHubs.ts",
+    "./client/ComputerListFresh": "./src/client/ComputerListFresh.tsx",
     "./client/useTaskComputerPlaces": "./src/client/useTaskComputerPlaces.ts",
     "./client/task-computer-place": "./src/client/task-computer-place.ts",
     "./client/TaskShell": "./src/client/TaskShell.tsx",

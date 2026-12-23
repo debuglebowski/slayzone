@@ -226,6 +226,40 @@ describe('fake-claude — command tasks (2.1.312, spike item 14)', () => {
   const bashUse = (id: string, input: Record<string, unknown>) =>
     step.emit(ev.toolUse({ id, name: 'Bash', input }))
 
+  it('endOnFile: the command runs until the test creates the file', async () => {
+    const gate = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'fake-task-')), 'end')
+    fake.setScenario({
+      processes: [
+        {
+          turns: [
+            [
+              step.emit(ev.init()),
+              bashUse('toolu_gate', { command: 'serve', run_in_background: true }),
+              taskStep({
+                taskId: 'tgate',
+                toolUseId: 'toolu_gate',
+                background: true,
+                output: [{ atMs: 0, text: 'up\n' }],
+                endOnFile: gate
+              }),
+              step.emit(ev.result({ text: 'serving' }))
+            ]
+          ]
+        }
+      ]
+    })
+    const p = start()
+    p.send(user('go'))
+    await p.waitFor(isResult)
+    await new Promise((r) => setTimeout(r, 300))
+    expect(p.lines.map(label)).not.toContain('system:task_notification')
+    fs.writeFileSync(gate, '')
+    expect(await p.waitFor(sys('task_notification'))).toMatchObject({
+      task_id: 'tgate',
+      status: 'completed'
+    })
+  })
+
   it('foreground: task_started, output grows on get_task_output, notification then tool_result', async () => {
     fake.setScenario({
       processes: [

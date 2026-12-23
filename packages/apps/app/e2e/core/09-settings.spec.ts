@@ -182,6 +182,8 @@ test.describe('Settings', () => {
     await mainWindow.mouse.move(from.x + from.width / 2, to.y + to.height - 4, { steps: 12 })
     await mainWindow.mouse.up()
     await expect.poll(async () => (await stored()).map((x) => x.id)).toEqual(['two', 'one'])
+    // dnd-kit swallows clicks until a 50 ms timer set at the drop: a later timer runs after it.
+    await mainWindow.evaluate(() => new Promise((resolve) => setTimeout(resolve, 60)))
 
     await editor.getByTestId('composer-suggestion-toggle').nth(0).click()
     await expect(editor.getByTestId('composer-suggestion-label')).toHaveAttribute(

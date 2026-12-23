@@ -142,8 +142,17 @@ function SavedFile({
 }
 
 /** One turn summary: filesystem result takes precedence over tool activity. */
-export function WorkspaceChangesRow({ item, embedded = false }: { item: Row; embedded?: boolean }) {
-  const [open, setOpen] = useRowUiState('workspace-changes', false, false)
+export function WorkspaceChangesRow({
+  item,
+  embedded = false,
+  turnKey
+}: {
+  item: Row
+  embedded?: boolean
+  /** The turn it is shown under (its state follows the turn from row to row). */
+  turnKey?: string
+}) {
+  const [open, setOpen] = useRowUiState('workspace-changes', false, false, turnKey)
   const id = useId()
   const { filesPanel, timeline, cwd } = useChatView()
   const recorded = [...turnChangeSources(timeline)].find(

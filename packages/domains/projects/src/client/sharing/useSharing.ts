@@ -181,8 +181,10 @@ export function useBoardRoles(taskIds: readonly string[]): void {
   const trpc = useTRPC()
   const client = useTRPCClient()
   const queryClient = useQueryClient()
-  // '' stands for the default hub where there is no federation (one hub).
-  const defaultHubId = useFederationOrNull()?.defaultHubId ?? ''
+  // No federation (web shell): one hub, which holds every task whatever id the board
+  // gave it.
+  const federated = useFederationOrNull()
+  const defaultHubId = federated?.defaultHubId ?? ''
   const idsRef = useRef(taskIds)
   const signature = taskIds.join(',')
   useEffect(() => {
@@ -211,7 +213,7 @@ export function useBoardRoles(taskIds: readonly string[]): void {
       const hubOf = useHubOwnershipStore.getState().hubIdByTask
       const byHub = new Map<string, string[]>()
       for (const id of idsRef.current) {
-        const hubId = hubOf.get(id) ?? defaultHubId
+        const hubId = (federated && hubOf.get(id)) ?? defaultHubId
         byHub.set(hubId, [...(byHub.get(hubId) ?? []), id])
       }
       const before = queryClient.getQueryData<BoardRoles>(BOARD_ROLES_KEY) ?? {}

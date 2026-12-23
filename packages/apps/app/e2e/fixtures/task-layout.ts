@@ -135,10 +135,22 @@ export const tab = (page: Page, id: string): Locator =>
 export const slot = (page: Page, id: string): Locator =>
   strip(page).locator(`[data-slot-id="${id}"]`).first()
 
+/** The element's box, once it is laid out (a panel still opening has none yet). */
 export async function box(locator: Locator) {
-  const b = await locator.boundingBox()
-  if (!b) throw new Error('element has no box')
-  return b
+  const measure = async () => {
+    const b = await locator.boundingBox()
+    if (!b) throw new Error('element has no box')
+    return b
+  }
+  await expect(async () => void (await measure())).toPass({ timeout: 5_000 })
+  return measure()
+}
+
+/** Ids of the groups showing a tab strip, in DOM order (the agent's group always has one). */
+export async function stripIds(page: Page): Promise<string[]> {
+  return strip(page)
+    .locator('[data-tabstrip]')
+    .evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.tabstrip ?? ''))
 }
 
 /** Tab ids of a group's strip, in DOM order. */
@@ -186,6 +198,9 @@ export async function dragTo(
   await page.mouse.move(b.x + b.width * rx + 1, b.y + b.height * ry, { steps: 2 })
   if (whileHeld) await whileHeld()
   await page.mouse.up()
+  // dnd-kit swallows clicks for 50 ms after a drop (its own timer, so one set after
+  // it fires after it). No person is that fast; the test's next click can be.
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 60)))
 }
 
 /** Resolves once no animation runs (a drop has settled). */

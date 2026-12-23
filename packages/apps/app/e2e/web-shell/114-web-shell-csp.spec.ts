@@ -7,6 +7,7 @@ import { fileURLToPath } from 'url'
 import { createRequire } from 'module'
 import { chromium, test, expect, type Browser, type Page } from '@playwright/test'
 import { attachComputer, scrubbedEnv, until } from '../fixtures/web-shell-computer'
+import { E2E_OWNER_ENV } from '../fixtures/stale-processes'
 
 /**
  * The hub's Content-Security-Policy against the REAL web shell bundle in a real
@@ -73,6 +74,7 @@ async function spawnHub(requireLogin: boolean): Promise<Hub> {
       ...scrubbedEnv(),
       ELECTRON_RUN_AS_NODE: '1',
       PLAYWRIGHT: '1',
+      [E2E_OWNER_ENV]: String(process.pid),
       SLAYZONE_ROOT: root,
       SLAYZONE_HUB_LISTEN_ADDRESS: `127.0.0.1:${port}`,
       SLAYZONE_HUB_REQUIRE_LOGIN: requireLogin ? '1' : '0'

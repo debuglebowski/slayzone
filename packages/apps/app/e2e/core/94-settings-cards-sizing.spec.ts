@@ -114,6 +114,19 @@ async function isScrollable(locator: Locator): Promise<boolean> {
   return locator.evaluate((el) => el.scrollHeight > el.clientHeight + 4)
 }
 
+/** Caps the pinned Details for `run`, so the grid has space to share. Details grows with
+ *  every field it gets, and in a full one the grid only has its cards' minimum heights. */
+async function withRoomForCards(page: Page, run: () => Promise<void>) {
+  const cap = await page.addStyleTag({
+    content: '[data-testid="settings-details-pinned"] { max-height: 200px; overflow: hidden; }'
+  })
+  try {
+    await run()
+  } finally {
+    await cap.evaluate((style) => (style as unknown as Element).remove())
+  }
+}
+
 async function resizeWindow(electronApp: ElectronApplication, width: number, height: number) {
   await electronApp.evaluate(
     ({ BrowserWindow }, size) => {
@@ -301,14 +314,19 @@ test.describe('Settings panel card sizing', () => {
     await setCardOpen(subtasksCard(mainWindow), true)
     await setCardOpen(artifactsCard(mainWindow), true)
 
-    const gridH = await cardHeight(cardsGrid(mainWindow))
-    const descH = await cardHeight(descriptionCard(mainWindow))
-
-    // Empty peers hug their content (small)...
-    expect(await cardHeight(subtasksCard(mainWindow))).toBeLessThan(120)
-    expect(await cardHeight(artifactsCard(mainWindow))).toBeLessThan(120)
-    // ...so the long description gets far more than an even 1/3 share.
-    expect(descH).toBeGreaterThan(gridH * 0.5)
+    await withRoomForCards(mainWindow, async () => {
+      // The long description gets far more than an even 1/3 share, once the cards settle...
+      await expect
+        .poll(
+          async () =>
+            (await cardHeight(descriptionCard(mainWindow))) /
+            (await cardHeight(cardsGrid(mainWindow)))
+        )
+        .toBeGreaterThan(0.5)
+      // ...as the empty peers hug their content (small).
+      expect(await cardHeight(subtasksCard(mainWindow))).toBeLessThan(120)
+      expect(await cardHeight(artifactsCard(mainWindow))).toBeLessThan(120)
+    })
   })
 
   test('toggle subtasks closed with 25 subtasks: collapses back to header', async ({
@@ -316,8 +334,9 @@ test.describe('Settings panel card sizing', () => {
   }) => {
     await createSubtasks(mainWindow, taskId, projectId, 25)
     await setCardOpen(subtasksCard(mainWindow), true)
-    const openH = await cardHeight(subtasksCard(mainWindow))
-    expect(openH).toBeGreaterThan(150)
+    await withRoomForCards(mainWindow, async () => {
+      await expect.poll(() => cardHeight(subtasksCard(mainWindow))).toBeGreaterThan(150)
+    })
 
     await setCardOpen(subtasksCard(mainWindow), false)
     expect(await cardHeight(subtasksCard(mainWindow))).toBeLessThan(60)

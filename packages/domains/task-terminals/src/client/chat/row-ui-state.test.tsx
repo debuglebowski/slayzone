@@ -117,6 +117,48 @@ describe('row UI state', () => {
     expect(store.read(child, 'child', true, false)).toBe(false)
   })
 
+  describe('state owned by something that moves between rows (a turn)', () => {
+    function Owned({ owner }: { owner: string }) {
+      const [open, setOpen] = useRowUiState('owned', false, false, owner)
+      return (
+        <button data-testid="owned" onClick={() => setOpen(!open)}>
+          {open ? 'open' : 'closed'}
+        </button>
+      )
+    }
+    const at = (store: RowUiStateStore, row: string, owner: string) => (
+      <ChatViewContext.Provider value={view(0)}>
+        <RowUiStateContext.Provider value={store}>
+          <TimelineRowKeyContext.Provider key={row} value={row}>
+            <Owned owner={owner} />
+          </TimelineRowKeyContext.Provider>
+        </RowUiStateContext.Provider>
+      </ChatViewContext.Provider>
+    )
+
+    it('follows it to its new row', () => {
+      const store = new RowUiStateStore()
+      const { rerender } = render(at(store, 'user', 'turn'))
+      fireEvent.click(screen.getByTestId('owned'))
+      rerender(at(store, 'answer', 'turn'))
+      expect(label('owned')).toBe('open')
+      // Closed there: it does not come back from the row it left.
+      fireEvent.click(screen.getByTestId('owned'))
+      rerender(at(store, 'user', 'turn'))
+      expect(label('owned')).toBe('closed')
+    })
+
+    it('stays with its row when only the owner key changes (older history loaded)', () => {
+      const store = new RowUiStateStore()
+      const { rerender } = render(at(store, 'answer', 'turn:part'))
+      fireEvent.click(screen.getByTestId('owned'))
+      rerender(at(store, 'other', 'turn:other'))
+      expect(label('owned')).toBe('closed')
+      rerender(at(store, 'answer', 'turn:whole'))
+      expect(label('owned')).toBe('open')
+    })
+  })
+
   it('outside a timeline row it is plain state that "Collapse all" closes', () => {
     const { rerender } = render(
       <ChatViewContext.Provider value={view(0)}>

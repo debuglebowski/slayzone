@@ -5,8 +5,20 @@ import { TerminalSplitGroup } from './TerminalSplitGroup'
 import type { TerminalTab } from '../shared/types'
 
 vi.mock('@slayzone/transport/client', () => ({ useHubId: () => 'hub' }))
-vi.mock('@slayzone/terminal/client/LazyTerminal', () => ({ Terminal: () => null }))
-vi.mock('./TerminalStarter', () => ({ TerminalStarter: () => null }))
+/** Every mount of a terminal pane, in order: the mode it was mounted with. */
+const mounts = vi.hoisted(() => [] as string[])
+const pane = vi.hoisted(() => async () => {
+  const { useEffect, useState } = await import('react')
+  return function Pane({ mode }: { mode: string }) {
+    const [mounted] = useState(mode)
+    useEffect(() => {
+      mounts.push(mounted)
+    }, [mounted])
+    return null
+  }
+})
+vi.mock('@slayzone/terminal/client/LazyTerminal', async () => ({ Terminal: await pane() }))
+vi.mock('./TerminalStarter', async () => ({ TerminalStarter: await pane() }))
 vi.mock('./TerminalContextMenu', () => ({ TerminalContextMenu: () => null }))
 vi.mock('./chat/ChatPanel', () => ({
   ChatPanel: ({ tabId }: { tabId: string }) => <textarea aria-label={`Composer ${tabId}`} />
@@ -66,6 +78,38 @@ test('provider change remounts composer authority while the logical tab stays th
     <TerminalSplitGroup isActive panes={[{ ...pane, tab: { ...pane.tab, mode: 'codex-chat' } }]} />
   )
   expect(screen.getByRole('textbox')).not.toBe(previous)
+})
+
+test('another agent in a terminal tab is a new pane, mounted once', () => {
+  mounts.length = 0
+  const group = (mode: string) => (
+    <TerminalSplitGroup
+      isActive
+      panes={[
+        {
+          tab: {
+            id: 'main',
+            taskId: 'task',
+            groupId: 'main',
+            label: null,
+            mode,
+            isMain: true,
+            position: 0,
+            createdAt: '2026-11-03',
+            agentState: 'new'
+          } as TerminalTab,
+          taskId: 'task',
+          sessionId: 'task:main',
+          cwd: '/repo'
+        }
+      ]}
+    />
+  )
+  const view = render(group('claude-code'))
+  view.rerender(group('codex'))
+  view.rerender(group('codex'))
+  view.rerender(group('terminal'))
+  expect(mounts).toEqual(['claude-code', 'codex', 'terminal'])
 })
 
 test('splitting and unsplitting keep the existing chat pane mounted', () => {
