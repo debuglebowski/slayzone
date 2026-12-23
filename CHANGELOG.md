@@ -1,6 +1,99 @@
 # Changelog
 
 
+## v0.49.0
+
+[compare changes](https://github.com/debuglebowski/slayzone/compare/v0.48.0...v0.49.0)
+
+### 🚀 Enhancements
+
+- **board:** Revision catch-up on reconnect, one remote board cache per hub ([08f34d221](https://github.com/debuglebowski/slayzone/commit/08f34d221))
+- **direct-link:** Renew by extending the grant, batched per socket ([285b78a7e](https://github.com/debuglebowski/slayzone/commit/285b78a7e))
+- **task:** Open a task page in one round trip, drop duplicate reads ([cee4e16b5](https://github.com/debuglebowski/slayzone/commit/cee4e16b5))
+- **notify:** Events say what changed; refresh only that, on that hub ([bbf28a868](https://github.com/debuglebowski/slayzone/commit/bbf28a868))
+- **reports:** Recent reports as a delta (reports.recentSince) ([8db103788](https://github.com/debuglebowski/slayzone/commit/8db103788))
+- **slay-mode:** Open task on ⌘⇧O, message orchestrator on ⌘O ([f2baadf03](https://github.com/debuglebowski/slayzone/commit/f2baadf03))
+- **chat:** Support all file types ([ab9c09a39](https://github.com/debuglebowski/slayzone/commit/ab9c09a39))
+- **slay-mode:** Snooze selected queue tasks ([d0297abd1](https://github.com/debuglebowski/slayzone/commit/d0297abd1))
+- **chat:** Show agent schedules (CronCreate) beside background jobs ([512c1ba0b](https://github.com/debuglebowski/slayzone/commit/512c1ba0b))
+- **slay-mode:** Search and act on queue selections ([32f0bc1bb](https://github.com/debuglebowski/slayzone/commit/32f0bc1bb))
+- **slay-mode:** Add task picker to queue menu ([d2a5b5d4e](https://github.com/debuglebowski/slayzone/commit/d2a5b5d4e))
+- **artifacts:** Slay tasks artifacts open — show in existing panel ([3ccf10100](https://github.com/debuglebowski/slayzone/commit/3ccf10100))
+
+### 🔥 Performance
+
+- **hub:** Batch owner role checks, cache liveness statements ([2191fe8f2](https://github.com/debuglebowski/slayzone/commit/2191fe8f2))
+- **remote-terminal:** Pipelined pty.write, output merging, backpressure ([08c6abb3a](https://github.com/debuglebowski/slayzone/commit/08c6abb3a))
+- **terminal:** Several keystrokes in flight per session ([5e60790cf](https://github.com/debuglebowski/slayzone/commit/5e60790cf))
+- **client:** Pushes instead of polls for agent dots, computers, review probes ([8bc3e0ae9](https://github.com/debuglebowski/slayzone/commit/8bc3e0ae9))
+- **task-page:** Hidden task tabs' queries rest; repo list re-read once a minute ([1cd5d77f1](https://github.com/debuglebowski/slayzone/commit/1cd5d77f1))
+- **terminal:** UseAgents and chat availability rest in hidden task tabs ([18b3934d9](https://github.com/debuglebowski/slayzone/commit/18b3934d9))
+- **slay-mode:** Open dialogs instantly ([0173456e7](https://github.com/debuglebowski/slayzone/commit/0173456e7))
+- **palette:** Open command palette instantly ([012a40487](https://github.com/debuglebowski/slayzone/commit/012a40487))
+
+### 🩹 Fixes
+
+- **mobile:** Stop push.register loop on token echo ([59c3d556c](https://github.com/debuglebowski/slayzone/commit/59c3d556c))
+- Recover stalled remote task reads ([89d1db316](https://github.com/debuglebowski/slayzone/commit/89d1db316))
+- **hub:** Targeted access invalidation on reparent/move; flush heartbeats on stop ([7a63521c7](https://github.com/debuglebowski/slayzone/commit/7a63521c7))
+- **transport:** Stop self-inflicted hub socket drops + per-call metrics ([ca1c2a39b](https://github.com/debuglebowski/slayzone/commit/ca1c2a39b))
+- **computer:** Report upgrade status only on change ([9cd98e5a7](https://github.com/debuglebowski/slayzone/commit/9cd98e5a7))
+- **hub:** Aggregate read-only gh audit lines per user+computer per minute ([735e46a41](https://github.com/debuglebowski/slayzone/commit/735e46a41))
+- **task-moves:** Read a hub's moves only when they may have changed ([57c24d31d](https://github.com/debuglebowski/slayzone/commit/57c24d31d))
+- **api:** Keystroke "owns computer" cache no longer decides management ([bf088373a](https://github.com/debuglebowski/slayzone/commit/bf088373a))
+- **browser:** Iframe in-page navigation no longer becomes the tab URL ([1a955bac0](https://github.com/debuglebowski/slayzone/commit/1a955bac0))
+- **agents:** Switch CLI agent modes in place ([3cbed9f8f](https://github.com/debuglebowski/slayzone/commit/3cbed9f8f))
+- **codex:** Retire prompts when their turn ends ([48f284465](https://github.com/debuglebowski/slayzone/commit/48f284465))
+- **chat:** Settle approvals across mode changes ([5e3356281](https://github.com/debuglebowski/slayzone/commit/5e3356281))
+- **ci:** Restore lint, hub backpressure, Linux builds and dependency audit ([#199](https://github.com/debuglebowski/slayzone/pull/199))
+- **mobile:** Handle missing relative time on Hermes ([ee72167cd](https://github.com/debuglebowski/slayzone/commit/ee72167cd))
+- **slay-mode:** Keep shortcuts on the active task ([5062ed7c9](https://github.com/debuglebowski/slayzone/commit/5062ed7c9))
+- **slay-mode:** Make useSlayModeFocus compile under React Compiler ([2aed3b335](https://github.com/debuglebowski/slayzone/commit/2aed3b335))
+- **browser:** Preserve native runtime.lastError ([f6ba99f4c](https://github.com/debuglebowski/slayzone/commit/f6ba99f4c))
+- **chat:** Render plain-text email bullets as lists ([67bb7d1d2](https://github.com/debuglebowski/slayzone/commit/67bb7d1d2))
+- **chat:** Display options flip at once, spinner while applying ([408086399](https://github.com/debuglebowski/slayzone/commit/408086399))
+- **slay-mode:** Highlight selected queue rows ([6ca66011d](https://github.com/debuglebowski/slayzone/commit/6ca66011d))
+- **agents:** No loader flips on open, reload or Slay Mode move ([9702756bb](https://github.com/debuglebowski/slayzone/commit/9702756bb))
+- **slay-mode:** Keep tab browsers off the window under Slay Mode ([904c924e0](https://github.com/debuglebowski/slayzone/commit/904c924e0))
+- **hub-image:** Flatten image, drop npm files left in base layer ([#202](https://github.com/debuglebowski/slayzone/pull/202))
+- **hub-image:** Run main guard from workspace root ([#203](https://github.com/debuglebowski/slayzone/pull/203))
+- **release:** Keep macOS from emptying a waiting Mac update ([1abce0791](https://github.com/debuglebowski/slayzone/commit/1abce0791))
+- **slay-mode:** Unbind ⌘O from messaging ([b35c5afbc](https://github.com/debuglebowski/slayzone/commit/b35c5afbc))
+- **chat:** One stuck agent file copy no longer blocks file cleanup ([f627537bf](https://github.com/debuglebowski/slayzone/commit/f627537bf))
+- **chat:** Refuse any-type files on hubs that predate them ([1dc576fe9](https://github.com/debuglebowski/slayzone/commit/1dc576fe9))
+- **chat:** Keep refusal text out of the hashed reducer sources ([61e2501a5](https://github.com/debuglebowski/slayzone/commit/61e2501a5))
+- App bugs behind failing e2e tests, full suite green ([6fa41fac1](https://github.com/debuglebowski/slayzone/commit/6fa41fac1))
+
+### 🏡 Chore
+
+- **nix:** Update sources to 0.48.0 ([251f8dcb3](https://github.com/debuglebowski/slayzone/commit/251f8dcb3))
+- Merge remote task read recovery ([9010352fb](https://github.com/debuglebowski/slayzone/commit/9010352fb))
+- Merge hub DB efficiency (batched owner checks, targeted access invalidation) ([748d716fc](https://github.com/debuglebowski/slayzone/commit/748d716fc))
+- Merge transport fixes (self-inflicted socket drops, per-call metrics) ([b7c7fd06e](https://github.com/debuglebowski/slayzone/commit/b7c7fd06e))
+- Merge keystroke pipelining (several writes in flight per session) ([e3026385a](https://github.com/debuglebowski/slayzone/commit/e3026385a))
+- Merge fast task open (one round trip, no duplicate reads) ([9ac743227](https://github.com/debuglebowski/slayzone/commit/9ac743227))
+- **api-compat:** Acknowledge gated new-client inputs and procedures ([90e4bfaa0](https://github.com/debuglebowski/slayzone/commit/90e4bfaa0))
+- **mobile:** Bump iOS build number to 12 ([1d171772c](https://github.com/debuglebowski/slayzone/commit/1d171772c))
+- **mobile:** Bump iOS build number to 13 ([7cf7ec717](https://github.com/debuglebowski/slayzone/commit/7cf7ec717))
+
+### ✅ Tests
+
+- **migrations:** V0.48.0 persona ([2ddb736d2](https://github.com/debuglebowski/slayzone/commit/2ddb736d2))
+- **hub:** Owner-checks merges needsOne companions inside arrays ([13b63d7cc](https://github.com/debuglebowski/slayzone/commit/13b63d7cc))
+- Stub setTaskPageReads in task/server mocks ([bb19d2a96](https://github.com/debuglebowski/slayzone/commit/bb19d2a96))
+- Slay Mode tip shows ⌘⇧O ([e0492d67c](https://github.com/debuglebowski/slayzone/commit/e0492d67c))
+- **e2e:** Message window on ⌘O ([d86da21dd](https://github.com/debuglebowski/slayzone/commit/d86da21dd))
+- **terminal:** Register settled-flag suite ([e703f1c33](https://github.com/debuglebowski/slayzone/commit/e703f1c33))
+
+### 🤖 CI
+
+- Publish selected hub versions to GHCR on demand ([#198](https://github.com/debuglebowski/slayzone/pull/198))
+
+### ❤️ Contributors
+
+- Debuglebowski
+- Kalle
+
 ## v0.48.0
 
 [compare changes](https://github.com/debuglebowski/slayzone/compare/v0.47.0...v0.48.0)

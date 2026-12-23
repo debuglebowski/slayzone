@@ -1,5 +1,87 @@
 [
   {
+    "version": "0.49.0",
+    "date": "2026-12-23",
+    "tagline": "Faster, smoother, steadier",
+    "items": [
+      {
+        "category": "feature",
+        "title": "Attach any file in chat",
+        "description": "Send any file type to your agent, not just images, PDFs and text, with a confirmation before uploading anything over 50 MB."
+      },
+      {
+        "category": "feature",
+        "title": "Select several tasks in Slay Mode",
+        "description": "Press V to search and pick tasks in the queue, then snooze, edit or complete them together and undo it in one step."
+      },
+      {
+        "category": "feature",
+        "title": "Agent schedules in chat",
+        "description": "See the prompts Claude has scheduled above the composer, with their next and last run."
+      },
+      {
+        "category": "improvement",
+        "title": "Instant command palette and dialogs",
+        "description": "The command palette and Slay Mode dialogs open right away instead of fading in."
+      },
+      {
+        "category": "improvement",
+        "title": "No more loading flashes",
+        "description": "Chats and terminals stay on screen when you reload them or move between a tab and Slay Mode."
+      },
+      {
+        "category": "improvement",
+        "title": "Slay Mode shortcuts",
+        "description": "⌘⇧O now opens the current task instead of ⌘O. To message the agent in the Agent panel, press M."
+      },
+      {
+        "category": "improvement",
+        "title": "Artifacts open in place",
+        "description": "Agents can show an artifact in the task’s existing panel with slay tasks artifacts open, instead of adding a new panel each time."
+      },
+      {
+        "category": "fix",
+        "title": "Approvals after switching to Bypass",
+        "description": "If Claude is still waiting on a tool call when you switch to Bypass, you can approve it once and carry on."
+      },
+      {
+        "category": "fix",
+        "title": "No stale Codex prompts",
+        "description": "Stopping Codex clears its pending approvals, so they no longer come back when you resume."
+      },
+      {
+        "category": "fix",
+        "title": "Terminals start after a restart",
+        "description": "Terminals you open right after launching SlayZone now start reliably, and agents no longer start twice."
+      },
+      {
+        "category": "fix",
+        "title": "Chat keeps your place",
+        "description": "Your scroll position survives switching tasks and reloading, and activities you opened stay open when the agent finishes."
+      },
+      {
+        "category": "fix",
+        "title": "Browser tabs keep their page",
+        "description": "Embedded content, such as a contact card in Google Docs, no longer replaces the page a tab reopens to."
+      },
+      {
+        "category": "fix",
+        "title": "Slay Mode stays on top",
+        "description": "Browser pages from open tabs no longer appear over Slay Mode, and shortcuts always act on the task you see."
+      },
+      {
+        "category": "fix",
+        "title": "Notifications stay readable",
+        "description": "Notifications no longer disappear early or get lost."
+      },
+      {
+        "category": "fix",
+        "title": "Safer Mac updates",
+        "description": "Updating from 0.47 no longer risks a damaged app when the update has been waiting for several days."
+      }
+    ]
+  },
+  {
     "version": "0.48.0",
     "date": "2026-12-15",
     "tagline": "Tasks on repeat",
