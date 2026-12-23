@@ -63,6 +63,7 @@
 - **chat:** Refuse any-type files on hubs that predate them ([1dc576fe9](https://github.com/debuglebowski/slayzone/commit/1dc576fe9))
 - **chat:** Keep refusal text out of the hashed reducer sources ([61e2501a5](https://github.com/debuglebowski/slayzone/commit/61e2501a5))
 - App bugs behind failing e2e tests, full suite green ([6fa41fac1](https://github.com/debuglebowski/slayzone/commit/6fa41fac1))
+- **terminal:** Offline computer in its own pty.create field, codes unchanged for 0.48 apps ([e90c5815f](https://github.com/debuglebowski/slayzone/commit/e90c5815f))
 
 ### 🏡 Chore
 

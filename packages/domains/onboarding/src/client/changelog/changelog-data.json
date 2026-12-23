@@ -11,28 +11,18 @@
       },
       {
         "category": "feature",
-        "title": "Select several tasks in Slay Mode",
-        "description": "Press V to search and pick tasks in the queue, then snooze, edit or complete them together and undo it in one step."
-      },
-      {
-        "category": "feature",
         "title": "Agent schedules in chat",
         "description": "See the prompts Claude has scheduled above the composer, with their next and last run."
       },
       {
         "category": "improvement",
-        "title": "Instant command palette and dialogs",
-        "description": "The command palette and Slay Mode dialogs open right away instead of fading in."
+        "title": "Instant command palette",
+        "description": "The command palette opens right away instead of fading in."
       },
       {
         "category": "improvement",
         "title": "No more loading flashes",
-        "description": "Chats and terminals stay on screen when you reload them or move between a tab and Slay Mode."
-      },
-      {
-        "category": "improvement",
-        "title": "Slay Mode shortcuts",
-        "description": "⌘⇧O now opens the current task instead of ⌘O. To message the agent in the Agent panel, press M."
+        "description": "Chats and terminals stay on screen while they reload instead of flashing a loader."
       },
       {
         "category": "improvement",
@@ -63,11 +53,6 @@
         "category": "fix",
         "title": "Browser tabs keep their page",
         "description": "Embedded content, such as a contact card in Google Docs, no longer replaces the page a tab reopens to."
-      },
-      {
-        "category": "fix",
-        "title": "Slay Mode stays on top",
-        "description": "Browser pages from open tabs no longer appear over Slay Mode, and shortcuts always act on the task you see."
       },
       {
         "category": "fix",
