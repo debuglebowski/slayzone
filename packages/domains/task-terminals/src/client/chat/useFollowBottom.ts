@@ -53,6 +53,14 @@ export interface FollowBottomApi {
    * code does not re-engage it, so a revealed row that grows stays in view.
    */
   unstick: () => void
+  /**
+   * The user sends the view somewhere on purpose from outside the scroller (a
+   * shortcut, a button, a search): whatever still places it (a restored position,
+   * a reveal waiting for its row) stops. `scrollToBottom` says so itself.
+   */
+  takeView: () => void
+  /** Called at every `takeView()`; returns the unsubscribe. */
+  onViewTaken: (listener: () => void) => () => void
 }
 
 interface FollowBottomController {
@@ -64,6 +72,8 @@ interface FollowBottomController {
   isStuck: () => boolean
   followBottom: () => void
   unstick: () => void
+  takeView: () => void
+  onViewTaken: (listener: () => void) => () => void
   setAutoScroll: (enabled: boolean) => void
   dispose: () => void
 }
@@ -235,7 +245,19 @@ function createFollowBottomController(
     lastTopRef.current = el.scrollTop
   }
 
+  const viewTakenListeners = new Set<() => void>()
+  const takeView = (): void => {
+    for (const listener of viewTakenListeners) listener()
+  }
+  const onViewTaken = (listener: () => void): (() => void) => {
+    viewTakenListeners.add(listener)
+    return () => {
+      viewTakenListeners.delete(listener)
+    }
+  }
+
   const scrollToBottom = () => {
+    takeView()
     heldRef.current = false
     stuckRef.current = true
     setIsAtBottom(true)
@@ -347,6 +369,8 @@ function createFollowBottomController(
     isStuck,
     followBottom,
     unstick,
+    takeView,
+    onViewTaken,
     setAutoScroll: (enabled) => {
       autoScrollRef.current = enabled
     },
@@ -383,6 +407,8 @@ export function useFollowBottom(autoScroll = true): FollowBottomApi {
     restoreAnchor: controller.restoreAnchor,
     isStuck: controller.isStuck,
     followBottom: controller.followBottom,
-    unstick: controller.unstick
+    unstick: controller.unstick,
+    takeView: controller.takeView,
+    onViewTaken: controller.onViewTaken
   }
 }

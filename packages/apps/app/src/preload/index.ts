@@ -81,6 +81,13 @@ const api: ElectronAPI = {
         ipcRenderer.removeListener('app:host-wake', handler)
       }
     },
+    onLocalHubUp: (listener) => {
+      const handler = (_e: unknown, payload: { port: number }): void => listener(payload.port)
+      ipcRenderer.on('app:local-hub-up', handler)
+      return () => {
+        ipcRenderer.removeListener('app:local-hub-up', handler)
+      }
+    },
     checkHubSession: (payload: { hubId: string; url: string }) =>
       ipcRenderer.invoke('app:check-hub-session', payload) as Promise<
         | { state: 'valid'; email: string | null }

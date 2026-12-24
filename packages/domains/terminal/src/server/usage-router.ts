@@ -12,8 +12,11 @@ export async function fetchConfiguredProviderUsage(db: SlayzoneDb, force?: boole
   const customRows = (await db.all(
     'SELECT id, label, usage_config FROM agents WHERE usage_config IS NOT NULL AND enabled = 1'
   )) as { id: string; label: string; usage_config: string }[]
+  // A provider's terminal and chat agent share its account: either one on is enough.
   const builtinRows = (await db.all(
-    "SELECT id, enabled FROM agents WHERE id IN ('claude-code', 'codex')"
+    `SELECT CASE WHEN id IN ('claude-code', 'claude-chat') THEN 'claude-code' ELSE 'codex' END AS id,
+            MAX(enabled) AS enabled
+     FROM agents WHERE id IN ('claude-code', 'claude-chat', 'codex', 'codex-chat') GROUP BY 1`
   )) as { id: string; enabled: number }[]
   const builtinEnabled = Object.fromEntries(builtinRows.map((r) => [r.id, r.enabled === 1]))
   return getUsageHost().usageFetch({ customRows, builtinEnabled }, force)

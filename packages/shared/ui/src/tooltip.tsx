@@ -1,6 +1,12 @@
 import * as React from 'react'
 import * as TooltipPrimitive from '@radix-ui/react-tooltip'
 
+import {
+  GoesUnderModal,
+  HoverSurfaceProvider,
+  useHoverOpen,
+  useIsSurfaceCovered
+} from './modal-layer'
 import { cn } from './utils'
 
 function TooltipProvider({
@@ -22,8 +28,18 @@ function TooltipProvider({
 // retained-fiber leak source. Instead a SINGLE TooltipProvider is mounted once at each
 // window root (see the renderer main.tsx files). Radix requires a Provider ancestor, so
 // every render root must mount one.
-function Tooltip({ ...props }: React.ComponentProps<typeof TooltipPrimitive.Root>) {
-  return <TooltipPrimitive.Root data-slot="tooltip" {...props} />
+function Tooltip({
+  open,
+  defaultOpen,
+  onOpenChange,
+  ...props
+}: React.ComponentProps<typeof TooltipPrimitive.Root>) {
+  const { surface, ...openState } = useHoverOpen({ open, defaultOpen, onOpenChange })
+  return (
+    <HoverSurfaceProvider surface={surface}>
+      <TooltipPrimitive.Root data-slot="tooltip" {...props} {...openState} />
+    </HoverSurfaceProvider>
+  )
 }
 
 function TooltipTrigger({ ...props }: React.ComponentProps<typeof TooltipPrimitive.Trigger>) {
@@ -37,6 +53,7 @@ function TooltipContent({
   children,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Content> & { showArrow?: boolean }) {
+  if (useIsSurfaceCovered()) return null
   return (
     <TooltipPrimitive.Portal>
       <TooltipPrimitive.Content
@@ -49,6 +66,7 @@ function TooltipContent({
         {...props}
       >
         {children}
+        <GoesUnderModal />
         {showArrow && (
           <TooltipPrimitive.Arrow className="bg-foreground fill-foreground z-50 size-2.5 translate-y-[calc(-50%_-_2px)] rotate-45 rounded-[2px]" />
         )}

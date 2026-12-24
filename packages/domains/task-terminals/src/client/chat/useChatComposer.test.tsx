@@ -932,9 +932,11 @@ describe('useChatComposer handleStop', () => {
     })
     await act(async () => {
       settle().reject(new Error('hub gone'))
-      await done.catch(() => undefined)
+      await done
     })
     expect(composer.stopping).toBe(false)
+    // Never silent: the agent still works.
+    expect(mocks.toast).toHaveBeenCalledWith("Couldn't stop the agent: hub gone")
   })
 
   it('restores nothing when the turn was not popped', async () => {

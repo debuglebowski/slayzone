@@ -37,7 +37,11 @@ const moveReadySub = {
   })
 }
 const trpcClient = {
-  chat: { restart: { mutate: vi.fn(async () => undefined) } },
+  chat: {
+    restart: { mutate: vi.fn(async () => undefined) },
+    continueInChat: { mutate: vi.fn(async () => undefined) },
+    continueInTerminal: { mutate: vi.fn(async () => undefined) }
+  },
   pty: {
     exists: { query: vi.fn(async () => false) },
     kill: { mutate: vi.fn(async () => undefined) },
@@ -188,6 +192,28 @@ describe('useTaskTerminalSession — restart routing', () => {
     expect(trpcClient.chat.restart.mutate).not.toHaveBeenCalled()
     expect(trpcClient.task.resetConversation.mutate).not.toHaveBeenCalled()
   })
+})
+
+describe('useTaskTerminalSession — chat ↔ terminal hand-off', () => {
+  // The stored mode replaces the pane (its key has the mode, `TerminalSplitGroup`); a
+  // remount on top of it started the agent a second time, killing the first.
+  it.each(['claude-chat', 'claude-code'] as const)(
+    '%s: stores the partner mode and remounts nothing itself',
+    async (mode) => {
+      const { result, setTerminalKey, onTaskUpdated } = setup({ ...task(), agent_id: mode } as Task)
+      const updated = { id: 't1' } as Task
+      updateFn.mockResolvedValue(updated)
+
+      await act(async () => result.current.handleHandoff())
+
+      expect(updateFn).toHaveBeenCalledExactlyOnceWith({
+        id: 't1',
+        agentId: mode === 'claude-chat' ? 'claude-code' : 'claude-chat'
+      })
+      expect(onTaskUpdated).toHaveBeenCalledWith(updated)
+      expect(setTerminalKey).not.toHaveBeenCalled()
+    }
+  )
 })
 
 describe('useTaskTerminalSession — detected conversation id persist', () => {

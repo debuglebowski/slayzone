@@ -32,6 +32,7 @@ jobs:
       # Published images must be built from main, so the attestation ties every digest to a main commit.
       # Fail loudly on other refs instead of skipping.
       - name: Require main
+        working-directory: ${{ github.workspace }} # runs before checkout: the job's default folder does not exist yet
         env:
           REF: ${{ github.ref }}
         run: |

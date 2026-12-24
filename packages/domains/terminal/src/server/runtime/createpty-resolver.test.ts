@@ -560,3 +560,29 @@ test('a session-ledger read that fails refuses the start visibly — never a fre
   killPty(sid)
   setConversationResolver(null)
 })
+
+// Its computer is simply not connected yet: said in `unavailable`, beside the code an app
+// that predates it knows (docs/plans/client-hub-compat.md).
+test('a ledger on a computer that is not connected refuses as unavailable, code unchanged', async () => {
+  const notConnected = Object.assign(new Error("computer 'pc' is not connected"), {
+    name: 'RpcError',
+    code: -32004
+  })
+  setConversationResolver(async () => {
+    throw new SessionLedgerUnreadableError(notConnected)
+  })
+  const result = await createPty({
+    win: fakeWin,
+    sessionId: 'ledger-offline:ledger-offline',
+    cwd: '/tmp',
+    mode: 'claude-code',
+    type: 'claude-code',
+    initialCommand: 'claude --session-id {id} {flags}'
+  })
+  expect(result).toMatchObject({
+    success: false,
+    code: 'session-ledger-unreadable',
+    unavailable: 'computer-offline'
+  })
+  setConversationResolver(null)
+})

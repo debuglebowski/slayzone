@@ -111,12 +111,13 @@ test.describe('Chat control', () => {
         processes: [
           {
             turns: [[step.emit(ev.init(), ev.text('gen1 working')), step.hang()]],
-            // The replaced process keeps talking for ~1.5 s after SIGTERM — inside
-            // the transport's 2 s kill grace — like a CLI flushing its output.
+            // The replaced process keeps talking for ~0.8 s after SIGTERM, like a CLI
+            // flushing its output: well inside the transport's 2 s kill grace, which
+            // on a busy machine starts before the process sees the signal.
             onSigterm: [
               // Right away (inside the kill → respawn window) and again later.
               step.emit(ev.text('LATE-0 from the replaced process')),
-              step.sleep(1_500),
+              step.sleep(600),
               {
                 emit: [
                   ev.text('LATE-1 from the replaced process'),
@@ -136,7 +137,8 @@ test.describe('Chat control', () => {
       }
     })
     await t.send('start')
-    await expect(t.panel.getByText('gen1 working')).toBeVisible()
+    // The task's first send: its agent process starts first.
+    await expect(t.panel.getByText('gen1 working')).toBeVisible({ timeout: 20_000 })
 
     // Explicit restart replaces the process even while a turn is running.
     await t.page.evaluate((o) => window.getTrpcVanillaClient().chat.restart.mutate(o), t.opts())

@@ -214,7 +214,10 @@ export const TerminalSplitGroup = forwardRef<TerminalSplitGroupHandle, TerminalS
       const terminal = (
         <TerminalCmp
           ref={terminalRef}
-          key={`${pane.sessionId}#${pane.remountKey ?? 0}`}
+          // With the mode, like the chat above: another agent in the same tab is a new
+          // pane, mounted once, when the tab's mode changes. Whoever switched the agent
+          // must not remount it again: that second mount starts the agent twice.
+          key={`${pane.sessionId}#${pane.remountKey ?? 0}#${pane.tab.mode}`}
           sessionId={pane.sessionId}
           cwd={pane.cwd}
           mode={pane.tab.mode}

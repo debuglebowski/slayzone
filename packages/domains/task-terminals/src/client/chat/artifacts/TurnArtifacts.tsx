@@ -57,10 +57,16 @@ export function useTurnArtifactsShown(artifacts: readonly TurnArtifact[]): boole
   return Boolean(host && taskId && onOpenArtifact && artifacts.length > 0)
 }
 
-export function TurnArtifacts({ artifacts }: { artifacts: readonly TurnArtifact[] }) {
+export function TurnArtifacts({
+  artifacts,
+  turnKey
+}: {
+  artifacts: readonly TurnArtifact[]
+  turnKey?: string
+}) {
   const shown = useTurnArtifactsShown(artifacts)
   const { expandArtifacts = true } = useChatView()
-  const [expanded, setExpanded] = useRowUiState('artifacts', expandArtifacts, false)
+  const [expanded, setExpanded] = useRowUiState('artifacts', expandArtifacts, false, turnKey)
   const id = useId()
   if (!shown) return null
   return (
@@ -92,7 +98,7 @@ export function TurnArtifacts({ artifacts }: { artifacts: readonly TurnArtifact[
         >
           {expanded &&
             artifacts.map((artifact) => (
-              <TurnArtifactCard key={artifact.ref} artifact={artifact} />
+              <TurnArtifactCard key={artifact.ref} artifact={artifact} turnKey={turnKey} />
             ))}
         </div>
       </TurnFooterPanel>
@@ -100,11 +106,21 @@ export function TurnArtifacts({ artifacts }: { artifacts: readonly TurnArtifact[
   )
 }
 
-function TurnArtifactCard({ artifact }: { artifact: TurnArtifact }) {
+function TurnArtifactCard({ artifact, turnKey }: { artifact: TurnArtifact; turnKey?: string }) {
   const host = use(ChatArtifactHostContext)
   const { taskId, onOpenArtifact, onOpenUrl } = useChatView()
-  const [expanded, setExpanded] = useRowUiState(`artifact-expanded:${artifact.ref}`, false, false)
-  const [minimized, setMinimized] = useRowUiState(`artifact-minimized:${artifact.ref}`, false)
+  const [expanded, setExpanded] = useRowUiState(
+    `artifact-expanded:${artifact.ref}`,
+    false,
+    false,
+    turnKey
+  )
+  const [minimized, setMinimized] = useRowUiState(
+    `artifact-minimized:${artifact.ref}`,
+    false,
+    undefined,
+    turnKey
+  )
   if (!host || !taskId || !onOpenArtifact) return null
   const { Card, openInNewPanel } = host
   return (

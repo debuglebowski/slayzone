@@ -11,8 +11,8 @@ import {
   TEST_PROJECT_PATH
 } from '../fixtures/electron'
 
-// Task estimates (projects-contracts estimates.ts): off by default; a project picks a
-// scale in its Tasks settings, a task's estimate is picked in its sidebar, and the
+// Task estimates (projects-contracts estimates.ts): a new project starts on the T-shirt
+// scale (this one is seeded with estimates off); a project picks a scale in its Tasks settings, a task's estimate is picked in its sidebar, and the
 // board shows it on the card and summed in the column header.
 
 // Project 'Estimate Proj' → sidebar letters 'ES'.
@@ -33,6 +33,10 @@ test.describe('Task estimates', () => {
       path: TEST_PROJECT_PATH
     })
     projectId = p.id
+    await mainWindow.evaluate(
+      (id) => window.getTrpcVanillaClient().projects.update.mutate({ id, estimateScale: null }),
+      projectId
+    )
     pickedId = (await s.createTask({ projectId, title: 'Estimate picked task', status: 'todo' })).id
     // Estimated before the project turns estimates on: hidden until then.
     const pre = await s.createTask({ projectId, title: 'Estimate seeded task', status: 'todo' })
@@ -40,7 +44,7 @@ test.describe('Task estimates', () => {
     await s.refreshData()
   })
 
-  test('off by default: no chip, no column total, no picker', async ({ mainWindow: page }) => {
+  test('estimates off: no chip, no column total, no picker', async ({ mainWindow: page }) => {
     await showProjectBoard(page, ABBREV, 'Estimate seeded task')
     await expect(visible(page, 'task-estimate')).toHaveCount(0)
     await expect(visible(page, 'estimate-total')).toHaveCount(0)

@@ -8,7 +8,14 @@ import { expandActivities, openActivityTool } from '../fixtures/chat-activity'
 import { echoTurn, ev, expect, step, test } from '../fixtures/chat'
 
 /** Short enough to see the watchdog act; production keeps 20 s / 300 s / 2 s. */
-const FAST_WATCHDOG = { startingBoundMs: 20_000, runningStallMs: 1_500, killGraceMs: 500 }
+// Only the silence it judges is short. How long a stopped or probed agent has to react
+// is not: on a busy machine a healthy one can take over half a second.
+const FAST_WATCHDOG = {
+  startingBoundMs: 20_000,
+  runningStallMs: 1_500,
+  killGraceMs: 5_000,
+  probeTimeoutMs: 2_000
+}
 
 test.describe('Chat failures', () => {
   test.beforeAll(async ({ mainWindow }) => {

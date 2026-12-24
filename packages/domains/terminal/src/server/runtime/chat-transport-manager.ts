@@ -3375,8 +3375,26 @@ export function createChatTransport(
       await hydrateSession(nextOpts)
       return ensureSpawned(tabId)
     }
-    await respawnTab(tab, nextOpts)
-    return ensureSpawned(tabId)
+    return startedInfo(tab, await respawnTab(tab, nextOpts))
+  }
+
+  /**
+   * The tab once the process a respawn started can take writes. Its failed start is
+   * the answer (thrown): `ensureSpawned` alone would find no running process and
+   * start — and fail — a second time. Replaced meanwhile: whatever runs now.
+   */
+  async function startedInfo(tab: ChatTab, started: ChatProcess | null): Promise<ChatSessionInfo> {
+    if (started) {
+      const failure = await started.readyPromise.then(
+        () => null,
+        (error: unknown) => ({ error })
+      )
+      if (tab.proc === started && started.ended) {
+        if (failure) throw failure.error
+        return toInfo(tab)
+      }
+    }
+    return ensureSpawned(tab.tabId)
   }
 
   async function respawnTab(
@@ -3390,10 +3408,10 @@ export function createChatTransport(
       /** Runs once the old process is gone, before the next one starts. */
       between?: () => void | Promise<void>
     } = {}
-  ): Promise<void> {
+  ): Promise<ChatProcess | null> {
     while (tab.respawning) await tab.respawning.catch(() => undefined)
     assertCapturedControlGeneration()
-    const run = (async (): Promise<void> => {
+    const run = (async (): Promise<ChatProcess | null> => {
       const old = tab.proc
       if (old && !old.ended) {
         // From here on it drives nothing and its exit is swallowed; its output
@@ -3414,12 +3432,12 @@ export function createChatTransport(
           )
         }
       }
-      if (tab.closed) return
+      if (tab.closed) return null
       await flushEvents(tab)
       await between?.()
       applyRespawnOpts(tab, nextOpts, fresh)
       tab.proc = null
-      await startProcess(tab)
+      return startProcess(tab)
     })()
     const settled = run.then(
       () => undefined,
@@ -3427,7 +3445,7 @@ export function createChatTransport(
     )
     tab.respawning = settled
     try {
-      await run
+      return await run
     } finally {
       if (tab.respawning === settled) tab.respawning = null
     }
@@ -4387,14 +4405,14 @@ export function createChatTransport(
     }
     const live = tab.proc && !tab.proc.ended
     if (live || opts.respawnOpts) {
-      await respawnTab(
+      const started = await respawnTab(
         tab,
         { ...(opts.respawnOpts ?? tab.respawnOpts), conversationId: opts.conversationId },
         {
           between: record
         }
       )
-      if (!opts.respawnOpts) await ensureSpawned(tabId)
+      if (!opts.respawnOpts) await startedInfo(tab, started)
       return
     }
     await record()

@@ -123,6 +123,34 @@ describe('ChatTimeline', () => {
     expect(sheet.queryByText('Copy code')).toBeNull()
   })
 
+  it("a running turn's opened Activities stay open when its answer ends it", async () => {
+    const running = [
+      { kind: 'user-text', id: 'u1', text: 'Go', timestamp: 0 },
+      {
+        kind: 'tool',
+        invocation: { id: 'tu1', name: 'Bash', input: { command: 'ls' }, status: 'done' },
+        timestamp: 1
+      }
+    ] as never as TimelineItem[]
+    const timeline = (items: TimelineItem[], working: boolean) => (
+      <ChatViewContext.Provider value={view}>
+        <ChatTimeline
+          state={stateOf(items)}
+          hydrating={false}
+          working={working}
+          emptyText="Empty"
+        />
+      </ChatViewContext.Provider>
+    )
+    const { wrapper } = trpcTest(fakeHub({ tabId: 't1', taskId: 't1' }).backend)
+    const shown = await render(timeline(running, true), { wrapper })
+    await userEvent.setup().press(screen.getByRole('button', { name: 'Activities, 1 item' }))
+    expect(screen.getByTestId('chat-activities')).toBeOnTheScreen()
+    await shown.rerender(timeline([...running, ...answered(2)], false))
+    expect(screen.getByText('Answer 2')).toBeOnTheScreen()
+    expect(screen.getByTestId('chat-activities')).toBeOnTheScreen()
+  })
+
   it('an opened tool card stays open when its row is drawn again', async () => {
     const tool: TimelineItem = {
       kind: 'tool',

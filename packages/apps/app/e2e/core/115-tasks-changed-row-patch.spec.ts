@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { test, expect, seed, openTaskById, resetApp, TEST_PROJECT_PATH } from '../fixtures/electron'
+import { recordTrpcSends, type TrpcSend, type TrpcSendRecorder } from '../fixtures/trpc-sends'
 
 // `tasks-changed` cost, idle: every task write (agent state, attention, a renamed
 // sub-task) used to reload the whole board (task.loadBoardData — all tasks, MBs
@@ -7,48 +8,23 @@ import { test, expect, seed, openTaskById, resetApp, TEST_PROJECT_PATH } from '.
 // Now an event that names its rows patches just those rows (task.loadBoardRows),
 // and a HIDDEN tab's per-task queries wait until the tab is shown.
 
-/** Record the tRPC paths (+ inputs) this window sends from now on. */
+let recorder: TrpcSendRecorder | null = null
+
+/** Record the tRPC calls this window sends from now on. */
 async function recordSends(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    const w = window as unknown as {
-      __wp3Sent: { path: string; input: unknown }[]
-      __wp3Restore?: () => void
-    }
-    w.__wp3Restore?.()
-    w.__wp3Sent = []
-    const orig = WebSocket.prototype.send
-    WebSocket.prototype.send = function (data) {
-      try {
-        if (typeof data === 'string') {
-          const parsed = JSON.parse(data) as unknown
-          for (const m of Array.isArray(parsed) ? parsed : [parsed]) {
-            const p = (m as { params?: { path?: string; input?: { json?: unknown } } }).params
-            if (p?.path) w.__wp3Sent.push({ path: p.path, input: p.input?.json ?? p.input })
-          }
-        }
-      } catch {
-        /* not a tRPC frame */
-      }
-      return orig.call(this, data)
-    }
-    w.__wp3Restore = () => {
-      WebSocket.prototype.send = orig
-    }
-  })
+  await stopRecording()
+  recorder = await recordTrpcSends(page)
 }
 
-const sent = (page: Page) =>
-  page.evaluate(
-    () => (window as unknown as { __wp3Sent: { path: string; input: unknown }[] }).__wp3Sent
-  )
+const sent = (): TrpcSend[] => recorder?.sent() ?? []
 
-const stopRecording = (page: Page) =>
-  page.evaluate(() => (window as unknown as { __wp3Restore?: () => void }).__wp3Restore?.())
+async function stopRecording(): Promise<void> {
+  await recorder?.stop()
+  recorder = null
+}
 
 test.describe('tasks-changed: row patches + hidden-tab deferral', () => {
-  test.afterEach(async ({ mainWindow }) => {
-    await stopRecording(mainWindow)
-  })
+  test.afterEach(stopRecording)
 
   test('a task write reaches an open tab as a row patch, never a full board reload', async ({
     mainWindow
@@ -74,7 +50,7 @@ test.describe('tasks-changed: row patches + hidden-tab deferral', () => {
       undefined,
       { timeout: 10_000 }
     )
-    const paths = (await sent(mainWindow)).map((m) => m.path)
+    const paths = sent().map((m) => m.path)
     expect(paths).toContain('task.loadBoardRows')
     expect(paths).not.toContain('task.loadBoardData')
   })
@@ -114,11 +90,11 @@ test.describe('tasks-changed: row patches + hidden-tab deferral', () => {
     const isParentSubs = (m: { path: string; input: unknown }) =>
       m.path === 'task.getSubTasks' &&
       (m.input as { parentId?: string } | null)?.parentId === parent.id
-    expect((await sent(mainWindow)).filter(isParentSubs)).toHaveLength(0)
+    expect(sent().filter(isParentSubs)).toHaveLength(0)
 
     await openTaskById(mainWindow, parent.id)
     await expect(subtasks.getByText('Sub after')).toBeVisible({ timeout: 10_000 })
-    expect((await sent(mainWindow)).filter(isParentSubs).length).toBeGreaterThanOrEqual(1)
+    expect(sent().filter(isParentSubs).length).toBeGreaterThanOrEqual(1)
   })
 
   test('archiving a task patches its row, never a full board reload', async ({ mainWindow }) => {
@@ -136,16 +112,11 @@ test.describe('tasks-changed: row patches + hidden-tab deferral', () => {
 
     await recordSends(mainWindow)
     await s.archiveTask(a.id)
-    await mainWindow.waitForFunction(
-      () =>
-        (window as unknown as { __wp3Sent: { path: string }[] }).__wp3Sent.some(
-          (m) => m.path === 'task.loadBoardRows'
-        ),
-      undefined,
-      { timeout: 10_000 }
-    )
+    await expect
+      .poll(() => sent().map((m) => m.path), { timeout: 10_000 })
+      .toContain('task.loadBoardRows')
     await mainWindow.waitForTimeout(500)
-    expect((await sent(mainWindow)).map((m) => m.path)).not.toContain('task.loadBoardData')
+    expect(sent().map((m) => m.path)).not.toContain('task.loadBoardData')
   })
 
   test('a tag rename reloads the tags alone, never the board', async ({ mainWindow }) => {
@@ -163,16 +134,9 @@ test.describe('tasks-changed: row patches + hidden-tab deferral', () => {
 
     await recordSends(mainWindow)
     await s.updateTag({ id: tag.id, name: 'after' })
-    await mainWindow.waitForFunction(
-      () =>
-        (window as unknown as { __wp3Sent: { path: string }[] }).__wp3Sent.some(
-          (m) => m.path === 'tags.list'
-        ),
-      undefined,
-      { timeout: 10_000 }
-    )
+    await expect.poll(() => sent().map((m) => m.path), { timeout: 10_000 }).toContain('tags.list')
     await mainWindow.waitForTimeout(500)
-    expect((await sent(mainWindow)).map((m) => m.path)).not.toContain('task.loadBoardData')
+    expect(sent().map((m) => m.path)).not.toContain('task.loadBoardData')
   })
 
   test('focusing the window never reloads the board, even once it is stale', async ({
@@ -191,7 +155,7 @@ test.describe('tasks-changed: row patches + hidden-tab deferral', () => {
       window.dispatchEvent(new Event('focus'))
     })
     await mainWindow.waitForTimeout(1_500)
-    const paths = (await sent(mainWindow)).map((m) => m.path)
+    const paths = sent().map((m) => m.path)
     // The focus did reach react-query: other stale queries refetched on it.
     expect(paths.length).toBeGreaterThan(0)
     expect(paths).not.toContain('task.loadBoardData')
@@ -211,7 +175,7 @@ test.describe('tasks-changed: row patches + hidden-tab deferral', () => {
     // Its page reads every task (blockers picker, palette): from the board it holds.
     await openTaskById(mainWindow, a.id)
     await mainWindow.waitForTimeout(1_500)
-    expect((await sent(mainWindow)).map((m) => m.path)).not.toContain('task.loadBoardData')
+    expect(sent().map((m) => m.path)).not.toContain('task.loadBoardData')
   })
 
   test('the board carries card rows; an opened task still shows its description', async ({
@@ -229,7 +193,7 @@ test.describe('tasks-changed: row patches + hidden-tab deferral', () => {
     await recordSends(mainWindow)
     await s.refreshData()
     // The app asks for card rows…
-    const boardAsks = (await sent(mainWindow)).filter((m) => m.path === 'task.loadBoardData')
+    const boardAsks = sent().filter((m) => m.path === 'task.loadBoardData')
     expect(boardAsks.length).toBeGreaterThan(0)
     for (const m of boardAsks)
       expect(m.input).toEqual({ rows: 'card', encoding: 'columns', archived: 'exclude' })

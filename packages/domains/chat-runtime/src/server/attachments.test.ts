@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
@@ -93,3 +93,35 @@ test('blob collection keeps shared references and removes bytes after final dele
   expect(r.attachments.collectGarbage()).toEqual({ removed: 1 })
   expect(() => r.attachments.readBlob(second.contentHash!)).toThrow()
 })
+
+// Root can unlink from any directory: the failure below cannot be produced.
+test.skipIf(process.getuid?.() === 0)(
+  'an agent copy that cannot be removed is recorded and never blocks the rest',
+  () => {
+    const r = runtime(),
+      name = `agent-${'a'.repeat(64)}.zip`,
+      copy = (task: string) => join(r.storage.dir, 'agent-files', task, name),
+      locked = join(r.storage.dir, 'agent-files', 'a-locked')
+    for (const task of ['a-locked', 'b-free']) {
+      mkdirSync(join(r.storage.dir, 'agent-files', task), { recursive: true })
+      writeFileSync(copy(task), 'stale')
+    }
+    const stored = r.attachments.put('tab', attachment, bytes)
+    r.storage.applyTombstone(
+      { id: 'storage', taskId: 'task', tabId: 'tab', mode: 'claude-chat', epoch: 2 },
+      true
+    )
+    chmodSync(locked, 0o500)
+    try {
+      expect(r.attachments.collectGarbage()).toEqual({ removed: 1 })
+      expect(existsSync(copy('b-free'))).toBe(false)
+      expect(() => r.attachments.readBlob(stored.contentHash!)).toThrow()
+      expect(existsSync(copy('a-locked'))).toBe(true)
+      expect(r.storage.listFaults()).toEqual([
+        expect.objectContaining({ pass: 'chat-agent-files', item_key: `a-locked/${name}` })
+      ])
+    } finally {
+      chmodSync(locked, 0o700)
+    }
+  }
+)

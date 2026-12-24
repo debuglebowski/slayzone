@@ -190,6 +190,43 @@ describe('ChatSync', () => {
     expect(h.state().live[0]?.text).toBe('partial more')
   })
 
+  it('a catch-up in the middle of a streaming call does not show it twice', () => {
+    const h = harness()
+    const json = (t: string): AgentEvent => ({
+      kind: 'stream-block-delta',
+      blockIndex: 0,
+      deltaType: 'input_json',
+      text: t
+    })
+    const streaming = (input: string): Partial<ChatReplay['live']> => ({
+      afterSeq: 0,
+      liveSeq: 5,
+      events: [
+        { kind: 'stream-message-start', messageId: 'm1' },
+        {
+          kind: 'stream-block-start',
+          blockIndex: 0,
+          blockType: 'tool_use',
+          toolUseId: 't1',
+          toolName: 'Bash'
+        },
+        json(input)
+      ]
+    })
+    h.sync.completeLoad(
+      h.sync.beginLoad('full'),
+      replay([[0, userMessage('u1', 'hi')]], streaming('{"command": "npm'))
+    )
+    // One fragment waits for its frame when the catch-up answers.
+    h.sync.receive({ tabId: TAB, seq: 0, live: 6, event: json(' run') })
+    h.sync.completeLoad(
+      h.sync.beginLoad('catch-up'),
+      replay([], { ...streaming('{"command": "npm run build'), liveSeq: 7 })
+    )
+    expect(h.state().timeline.filter((it) => it?.kind === 'tool')).toHaveLength(1)
+    expect(h.state().live.map((l) => l.json)).toEqual(['{"command": "npm run build'])
+  })
+
   it('catches up after a reconnect from the last saved event, without a reset', () => {
     const h = harness()
     h.sync.completeLoad(h.sync.beginLoad('full'), replay([[0, userMessage('u1', 'hi')]]))

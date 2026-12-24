@@ -1,4 +1,4 @@
-import { useContext, useEffect, useId, useState } from 'react'
+import { useContext, useEffect, useId } from 'react'
 import { Brain, ChevronRight, MessageSquare, Wrench } from 'lucide-react'
 import { cn, useNow } from '@slayzone/ui'
 import { ChatMarkdown } from './links/ChatMarkdown'
@@ -183,12 +183,14 @@ function ActivityEntry({
  */
 function SubAgentsDisclosure({
   subAgents,
+  turnKey,
   rowOf
 }: {
   subAgents: readonly SubAgentItem[]
+  turnKey?: string
   rowOf?: (item: SubAgentItem) => number | undefined
 }) {
-  const [expanded, setExpanded] = useRowUiState('sub-agents', false, false)
+  const [expanded, setExpanded] = useRowUiState('sub-agents', false, false, turnKey)
   const focus = useContext(ToolFocusContext)
   const id = useId()
   useEffect(() => {
@@ -248,8 +250,8 @@ export function ActivityTurn({
   rowOf?: (item: ActivityItem | SubAgentItem) => number | undefined
   embedded?: boolean
 }) {
-  const [expanded, setExpanded] = useRowUiState('activity', false, false)
-  const [forced, setForced] = useState(false)
+  const [expanded, setExpanded] = useRowUiState('activity', false, false, turn.itemsKey)
+  const [forced, setForced] = useRowUiState('activity-forced', false, undefined, turn.itemsKey)
   const focus = useContext(ToolFocusContext)
   const id = useId()
   // A file summary can request a tool hidden inside this disclosure.
@@ -267,7 +269,7 @@ export function ActivityTurn({
     const cleanups = tools.map((tool) => focus.subscribe(tool, check))
     check()
     return () => cleanups.forEach((cleanup) => cleanup())
-  }, [focus, turn.items, setExpanded])
+  }, [focus, turn.items, setExpanded, setForced])
   const { items, showSummary, latest, empty } = activityTurnDisplay(
     turn,
     activitySettingsOf(appearance),
@@ -322,15 +324,15 @@ export function ActivityTurn({
           </TurnFooterPanel>
         </>
       )}
-      <SubAgentsDisclosure subAgents={turn.subAgents} rowOf={rowOf} />
+      <SubAgentsDisclosure subAgents={turn.subAgents} turnKey={turn.key} rowOf={rowOf} />
       {turn.files.map((item) =>
         item.kind === 'workspace-changes' ? (
-          <WorkspaceChangesRow key={item.id} item={item} embedded />
+          <WorkspaceChangesRow key={item.id} item={item} turnKey={turn.key} embedded />
         ) : (
           <FilesChangedRow key={item.id} item={item} embedded />
         )
       )}
-      <TurnArtifacts artifacts={turn.artifacts} />
+      <TurnArtifacts artifacts={turn.artifacts} turnKey={turn.key} />
       {latest && (
         <TurnFooterPanel>
           <div className="order-2 min-w-0 basis-full">

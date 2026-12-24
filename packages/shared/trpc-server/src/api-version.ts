@@ -212,7 +212,11 @@ export const HUB_FEATURES = [
   /** Slay Mode history keeps `triage` entries: a task in triage sorted from the queue
    *  (In progress / Todo / Backlog, Decline, Duplicate, Snooze). An older hub refuses
    *  the kind: the app keeps those entries in its window only. */
-  'slay-mode-history-triage'
+  'slay-mode-history-triage',
+  /** Chat messages take files of any type (attachment kind `file`: the agent gets a path)
+   *  and `artifacts.uploadChatChunk` uploads the big ones in parts. An older hub refuses
+   *  the kind: the app attaches only images, PDFs and text there. */
+  'chat-any-file'
 ] as const
 export type HubFeature = (typeof HUB_FEATURES)[number]
 

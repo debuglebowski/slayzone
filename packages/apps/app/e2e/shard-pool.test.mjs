@@ -12,7 +12,8 @@ import {
   parseProcMeminfo,
   parseVmStat,
   readPoolConfig,
-  runPool
+  runPool,
+  shardArgs
 } from './shard-pool.mjs'
 
 const GB = 1024 ** 3
@@ -196,4 +197,13 @@ test('pool: E2E_ADAPTIVE=0 ignores load and fills to the cap at once', async () 
   await until(() => h.started.length === 3)
   for (const n of ['shard-1', 'shard-2', 'shard-3']) h.finish(n)
   expect((await done).failed).toEqual([])
+})
+
+test('each shard has an output folder of its own (a starting Playwright empties it)', () => {
+  const out = (name) => {
+    const args = shardArgs({ name, specs: ['e2e/core/1-a.spec.ts'] })
+    return args[args.indexOf('--output') + 1]
+  }
+  expect(out('shard-1')).toBe('test-results/shard-1')
+  expect(out('shard-2')).toBe('test-results/shard-2')
 })

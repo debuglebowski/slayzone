@@ -12,7 +12,8 @@ import { settingValueError } from '@slayzone/settings-core/registry'
 import {
   DEFAULT_AGENT_KEY,
   formatDefaultAgent,
-  parseDefaultAgent
+  parseDefaultAgent,
+  type RandomOdds
 } from '@slayzone/settings-core/default-agent'
 import { DEFAULT_AGENTS } from '@slayzone/terminal-contracts'
 import type { RestApiDeps } from '../types'
@@ -20,7 +21,7 @@ import { isResolveFailure, queryString, resolveProjectRef } from '../resolve'
 
 /**
  * The default agent setting (`default_agent_id`) for `slay settings default-agent`:
- * one agent, or Random with a pool new tasks pick from (equal odds, once at create).
+ * one agent, or Random with a pool new tasks pick from (once at create, by its rules).
  *
  * - GET    /api/settings/default-agent?project=<id|name>  → the value that applies
  *          (the project's own, else the hub's), where it comes from, and its meaning
@@ -28,7 +29,7 @@ import { isResolveFailure, queryString, resolveProjectRef } from '../resolve'
  * - PUT    /api/projects/:id/default-agent  { value }      → the project's own
  * - DELETE /api/projects/:id/default-agent                 → back to the hub's
  *
- * `value` is an agent id or `random:<id>,<id>`; every id must name an agent on this
+ * `value` is an agent id or `random:<id>,<id>[;odds=…][;skip=…]`; every id must name an agent on this
  * hub (400 otherwise), and a pool needs at least one.
  */
 
@@ -41,6 +42,10 @@ export interface DefaultAgentView {
   agentId?: string
   /** `kind: 'random'`: the agents a new task gets one of. */
   pool?: string[]
+  /** `kind: 'random'`: `limits` = more often an agent with more of its limit left. */
+  odds?: RandomOdds
+  /** `kind: 'random'`: percent of a limit from which an agent is not picked; null: never. */
+  skipAt?: number | null
 }
 
 async function knownAgentIds(db: RestApiDeps['db']): Promise<Set<string>> {
@@ -80,7 +85,7 @@ function viewOf(effective: {
     locked: effective.locked === true,
     ...(setting.kind === 'agent'
       ? { kind: 'agent', agentId: setting.agentId }
-      : { kind: 'random', pool: setting.pool })
+      : { kind: 'random', pool: setting.pool, odds: setting.odds, skipAt: setting.skipAt })
   }
 }
 

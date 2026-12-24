@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import { useQuery } from '@slayzone/transport/client/pane-queries'
 import { useQueryClient } from '@tanstack/react-query'
 import type { ChatScrollAnchor, ChatTabState } from '@slayzone/terminal-contracts'
@@ -25,26 +25,46 @@ const HOLD_FRAMES = 30
 const USER_INPUT = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const
 
 /**
- * Try to restore `anchor` each frame until its row is rendered (the window was
- * just widened to include it) or the frame budget runs out, then hold it there
+ * Bring `anchor`'s row into the list (`revealKey`), then try to restore it each frame
+ * until that row is rendered or the frame budget runs out, then hold it there
  * while the rows around it settle. Any user input on `el` ends both. Returns a
  * cancel.
+ *
+ * In a hidden tab (`HIDDEN_PANE_CLASS`, or `display:none`) the rows are not laid out,
+ * so every position is clamped to 0: it reveals and restores once the tab is shown.
  */
 function restoreWhenRendered(
-  anchor: ChatScrollAnchor,
+  anchor: Extract<ChatScrollAnchor, { atBottom: false }>,
+  revealKey: (key: string, row?: number) => void,
   restoreAnchor: (anchor: ChatScrollAnchor) => boolean,
   el: HTMLElement | null
 ): () => void {
   let frames = 0
   let held = 0
   let frame: number | null = null
+  let shown: ResizeObserver | null = null
   const stop = (): void => {
     if (frame !== null) cancelAnimationFrame(frame)
     frame = null
+    shown?.disconnect()
+    shown = null
     for (const type of USER_INPUT) el?.removeEventListener(type, stop)
+  }
+  const waitUntilShown = (hidden: HTMLElement): void => {
+    // Quiet while hidden: it reports the scroller's box once the tab is laid out,
+    // before that frame's paint.
+    shown = new ResizeObserver(() => {
+      if (!hidden.checkVisibility()) return
+      shown?.disconnect()
+      shown = null
+      revealKey(anchor.key, anchor.row)
+      attempt()
+    })
+    shown.observe(hidden)
   }
   const attempt = (): void => {
     frame = null
+    if (el && !el.checkVisibility()) return waitUntilShown(el)
     if (held > 0) {
       restoreAnchor(anchor)
       held += 1
@@ -57,6 +77,7 @@ function restoreWhenRendered(
     frame = requestAnimationFrame(attempt)
   }
   for (const type of USER_INPUT) el?.addEventListener(type, stop, { passive: true })
+  revealKey(anchor.key, anchor.row)
   frame = requestAnimationFrame(attempt)
   return stop
 }
@@ -109,6 +130,7 @@ export function useChatScrollMemory({
   captureAnchor,
   restoreAnchor,
   revealKey,
+  onViewTaken,
   openAtLatest = false
 }: {
   tabId: string
@@ -124,12 +146,14 @@ export function useChatScrollMemory({
   restoreAnchor: (anchor: ChatScrollAnchor) => boolean
   /** Bring the anchor's row into the list (`row`: its timeline index, to load its page). */
   revealKey: (key: string, row?: number) => void
+  /** Tells when the user sends the view elsewhere on purpose (`useFollowBottom`). */
+  onViewTaken: (listener: () => void) => () => void
   /**
    * Open at the newest message, not where the tab was saved (a host showing the chat at
    * its latest, `ShowLatestContext`). Where the user scrolls is still saved.
    */
   openAtLatest?: boolean
-}): { cancelRestore: () => void } {
+}): void {
   const trpc = useTRPC()
   const trpcClient = useTRPCClient()
   const queryClient = useQueryClient()
@@ -149,6 +173,9 @@ export function useChatScrollMemory({
   const lastSavedRef = useRef<string | null>(null)
   const cancelRestoreRef = useRef<(() => void) | null>(null)
 
+  /** The user sent the view somewhere before the saved place was there to restore. */
+  const viewTakenRef = useRef(false)
+
   // Restore once, when both the timeline and the saved anchor are there.
   useEffect(() => {
     if (!enabled || !ready || !isSuccess || (mode && !isFetchedAfterMount) || restoredRef.current)
@@ -158,9 +185,13 @@ export function useChatScrollMemory({
     const anchor = (data as ChatTabState | null | undefined)?.scroll ?? null
     lastSavedRef.current = anchor ? JSON.stringify(anchor) : null
     // At the bottom is where a timeline opens anyway.
-    if (!anchor || anchor.atBottom || openAtLatest) return
-    revealKey(anchor.key, anchor.row)
-    cancelRestoreRef.current = restoreWhenRendered(anchor, restoreAnchor, scrollRef.current)
+    if (!anchor || anchor.atBottom || openAtLatest || viewTakenRef.current) return
+    cancelRestoreRef.current = restoreWhenRendered(
+      anchor,
+      revealKey,
+      restoreAnchor,
+      scrollRef.current
+    )
   }, [
     enabled,
     ready,
@@ -181,6 +212,18 @@ export function useChatScrollMemory({
   const liveAnchorRef = useRef<ChatScrollAnchor | null>(null)
   /** `ready` seen so far: never yet, ready, or ready before and loading again. */
   const phaseRef = useRef<'opening' | 'ready' | 'reloading'>('opening')
+  // The view goes elsewhere on purpose (⌘↓ in the composer, a button, a search):
+  // a restore under way stops, and a reload does not bring the place left back.
+  useEffect(
+    () =>
+      onViewTaken(() => {
+        viewTakenRef.current = true
+        liveAnchorRef.current = null
+        cancelRestoreRef.current?.()
+        cancelRestoreRef.current = null
+      }),
+    [onViewTaken]
+  )
   useEffect(() => {
     if (!ready) {
       if (phaseRef.current === 'ready') {
@@ -195,8 +238,12 @@ export function useChatScrollMemory({
     const anchor = liveAnchorRef.current
     // At the bottom: the follow lock (still engaged) keeps it there.
     if (!reloaded || !anchor || anchor.atBottom) return
-    revealKey(anchor.key, anchor.row)
-    cancelRestoreRef.current = restoreWhenRendered(anchor, restoreAnchor, scrollRef.current)
+    cancelRestoreRef.current = restoreWhenRendered(
+      anchor,
+      revealKey,
+      restoreAnchor,
+      scrollRef.current
+    )
   }, [ready, restoreAnchor, revealKey, scrollRef])
   // A reload swapped a new history in under rows that stayed on screen.
   const loadsSeenRef = useRef(loads)
@@ -208,8 +255,12 @@ export function useChatScrollMemory({
     // At the bottom: the follow lock keeps it there.
     if (!anchor || anchor.atBottom) return
     cancelRestoreRef.current?.()
-    revealKey(anchor.key, anchor.row)
-    cancelRestoreRef.current = restoreWhenRendered(anchor, restoreAnchor, scrollRef.current)
+    cancelRestoreRef.current = restoreWhenRendered(
+      anchor,
+      revealKey,
+      restoreAnchor,
+      scrollRef.current
+    )
   }, [loads, ready, restoreAnchor, revealKey, scrollRef])
   useEffect(() => {
     const el = scrollRef.current
@@ -265,11 +316,4 @@ export function useChatScrollMemory({
     if (!enabled || !el) return
     return watchScrollPauses(el, () => onPauseRef.current())
   }, [enabled, scrollRef])
-
-  // Stops a restore under way (the view goes elsewhere on purpose: to the newest).
-  const cancelRestore = useCallback((): void => {
-    cancelRestoreRef.current?.()
-    cancelRestoreRef.current = null
-  }, [])
-  return { cancelRestore }
 }

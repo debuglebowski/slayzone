@@ -13,14 +13,16 @@ import {
   useAppearance,
   useNow
 } from '@slayzone/ui'
+import { toLocalIsoDate } from '@slayzone/date-format'
 import { isTaskSnoozed } from '@slayzone/task-contracts'
-import { parseSnoozeText } from '@slayzone/task-contracts/snooze-text'
+import { looselyIncludes, parseSnoozeText } from '@slayzone/task-contracts/snooze-text'
 import {
   formatSnoozeAt,
   formatSnoozeWhen,
   getSnoozePresets,
   SNOOZE_WAKE_HOUR
 } from '@slayzone/task-contracts/snooze-time'
+import { rememberSnooze, useLastSnooze } from './snooze-last-used'
 
 export interface SnoozeDialogProps {
   open: boolean
@@ -35,7 +37,7 @@ export interface SnoozeDialogProps {
 }
 
 type SnoozeOption =
-  | { id: string; label: string; kind: 'at'; at: Date }
+  | { id: string; label: string; kind: 'at'; at: Date; isPreset: boolean; isLast: boolean }
   | { id: 'unsnooze'; label: string; kind: 'unsnooze'; was: string }
   | { id: 'calendar'; label: string; kind: 'calendar' }
 
@@ -51,6 +53,10 @@ const TYPED_EXAMPLES = [
   'imorgon kl 9'
 ]
 
+/** What typing finds the rows that are no time by. */
+const UNSNOOZE_WORDS = 'unsnooze wake'
+const CALENDAR_WORDS = 'pick date time calendar'
+
 /** One row: lowercase label left, the wake moment right in small caps; full-bleed highlight. */
 const ROW = 'flex w-full items-center gap-4 px-9 py-3.5 text-left font-mono text-[15px]'
 const ROW_HINT = 'shrink-0 text-xs uppercase tracking-wide'
@@ -59,7 +65,8 @@ const ROW_HINT = 'shrink-0 text-xs uppercase tracking-wide'
  * The one snooze dialog, opened from every snooze entry point (task menus, the header
  * button, ⌘K, Triage), after Superhuman's "Remind me": type a time in English or Swedish
  * ("tue 3pm", "in 2 days", "eod", "imorgon kl 9"; `parseSnoozeText`), its moment shown as
- * it is typed, or pick a preset, ↑/↓ and Enter, or pick a date on a calendar.
+ * it is typed, or pick a preset, ↑/↓ and Enter, or pick a date on a calendar. With nothing
+ * typed, the snooze used last is the first row (`snooze-last-used.ts`): Enter repeats it.
  * Waiting on other tasks is blocking, not snoozing (`BlockedDialog`).
  */
 export function SnoozeDialog({
@@ -84,15 +91,71 @@ export function SnoozeDialog({
   const query = text.trim().toLowerCase()
   const typed = parseSnoozeText(text, now, { locale: dateLocale })
   const typedIsPast = !!typed && typed.getTime() <= nowMs
-  const matches = (label: string): boolean => !query || label.toLowerCase().includes(query)
-  const presets = getSnoozePresets(now).filter((p) => matches(`${p.label} ${p.keywords ?? ''}`))
+  const allPresets = getSnoozePresets(now).map((p) => ({
+    ...p,
+    words: `${p.label} ${p.keywords ?? ''}`
+  }))
+  const canUnsnooze = isSnoozed && !!onUnsnooze
+  const rowWords = [
+    ...allPresets.map((p) => p.words),
+    ...(canUnsnooze ? [UNSNOOZE_WORDS] : []),
+    CALENDAR_WORDS
+  ]
+  const includesQuery = (words: string): boolean => words.toLowerCase().includes(query)
+  // Misspelt ("calender") only when nothing has the text as typed.
+  const matches = rowWords.some(includesQuery)
+    ? includesQuery
+    : (words: string): boolean => looselyIncludes(words, query)
+  const presets = allPresets.filter((p) => matches(p.words))
+  // The snooze used last, read again from now: a preset (also when typed text lands on
+  // one), else its text; left out once it has passed.
+  const lastUsed = useLastSnooze()
+  const lastText = lastUsed && 'text' in lastUsed ? lastUsed.text : null
+  const lastTextAt = lastText ? parseSnoozeText(lastText, now, { locale: dateLocale }) : null
+  const lastPreset = allPresets.find((p) =>
+    lastUsed && 'preset' in lastUsed
+      ? p.id === lastUsed.preset
+      : p.getDate().getTime() === lastTextAt?.getTime()
+  )
+  const presetRows = presets.map((p) => ({
+    id: p.id,
+    label: p.label,
+    kind: 'at' as const,
+    at: p.getDate(),
+    isPreset: true,
+    isLast: !query && p.id === lastPreset?.id
+  }))
+  const showLastText =
+    !query && lastText && lastTextAt && !lastPreset && lastTextAt.getTime() > nowMs
   const options: SnoozeOption[] = [
     // The typed time first, unless a listed preset already lands on it.
     ...(typed && !typedIsPast && !presets.some((p) => p.getDate().getTime() === typed.getTime())
-      ? [{ id: 'typed', label: query, kind: 'at' as const, at: typed }]
+      ? [
+          {
+            id: 'typed',
+            label: query,
+            kind: 'at' as const,
+            at: typed,
+            isPreset: false,
+            isLast: false
+          }
+        ]
       : []),
-    ...presets.map((p) => ({ id: p.id, label: p.label, kind: 'at' as const, at: p.getDate() })),
-    ...(isSnoozed && onUnsnooze && matches('unsnooze wake')
+    ...(showLastText
+      ? [
+          {
+            id: 'last',
+            label: lastText,
+            kind: 'at' as const,
+            at: lastTextAt,
+            isPreset: false,
+            isLast: true
+          }
+        ]
+      : []),
+    ...presetRows.filter((p) => p.isLast),
+    ...presetRows.filter((p) => !p.isLast),
+    ...(canUnsnooze && matches(UNSNOOZE_WORDS)
       ? [
           {
             id: 'unsnooze' as const,
@@ -102,7 +165,7 @@ export function SnoozeDialog({
           }
         ]
       : []),
-    ...(matches('pick date time calendar')
+    ...(matches(CALENDAR_WORDS)
       ? [{ id: 'calendar' as const, label: 'pick date & time…', kind: 'calendar' as const }]
       : [])
   ]
@@ -124,7 +187,10 @@ export function SnoozeDialog({
       return
     }
     if (option.kind === 'unsnooze') onUnsnooze?.()
-    else onSnooze(option.at.toISOString())
+    else {
+      rememberSnooze(option.isPreset ? { preset: option.id } : { text: option.label })
+      onSnooze(option.at.toISOString())
+    }
     close(false)
   }
 
@@ -164,6 +230,7 @@ export function SnoozeDialog({
           <CalendarPicker
             onBack={() => setView('list')}
             onPick={(at) => {
+              rememberSnooze({ text: `${toLocalIsoDate(at)} ${at.toTimeString().slice(0, 5)}` })
               onSnooze(at.toISOString())
               close(false)
             }}
@@ -224,7 +291,18 @@ export function SnoozeDialog({
                     i === active ? 'bg-accent text-foreground' : 'text-muted-foreground'
                   )}
                 >
-                  <span className="min-w-0 flex-1 truncate">{option.label}</span>
+                  <span className="min-w-0 flex-1 truncate">
+                    {option.kind === 'at' && option.isLast ? (
+                      <>
+                        last used
+                        <span className="ml-3 text-xs text-muted-foreground/60">
+                          {option.label}
+                        </span>
+                      </>
+                    ) : (
+                      option.label
+                    )}
+                  </span>
                   {option.kind === 'at' && (
                     <span className={ROW_HINT}>{formatSnoozeAt(option.at, now)}</span>
                   )}

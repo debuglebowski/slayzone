@@ -20,6 +20,7 @@ import { HUB_SOCKET_CLOSE } from './socketCloseCodes'
 import { type HubSocketStatus, setHubSocketProbe } from './socketStatus'
 import { _resetHubConnectTraces } from './connectTrace'
 import { createHostResumeSource, type HostResumeKind } from './hostResume'
+import { setLocalHubUpBridge } from './localHubUp'
 import { createTrpcWsClient } from './runtime'
 import { createSocketLiveness } from './socketLiveness'
 
@@ -640,5 +641,60 @@ describe('host resume source', () => {
     expect(listener).toHaveBeenCalledTimes(2)
     stop()
     expect(ticker.listening()).toBe(false)
+  })
+})
+
+describe('the local hub serves again (localHubUp.ts)', () => {
+  /** A window whose hub on `url` is down, its reconnect loop deep in its backoff. */
+  async function waitingOutBackoff(url: string) {
+    vi.useFakeTimers()
+    const net = network()
+    vi.stubGlobal('WebSocket', net.WebSocket)
+    const listeners = new Set<(port: number) => void>()
+    setLocalHubUpBridge((listener) => {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    })
+    const { wsClient } = createTrpcWsClient({ url, hostResume: () => () => undefined })
+    setLocalHubUpBridge(null)
+    clients.push(wsClient)
+    await advance()
+    net.accept(false)
+    net.sockets[0].close()
+    await advance(20_000) // 2s + 4s + 8s: now in the 16s wait
+    const tried = net.sockets.length
+    net.accept(true)
+    await advance(100)
+    expect(net.sockets.length).toBe(tried)
+    const up = (port: number): void => {
+      for (const listener of listeners) listener(port)
+    }
+    return { net, tried, up, listeners, wsClient }
+  }
+
+  it('connects at once when the host says so', async () => {
+    const { net, tried, up } = await waitingOutBackoff('ws://127.0.0.1:4100/trpc?windowId=1')
+    up(4100)
+    await advance()
+    expect(net.sockets.length).toBe(tried + 1)
+    expect(net.sockets[tried].readyState).toBe(1)
+  })
+
+  it('another port or another host’s hub is not it', async () => {
+    const { net, tried, up } = await waitingOutBackoff('ws://127.0.0.1:4100/trpc')
+    up(4101)
+    await advance()
+    expect(net.sockets.length).toBe(tried)
+    const remote = await waitingOutBackoff('ws://hub.test:4100/trpc')
+    expect(remote.listeners.size).toBe(0)
+  })
+
+  it('a closed client stops listening', async () => {
+    const { listeners, wsClient } = await waitingOutBackoff('ws://127.0.0.1:4100/trpc')
+    expect(listeners.size).toBe(1)
+    void wsClient.close()
+    expect(listeners.size).toBe(0)
   })
 })

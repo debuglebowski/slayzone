@@ -31,6 +31,7 @@
 // killed command whose tool_result is an error).
 
 import { randomUUID } from 'node:crypto'
+import fs from 'node:fs'
 
 /** `get_task_output` returns the last 8 KiB of the output. */
 const OUTPUT_WINDOW_BYTES = 8192
@@ -160,7 +161,16 @@ export function createTaskSim(io) {
       )
     }
     const exited = new Promise((resolve) => {
-      t.timers.push(setTimeout(() => resolve('exited'), endAt))
+      if (!spec.endOnFile) {
+        t.timers.push(setTimeout(() => resolve('exited'), endAt))
+        return
+      }
+      const gate = setInterval(() => {
+        if (!fs.existsSync(spec.endOnFile)) return
+        clearInterval(gate)
+        resolve('exited')
+      }, 20)
+      t.timers.push(gate)
     })
 
     if (t.backgrounded) {

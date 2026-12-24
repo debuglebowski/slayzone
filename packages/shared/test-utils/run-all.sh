@@ -872,6 +872,7 @@ run_harness packages/apps/app/src/main/dev-launcher-contract.test.ts
 # macOS update manifest: OS-minimum stamp (Electron 44 = macOS 13+) survives the arch merge.
 run_harness scripts/release/update-manifest.test.mjs
 run_harness scripts/release/mac-update-feeds.test.mjs
+run_harness scripts/release/keep-mac-update-files.test.mjs
 # Linux glibc-floor release gate (#165): ELF symbol-version parser + floor check.
 run_harness scripts/release/check-glibc-floor.test.mjs
 # Native-arch release gate: cross-built releases ship the TARGET arch's natives
@@ -1452,6 +1453,7 @@ run_harness packages/domains/terminal/src/server/runtime/pty-adoption-handoff.te
 run_harness packages/domains/terminal/src/server/runtime/unattached-sessions.test.ts
 run_harness packages/domains/terminal/src/server/runtime/keyed-serializer.test.ts
 run_harness packages/domains/terminal/src/server/runtime/pty-store-kill.test.ts
+run_harness packages/domains/terminal/src/server/runtime/pty-store-computer-offline.test.ts
 run_harness packages/domains/terminal/src/server/runtime/live-conversations.test.ts
 
 
@@ -1777,6 +1779,8 @@ run_harness packages/domains/terminal/src/shared/turn-file-changes.test.ts
 run_harness packages/domains/terminal/src/shared/codex-file-changes.test.ts
 run_harness packages/domains/terminal/src/shared/chat-timeline.codex-usage.test.ts
 run_harness packages/domains/terminal/src/electron/usage.test.ts
+run_harness packages/domains/terminal/src/server/usage-router.test.ts
+run_harness packages/domains/terminal/src/server/agent-limits-reader.test.ts
 run_harness packages/domains/terminal/src/shared/chat-timeline.steer.test.ts
 run_harness packages/domains/terminal/src/shared/persistent-index.test.ts
 # Reducer: token streaming (live state, finalize in place) + command tasks (chat plan 3.2 / 3.9).
@@ -1814,6 +1818,7 @@ run_harness packages/domains/terminal-contracts/src/chat-blobs.test.ts
 # Archived conversation export resolves stored images back inline (v13 export = v12 export).
 run_harness packages/domains/settings/src/client/tabs/archive-export.test.ts
 run_harness packages/domains/terminal-contracts/src/api-retry.test.ts
+run_harness packages/domains/terminal-contracts/src/agent-limits.test.ts
 # The conversation ids a fresh agent spawn passes (desktop terminal + hub startMainAgent).
 run_harness packages/domains/terminal-contracts/src/spawn-conversation-ids.test.ts
 run_harness packages/domains/terminal-contracts/src/bg-shell-helpers.test.ts
@@ -1949,6 +1954,7 @@ run_vitest_files "vitest (jsdom client suites)" \
   packages/domains/terminal/src/client/useChatSession.test.tsx \
   packages/domains/terminal/src/client/useChatAvailability.test.tsx \
   packages/domains/terminal/src/client/useComputerOffline.test.tsx \
+  packages/domains/terminal/src/client/useTerminalStateStore.reconcile.test.tsx \
   packages/domains/terminal/src/client/review-integration-upgrade.test.tsx \
   packages/domains/worktrees/src/server/composite-ops.test.ts \
   packages/domains/worktrees/src/server/gh-pr-for-checkout.test.ts \
@@ -1985,6 +1991,7 @@ run_vitest_files "vitest (jsdom client suites)" \
   packages/domains/settings/src/client/view/SettingsView.test.tsx \
   packages/domains/settings/src/client/tabs/use-default-agent.test.tsx \
   packages/domains/settings/src/client/tabs/DefaultAgentPicker.test.tsx \
+  packages/domains/settings/src/client/tabs/NewTaskAgentCard.test.tsx \
   packages/domains/settings/src/client/AppearanceContext.test.tsx \
   packages/domains/agent-turns/src/client/useAgentTurns.test.tsx \
   packages/domains/task/src/client/useSharedCardHeights.test.tsx \
@@ -2135,6 +2142,7 @@ run_vitest_files "vitest (jsdom client suites)" \
   packages/domains/terminal/src/client/terminal-focus-watch.test.ts \
   packages/domains/terminal/src/client/TerminalStatusPopover.test.tsx \
   packages/domains/terminal/src/client/useAgents.test.tsx \
+  packages/domains/terminal/src/client/settled-flag.test.tsx \
   packages/domains/worktrees/src/client/CopyFilesDialog.test.tsx \
   packages/domains/worktrees/src/client/DiffRestButton.test.tsx \
   packages/domains/worktrees/src/client/DiffLoadIssue.test.tsx \
@@ -2288,6 +2296,7 @@ run_vitest_files "vitest (tasks-changed refresh)" \
   packages/domains/tasks/src/client/archived-rows.test.ts \
   packages/domains/tasks/src/client/assignee-filter.test.ts \
   packages/domains/task/src/client/taskScopedQueries.test.tsx \
+  packages/domains/task/src/client/ComputerListFresh.test.tsx \
   packages/domains/task/src/client/usePanelConfig.test.tsx \
   packages/domains/settings/src/client/theme-cache.test.ts
 

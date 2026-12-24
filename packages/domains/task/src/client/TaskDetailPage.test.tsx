@@ -211,6 +211,7 @@ vi.mock('@slayzone/task-terminals', () => ({
   AgentHeaderSlotContext: React.createContext(undefined),
   useTaskTerminalRows: () => undefined,
   useTerminalTabDeletion: () => {},
+  useTerminalTabFocusRequest: () => {},
   useTerminalGroupsApi: () => ({
     createGroup: vi.fn(),
     tabsOf: vi.fn(async () => []),

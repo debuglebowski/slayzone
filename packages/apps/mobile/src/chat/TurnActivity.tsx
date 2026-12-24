@@ -37,13 +37,20 @@ export function TurnActivity({
 }: {
   turn: ActivityTurn
   settings: ChatActivitySettings
-  /** The host row's key: what the user opened stays open across recycling. */
+  /**
+   * The host row's key: what the user opened stays open across recycling. A turn with
+   * its own key (`itemsKey`) keeps it from row to row too (its answer hosts it at the end).
+   */
   rowKey: string
   /** One of the turn's items as its own row (a tool card, thinking, a sub-agent, the result). */
   renderEntry: (item: TimelineItem, key: string) => ReactNode
 }) {
   const { s } = useThemedStyles(makeStyles)
-  const [expanded, toggle] = useExpanded(`activity:${rowKey}`, false)
+  const [expanded, toggle] = useExpanded(
+    `activity:${rowKey}`,
+    false,
+    turn.itemsKey && `activity:${turn.itemsKey}`
+  )
   const { items, showSummary, latest, empty } = activityTurnDisplay(turn, settings, { expanded })
   const result = turn.final && turn.result ? turn.result : null
   if (empty && !result && !turn.continuedBy) return null

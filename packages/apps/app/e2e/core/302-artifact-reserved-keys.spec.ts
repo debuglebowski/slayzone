@@ -18,6 +18,7 @@ import {
   TEST_PROJECT_PATH
 } from '../fixtures/electron'
 import { shortcutKey } from '../fixtures/shortcuts'
+import { waitForChildFrameFocus } from '../fixtures/frame-focus'
 import { getMainSessionId, waitForPtySession } from '../fixtures/terminal'
 
 const HTML = `<!DOCTYPE html><html><body>
@@ -26,6 +27,7 @@ const HTML = `<!DOCTYPE html><html><body>
 
 /** ⇧Esc as main's `before-input-event` sees it with a child frame focused. */
 async function shiftEscInFocusedFrame(app: ElectronApplication): Promise<boolean> {
+  await waitForChildFrameFocus(app)
   return app.evaluate(({ BrowserWindow }) => {
     const win = BrowserWindow.getAllWindows().find((w) => {
       if (w.isDestroyed()) return false

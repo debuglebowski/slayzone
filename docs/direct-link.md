@@ -246,8 +246,9 @@ relay (`relayStarted`). `viaDirect` identifies the route that supplied the last 
   past `lastSeq + 1` is held while the gap is read back, and the terminal's own
   attach position counts as delivered.
 - **Mobile.** Every subscription start catches up (`TerminalFeed`, chat sync).
-- **Desktop chat.** It dedupes by seq and live counter, and reloads the tab when it
-  leaves the direct link.
+- **Desktop chat.** It dedupes by seq and live counter, and catches up on every
+  switch, to the direct link and back from it. It never loads the tab again for a
+  switch: that would drop the older pages loaded so far.
 
 ## The hub is out of the data path
 

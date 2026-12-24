@@ -390,10 +390,11 @@ export function useTaskTerminalSession({
         cwd: agentCwd
       })
     }
+    // The new mode replaces the pane once, as soon as the hub announces it (its key has
+    // the mode, `TerminalSplitGroup`); a remount on top would start the agent twice.
+    markSkipCache(mainSessionId)
     const updated = await updateTask({ id: task.id, agentId: handoffMode })
     if (updated) onTaskUpdated(updated)
-    markSkipCache(mainSessionId)
-    setTerminalKey((k) => k + 1)
   }, [
     task,
     handoffMode,
@@ -402,8 +403,7 @@ export function useTaskTerminalSession({
     resetTaskState,
     trpcClient,
     updateTask,
-    onTaskUpdated,
-    setTerminalKey
+    onTaskUpdated
   ])
 
   // Delete a session from the task (sessions sidebar). No kill/remount: the

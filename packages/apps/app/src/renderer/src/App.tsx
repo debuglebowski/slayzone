@@ -1,4 +1,5 @@
 import { primaryDefaultAgentId } from '@slayzone/settings-core/default-agent'
+import { ComputerListFresh } from '@slayzone/task/client/ComputerListFresh'
 import { boardTaskUndo } from '@slayzone/task/client/taskUndo'
 import React, {
   Suspense,
@@ -1610,6 +1611,7 @@ function App(): React.JSX.Element {
               openTaskInBackground={openTaskInBackground}
               guardTaskOpen={guardTaskOpen}
             />
+            <ComputerListFresh />
             {/* Views' Notify me: desktop notifications for their tasks' reports. */}
             <ViewNotifier board={viewBoard} />
             {/* …and for a Pull requests view: a PR newly needing my review or returned to me. */}
@@ -1962,6 +1964,7 @@ function App(): React.JSX.Element {
                         <TabPanes
                           tabs={tabs}
                           activeView={activeView}
+                          covered={slayModeOpen}
                           explodeMode={explodeMode}
                           focusedExplodeTaskId={focusedExplodeTaskId}
                           explodeRects={explodeRects}

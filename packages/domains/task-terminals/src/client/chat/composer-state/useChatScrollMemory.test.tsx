@@ -39,9 +39,27 @@ vi.mock('../../trpc', () => ({
 
 import { useChatScrollMemory } from './useChatScrollMemory'
 
+/** Whether `el`'s tab is on screen (jsdom has no layout to ask). */
+function show(el: HTMLElement, shown: boolean): void {
+  el.checkVisibility = () => shown
+}
+
+/** Observed boxes changed size. */
+const resizes = new Set<() => void>()
+class FakeResizeObserver {
+  constructor(private readonly cb: () => void) {}
+  observe(): void {
+    resizes.add(this.cb)
+  }
+  disconnect(): void {
+    resizes.delete(this.cb)
+  }
+}
+
 /** The timeline's scroller, its rows showing (`[data-chat-scroll-content]`). */
 function scroller(): CallbackRef<HTMLElement> {
   const el = document.createElement('div')
+  show(el, true)
   const content = document.createElement('div')
   content.setAttribute('data-chat-scroll-content', '')
   el.appendChild(content)
@@ -62,6 +80,12 @@ function setup(
     restoreAnchor: vi.fn<(a: ChatScrollAnchor) => boolean>(() => true),
     revealKey: vi.fn<(key: string) => void>()
   }
+  const taken = new Set<() => void>()
+  const onViewTaken = (listener: () => void) => {
+    taken.add(listener)
+    return () => void taken.delete(listener)
+  }
+  const takeView = (): void => taken.forEach((listener) => listener())
   const client = new QueryClient()
   const wrapper = ({ children }: { children: React.ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
@@ -73,20 +97,24 @@ function setup(
         enabled: over.enabled ?? true,
         ready: p.ready,
         scrollRef,
+        onViewTaken,
         ...api
       }),
     { wrapper, initialProps: { ready: over.ready ?? true } }
   )
-  return { hook, api, el: scrollRef.current! }
+  return { hook, api, takeView, el: scrollRef.current! }
 }
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   server.state = null
   server.saves = []
+  resizes.clear()
+  vi.stubGlobal('ResizeObserver', FakeResizeObserver)
 })
 afterEach(() => {
   cleanup()
+  vi.unstubAllGlobals()
   vi.useRealTimers()
   document.body.innerHTML = ''
 })
@@ -119,6 +147,26 @@ describe('useChatScrollMemory', () => {
     expect(api.restoreAnchor.mock.calls.length).toBe(settled)
   })
 
+  it('a chat loaded in a hidden tab: restored once shown (a hidden scroller cannot scroll)', async () => {
+    const anchor: ChatScrollAnchor = { atBottom: false, key: 'text:a15:0', offsetPx: 47 }
+    server.state = { draft: { text: '', attachments: [], rev: 0 }, scroll: anchor }
+    const { hook, api, el } = setup({ ready: false })
+    show(el, false)
+    hook.rerender({ ready: true })
+    // Hidden far longer than a restore waits for its row.
+    await act(() => vi.advanceTimersByTimeAsync(10_000))
+    expect(api.restoreAnchor).not.toHaveBeenCalled()
+    api.revealKey.mockClear()
+    show(el, true)
+    act(() => {
+      for (const resized of [...resizes]) resized()
+    })
+    // In the resize itself, before the first paint of the shown tab.
+    expect(api.revealKey).toHaveBeenCalledWith('text:a15:0', undefined)
+    expect(api.restoreAnchor).toHaveBeenCalledWith(anchor)
+    expect(resizes.size).toBe(0)
+  })
+
   it('the user scrolling ends the hold at once', async () => {
     const anchor: ChatScrollAnchor = { atBottom: false, key: 'text:a15:0', offsetPx: 47 }
     server.state = { draft: { text: '', attachments: [], rev: 0 }, scroll: anchor }
@@ -128,6 +176,40 @@ describe('useChatScrollMemory', () => {
     const atInput = api.restoreAnchor.mock.calls.length
     await act(() => vi.advanceTimersByTimeAsync(500))
     expect(api.restoreAnchor.mock.calls.length).toBe(atInput)
+  })
+
+  it('a jump from outside the timeline (⌘↓ in the composer) ends the hold at once', async () => {
+    const anchor: ChatScrollAnchor = { atBottom: false, key: 'text:a15:0', offsetPx: 47 }
+    server.state = { draft: { text: '', attachments: [], rev: 0 }, scroll: anchor }
+    const { api, takeView } = setup()
+    await vi.waitFor(() => expect(api.restoreAnchor).toHaveBeenCalled())
+    act(takeView)
+    const atJump = api.restoreAnchor.mock.calls.length
+    await act(() => vi.advanceTimersByTimeAsync(500))
+    expect(api.restoreAnchor.mock.calls.length).toBe(atJump)
+  })
+
+  it('a jump while the chat still opens: the saved place does not pull the view back', async () => {
+    const anchor: ChatScrollAnchor = { atBottom: false, key: 'text:a15:0', offsetPx: 47 }
+    server.state = { draft: { text: '', attachments: [], rev: 0 }, scroll: anchor }
+    const { hook, api, takeView } = setup({ ready: false })
+    act(takeView)
+    hook.rerender({ ready: true })
+    await act(() => vi.advanceTimersByTimeAsync(500))
+    expect(api.restoreAnchor).not.toHaveBeenCalled()
+  })
+
+  it('a history reload right after a jump: the place it left does not come back', async () => {
+    const { hook, api, el, takeView } = setup({
+      anchor: { atBottom: false, key: 'text:a12:0', offsetPx: 30 }
+    })
+    fireEvent.scroll(el)
+    await act(() => vi.advanceTimersByTimeAsync(50))
+    act(takeView)
+    hook.rerender({ ready: false })
+    hook.rerender({ ready: true })
+    await act(() => vi.advanceTimersByTimeAsync(500))
+    expect(api.restoreAnchor).not.toHaveBeenCalled()
   })
 
   it('nothing saved / at the bottom: nothing to restore (the timeline follows the bottom)', async () => {

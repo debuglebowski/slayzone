@@ -6,6 +6,7 @@ import {
   type ChatAttachmentKind,
   attachmentFormat,
   CHAT_FILE_CONFIRM_BYTES,
+  CHAT_FILE_HUB_TOO_OLD,
   CHAT_ATTACHMENT_SAMPLE_BYTES,
   formatAttachmentSize,
   sniffAttachment
@@ -51,7 +52,10 @@ export const deviceAttachDeps: AttachDeps = {
   upload: (target, taskId, file) => uploadArtifact(target, { taskId, file })
 }
 
-/** Null when the user declines a large upload. */
+/**
+ * Null when the user declines a large upload; throws with why a file can't be attached.
+ * `kinds`: what the agent takes, without `file` on a hub that predates it.
+ */
 export async function attachFile(
   target: HubTarget,
   taskId: string,
@@ -60,8 +64,9 @@ export async function attachFile(
   deps: AttachDeps = deviceAttachDeps
 ): Promise<ChatAttachment | null> {
   const { size, head } = deps.read(file.uri)
-  if (size > CHAT_FILE_CONFIRM_BYTES && !(await confirmLargeFile(file.name, size))) return null
   const format = attachmentFormat(sniffAttachment(head, file.name), size, kinds)
+  if (!kinds.includes(format.kind)) throw new Error(CHAT_FILE_HUB_TOO_OLD)
+  if (size > CHAT_FILE_CONFIRM_BYTES && !(await confirmLargeFile(file.name, size))) return null
   const artifact = await deps.upload(target, taskId, file)
   return {
     artifactId: artifact.id,

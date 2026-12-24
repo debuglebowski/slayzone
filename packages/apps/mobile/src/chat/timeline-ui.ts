@@ -51,21 +51,43 @@ const unsubscribeNoop = (): (() => void) => noop
 /**
  * Whether the card `id` is open, kept by the timeline (`initial` until the user
  * toggles it); `id` undefined, or no timeline: kept by this row while it is mounted.
+ * `owner`: the id of what it belongs to when that can move to another row (a turn, from
+ * the user's message to the answer): kept under both, so it follows the turn.
  */
-export function useExpanded(id: string | undefined, initial: boolean): [boolean, () => void] {
+export function useExpanded(
+  id: string | undefined,
+  initial: boolean,
+  owner?: string
+): [boolean, () => void] {
   const store = useContext(TimelineUiContext)?.expanded ?? null
   const [local, setLocal] = useState(initial)
   const kept = store && id !== undefined ? store : null
   const subscribe = useCallback(
-    (cb: () => void) => (kept && id !== undefined ? kept.subscribe(id, cb) : unsubscribeNoop()),
-    [kept, id]
+    (cb: () => void) => {
+      if (!kept || id === undefined) return unsubscribeNoop()
+      const row = kept.subscribe(id, cb)
+      const own = owner === undefined ? noop : kept.subscribe(owner, cb)
+      return () => {
+        row()
+        own()
+      }
+    },
+    [kept, id, owner]
   )
-  const read = useCallback(() => (kept && id !== undefined ? kept.get(id) : undefined), [kept, id])
+  const read = useCallback(() => {
+    if (!kept || id === undefined) return undefined
+    return (owner === undefined ? undefined : kept.get(owner)) ?? kept.get(id)
+  }, [kept, id, owner])
   const stored = useSyncExternalStore(subscribe, read, read)
   const open = kept ? (stored ?? initial) : local
   const toggle = useCallback(() => {
-    if (kept && id !== undefined) kept.set(id, !(kept.get(id) ?? initial))
-    else setLocal((o) => !o)
-  }, [kept, id, initial])
+    if (!kept || id === undefined) {
+      setLocal((o) => !o)
+      return
+    }
+    const next = !(read() ?? initial)
+    if (owner !== undefined) kept.set(owner, next)
+    kept.set(id, next)
+  }, [kept, id, owner, read, initial])
   return [open, toggle]
 }

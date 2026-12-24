@@ -15,6 +15,7 @@ import {
   setHubConnectProbe,
   setHubSocketProbe,
   setHostWakeBridge,
+  setLocalHubUpBridge,
   setHubConnectAbortListener,
   subscribeHubSocketCloses,
   getHubConnectTraces,
@@ -110,6 +111,9 @@ setHubSocketProbe((request) => electronBootstrap.probeSocketStatus(request))
 // The host's own wake events decide when hub sockets are checked after a sleep; a
 // throttled hidden window's late timers then never pass for one (hostResume.ts).
 setHostWakeBridge(electronBootstrap.hostWakeBridge())
+// Main says when the local hub it restarted serves again: a window waiting out its
+// reconnect backoff connects then (localHubUp.ts).
+setLocalHubUpBridge(electronBootstrap.localHubUpBridge())
 // A hub socket stuck in its handshake and given up (transport connectHandshake.ts) is
 // recorded: "the hub was up but the app could not reach it" leaves this trail.
 setHubConnectAbortListener(({ url, reason, waitedMs }) =>

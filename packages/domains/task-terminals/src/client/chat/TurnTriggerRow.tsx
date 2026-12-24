@@ -148,7 +148,13 @@ function TriggerCard({
   rows: readonly TriggerCardRow[]
   testId: string
 }) {
-  const [expanded, setExpanded] = useRowUiState(`turn-trigger:${id}`, false, false)
+  const [expanded, setExpanded] = useRowUiState(
+    'turn-trigger',
+    false,
+    false,
+    // Its own key: the turn it heads moves from row to row.
+    `turn-trigger:${id}`
+  )
   const detailsId = useId()
   const [first, ...rest] = rows
   if (!first) return null

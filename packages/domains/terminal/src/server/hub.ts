@@ -158,6 +158,7 @@ export {
   fetchConfiguredProviderUsage
 } from './usage-router'
 export { setUsageRouterDeps } from './usage-router-deps'
+export { createAgentLimitsReader } from './agent-limits-reader'
 export {
   clearSessionUserInputMark,
   hasSessionUserInput,

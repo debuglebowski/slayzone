@@ -280,8 +280,11 @@ export async function attachComputerToHub(
     },
     stdio: ['pipe', 'pipe', 'pipe']
   })
-  proc.stdout?.on('data', () => undefined)
-  proc.stderr?.on('data', () => undefined)
+  // Read (a full pipe blocks the computer), its last output kept for the failure below.
+  let output = ''
+  const keep = (chunk: Buffer) => (output = (output + chunk.toString('utf8')).slice(-4_000))
+  proc.stdout?.on('data', keep)
+  proc.stderr?.on('data', keep)
   const stopComputer = () =>
     new Promise<void>((resolve) => {
       if (proc.exitCode !== null || proc.signalCode !== null) return resolve()
@@ -311,8 +314,15 @@ export async function attachComputerToHub(
     const mine = rows.find((r) => r.usable && r.name === opts.name)
     if (mine) return { proc, computerId: mine.id, stop }
     if (Date.now() > deadline) {
+      const seen = rows.find((r) => r.name === opts.name)
+      const state = [
+        `exit ${proc.exitCode ?? proc.signalCode ?? 'none'}`,
+        `hub row ${seen ? JSON.stringify(seen) : 'none'}`
+      ].join(', ')
       await stop()
-      throw new Error(`computer ${opts.name} not usable on the hub within 60s`)
+      throw new Error(
+        `computer ${opts.name} not usable on the hub within 60s (${state})\n${output}`
+      )
     }
     await new Promise((r) => setTimeout(r, 500))
   }

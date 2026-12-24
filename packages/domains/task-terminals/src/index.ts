@@ -19,6 +19,7 @@ export {
   useTerminalGroupMode,
   useTaskTerminalRows,
   useTerminalTabDeletion,
+  useTerminalTabFocusRequest,
   beginModeSwitch,
   filterTerminalGroups,
   ChatTaskMoveContext,

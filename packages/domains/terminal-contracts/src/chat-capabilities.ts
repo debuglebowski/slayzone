@@ -198,6 +198,10 @@ const CAPABILITIES: Record<string, ChatCapabilities> = {
   }
 }
 
+/** Why a file of any type (attachment kind `file`) is refused on a hub without the 'chat-any-file' feature. */
+export const CHAT_FILE_HUB_TOO_OLD =
+  "this hub can't take this file yet. Update the hub to attach files of any type."
+
 export function chatCapabilitiesForMode(mode: string): ChatCapabilities {
   return CAPABILITIES[chatBaseMode(mode) ?? mode] ?? NONE
 }

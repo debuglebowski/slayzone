@@ -9,6 +9,28 @@ describe('slay settings default-agent', () => {
     )
   })
 
+  test('set adds the random rules given, and refuses them without random', () => {
+    expect(defaultAgentValueFromArgs('random', 'a,b', { odds: 'equal', skipAt: '80%' })).toBe(
+      'random:a,b;odds=equal;skip=80'
+    )
+    expect(defaultAgentValueFromArgs('random', 'a,b', { skipAt: 'off' })).toBe(
+      'random:a,b;skip=off'
+    )
+    expect(() => defaultAgentValueFromArgs('codex', undefined, { skipAt: '80' })).toThrow(
+      /--skip-at only goes with random/
+    )
+  })
+
+  test('get says how a random pool picks', () => {
+    const view = { value: '', source: 'hub', locked: false, kind: 'random', pool: ['a'] } as const
+    const say = (odds: 'limits' | 'equal', skipAt: number | null) =>
+      describeDefaultAgent({ ...view, pool: ['a'], odds, skipAt })
+    expect(say('limits', 95)).toBe(
+      'random, one of: a; more often the ones with more limit left, skipping agents at 95% of a limit  (from hub)'
+    )
+    expect(say('equal', null)).toBe('random, one of: a; equal odds  (from hub)')
+  })
+
   test('set refuses random without a pool, and a pool without random', () => {
     expect(() => defaultAgentValueFromArgs('random')).toThrow(/--pool/)
     expect(() => defaultAgentValueFromArgs('random', ' , ')).toThrow(/at least one/)

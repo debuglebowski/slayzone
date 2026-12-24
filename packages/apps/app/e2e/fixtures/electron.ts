@@ -12,6 +12,7 @@ import os from 'os'
 import { execSync } from 'child_process'
 import { fileURLToPath } from 'url'
 import { createRequire } from 'module'
+import { readEscapes, recordEscapes } from './escape-log'
 import { pressShortcut } from './shortcuts'
 import { E2E_OWNER_ENV } from './stale-processes'
 import type { CreateTaskInput, UpdateTaskInput } from '@slayzone/task-contracts'
@@ -129,6 +130,8 @@ type ElectronWorkerFixtures = {
 type ElectronFixtures = {
   /** Auto fixture — see the `_mainWindowGuard` definition for what it reports. */
   _mainWindowGuard: void
+  /** Auto fixture — see the `_failureLogs` definition. */
+  _failureLogs: void
 }
 
 interface LaunchAttemptRecord {
@@ -302,6 +305,17 @@ export function emitClientEvent(page: Page, event: string, payload?: unknown) {
 }
 
 /**
+ * The page's hub client is there. After a reload, wait for this before a `seed()` or any
+ * other `getTrpcVanillaClient()` call: the renderer's main module installs it, and may
+ * not have run yet at `domcontentloaded`.
+ */
+export async function hubClientReady(page: Page): Promise<void> {
+  await page.waitForFunction(() => typeof window.getTrpcVanillaClient === 'function', null, {
+    timeout: 10_000
+  })
+}
+
+/**
  * Every e2e app runs with the view switch animation off. Its default (crossfade, since
  * bbd4bcb9c) keeps the pane being left painted for up to 400ms after a tab switch, so
  * a strict `:visible` locator right after a switch matched BOTH tabs' headers and
@@ -310,10 +324,7 @@ export function emitClientEvent(page: Page, event: string, payload?: unknown) {
  * set again after every reset.
  */
 async function quietViewSwitch(page: Page): Promise<void> {
-  // The renderer's main module installs the client; right after a reload it may not have run yet.
-  await page.waitForFunction(() => typeof window.getTrpcVanillaClient === 'function', null, {
-    timeout: 10_000
-  })
+  await hubClientReady(page)
   await page.evaluate(async () => {
     await window
       .getTrpcVanillaClient()
@@ -1053,6 +1064,37 @@ export const test = base.extend<ElectronFixtures, ElectronWorkerFixtures>({
       await use(sharedPage)
     },
     { scope: 'worker' }
+  ],
+
+  /**
+   * A failed test keeps the end of the app's hub, computer and process logs beside its
+   * error context (the runtime dir that holds them is pruned by the next run's setup).
+   */
+  _failureLogs: [
+    async ({}, use, testInfo) => {
+      if (sharedPage && !sharedPage.isClosed()) await recordEscapes(sharedPage)
+      await use()
+      if (testInfo.status === testInfo.expectedStatus || !sharedWorkerArtifactsDir) return
+      if (sharedPage && !sharedPage.isClosed()) {
+        const escapes = await readEscapes(sharedPage)
+        if (escapes.length > 0)
+          fs.writeFileSync(testInfo.outputPath('escapes.txt'), escapes.join('\n'))
+      }
+      const dir = path.dirname(sharedWorkerArtifactsDir)
+      const logs = [
+        'userdata/dev/hub/logs/sidecar.log',
+        'userdata/dev/computer/logs/computer.log',
+        'artifacts/session.stdout.log',
+        'artifacts/session.stderr.log'
+      ]
+      for (const log of logs) {
+        const file = path.join(dir, log)
+        if (!fs.existsSync(file)) continue
+        const tail = fs.readFileSync(file, 'utf8').slice(-200_000)
+        fs.writeFileSync(testInfo.outputPath(`${path.basename(log, '.log')}.txt`), tail)
+      }
+    },
+    { auto: true }
   ],
 
   /**

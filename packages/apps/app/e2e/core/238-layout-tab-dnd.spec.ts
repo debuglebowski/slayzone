@@ -10,6 +10,7 @@ import {
   shapeOf,
   storedLayout,
   strip,
+  stripIds,
   stripTabs,
   tab
 } from '../fixtures/task-layout'
@@ -68,8 +69,9 @@ test.describe('Layout tab drag and drop', () => {
       .poll(async () => shapeOf(await storedLayout(page, taskId)))
       .toEqual([[['terminal']], [['settings']], [['editor']]])
     await settled(page)
-    // Settings now has its own column between the agent and the editor; no strip is left.
-    await expect(strip(page).locator('[data-tabstrip]')).toHaveCount(0)
+    // Settings now has its own column between the agent and the editor; only the agent's
+    // session strip is left.
+    await expect.poll(() => stripIds(page)).toEqual(['terminal'])
     const t = await box(panel(page, 'terminal'))
     const s = await box(panel(page, 'settings'))
     const e = await box(panel(page, 'editor'))

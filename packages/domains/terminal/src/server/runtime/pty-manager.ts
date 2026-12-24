@@ -111,6 +111,7 @@ import {
 } from './live-conversations'
 import { markSessionUserInput, clearSessionUserInputMark } from '../user-input-tracker'
 import { agentStarts } from './agent-starts'
+import { isComputerNotConnected } from './computer-not-connected'
 export { filterBufferData }
 
 /** What `createPty` answers; `code` names a refusal the UI can act on. */
@@ -129,6 +130,10 @@ export interface PtyCreateResult {
   /** With `attach-refused`: why the live session could not be taken over
    *  (`task-elsewhere`: the task runs on another computer now). */
   attachRefusal?: PtyReattachRefusal | 'task-elsewhere'
+  /** Its computer is not connected; nothing was started. The same start works once it is.
+   *  Not a `code`: an app that predates it knows only the codes above (`pty.attach` says
+   *  it the same way). */
+  unavailable?: 'computer-offline'
 }
 
 /** A start refused: another side (or another terminal tab) runs this conversation. */
@@ -4181,7 +4186,12 @@ async function createPtyImpl(
         taskId: taskIdFromSessionId(sessionId),
         message: err.message
       })
-      return { success: false, error: err.message, code: err.code }
+      return {
+        success: false,
+        error: err.message,
+        code: err.code,
+        ...(isComputerNotConnected(err.cause) ? { unavailable: 'computer-offline' as const } : {})
+      }
     }
     recordDiagnosticEvent({
       level: 'error',
@@ -4203,7 +4213,8 @@ async function createPtyImpl(
     if (isHubSwitchedOffError(err)) throw err
     return {
       success: false,
-      error: `${err.message} (shell=${spawnAttempt?.shell ?? '?'}, cwd=${cwd || '?'})`
+      error: `${err.message} (shell=${spawnAttempt?.shell ?? '?'}, cwd=${cwd || '?'})`,
+      ...(isComputerNotConnected(err) ? { unavailable: 'computer-offline' as const } : {})
     }
   } finally {
     if (!adoptionAccepted) releaseAdoption()

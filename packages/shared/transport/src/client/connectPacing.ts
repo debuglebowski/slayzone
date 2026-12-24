@@ -148,6 +148,12 @@ export interface ConnectPacer {
    * connected; the count of short-lived sockets clears either way.
    */
   noteHostResumed: () => void
+  /**
+   * The host started this hub and says it serves (localHubUp.ts). The next attempt is
+   * immediate and unprobed, and the sockets the restart cut short no longer count.
+   * Nothing while connected.
+   */
+  noteHubUp: () => void
 }
 
 export function createConnectPacer(
@@ -253,6 +259,13 @@ export function createConnectPacer(
       shortLived = 0
       if (opened) return
       restartSchedule = true
+    },
+    noteHubUp: () => {
+      if (openedAt !== null) return
+      shortLived = 0
+      restartSchedule = true
+      retryNow = true
+      hubAnswered = true
     }
   }
 }

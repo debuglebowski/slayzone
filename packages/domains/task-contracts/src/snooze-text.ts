@@ -2,6 +2,7 @@ import { getDateLocale } from '@slayzone/date-format'
 import * as chrono from 'chrono-node'
 import {
   addDays,
+  addHours,
   addMinutes,
   addMonths,
   addYears,
@@ -19,8 +20,11 @@ import {
   subDays
 } from 'date-fns'
 import { HOLIDAY_PATTERN, holidayDay } from './snooze-text-holidays'
-import { DAY_WORD_PATTERN, MONTH_PATTERN, normalizeSnoozeText } from './snooze-text-normalize'
-import { SNOOZE_WORKDAY, type SnoozeWorkday } from './snooze-time'
+import { normalizeSnoozeText } from './snooze-text-normalize'
+import { DAY_WORD_PATTERN, MONTH_PATTERN } from './snooze-text-words'
+import { LATER_TODAY_HOUR, SNOOZE_WORKDAY, type SnoozeWorkday } from './snooze-time'
+
+export { looselyIncludes } from './snooze-text-typos'
 
 /**
  * Typed snooze times, English and Swedish, with typos and shorthand: "in 20 min", "2h",
@@ -78,15 +82,16 @@ const monthIndex = (name: string): number =>
   MONTH_NAMES.findIndex((m) => m.startsWith(name.slice(0, 3)))
 
 /** Units a typed length is made of; "d", "w", "mo" alone keep a day's wake hour. */
-const DURATION_UNIT: [RegExp, 'minute' | 'hour' | 'day' | 'week' | 'month'][] = [
+const DURATION_UNIT: [RegExp, 'minute' | 'hour' | 'day' | 'week' | 'month' | 'year'][] = [
   [/^(?:minutes?|mins?|m)$/, 'minute'],
   [/^(?:hours?|hrs?|h)$/, 'hour'],
   [/^(?:days?|d)$/, 'day'],
   [/^(?:weeks?|wks?|w)$/, 'week'],
-  [/^(?:months?|mos?)$/, 'month']
+  [/^(?:months?|mos?)$/, 'month'],
+  [/^(?:years?|yrs?|y)$/, 'year']
 ]
 const DURATION_PART =
-  /(\d+(?:\.\d+)?)\s*(minutes?|mins?|m|hours?|hrs?|h|days?|d|weeks?|wks?|w|months?|mos?)(?![a-z])\s*(?:and\s+)?/y
+  /(\d+(?:\.\d+)?)\s*(minutes?|mins?|m|hours?|hrs?|h|days?|d|weeks?|wks?|w|months?|mos?|years?|yrs?|y)(?![a-z])\s*(?:and\s+)?/y
 
 /** Whether `locale` writes a date day first ("3/1" is January 3). */
 function prefersDayFirst(locale: string | undefined): boolean {
@@ -124,7 +129,7 @@ function lastWorkdayOf(month: Date): Date {
 function parseDuration(s: string, { now, workday }: Context): Date | null {
   const body = s.replace(/^(?:in|\+)\s*/, '')
   if (!body) return null
-  const total = { minute: 0, hour: 0, day: 0, week: 0, month: 0 }
+  const total = { minute: 0, hour: 0, day: 0, week: 0, month: 0, year: 0 }
   let index = 0
   let last: keyof typeof total | null = null
   DURATION_PART.lastIndex = 0
@@ -142,12 +147,13 @@ function parseDuration(s: string, { now, workday }: Context): Date | null {
     if (last !== 'hour' || !/^\d{1,2}$/.test(rest)) return null
     total.minute += Number(rest)
   }
+  const months = total.month + 12 * total.year
   const whole = (n: number) => Number.isInteger(n)
-  if (!total.minute && !total.hour && whole(total.day) && whole(total.week) && whole(total.month))
-    return atHour(addMonths(addDays(now, total.day + 7 * total.week), total.month), workday.start)
+  if (!total.minute && !total.hour && whole(total.day) && whole(total.week) && whole(months))
+    return atHour(addMonths(addDays(now, total.day + 7 * total.week), months), workday.start)
   const days = total.day + 7 * total.week
   const minutes = total.minute + 60 * total.hour + Math.round((days % 1) * 24 * 60)
-  return addMinutes(addMonths(addDays(startOfMinute(now), Math.floor(days)), total.month), minutes)
+  return addMinutes(addMonths(addDays(startOfMinute(now), Math.floor(days)), months), minutes)
 }
 
 /** Whole-text periods: "next week", "this weekend", "eom", "end of january", "after easter". */
@@ -165,6 +171,14 @@ function parsePeriod(s: string, { now, workday }: Context): Date | null {
       .find((at) => isAfter(at, now)) as Date
   if (s === 'eoy')
     return firstAhead(now, (year) => atHour(lastWorkdayOf(new Date(year, 11, 1)), workday.end))
+  if (s === 'end of next month') return atHour(lastWorkdayOf(addMonths(now, 1)), workday.end)
+  // Like the "later today" preset; past it, the evening's hours while they last.
+  if (s === 'later today')
+    return (
+      [LATER_TODAY_HOUR, workday.evening, workday.night]
+        .map((hour) => atHour(now, hour))
+        .find((at) => isAfter(at, addHours(now, 1))) ?? null
+    )
   const endOf = new RegExp(`^end of (${MONTH_PATTERN})$`).exec(s)
   if (endOf) {
     const month = monthIndex(endOf[1])
@@ -289,6 +303,13 @@ function parseMoment(input: string, ctx: Context): Date | null {
   // "fri 9", "today 15", "11 jan 9": a bare number after a day or a date is a time;
   // "mon 11 jan" is a date ("mon" only names its weekday).
   s = rest
+    // "9 tomorrow", "3 fri": the time first ("3 mon" is months).
+    .replace(
+      new RegExp(`^(?:at )?(\\d{1,2}(?::\\d{2})?) (?:on )?(?!mon$)(${DAY_WORD_PATTERN})$`),
+      '$2 at $1'
+    )
+    // "in 2 days 9", "friday next week 9".
+    .replace(/\b(\d+ (?:days?|weeks?|months?)|next week) (\d{1,2}(?::\d{2})?)$/, '$1 at $2')
     .replace(
       new RegExp(
         `\\b(${DAY_WORD_PATTERN})\\s+(\\d{1,2})(?![\\d:./])(?!\\s*(?:am|pm|st|nd|rd|th|h|m|d|w|${MONTH_PATTERN})\\b)`,
@@ -345,6 +366,17 @@ function parseMoment(input: string, ctx: Context): Date | null {
   return date
 }
 
+/** Text already made plain (`normalizeSnoozeText`). */
+function parsePlain(s: string, ctx: Context): Date | null {
+  // "a week from friday": Friday, and a week.
+  const weekFrom = /^(?:in )?(?:(?:a|1|the) )?week from (?!now\b)(.+)$/.exec(s)
+  if (weekFrom) {
+    const day = parsePlain(weekFrom[1], ctx)
+    return day && addDays(day, 7)
+  }
+  return parseDuration(s, ctx) ?? parsePeriod(s, ctx) ?? parseMoment(s, ctx)
+}
+
 /**
  * The moment a typed snooze means, from `now`; null when the text names no time. A time
  * in the past comes back as is (a date already gone, "yesterday"): the caller refuses
@@ -362,5 +394,5 @@ export function parseSnoozeText(
     workday: { ...SNOOZE_WORKDAY, ...options.workday },
     parser: prefersDayFirst(options.locale ?? getDateLocale()) ? chrono.en.GB : chrono.en.casual
   }
-  return parseDuration(s, ctx) ?? parsePeriod(s, ctx) ?? parseMoment(s, ctx)
+  return parsePlain(s, ctx)
 }

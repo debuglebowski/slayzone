@@ -16,8 +16,11 @@ import {
   FALLBACK_AGENT_ID,
   formatDefaultAgent,
   parseDefaultAgent,
-  type DefaultAgentSetting
+  RANDOM_DEFAULTS,
+  type DefaultAgentSetting,
+  type RandomRules
 } from '@slayzone/settings-core/default-agent'
+import { RandomRulesControls } from './RandomRulesControls'
 
 /**
  * The agents the picker offers: the enabled ones, plus any the setting names (a
@@ -68,7 +71,7 @@ export function togglePool(
 
 /**
  * The editing state behind both default-agent controls: the parsed setting, the
- * agents offered, and the edits (mode switch, pool toggle, agent pick) as raw
+ * agents offered, and the edits (mode switch, pool toggle, random rules) as raw
  * setting values. Switching One agent ↔ Random brings back what each side had.
  */
 export function useDefaultAgentEditor(
@@ -77,11 +80,11 @@ export function useDefaultAgentEditor(
   modes: readonly AgentDefinition[]
 ) {
   const setting = parseDefaultAgent(value)
-  // The last pool and agent seen, so switching One agent ↔ Random brings each back.
-  const [lastPool, setLastPool] = useState<string[]>(setting.kind === 'random' ? setting.pool : [])
-  if (setting.kind === 'random' && setting.pool.join(',') !== lastPool.join(',')) {
-    setLastPool(setting.pool)
-  }
+  // The last random value and agent seen, so switching One agent ↔ Random brings each back.
+  const [lastRandom, setLastRandom] = useState<string | null>(
+    setting.kind === 'random' ? value : null
+  )
+  if (setting.kind === 'random' && value !== lastRandom) setLastRandom(value)
   const [lastAgent, setLastAgent] = useState<string | null>(
     setting.kind === 'agent' ? setting.agentId : null
   )
@@ -93,9 +96,8 @@ export function useDefaultAgentEditor(
   const setMode = (mode: 'one' | 'random') => {
     if (mode === (setting.kind === 'random' ? 'random' : 'one')) return
     if (mode === 'random') {
-      const pool =
-        lastPool.length > 0 ? lastPool : [setting.kind === 'agent' ? setting.agentId : '']
-      onChange(formatDefaultAgent({ kind: 'random', pool: pool.filter(Boolean) }))
+      const pool = setting.kind === 'agent' ? [setting.agentId] : []
+      onChange(lastRandom ?? formatDefaultAgent({ kind: 'random', pool, ...RANDOM_DEFAULTS }))
       return
     }
     const pool = setting.kind === 'random' ? setting.pool : []
@@ -106,14 +108,17 @@ export function useDefaultAgentEditor(
   const togglePoolAgent = (id: string) => {
     if (setting.kind !== 'random') return
     const pool = togglePool(setting.pool, id, !setting.pool.includes(id), order)
-    if (pool) onChange(formatDefaultAgent({ kind: 'random', pool }))
+    if (pool) onChange(formatDefaultAgent({ ...setting, pool }))
   }
-  return { setting, agents, builtin, custom, setMode, togglePoolAgent }
+  const setRules = (rules: Partial<RandomRules>) => {
+    if (setting.kind === 'random') onChange(formatDefaultAgent({ ...setting, ...rules }))
+  }
+  return { setting, agents, builtin, custom, setMode, togglePoolAgent, setRules }
 }
 
 /**
  * The default agent control (`default_agent_id`): One agent (a Select) or Random (a
- * chip per agent for the pool new tasks pick from). Edits the raw setting value; the
+ * chip per agent for the pool new tasks pick from, and how it picks). Edits the raw setting value; the
  * pool can never be emptied (its last chip is locked). Used by the hub's Agents page
  * and a project's own override.
  */
@@ -135,11 +140,8 @@ export function DefaultAgentPicker({
   testId?: string
   ariaLabel?: string
 }) {
-  const { setting, agents, builtin, custom, setMode, togglePoolAgent } = useDefaultAgentEditor(
-    value,
-    onChange,
-    modes
-  )
+  const { setting, agents, builtin, custom, setMode, togglePoolAgent, setRules } =
+    useDefaultAgentEditor(value, onChange, modes)
 
   return (
     <div
@@ -224,6 +226,9 @@ export function DefaultAgentPicker({
             )
           })}
         </div>
+      )}
+      {setting.kind === 'random' && (
+        <RandomRulesControls rules={setting} onChange={setRules} disabled={disabled} />
       )}
     </div>
   )

@@ -150,6 +150,25 @@ describe('reconnect backoff: short-lived sockets and full jitter', () => {
     pacer.noteHostResumed()
     expect(pacer.retryDelayMs(0)).toBe(0)
   })
+
+  it('the host saying the hub serves clears the count and retries at once', async () => {
+    const { pacer, live } = pacerAt(() => 0.5)
+    await live(1_000)
+    await live(1_000)
+    expect(pacer.retryDelayMs(4)).toBe(15_000)
+    pacer.noteHubUp()
+    expect(pacer.retryDelayMs(5)).toBe(0)
+    expect(pacer.retryDelayMs(6)).toBe(2_000) // failed anyway: the schedule from its start
+  })
+
+  it('the host saying the hub serves changes nothing while connected', async () => {
+    const { pacer } = pacerAt(() => 0.5)
+    await pacer.url()
+    pacer.onOpen()
+    pacer.noteHubUp()
+    pacer.onCloseOrError(1006)
+    expect(pacer.retryDelayMs(0)).toBe(1_000)
+  })
 })
 
 describe('connect pacing for an unreachable hub', () => {

@@ -119,6 +119,14 @@ async function blockSettings(page: Page): Promise<Locator> {
   return settings
 }
 
+/** Pick `option` in the block's dropdown `label`. */
+async function choose(page: Page, settings: Locator, label: string, option: string): Promise<void> {
+  const select = settings.getByRole('combobox', { name: label, exact: true })
+  await select.click()
+  await page.getByRole('option', { name: option, exact: true }).click()
+  await expect(select).toHaveText(option)
+}
+
 async function closeStudio(page: Page): Promise<void> {
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('studio-popover')).toHaveCount(0)
@@ -186,8 +194,8 @@ test.describe('Reviews space block', () => {
 
   test('all my PRs, at most 3: "N more"; one project', async ({ mainWindow: page }) => {
     const settings = await blockSettings(page)
-    await settings.getByRole('radio', { name: 'All my PRs' }).click()
-    await settings.getByRole('radio', { name: '3', exact: true }).click()
+    await choose(page, settings, 'Show', 'All my PRs')
+    await choose(page, settings, 'Show at most', '3')
     await closeStudio(page)
 
     // Every section: 3 to review, returned, approved, 2 waiting, a draft, 2 merging.
@@ -270,7 +278,7 @@ test.describe('Reviews space block', () => {
 
   test('one row: the count; a click opens the Pull requests view', async ({ mainWindow: page }) => {
     const settings = await blockSettings(page)
-    await settings.getByRole('radio', { name: 'One row' }).click()
+    await choose(page, settings, 'Style', 'One row')
     await closeStudio(page)
 
     const row = sidebarBlock(page).getByTestId('sidebar-reviews-row')

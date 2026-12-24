@@ -5,7 +5,8 @@
  */
 import type { Page } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
-import { openTaskById, resetApp, seed } from '../fixtures/electron'
+import { hubClientReady, openTaskById, resetApp, seed } from '../fixtures/electron'
+import { directSockets } from '../fixtures/direct-sockets'
 import { ev, expect, step, streamMessage, test, type ChatTask } from '../fixtures/chat'
 import { answeredLongSessionEvents, LAST_REPLY } from '../fixtures/chat-long-session'
 
@@ -269,29 +270,41 @@ test.describe('Claude chat: scroll position survives a task switch', () => {
     })
   }
 
-  // Losing the direct link to the computer reloads every chat's history; its
-  // rows stay on screen while it loads (no loader), and the reloaded rows keep
-  // the reader's place. Seen live once: a burst of hidden chats reloading, each
-  // then opening at the bottom.
-  for (const where of ['on screen', 'on another task'] as const) {
-    test(`scrolled up, the chat reloads its history (${where})`, async ({ chat, mainWindow }) => {
+  // The history loads again when the task's agent flags change; its rows stay on
+  // screen while it does (no loader), and the reloaded rows keep the reader's place.
+  // Seen live once: a burst of hidden chats reloading, each then opening at the
+  // bottom. Losing the direct link to the computer loads nothing again: the chat goes
+  // on through the hub, where it was.
+  const CASES = (['reloads its history', 'loses the direct link'] as const).flatMap((what) =>
+    (['on screen', 'on another task'] as const).map((where) => ({ what, where }))
+  )
+  for (const { what, where } of CASES) {
+    test(`scrolled up, the chat ${what} (${where})`, async ({ chat, mainWindow }) => {
       test.setTimeout(90_000)
-      const sockets: Array<{ close: () => Promise<void> }> = []
-      let allowDirect = true
-      await mainWindow.routeWebSocket(/\/direct\/v1/, (ws) => {
-        // Once the link is cut, it stays cut: the chats go back to the hub.
-        if (!allowDirect) return void ws.close()
-        ws.connectToServer()
-        sockets.push(ws)
-      })
-      // A link opened before the route (an earlier test) would bypass it.
+      const links = await directSockets(mainWindow)
+      // A link opened before that (an earlier test) would not be cut.
       await mainWindow.reload({ waitUntil: 'domcontentloaded' })
+      await hubClientReady(mainWindow)
       try {
         const t = await chat.openTask({
-          title: `Reload history ${where}`,
+          title: `The chat ${what} ${where}`,
           spawn: 'on-send',
           seedEvents: history(30),
-          scenario: { processes: [] }
+          scenario: {
+            processes: [
+              {
+                turns: [
+                  [
+                    step.emit(
+                      ev.init(),
+                      ev.text('through the hub'),
+                      ev.result({ text: 'through the hub' })
+                    )
+                  ]
+                ]
+              }
+            ]
+          }
         })
         const otherId = await otherTask(t, `Other history ${where}`)
         const direct = () =>
@@ -304,7 +317,7 @@ test.describe('Claude chat: scroll position survives a task switch', () => {
         await expect
           .poll(async () => (await direct()).includes(t.tabId), { timeout: 20_000 })
           .toBe(true)
-        expect(sockets.length).toBeGreaterThan(0)
+        expect(await links.count()).toBeGreaterThan(0)
         const scroller = t.panel.getByTestId('chat-timeline-scroller')
         await expect(t.panel.getByText('question 29')).toBeVisible()
         await scroller.hover()
@@ -332,10 +345,28 @@ test.describe('Claude chat: scroll position survives a task switch', () => {
           mo.observe(el, { subtree: true, childList: true })
           ;(w as unknown as { __stopWatch?: () => void }).__stopWatch = () => mo.disconnect()
         })
-        allowDirect = false
-        for (const ws of sockets.splice(0)) await ws.close()
-        // The history reloads through the hub, its rows on screen all along.
-        await expect.poll(loads, { timeout: 20_000, intervals: [250] }).toBeGreaterThan(loadsBefore)
+        if (what === 'loses the direct link') {
+          await links.cut()
+          await expect
+            .poll(async () => (await direct()).includes(t.tabId), { timeout: 20_000 })
+            .toBe(false)
+          // Long enough for a reload to have started and finished.
+          await t.page.waitForTimeout(2_000)
+          expect(await loads()).toBe(loadsBefore)
+        } else {
+          await t.page.evaluate(
+            (id) =>
+              window.getTrpcVanillaClient().task.update.mutate({
+                id,
+                providerConfig: { 'claude-chat': { flags: '--verbose' } }
+              } as never),
+            t.taskId
+          )
+          await seed(t.page).refreshData()
+          await expect
+            .poll(loads, { timeout: 20_000, intervals: [250] })
+            .toBeGreaterThan(loadsBefore)
+        }
         const seen = await t.page.evaluate(() => {
           const w = window as unknown as {
             __sawLoading?: boolean
@@ -361,8 +392,14 @@ test.describe('Claude chat: scroll position survives a task switch', () => {
             { timeout: 15_000 }
           )
           .toEqual({ key: before?.key, offset: before?.offset })
+        if (what === 'loses the direct link') {
+          await t.send('still there?')
+          await expect(t.panel.getByText('through the hub', { exact: true })).toBeVisible({
+            timeout: 20_000
+          })
+        }
       } finally {
-        await mainWindow.unrouteAll({ behavior: 'ignoreErrors' })
+        await links.dispose()
       }
     })
   }

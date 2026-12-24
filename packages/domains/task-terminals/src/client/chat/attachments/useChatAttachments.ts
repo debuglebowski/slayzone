@@ -1,14 +1,17 @@
 import { useRef, useState } from 'react'
 import { safeRandomUUID, toast, useStableCallback } from '@slayzone/ui'
 import { extractFilesFromDataTransfer, useArtifactUpload } from '@slayzone/editor/hooks'
+import { hubFeatureOrThrow } from '@slayzone/transport/client'
 import {
   CHAT_IMAGE_MEDIA_TYPES,
   CHAT_FILE,
   CHAT_FILE_CONFIRM_BYTES,
+  CHAT_FILE_HUB_TOO_OLD,
   chatCapabilitiesForMode,
   type ChatAttachment,
   type ChatImageMediaType
 } from '@slayzone/terminal-contracts'
+import { useTRPCClient } from '../../trpc'
 import { browserImageCodec, prepareAttachmentFile, type ImageCodec } from './prepare-attachment'
 
 export interface PendingAttachment {
@@ -68,6 +71,7 @@ export function useChatAttachments({
 }: UseChatAttachmentsOpts): UseChatAttachmentsResult {
   const capabilities = chatCapabilitiesForMode(mode)
   const policy = capabilities.attachments
+  const trpcClient = useTRPCClient()
   const { uploadFiles } = useArtifactUpload(taskId, {
     folderName: 'Uploads',
     ...(policy === 'blocks' && tabId ? { chatTabId: tabId } : {})
@@ -80,15 +84,26 @@ export function useChatAttachments({
   // Nested dragenter/leave pairs (children of the panel): written in handlers only.
   const dragDepth = useRef(0)
 
-  const attachOne = async (file: File): Promise<ChatAttachment | null> => {
+  /** The uploaded file, or throws with why it can't be attached. */
+  const attachOne = async (file: File): Promise<ChatAttachment> => {
     const prepared =
       policy === 'blocks'
         ? await prepareAttachmentFile(file, codec, capabilities.attachmentKinds)
         : file.type.startsWith('image/')
           ? { file, kind: 'image' as const, mediaType: imageMediaType(file.type) }
           : { file, ...CHAT_FILE }
+    // A path-based agent only ever gets the path as text, which every hub takes.
+    if (
+      policy === 'blocks' &&
+      prepared.kind === 'file' &&
+      !(await hubFeatureOrThrow(
+        trpcClient as unknown as Parameters<typeof hubFeatureOrThrow>[0],
+        'chat-any-file'
+      ))
+    )
+      throw new Error(CHAT_FILE_HUB_TOO_OLD)
     const [ref] = await uploadFiles([prepared.file])
-    if (!ref) return null
+    if (!ref) throw new Error('Upload did not return a file.')
     return {
       artifactId: ref.id,
       name: ref.title,
@@ -110,9 +125,7 @@ export function useChatAttachments({
     const added: ChatAttachment[] = []
     for (const { key, name, file } of batch) {
       try {
-        const attachment = await attachOne(file)
-        if (!attachment) throw new Error('Upload did not return a file.')
-        added.push(attachment)
+        added.push(await attachOne(file))
       } catch (error) {
         const why = error instanceof Error ? error.message : String(error)
         toast(`Attaching ${name} failed: ${why}`)

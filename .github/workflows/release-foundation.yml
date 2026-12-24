@@ -495,6 +495,13 @@ jobs:
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
 
+      # macOS deletes files in $TMPDIR that look 3 days old, and an unpacked update waits
+      # there until the app quits. Re-packs the update zip so its files never look old.
+      - name: Keep macOS from emptying a waiting update
+        if: runner.os == 'macOS'
+        shell: bash
+        run: node scripts/release/keep-mac-update-files.mjs --dist packages/apps/app/dist
+
       # Tells Macs below the new Electron's minimum macOS to skip this update instead of
       # downloading one macOS will refuse to open (electron-builder never writes the key).
       - name: Stamp macOS minimum into the update manifest

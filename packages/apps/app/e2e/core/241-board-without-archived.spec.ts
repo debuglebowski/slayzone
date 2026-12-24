@@ -68,7 +68,10 @@ test.describe('Board without archived tasks', () => {
     const a = await s.createTask({ projectId: p.id, title: 'Archived but open', status: 'todo' })
     await s.refreshData()
     await openTaskById(mainWindow, a.id)
+    // Archiving closes the task's tab; the user opens it again (e.g. from the archive).
     await s.archiveTask(a.id)
+    await expect.poll(() => tabTitles(mainWindow)).toEqual([])
+    await openTaskById(mainWindow, a.id)
     await s.refreshData() // a full reload: the board no longer holds it
     await mainWindow.waitForTimeout(1_500)
     expect(await tabTitles(mainWindow)).toContain('Archived but open')

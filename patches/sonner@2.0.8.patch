@@ -1,0 +1,164 @@
+diff --git a/dist/index.js b/dist/index.js
+index 394dbc2272f43b84642b0f9d5cc7eb1eacb0ffb3..dd2259420c414958289a35ab909f1f4582200c0c 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -510,6 +510,7 @@ const Toast = (props)=>{
+     const [offsetBeforeRemove, setOffsetBeforeRemove] = React__default.default.useState(0);
+     const [initialHeight, setInitialHeight] = React__default.default.useState(0);
+     const remainingTime = React__default.default.useRef(toast.duration || durationFromToaster || TOAST_LIFETIME);
++    const removalTimerRef = React__default.default.useRef(undefined);
+     const dragStartTime = React__default.default.useRef(null);
+     const toastRef = React__default.default.useRef(null);
+     const isFront = index === 0;
+@@ -631,14 +632,30 @@ const Toast = (props)=>{
+         toast.id,
+         toast.jsx,
+         toast.action,
+-        toast.cancel
++        toast.cancel,
++        toast.revision
++    ]);
++    React__default.default.useLayoutEffect(()=>{
++        // Updated by a new `toast()` call with this id: a new message, shown for its whole
++        // duration, also when the previous one was already leaving.
++        if (!toast.revision) return;
++        clearTimeout(removalTimerRef.current);
++        setRemoved(false);
++        setSwipeOut(false);
++        setIsSwiped(false);
++        remainingTime.current = duration;
++        closeTimerStartTimeRef.current = 0;
++        lastCloseTimerStartTimeRef.current = 0;
++    }, [
++        toast.revision
+     ]);
+     const deleteToast = React__default.default.useCallback(()=>{
+         // Save the offset for the exit swipe animation
+         setRemoved(true);
+         setOffsetBeforeRemove(offset.current);
+         setHeights((h)=>h.filter((height)=>height.toastId !== toast.id));
+-        setTimeout(()=>{
++        clearTimeout(removalTimerRef.current);
++        removalTimerRef.current = setTimeout(()=>{
+             removeToast(toast);
+         }, TIME_BEFORE_UNMOUNT);
+     }, [
+@@ -1014,7 +1031,11 @@ const Toaster = /*#__PURE__*/ React__default.default.forwardRef(function Toaster
+     const hotkeyLabel = hotkey.join('+').replace(/Key/g, '').replace(/Digit/g, '');
+     const lastFocusedElementRef = React__default.default.useRef(null);
+     const isFocusWithinRef = React__default.default.useRef(false);
++    // Ids of published toasts not in the state yet (see the subscriber).
++    const incomingRef = React__default.default.useRef(new Set());
+     const removeToast = React__default.default.useCallback((toastToRemove)=>{
++        // A new message for this toast is on its way: it stays.
++        if (incomingRef.current.has(toastToRemove.id)) return;
+         setToasts((toasts)=>{
+             var _toasts_find;
+             if (!((_toasts_find = toasts.find((toast)=>toast.id === toastToRemove.id)) == null ? void 0 : _toasts_find.delete)) {
+@@ -1036,17 +1057,22 @@ const Toaster = /*#__PURE__*/ React__default.default.forwardRef(function Toaster
+                 return;
+             }
+             // Prevent batching, temp solution.
++            incomingRef.current.add(toast.id);
+             setTimeout(()=>{
++                incomingRef.current.delete(toast.id);
+                 ReactDOM__default.default.flushSync(()=>{
+                     setToasts((toasts)=>{
+                         const indexOfExistingToast = toasts.findIndex((t)=>t.id === toast.id);
+                         // Update the toast if it already exists
+                         if (indexOfExistingToast !== -1) {
++                            const existing = toasts[indexOfExistingToast];
+                             return [
+                                 ...toasts.slice(0, indexOfExistingToast),
+                                 {
+-                                    ...toasts[indexOfExistingToast],
+-                                    ...toast
++                                    // A dismissed one is replaced, not merged into.
++                                    ...existing.delete ? {} : existing,
++                                    ...toast,
++                                    revision: (existing.revision || 0) + 1
+                                 },
+                                 ...toasts.slice(indexOfExistingToast + 1)
+                             ];
+diff --git a/dist/index.mjs b/dist/index.mjs
+index c124f821a68f7070647a5a04441d0caa53689662..c7d1c95781bd19780b43be314d698f8c67cbeb8f 100644
+--- a/dist/index.mjs
++++ b/dist/index.mjs
+@@ -503,6 +503,7 @@ const Toast = (props)=>{
+     const [offsetBeforeRemove, setOffsetBeforeRemove] = React.useState(0);
+     const [initialHeight, setInitialHeight] = React.useState(0);
+     const remainingTime = React.useRef(toast.duration || durationFromToaster || TOAST_LIFETIME);
++    const removalTimerRef = React.useRef(undefined);
+     const dragStartTime = React.useRef(null);
+     const toastRef = React.useRef(null);
+     const isFront = index === 0;
+@@ -624,14 +625,30 @@ const Toast = (props)=>{
+         toast.id,
+         toast.jsx,
+         toast.action,
+-        toast.cancel
++        toast.cancel,
++        toast.revision
++    ]);
++    React.useLayoutEffect(()=>{
++        // Updated by a new `toast()` call with this id: a new message, shown for its whole
++        // duration, also when the previous one was already leaving.
++        if (!toast.revision) return;
++        clearTimeout(removalTimerRef.current);
++        setRemoved(false);
++        setSwipeOut(false);
++        setIsSwiped(false);
++        remainingTime.current = duration;
++        closeTimerStartTimeRef.current = 0;
++        lastCloseTimerStartTimeRef.current = 0;
++    }, [
++        toast.revision
+     ]);
+     const deleteToast = React.useCallback(()=>{
+         // Save the offset for the exit swipe animation
+         setRemoved(true);
+         setOffsetBeforeRemove(offset.current);
+         setHeights((h)=>h.filter((height)=>height.toastId !== toast.id));
+-        setTimeout(()=>{
++        clearTimeout(removalTimerRef.current);
++        removalTimerRef.current = setTimeout(()=>{
+             removeToast(toast);
+         }, TIME_BEFORE_UNMOUNT);
+     }, [
+@@ -1007,7 +1024,11 @@ const Toaster = /*#__PURE__*/ React.forwardRef(function Toaster(props, ref) {
+     const hotkeyLabel = hotkey.join('+').replace(/Key/g, '').replace(/Digit/g, '');
+     const lastFocusedElementRef = React.useRef(null);
+     const isFocusWithinRef = React.useRef(false);
++    // Ids of published toasts not in the state yet (see the subscriber).
++    const incomingRef = React.useRef(new Set());
+     const removeToast = React.useCallback((toastToRemove)=>{
++        // A new message for this toast is on its way: it stays.
++        if (incomingRef.current.has(toastToRemove.id)) return;
+         setToasts((toasts)=>{
+             var _toasts_find;
+             if (!((_toasts_find = toasts.find((toast)=>toast.id === toastToRemove.id)) == null ? void 0 : _toasts_find.delete)) {
+@@ -1029,17 +1050,22 @@ const Toaster = /*#__PURE__*/ React.forwardRef(function Toaster(props, ref) {
+                 return;
+             }
+             // Prevent batching, temp solution.
++            incomingRef.current.add(toast.id);
+             setTimeout(()=>{
++                incomingRef.current.delete(toast.id);
+                 ReactDOM.flushSync(()=>{
+                     setToasts((toasts)=>{
+                         const indexOfExistingToast = toasts.findIndex((t)=>t.id === toast.id);
+                         // Update the toast if it already exists
+                         if (indexOfExistingToast !== -1) {
++                            const existing = toasts[indexOfExistingToast];
+                             return [
+                                 ...toasts.slice(0, indexOfExistingToast),
+                                 {
+-                                    ...toasts[indexOfExistingToast],
+-                                    ...toast
++                                    // A dismissed one is replaced, not merged into.
++                                    ...existing.delete ? {} : existing,
++                                    ...toast,
++                                    revision: (existing.revision || 0) + 1
+                                 },
+                                 ...toasts.slice(indexOfExistingToast + 1)
+                             ];

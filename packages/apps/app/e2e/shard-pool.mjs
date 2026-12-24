@@ -221,6 +221,24 @@ export async function runPool(shards, cfg, { spawnShard, sample, now, sleep, log
   return { failed, results: ordered }
 }
 
+/**
+ * The Playwright arguments of one shard. Its own `--output`: Playwright empties the
+ * output folder as it starts, so in a shared one a starting shard deleted the files
+ * (`testInfo.outputPath`) of the tests running in the others.
+ */
+export function shardArgs(shard, { json = false } = {}) {
+  return [
+    'playwright',
+    'test',
+    '--config',
+    'playwright.config.ts',
+    '--output',
+    `test-results/${shard.name}`,
+    ...(json ? ['--reporter=list,json'] : []),
+    ...shard.specs
+  ]
+}
+
 async function main() {
   const args = process.argv.slice(2)
   const json = args.includes('--json-reports')
@@ -254,21 +272,16 @@ async function main() {
   const spawnShard = (shard) =>
     new Promise((resolve) => {
       const out = fs.openSync(path.join(logDir, `log-${shard.name}.txt`), 'w')
-      const extra = json ? ['--reporter=list,json'] : []
       const env = json
         ? {
             ...process.env,
             PLAYWRIGHT_JSON_OUTPUT_NAME: path.join(logDir, `report-${shard.name}.json`)
           }
         : process.env
-      const child = spawn(
-        'npx',
-        ['playwright', 'test', '--config', 'playwright.config.ts', ...extra, ...shard.specs],
-        {
-          stdio: ['ignore', out, out],
-          env
-        }
-      )
+      const child = spawn('npx', shardArgs(shard, { json }), {
+        stdio: ['ignore', out, out],
+        env
+      })
       children.add(child)
       child.on('close', (code, signal) => {
         children.delete(child)

@@ -6,6 +6,7 @@ export * from './strip-underline'
 export * from './osc'
 export * from './agent-events'
 export * from './api-retry'
+export * from './agent-limits'
 export {
   HOOK_SUPPORTED_AGENT_IDS,
   mapEventType,

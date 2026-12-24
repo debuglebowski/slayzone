@@ -142,6 +142,15 @@ describe('fake-claude — process basics', () => {
     expect(p.lines).toEqual([{ raw: expect.stringMatching(/^\d+\.\d+\.\d+ \(Claude Code\)$/) }])
   })
 
+  it('a spawn counts as a run once it logged its start (its folder is there first)', () => {
+    const epoch = fake.setScenario({ processes: [] })
+    const dir = path.join(epoch.dir, 'procs', '0')
+    fs.mkdirSync(dir, { recursive: true })
+    expect(epoch.runs()).toEqual([])
+    fs.writeFileSync(path.join(dir, 'log.jsonl'), '{"t":0,"kind":"start","cwd":"/work"}\n')
+    expect(epoch.runs().map((run) => run.cwd)).toEqual(['/work'])
+  })
+
   it('fails loudly (exit 2) when the chat argv is missing a required flag', async () => {
     const epoch = fake.setScenario({ processes: [{ turns: [] }] })
     const p = start(
@@ -1184,20 +1193,22 @@ describe('fake-claude — composer (initialize, attachments, commands)', () => {
     })
   })
 
-  it('controlRequests() leaves out the spawn-time initialize (session setup); by subtype it is there', async () => {
+  it('controlRequests() leaves out the spawn-time setup (initialize, get_settings); by subtype it is there', async () => {
     const epoch = fake.setScenario({ processes: [{ defaultTurn: echoTurn() }] })
     const p = start()
     p.send({ type: 'control_request', request_id: 'i1', request: { subtype: 'initialize' } })
     await p.waitFor((e) => e.type === 'control_response')
+    p.send({ type: 'control_request', request_id: 'g1', request: { subtype: 'get_settings' } })
     p.send({
       type: 'control_request',
       request_id: 'm1',
       request: { subtype: 'set_model', model: 'x' }
     })
     await p.waitFor((e) => e.type === 'control_response' && JSON.stringify(e).includes('"m1"'))
-    const run = await epoch.waitForRun(0, (r) => r.stdin().length === 2)
+    const run = await epoch.waitForRun(0, (r) => r.stdin().length === 3)
     expect(run.controlRequests()).toEqual([{ subtype: 'set_model', model: 'x' }])
     expect(run.controlRequests('initialize')).toEqual([{ subtype: 'initialize' }])
+    expect(run.controlRequests('get_settings')).toEqual([{ subtype: 'get_settings' }])
   })
 
   it('{{command}} follows the CLI rule: a /command only when the LAST block is its text', async () => {

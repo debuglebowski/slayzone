@@ -112,6 +112,20 @@ test.describe('Settings', () => {
     await dialog.getByTestId('default-agent-pool-claude-chat').click()
     await expect.poll(async () => s.getSetting('default_agent_id')).toBe('random:claude-chat,codex')
     await expect(dialog.getByTestId('default-agent-pool-codex')).toBeEnabled()
+
+    // How it picks: with both limit rules off, the usage of this machine's own sign-ins
+    // plays no part and the odds are equal.
+    await expect(dialog.getByTestId('random-skip-percent')).toHaveValue('95')
+    await dialog.getByTestId('random-skip-percent').fill('80')
+    await dialog.getByTestId('random-skip-percent').press('Enter')
+    await expect
+      .poll(async () => s.getSetting('default_agent_id'))
+      .toBe('random:claude-chat,codex;skip=80')
+    await dialog.getByTestId('random-skip').click()
+    await dialog.getByTestId('random-odds-limits').click()
+    await expect
+      .poll(async () => s.getSetting('default_agent_id'))
+      .toBe('random:claude-chat,codex;odds=equal;skip=off')
     await expect(dialog.getByTestId('default-agent-odds-codex')).toHaveText('50%')
 
     const project = await s.createProject({ name: 'Random agent', color: '#3b82f6' })
@@ -182,6 +196,8 @@ test.describe('Settings', () => {
     await mainWindow.mouse.move(from.x + from.width / 2, to.y + to.height - 4, { steps: 12 })
     await mainWindow.mouse.up()
     await expect.poll(async () => (await stored()).map((x) => x.id)).toEqual(['two', 'one'])
+    // dnd-kit swallows clicks until a 50 ms timer set at the drop: a later timer runs after it.
+    await mainWindow.evaluate(() => new Promise((resolve) => setTimeout(resolve, 60)))
 
     await editor.getByTestId('composer-suggestion-toggle').nth(0).click()
     await expect(editor.getByTestId('composer-suggestion-label')).toHaveAttribute(

@@ -19,14 +19,7 @@ COPY app/package.json app/package-lock.json ./
 RUN npm ci --omit=optional --omit=dev --no-audit --no-fund \
  && npm cache clean --force
 
-FROM node:24-bookworm-slim@sha256:01d566e8d94d8c619591d78652babfccd3c6992a3dffa9ed5ab39e11cf6c70e9
-ARG HUB_VERSION=unknown
-LABEL org.opencontainers.image.title="slayzone-hub" \
-      org.opencontainers.image.description="SlayZone hub (@slayzone/hub)" \
-      org.opencontainers.image.source="https://github.com/debuglebowski/slayzone" \
-      org.opencontainers.image.version="${HUB_VERSION}" \
-      org.opencontainers.image.licenses="Apache-2.0"
-
+FROM node:24-bookworm-slim@sha256:01d566e8d94d8c619591d78652babfccd3c6992a3dffa9ed5ab39e11cf6c70e9 AS rootfs
 # The hub's own user, fixed UID/GID for bind mounts. /data is the
 # only writable place at runtime: the root filesystem is read-only under Podman.
 # npm, npx and corepack come with the base image and are not needed to run the
@@ -53,7 +46,19 @@ RUN apt-get update \
 COPY --from=build /app/node_modules /app/node_modules
 COPY app/entrypoint.sh /usr/local/bin/slayzone-hub-entrypoint
 
-ENV PATH=/app/node_modules/.bin:$PATH \
+# One flat layer: a file removed above still sits in the base image's own layer,
+# on the host's disk, where disk scanners report it (npm's glob and semver:
+# CVE-2026-137196, CVE-2026-118773, CVE-2026-137201).
+FROM scratch
+COPY --from=rootfs / /
+ARG HUB_VERSION=unknown
+LABEL org.opencontainers.image.title="slayzone-hub" \
+      org.opencontainers.image.description="SlayZone hub (@slayzone/hub)" \
+      org.opencontainers.image.source="https://github.com/debuglebowski/slayzone" \
+      org.opencontainers.image.version="${HUB_VERSION}" \
+      org.opencontainers.image.licenses="Apache-2.0"
+
+ENV PATH=/app/node_modules/.bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     SLAYZONE_ROOT=/data \
     HOME=/tmp
 

@@ -236,10 +236,11 @@ test.describe('Tab store — persistence, sync, and side effects', () => {
     await goHome(mainWindow)
     await openTaskViaSearch(mainWindow, 'TS task B')
 
-    // viewState persistence is debounced — wait for it to hold both tabs.
+    // viewState persistence is debounced — wait for it to hold both tabs. (Until the
+    // app's first save it is the hub's e2e default, which names no tabs.)
     await expect
       .poll(async () => {
-        const titles = (await getPersistedViewState(mainWindow))?.tabs.map((t) => t.title) ?? []
+        const titles = (await getPersistedViewState(mainWindow))?.tabs?.map((t) => t.title) ?? []
         return titles.includes('TS task A') && titles.includes('TS task B')
       })
       .toBe(true)

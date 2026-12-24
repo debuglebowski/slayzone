@@ -78,6 +78,49 @@ describe('toast (the @slayzone/ui export)', () => {
     expect(within(dialog).getByRole('button', { name: 'Copy' })).toBeTruthy()
   })
 
+  // One toast by a fixed id, its text replaced (Slay Mode's; sonner patch).
+  it('shows a message sent while the toast it replaces is leaving', async () => {
+    render(<Toaster />)
+    act(() => {
+      toast('First', { id: 'slot', duration: 50 })
+    })
+    await screen.findByText('First')
+    await waitFor(() =>
+      expect(document.querySelector('[data-sonner-toast][data-removed="true"]')).not.toBeNull()
+    )
+    act(() => {
+      toast('Second', { id: 'slot', duration: 5_000 })
+    })
+    await screen.findByText('Second')
+    // Past the leaving one's unmount (200 ms).
+    await act(() => new Promise((r) => setTimeout(r, 400)))
+    expect(screen.getByText('Second').closest('[data-sonner-toast]')).toHaveProperty(
+      'dataset.removed',
+      'false'
+    )
+  })
+
+  it('gives a replaced toast its whole time, also with the same duration', async () => {
+    render(<Toaster />)
+    act(() => {
+      toast('First', { id: 'slot', duration: 1_000 })
+    })
+    const first = await screen.findByText('First')
+    await act(() => new Promise((r) => setTimeout(r, 700)))
+    // The pointer on it holds its timer (a press on its button).
+    fireEvent.mouseMove(first.closest('ol')!)
+    act(() => {
+      toast('Second', { id: 'slot', duration: 1_000 })
+    })
+    await screen.findByText('Second')
+    fireEvent.mouseLeave(first.closest('ol')!)
+    await act(() => new Promise((r) => setTimeout(r, 600)))
+    expect(screen.getByText('Second').closest('[data-sonner-toast]')).toHaveProperty(
+      'dataset.removed',
+      'false'
+    )
+  })
+
   it('keeps the Details dialog open when the toast goes away', async () => {
     render(<Toaster />)
     act(() => {

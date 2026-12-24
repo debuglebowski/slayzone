@@ -618,7 +618,7 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
     // A host showing each agent at its latest (Slay Mode): its key of the current show.
     const showLatestKey = useShowLatest()
     // Where the timeline was scrolled survives remounts and reloads (per tab).
-    const scrollMemory = useChatScrollMemory({
+    useChatScrollMemory({
       tabId,
       mode,
       enabled: chatCapabilitiesForMode(mode).restoreComposerState,
@@ -628,6 +628,7 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
       captureAnchor,
       restoreAnchor: display.restoreAnchor,
       revealKey: display.revealAnchor,
+      onViewTaken: follow.onViewTaken,
       openAtLatest: showLatestKey !== null
     })
     // ...and each show of the chat there goes to the newest message.
@@ -635,9 +636,8 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
       shown: isActive,
       showLatestKey,
       scrollRef,
-      showLatest: display.showLatest,
-      followBottom: follow.followBottom,
-      cancelRestore: scrollMemory.cancelRestore
+      scrollToBottom,
+      followBottom: follow.followBottom
     })
 
     const copySessionId = useCallback(() => {
@@ -733,7 +733,10 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
       ...(conversation.view.canRewind ? { onDoubleEscape: () => openRewind('edit') } : {}),
       jumpTurn: turnOutline.jump,
       scrollToBottom,
-      unstick: follow.unstick
+      unstick: () => {
+        follow.takeView()
+        follow.unstick()
+      }
     })
 
     // The chat's page in the app's Cmd+K palette while this tab is the active one

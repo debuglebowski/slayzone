@@ -13,7 +13,7 @@ test.describe('Edge cases', () => {
     await s.deleteAllProjects()
     await s.refreshData()
 
-    await expect(mainWindow.getByText('create a project')).toBeVisible({ timeout: 5_000 })
+    await expect(mainWindow.getByTestId('projects-empty-state')).toBeVisible({ timeout: 5_000 })
   })
 
   test('create project after empty state restores kanban', async ({ mainWindow }) => {

@@ -1,5 +1,5 @@
 /**
- * Slay Mode's message window: M (or ⌘⇧O) opens a line to the Agent panel's task — your
+ * Slay Mode's message window: M opens a line to the Agent panel's task — your
  * orchestrator — while that panel is off. ⏎ sends it (here into a plain shell, so the
  * line runs) and logs it above the composer with how far it got (a terminal takes it at
  * once: Sent). The log stays for the session; Esc closes the window and stays on
@@ -111,7 +111,7 @@ test.describe('Slay Mode message window', () => {
     await mainWindow.keyboard.press('Escape')
     await expect(win(mainWindow)).toBeHidden()
     await expect(slayMode(mainWindow)).toBeVisible()
-    await mainWindow.keyboard.press('ControlOrMeta+O')
+    await press(mainWindow, 'm')
     await expect(win(mainWindow)).toBeVisible()
     await expect(row).toHaveCount(1)
 

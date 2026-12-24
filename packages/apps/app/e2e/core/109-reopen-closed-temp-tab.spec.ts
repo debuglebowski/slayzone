@@ -10,6 +10,7 @@ import {
   clickProject
 } from '../fixtures/electron'
 import { pressShortcut } from '../fixtures/shortcuts'
+import { getViewportLines } from '../fixtures/terminal'
 
 // Closing a scratch tab keeps its task but stops its terminal; ⌘⇧T reopens it and
 // the terminal auto-starts again.
@@ -120,6 +121,40 @@ test.describe('Reopen closed temporary tab (⌘⇧T)', () => {
     await expect.poll(() => isDeleted(mainWindow, task.id), poll).toBe(false)
     await expect.poll(() => tabState(mainWindow, task.id), poll).toBe('closed')
     await expect.poll(() => ptyAlive(mainWindow, task.id), poll).toBe(false)
+  })
+
+  // Closing the tab stops the shell, and its exit can arrive before the pane is gone.
+  // The pane then kept the dead shell's screen, and the reopened tab showed it with
+  // nothing running behind it.
+  test('a shell that ended while its tab was still open starts again on reopen', async ({
+    mainWindow,
+    electronApp
+  }) => {
+    const s = seed(mainWindow)
+    const task = await s.createTask({
+      projectId,
+      title: 'RT ended',
+      status: 'in_progress',
+      isTemporary: true,
+      agentId: 'terminal'
+    })
+    await s.refreshData()
+    await openTaskById(mainWindow, task.id)
+    await expect.poll(() => ptyAlive(mainWindow, task.id), poll).toBe(true)
+    await mainWindow.evaluate(
+      (id) => window.getTrpcVanillaClient().pty.kill.mutate({ sessionId: `${id}:${id}` }),
+      task.id
+    )
+    await expect.poll(() => ptyAlive(mainWindow, task.id), poll).toBe(false)
+    await expect
+      .poll(async () => (await getViewportLines(mainWindow, `${task.id}:${task.id}`))?.join(' '))
+      .toContain('Process exited')
+
+    await closeActiveTab(electronApp)
+    await expect.poll(() => tabState(mainWindow, task.id), poll).toBe('closed')
+    await reopen(mainWindow)
+    await expect.poll(() => tabState(mainWindow, task.id), poll).toBe('active temporary')
+    await expect.poll(() => ptyAlive(mainWindow, task.id), poll).toBe(true)
   })
 
   test('reopens in close order across temporary and regular tabs', async ({

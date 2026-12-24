@@ -27,6 +27,7 @@ import { callStatsLink, countingEncoder, hubCallStatsFor } from './hubCallStats'
 import { createWatchedWebSocket, type HandshakeTiming } from './connectHandshake'
 import { connectTraceFor } from './connectTrace'
 import { type HostResumeSource, watchHostResume } from './hostResume'
+import { watchLocalHubUp } from './localHubUp'
 import { watchHubSocketClose } from './hubSocketLog'
 import { createAwakeTimeouts } from '@slayzone/platform/suspend-clock'
 import { HUB_SOCKET_CLOSE } from './socketCloseCodes'
@@ -283,10 +284,16 @@ export function createTrpcWsClient(opts: CreateTrpcClientOpts) {
     if (kind === 'wake') liveness.check(HUB_WAKE_CHECK_MS)
     wsClient.wakeReconnect()
   })
+  // The host restarted this hub and it serves again: connect now, not at the backoff's end.
+  const stopHubUpWatch = watchLocalHubUp(opts.url, () => {
+    pacer.noteHubUp()
+    wsClient.wakeReconnect()
+  })
   const closeSocket = wsClient.close.bind(wsClient)
   wsClient.close = () => {
     closing = true
     stopResumeWatch()
+    stopHubUpWatch()
     return closeSocket()
   }
   return { wsClient, client }

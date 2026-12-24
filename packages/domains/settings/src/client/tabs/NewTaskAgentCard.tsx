@@ -2,9 +2,16 @@ import type { ReactNode } from 'react'
 import { Check, Dices, MessageSquare, Sparkles, SquareTerminal } from 'lucide-react'
 import { cn, SegmentedControl } from '@slayzone/ui'
 import { getModeLabel } from '@slayzone/terminal'
-import { isChatSupported, type AgentDefinition } from '@slayzone/terminal-contracts'
+import {
+  agentLimits,
+  isChatSupported,
+  type AgentDefinition,
+  type ProviderUsage
+} from '@slayzone/terminal-contracts'
+import { randomOdds } from '@slayzone/settings-core/default-agent'
 import { AgentLogo } from './AgentLogo'
 import { useDefaultAgentEditor } from './DefaultAgentPicker'
+import { RandomRulesControls } from './RandomRulesControls'
 import { SettingsCard } from './SettingsCard'
 
 /** What an agent runs as, for its tile: a chat, a terminal agent, or a plain shell. */
@@ -15,28 +22,41 @@ function agentKind(mode: AgentDefinition): 'chat' | 'terminal' | 'shell' {
 
 /**
  * The hub's default agent (`default_agent_id`) as a card of agent tiles: One agent
- * picks a tile, Random checks the tiles of the pool and shows each one's odds.
+ * picks a tile, Random checks the tiles of the pool and shows each one's odds right now,
+ * as the hub's pick works them out from `usage` (the agents' usage limits).
  * `badge` sits beside the title (the project override count).
  */
 export function NewTaskAgentCard({
   value,
   onChange,
   modes,
+  usage,
   badge
 }: {
   value: string
   onChange: (value: string) => void
   modes: readonly AgentDefinition[]
+  usage: readonly ProviderUsage[]
   badge?: ReactNode
 }) {
-  const { setting, agents, setMode, togglePoolAgent } = useDefaultAgentEditor(
+  const { setting, agents, setMode, togglePoolAgent, setRules } = useDefaultAgentEditor(
     value,
     onChange,
     modes
   )
   const random = setting.kind === 'random'
   const pool = random ? setting.pool.filter((id) => agents.some((m) => m.id === id)) : []
-  const odds = pool.length > 0 ? Math.round(100 / pool.length) : 0
+  const limits = agentLimits(
+    agents.map((m) => m.id),
+    usage
+  )
+  const odds = random
+    ? randomOdds(
+        setting,
+        modes.filter((m) => m.enabled).map((m) => m.id),
+        limits
+      )
+    : null
   const labelOf = (id: string) => {
     const m = agents.find((x) => x.id === id)
     return m ? getModeLabel(m) : id
@@ -96,6 +116,7 @@ export function NewTaskAgentCard({
         {agents.map((m) => {
           const kind = agentKind(m)
           const selected = random ? pool.includes(m.id) : setting.agentId === m.id
+          const limit = random ? limits[m.id] : undefined
           const last = random && selected && pool.length === 1
           return (
             <button
@@ -131,10 +152,24 @@ export function NewTaskAgentCard({
                       className="ml-auto pl-2 font-medium tabular-nums text-foreground"
                       data-testid={`default-agent-odds-${m.id}`}
                     >
-                      {odds}%
+                      {Math.round((odds?.get(m.id) ?? 0) * 100)}%
                     </span>
                   )}
                 </span>
+                {limit && (
+                  <span
+                    className={cn(
+                      'block truncate text-[11px] tabular-nums text-muted-foreground',
+                      setting.kind === 'random' &&
+                        setting.skipAt !== null &&
+                        limit.used >= setting.skipAt &&
+                        'text-destructive'
+                    )}
+                    data-testid={`default-agent-limit-${m.id}`}
+                  >
+                    {limit.label} limit {Math.round(limit.used)}% used
+                  </span>
+                )}
               </span>
               <span
                 className={cn(
@@ -157,6 +192,11 @@ export function NewTaskAgentCard({
           )
         })}
       </div>
+      {setting.kind === 'random' && (
+        <div className="mt-4">
+          <RandomRulesControls rules={setting} onChange={setRules} />
+        </div>
+      )}
     </SettingsCard>
   )
 }

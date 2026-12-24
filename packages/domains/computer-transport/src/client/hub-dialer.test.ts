@@ -548,6 +548,55 @@ describe('computer protocol v3 (T-27)', () => {
     for (const s of seen) expect(s.params.boundedReads).toBe(expected)
   })
 
+  it.each(['hello', 'enroll'] as const)(
+    'a request sent right behind the %s reply is handled with the identity known, in order',
+    async (mode) => {
+      const wss = new WebSocketServer({ host: '127.0.0.1', port: 0 })
+      await new Promise<void>((resolve) => wss.once('listening', resolve))
+      cleanups.push(() => new Promise<void>((resolve) => wss.close(() => resolve())))
+      const reply = (id: number | undefined) => ({
+        jsonrpc: '2.0',
+        id,
+        result: {
+          computerId: 'computer-1',
+          apiKey: 'key-1',
+          protocolVersion: COMPUTER_PROTOCOL_VERSION
+        }
+      })
+      const request = (n: number) => ({ jsonrpc: '2.0', id: 900 + n, method: 'probe', params: n })
+      wss.on('connection', (ws) => {
+        ws.on('message', (data) => {
+          const frame = JSON.parse(data.toString()) as { id?: number; method?: string }
+          // One message, so the requests are read before anything waiting on the reply runs.
+          if (frame.method === mode)
+            ws.send(
+              [reply(frame.id), request(1), request(2)].map((f) => JSON.stringify(f)).join('\n')
+            )
+        })
+      })
+      const seen: Array<[unknown, string | null]> = []
+      const credentialStore = createMemoryCredentialStore()
+      if (mode === 'hello')
+        await credentialStore.save({ computerId: 'computer-1', apiKey: 'key-1' })
+      const dialer: HubDialer = makeDialer(
+        `ws://127.0.0.1:${(wss.address() as AddressInfo).port}`,
+        {
+          credentialStore,
+          onHubRequest: async (_method, params) => {
+            seen.push([params, dialer.computerId])
+          }
+        }
+      )
+      dialer.start()
+      await expect
+        .poll(() => seen)
+        .toEqual([
+          [1, 'computer-1'],
+          [2, 'computer-1']
+        ])
+    }
+  )
+
   it('protocol v8: advertises the direct address read at send time on hello, null without one', async () => {
     const seen: Record<string, unknown>[] = []
     let address: string | null = null

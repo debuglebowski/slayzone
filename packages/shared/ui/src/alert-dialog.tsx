@@ -6,6 +6,7 @@ import * as AlertDialogPrimitive from '@radix-ui/react-alert-dialog'
 import { cn } from './utils'
 import { buttonVariants } from './button'
 import { AppRootPointerHold } from './app-root-pointer-hold'
+import { ModalLayer } from './modal-layer'
 
 function AlertDialog({ ...props }: React.ComponentProps<typeof AlertDialogPrimitive.Root>) {
   return <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} />
@@ -61,19 +62,21 @@ function AlertDialogContent({
           the equal-z-index overlay then covered the dialog and swallowed every click on
           its buttons. Nested, the content cannot end up beneath its own overlay. */}
       <AlertDialogOverlay instant={instant}>
-        <AlertDialogPrimitive.Content
-          data-slot="alert-dialog-content"
-          className={cn(
-            'bg-modal fixed top-[50%] left-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border border-[var(--modal-border)] p-6 shadow-lg',
-            !instant &&
-              'data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 duration-200',
-            className
-          )}
-          {...props}
-        >
-          <AppRootPointerHold />
-          {children}
-        </AlertDialogPrimitive.Content>
+        <ModalLayer>
+          <AlertDialogPrimitive.Content
+            data-slot="alert-dialog-content"
+            className={cn(
+              'bg-modal fixed top-[50%] left-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border border-[var(--modal-border)] p-6 shadow-lg',
+              !instant &&
+                'data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 duration-200',
+              className
+            )}
+            {...props}
+          >
+            <AppRootPointerHold />
+            {children}
+          </AlertDialogPrimitive.Content>
+        </ModalLayer>
       </AlertDialogOverlay>
     </AlertDialogPortal>
   )

@@ -53,7 +53,10 @@ async function flush(): Promise<void> {
 function renderWindow(procedures: Record<string, (input: unknown) => unknown> = {}) {
   const { wrapper: Wrapper } = createTrpcTest({
     procedures: { 'app.taskWindows.getPrimaryActive': () => null, ...procedures },
-    subscriptions: { 'app.taskWindows.onPrimaryActiveChanged': () => () => undefined }
+    subscriptions: {
+      'app.taskWindows.onPrimaryActiveChanged': () => () => undefined,
+      'computers.onStatusChange': () => () => undefined
+    }
   })
   return render(
     <Wrapper>

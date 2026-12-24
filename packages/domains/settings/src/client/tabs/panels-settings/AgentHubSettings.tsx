@@ -21,6 +21,8 @@ import {
 import { useAgents } from '@slayzone/terminal'
 import { useTRPC } from '../../trpc'
 import { useDefaultAgent } from '../use-default-agent'
+import { useProviderUsage } from '../use-provider-usage'
+import { parseDefaultAgent } from '@slayzone/settings-core/default-agent'
 import { OverrideCount } from '../../view/OverrideCount'
 import { NewTaskAgentCard } from '../NewTaskAgentCard'
 import { SettingsCard } from '../SettingsCard'
@@ -69,6 +71,7 @@ export function AgentHubSettings() {
   const trpc = useTRPC()
   const { modes } = useAgents()
   const { defaultAgentId, setDefaultAgentId } = useDefaultAgent()
+  const usage = useProviderUsage(parseDefaultAgent(defaultAgentId).kind === 'random')
   const startupQuery = useQuery(trpc.settings.get.queryOptions({ key: AGENT_STARTUP_SETTING }))
   const autoCloseQuery = useQuery(
     trpc.settings.get.queryOptions({ key: 'terminal_auto_close_idle' })
@@ -130,6 +133,7 @@ export function AgentHubSettings() {
         value={defaultAgentId}
         onChange={setDefaultAgentId}
         modes={modes}
+        usage={usage}
         badge={<OverrideCount settingKey="default_agent_id" />}
       />
 

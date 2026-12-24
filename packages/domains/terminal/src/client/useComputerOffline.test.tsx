@@ -71,3 +71,10 @@ it('the overlay names the cause and that output comes back', () => {
   expect(screen.getByText('Computer offline')).toBeTruthy()
   expect(screen.getByTestId('terminal-computer-offline').textContent).toMatch(/reconnects/)
 })
+
+it('a terminal that never started says it starts with the computer, not that output returns', () => {
+  render(<TerminalComputerOffline notStarted />)
+  const text = screen.getByTestId('terminal-computer-offline').textContent
+  expect(text).toContain('It starts when the computer connects.')
+  expect(text).not.toContain('output')
+})

@@ -87,6 +87,6 @@
     "node": ">=24.22.3",
     "pnpm": ">=12.23.0"
   },
-  "version": "0.48.0",
+  "version": "0.49.0",
   "packageManager": "pnpm@12.23.0+sha512.02da94ffaf133f46074322afe552f90d40b5f71ae259aefbccdacc5085b1d617e98d65e0131f5748b9b67445978ee5055d7d59a473f1eef0d504854fefcd5975"
 }

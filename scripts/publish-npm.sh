@@ -365,12 +365,27 @@ env "${SCRUB[@]}" \
   "$SMOKE/hub/node_modules/.bin/slayzone-hub" > "$SMOKE/hub.log" 2>&1 &
 HPID=$!
 
+# Stop both processes, wait until they are gone, then drop the tree. A process still
+# writing (the computer's detached session host outlives its supervisor briefly) can put a
+# file back mid-delete: retry, and never let a leftover temp dir fail the publish.
+smoke_cleanup() {
+  kill "$HPID" "${RPID:-}" 2>/dev/null || true
+  for _ in $(seq 1 10); do
+    kill -0 "$HPID" 2>/dev/null || { [ -n "${RPID:-}" ] && kill -0 "$RPID" 2>/dev/null; } || break
+    sleep 1
+  done
+  for _ in 1 2 3 4 5; do
+    rm -rf "$SMOKE" 2>/dev/null && return 0
+    sleep 1
+  done
+  echo "   note: could not remove $SMOKE"
+}
+
 smoke_fail() {
   echo "   SMOKE FAIL — $1"
   echo "   --- hub.log ---";    grep -vE "Migration [0-9]+ applied" "$SMOKE/hub.log" 2>/dev/null | tail -25
   echo "   --- computer.log ---"; tail -25 "$SMOKE/computer.log" 2>/dev/null
-  kill "$HPID" "${RPID:-}" 2>/dev/null || true
-  rm -rf "$SMOKE"
+  smoke_cleanup
   echo "Aborting before publish." ; exit 1
 }
 
@@ -484,8 +499,7 @@ done
 echo "   ✓ slay hub stop terminated the hub (discovery + SIGTERM path)"
 
 echo "   SMOKE PASS — hub served the web UI, computer enrolled, and the published CLI drove the hub, under plain node"
-kill "$HPID" "$RPID" 2>/dev/null || true
-rm -rf "$SMOKE"
+smoke_cleanup
 
 if [ "$DO_PUBLISH" -ne 1 ]; then
   echo "==> DRY RUN complete. Tarballs built + smoke-verified. Re-run with --publish to publish."

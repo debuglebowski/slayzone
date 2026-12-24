@@ -51,7 +51,11 @@ test.describe('Layout: panel headers line up', () => {
 
     const heights: Record<string, number> = {}
     for (const id of KINDS) {
-      const header = panel(page, id).locator('[data-panel-header]:visible').first()
+      // The agent's header is its tab group's (sessions stand there as tabs), above the panel.
+      const header =
+        id === 'terminal'
+          ? page.locator('[data-panel-header][data-testid="terminal-tabbar"]:visible')
+          : panel(page, id).locator('[data-panel-header]:visible').first()
       await expect(header).toBeVisible()
       heights[id] = Math.round((await box(header)).height)
     }

@@ -6,6 +6,7 @@ import type { ImageCodec } from './prepare-attachment'
 
 const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
+  hubFeatureOrThrow: vi.fn<(client: unknown, feature: string) => Promise<boolean>>(),
   uploadFiles: vi.fn<(files: File[]) => Promise<Array<{ id: string; title: string }>>>()
 }))
 
@@ -19,6 +20,8 @@ vi.mock('@slayzone/editor/hooks', async () => ({
   ...(await vi.importActual<object>('../../../../../../shared/editor/src/use-image-paste-drop')),
   useArtifactUpload: () => ({ uploadFiles: mocks.uploadFiles, getFilePath: async () => null })
 }))
+vi.mock('@slayzone/transport/client', () => ({ hubFeatureOrThrow: mocks.hubFeatureOrThrow }))
+vi.mock('../../trpc', () => ({ useTRPCClient: () => ({}) }))
 
 import { useChatAttachments } from './useChatAttachments'
 
@@ -41,6 +44,7 @@ function setup(mode: 'claude-chat' | 'codex-chat') {
 
 beforeEach(() => {
   mocks.toast.mockReset()
+  mocks.hubFeatureOrThrow.mockReset().mockResolvedValue(true)
   mocks.uploadFiles
     .mockReset()
     .mockImplementation(async (files) =>
@@ -214,6 +218,32 @@ describe('useChatAttachments (Codex)', () => {
     await act(() => hook.result.current.addFiles([large, large]))
     expect(hook.result.current.confirmation).toBeNull()
     expect(added.flat()).toHaveLength(2)
+  })
+})
+
+describe('useChatAttachments on a hub that predates files of any type', () => {
+  beforeEach(() => {
+    mocks.hubFeatureOrThrow.mockResolvedValue(false)
+  })
+
+  it('refuses such a file before uploading it, and still attaches what the hub takes', async () => {
+    const { hook, added } = setup('claude-chat')
+    await act(() => hook.result.current.addFiles([docx(), png(), text()]))
+    expect(added.flat().map((a) => [a.name, a.kind])).toEqual([
+      ['shot.png', 'image'],
+      ['notes.md', 'text']
+    ])
+    expect(mocks.uploadFiles).toHaveBeenCalledTimes(2)
+    expect(mocks.toast).toHaveBeenCalledTimes(1)
+    expect(mocks.toast).toHaveBeenCalledWith(expect.stringMatching(/r\.docx.*update the hub/i))
+    expect(mocks.hubFeatureOrThrow).toHaveBeenCalledWith(expect.anything(), 'chat-any-file')
+  })
+
+  it('a path-based agent gets the file as before: only its path is sent', async () => {
+    const onAdded = vi.fn()
+    const hook = renderHook(() => useChatAttachments({ taskId: 't', mode: 'claude-code', onAdded }))
+    await act(() => hook.result.current.addFiles([docx()]))
+    expect(onAdded).toHaveBeenCalledWith([expect.objectContaining({ name: 'r.docx' })])
   })
 })
 

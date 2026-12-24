@@ -10,6 +10,7 @@
 import { test, expect, seed, resetApp, TEST_PROJECT_PATH } from '../fixtures/electron'
 import { openTaskViaSearch } from '../fixtures/browser-view'
 import { seedChatEvents } from '../fixtures/chat-seed'
+import { recordTrpcSends } from '../fixtures/trpc-sends'
 
 const MESSAGES = ['seeded-alpha-message', 'seeded-beta-message']
 
@@ -82,9 +83,9 @@ test.describe('Chat reload', () => {
     await expect(first).toHaveCount(1, { timeout: 10_000 })
     await expect(mainWindow.getByText(MESSAGES[1], { exact: true })).toHaveCount(1)
 
-    // Record every change in how many times the first message is on screen. A
-    // reload either clears the list (→ 0) or replays on top (→ 2), so a non-1 entry
-    // proves the reload ran; the count must then settle at 1.
+    // Record every change in how many times the first message is on screen: a reload
+    // keeps the shown history until the new one is in (same conversation), so it must
+    // stay at 1 — neither cleared (→ 0) nor replayed on top (→ 2).
     await mainWindow.evaluate((msg) => {
       const count = (): number => {
         let n = 0
@@ -102,6 +103,8 @@ test.describe('Chat reload', () => {
     const counts = (): Promise<number[]> =>
       mainWindow.evaluate(() => (window as unknown as { __msgCounts: number[] }).__msgCounts)
 
+    // The reload itself: the panel opens the chat again with the new flags.
+    const calls = await recordTrpcSends(mainWindow)
     await mainWindow.evaluate(
       (id) =>
         window.getTrpcVanillaClient().task.update.mutate({
@@ -112,10 +115,13 @@ test.describe('Chat reload', () => {
     )
     await seed(mainWindow).refreshData()
     await expect
-      .poll(async () => (await counts()).some((n) => n !== 1), { timeout: 10_000 })
-      .toBe(true)
-    await expect(first).toHaveCount(1, { timeout: 5_000 })
-    expect(Math.max(...(await counts()))).toBe(1)
+      .poll(() => calls.sent().find((c) => c.path === 'chat.hydrate')?.input, { timeout: 10_000 })
+      .toMatchObject({ taskId, providerFlagsOverride: '--verbose' })
+    await calls.stop()
+    // Let the reloaded history land before counting.
+    await mainWindow.waitForTimeout(1_000)
+    await expect(first).toHaveCount(1)
+    expect(await counts()).toEqual([1])
     await expect(mainWindow.getByText(MESSAGES[1], { exact: true })).toHaveCount(1)
   })
 })

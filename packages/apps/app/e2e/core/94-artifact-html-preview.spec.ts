@@ -8,6 +8,7 @@ import {
   TEST_PROJECT_PATH
 } from '../fixtures/electron'
 import type { Locator, Page } from '@playwright/test'
+import { waitForChildFrameFocus } from '../fixtures/frame-focus'
 
 const artifactsPanel = (page: Page) => page.locator('[data-panel-id="artifacts"]:visible')
 const sidebar = (page: Page) => artifactsPanel(page).locator('[data-testid="artifacts-sidebar"]')
@@ -223,6 +224,7 @@ test.describe('HTML artifact preview executes scripts', () => {
     // The panel toggle reaches the app even though its document never sees the key.
     // Emitted on the real webContents, whose focused frame is the preview: Playwright's
     // CDP keys skip `before-input-event`, and `sendInputEvent` lands on the main frame.
+    await waitForChildFrameFocus(electronApp)
     const prevented = await electronApp.evaluate(({ BrowserWindow }) => {
       const wc = BrowserWindow.getAllWindows().find(
         (w) =>

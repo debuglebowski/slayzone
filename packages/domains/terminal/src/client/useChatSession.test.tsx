@@ -55,7 +55,12 @@ const fakeDirectLease = () => ({
           directSub = handlers
           return { unsubscribe: () => undefined }
         }
-      }
+      },
+      // The computer's log is the one the hub reads.
+      openTimeline: {
+        query: (input: never) => client.chat.openTimeline.query(input)
+      },
+      getReplay: { query: (input: never) => client.chat.getReplay.query(input) }
     }
   },
   onLost: () => () => undefined,
@@ -115,6 +120,7 @@ vi.mock('@slayzone/transport/client', () => ({
   useHubReopen: (onReopen: (dropped: boolean) => void) => {
     hubReopen = onReopen
   },
+  hubSupportsToolPreviews: () => Promise.resolve(false),
   // No direct link unless a test sets `directLease`: everything goes through the hub.
   useDirectLease: () => ({ lease: directLease, lost: () => undefined })
 }))
@@ -134,7 +140,8 @@ const client = {
       }
     },
     getReplay: {
-      query: () => loads[bufferLoad].buffer.promise.then((b) => (Array.isArray(b) ? saved(b) : b))
+      query: (_input: unknown) =>
+        loads[bufferLoad].buffer.promise.then((b) => (Array.isArray(b) ? saved(b) : b))
     },
     send: {
       mutate: (input: { tabId: string; message: { id: string; content: unknown } }) => {
@@ -185,6 +192,7 @@ vi.mock('../shared/chat-timeline', async (importOriginal) => {
 
 const { useChatSession, MOVING_PROBE_MS } = await import('./useChatSession')
 const { clearChatViewCache } = await import('./chat-view-cache')
+const { useTerminalStateStore } = await import('./useTerminalStateStore')
 const {
   liveBlockOf,
   streamKeyOf,
@@ -379,6 +387,23 @@ describe('paged-history failures', () => {
 // M1: switching to the direct link is make-before-break. The hub stream stays on until
 // the computer's stream has started, so an event saved in between is never on neither.
 describe('hub → direct link switch', () => {
+  const settle = () =>
+    act(async () => {
+      for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0))
+    })
+  /** The computer's log from here on: each catch-up reads what is after its position. */
+  const serverLog = (log: Buffered) => {
+    const asked: number[] = []
+    vi.spyOn(client.chat.getReplay, 'query').mockImplementation(((input: { afterSeq: number }) => {
+      asked.push(input.afterSeq)
+      return Promise.resolve({
+        events: log.filter((e) => e.seq > input.afterSeq),
+        live: { afterSeq: log[log.length - 1].seq, liveSeq: 0, events: [] }
+      })
+    }) as never)
+    return asked
+  }
+
   it('keeps the hub stream until the direct stream started; nothing is dropped', async () => {
     const { result, rerender } = setup()
     await finishLoad(0, HISTORY)
@@ -388,12 +413,139 @@ describe('hub → direct link switch', () => {
     // Saved while the computer subscription is still being set up: only the hub has it.
     live(3, userMsg('three'))
     expect(texts(result)).toEqual(['one', 'two', 'three'])
+    serverLog([...HISTORY, { seq: 3, event: userMsg('three') }])
     act(() => directSub!.onStarted?.())
     // Started: the hub stream is off; the computer delivers from here, deduped by seq.
     expect(subs.event).toBeNull()
     act(() => directSub!.onData({ tabId: 'tab-1', event: userMsg('three'), seq: 3 }))
     act(() => directSub!.onData({ tabId: 'tab-1', event: userMsg('four'), seq: 4 }))
+    await settle()
     expect(texts(result)).toEqual(['one', 'two', 'three', 'four'])
+  })
+
+  it('an event that was still on the hub stream when it stopped is read, not lost', async () => {
+    const { result, rerender } = setup()
+    await finishLoad(0, HISTORY)
+    directLease = fakeDirectLease()
+    rerender({ cwd: '/repo' })
+    // Saved before the computer's stream started, and the last one for now: nothing
+    // after it would show the gap.
+    const asked = serverLog([...HISTORY, { seq: 3, event: userMsg('three') }])
+    act(() => directSub!.onStarted?.())
+    await settle()
+    expect(asked).toEqual([2])
+    expect(texts(result)).toEqual(['one', 'two', 'three'])
+    expect(result.current.reconnecting).toBe(false)
+  })
+
+  it('the direct stream started while the chat still loaded: read once the load is done', async () => {
+    directLease = fakeDirectLease()
+    const { result } = setup()
+    act(() => directSub!.onStarted?.())
+    // The load read before `three` was saved.
+    const asked: number[] = []
+    vi.spyOn(client.chat.getReplay, 'query').mockImplementation(((input: { afterSeq: number }) => {
+      asked.push(input.afterSeq)
+      return Promise.resolve(
+        saved(input.afterSeq < 0 ? HISTORY : [{ seq: 3, event: userMsg('three') }])
+      )
+    }) as never)
+    await act(async () => loads[0].hydrate.resolve())
+    await settle()
+    expect(asked).toEqual([-1, 2])
+    expect(texts(result)).toEqual(['one', 'two', 'three'])
+  })
+
+  it('the direct link dropped: what it missed is read, the chat is not opened again', async () => {
+    const { result, rerender } = setup()
+    await finishLoad(0, HISTORY)
+    directLease = fakeDirectLease()
+    rerender({ cwd: '/repo' })
+    const log: Buffered = [...HISTORY]
+    const asked = serverLog(log)
+    act(() => directSub!.onStarted?.())
+    await settle()
+    expect(subs.event).toBeNull()
+    asked.length = 0
+    directLease = null
+    rerender({ cwd: '/repo' })
+    // Saved between the two streams: on neither.
+    log.push({ seq: 3, event: userMsg('three') })
+    act(() => started.event?.())
+    await settle()
+    expect(asked).toEqual([2])
+    expect(loads).toHaveLength(1)
+    expect(texts(result)).toEqual(['one', 'two', 'three'])
+  })
+
+  it('the direct link dropped while the chat loaded: read once the load is done', async () => {
+    directLease = fakeDirectLease()
+    const { result, rerender } = setup()
+    act(() => directSub!.onStarted?.())
+    directLease = null
+    rerender({ cwd: '/repo' })
+    act(() => started.event?.())
+    const asked: number[] = []
+    vi.spyOn(client.chat.getReplay, 'query').mockImplementation(((input: { afterSeq: number }) => {
+      asked.push(input.afterSeq)
+      return Promise.resolve(
+        saved(input.afterSeq < 0 ? HISTORY : [{ seq: 3, event: userMsg('three') }])
+      )
+    }) as never)
+    await act(async () => loads[loads.length - 1].hydrate.resolve())
+    await settle()
+    expect(asked).toEqual([-1, 2])
+    expect(loads).toHaveLength(1)
+    expect(texts(result)).toEqual(['one', 'two', 'three'])
+  })
+})
+
+describe('a saved event that skips one', () => {
+  const settle = () =>
+    act(async () => {
+      for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0))
+    })
+
+  it('two streams out of order: the skipped event is read, each shows once, in order', async () => {
+    const { result } = setup()
+    await finishLoad(0, HISTORY)
+    const asked: number[] = []
+    vi.spyOn(client.chat.getReplay, 'query').mockImplementation(((input: { afterSeq: number }) => {
+      asked.push(input.afterSeq)
+      return Promise.resolve(
+        saved([
+          { seq: 3, event: userMsg('three') },
+          { seq: 4, event: userMsg('four') }
+        ])
+      )
+    }) as never)
+    live(4, userMsg('four'))
+    // The late one, and one after both, while the read runs.
+    live(3, userMsg('three'))
+    live(5, userMsg('five'))
+    await settle()
+    expect(asked).toEqual([2])
+    expect(texts(result)).toEqual(['one', 'two', 'three', 'four', 'five'])
+  })
+
+  it('still behind after the read: reads again, nothing queued is lost', async () => {
+    const { result } = setup()
+    await finishLoad(0, HISTORY)
+    const all: Buffered = [3, 4, 5, 6, 7].map((seq) => ({ seq, event: userMsg(`m${seq}`) }))
+    let upTo = 4
+    const asked: number[] = []
+    vi.spyOn(client.chat.getReplay, 'query').mockImplementation(((input: { afterSeq: number }) => {
+      asked.push(input.afterSeq)
+      const events = all.filter((e) => e.seq > input.afterSeq && e.seq <= upTo)
+      upTo = 7
+      return Promise.resolve(saved(events))
+    }) as never)
+    live(4, userMsg('m4'))
+    live(6, userMsg('m6'))
+    live(7, userMsg('m7'))
+    await settle()
+    expect(asked).toEqual([2, 4])
+    expect(texts(result)).toEqual(['one', 'two', 'm3', 'm4', 'm5', 'm6', 'm7'])
   })
 })
 
@@ -1325,6 +1477,27 @@ describe('paged history (opened from the hub projection)', () => {
     expect(loads).toHaveLength(1)
   })
 
+  it('pages in flight, or asked for, while the chat reopens are read once it is open', async () => {
+    const h = fakeHub(all, all.length - 1)
+    const pagesOf = h.pages
+    let hold = true
+    h.pages = (input) => (hold ? new Promise(() => undefined) : pagesOf(input))
+    hub = h
+    const { result: r } = setup()
+    await openPaged(0)
+    act(() => r.current.loadPages([0]))
+    await settle()
+    hold = false
+    // The direct link dropped: the panel opens the history again.
+    act(() => r.current.reload())
+    act(() => r.current.loadPages([2]))
+    await openPaged(1)
+    expect(h.calls.opens).toBe(2)
+    const loaded = (page: number) =>
+      r.current.timeline.slice(page * PAGE, (page + 1) * PAGE).every((it) => it !== undefined)
+    expect([0, 1, 2, 3].map(loaded)).toEqual([true, false, true, false])
+  })
+
   it('pages an answer left out (over its byte budget) are asked for again at once', async () => {
     const h = fakeHub(all, all.length - 1)
     const pagesOf = h.pages
@@ -1641,6 +1814,36 @@ describe('reconnect: the panel catches up with the server, never keeps a stale t
     expect(result.current.state.turnStatus).toMatchObject({ epoch: 'b', state: 'running' })
   })
 
+  it('a catch-up that fails (the computer is not back yet) stays "reconnecting" and tries again', async () => {
+    const { result, rerender } = setup()
+    await finishLoad(0, opened)
+    let computerBack = false
+    const asked: number[] = []
+    vi.spyOn(client.chat.getReplay, 'query').mockImplementation(((input: { afterSeq: number }) => {
+      asked.push(input.afterSeq)
+      return computerBack
+        ? Promise.resolve({
+            events: [{ seq: 2, event: userMsg('three') }],
+            live: { afterSeq: 2, liveSeq: 6, events: [status('a', 'idle', 5)] }
+          })
+        : Promise.reject(new Error('computer is not connected'))
+    }) as never)
+    // The hub is gone, then back — without the computer.
+    streamStatus = 'connecting'
+    rerender({ cwd: '/repo' })
+    streamStatus = 'pending'
+    rerender({ cwd: '/repo' })
+    act(() => started.event?.())
+    await settle()
+    expect(asked).toEqual([1])
+    expect(result.current.reconnecting).toBe(true)
+    computerBack = true
+    await vi.waitFor(() => expect(texts(result)).toEqual(['one', 'two', 'three']), 5_000)
+    await settle()
+    expect(result.current.reconnecting).toBe(false)
+    expect(result.current.inFlight).toBe(false)
+  })
+
   it('a live event after a saved event this panel never got catches up', async () => {
     const { result } = setup()
     await finishLoad(0, opened)
@@ -1768,6 +1971,76 @@ describe('a shown history stays on screen', () => {
     // Live events from here on apply as usual (the refresh set the stream position).
     live(4, userMsg('four'))
     expect(texts(second.result)).toEqual(['one', 'two', 'three', 'four'])
+  })
+
+  // A turn that ends (or starts) while the page moves between places reached no panel:
+  // the kept view still says otherwise, for as long as the refresh takes.
+  describe('the turn state until the refresh lands is the live one, not the kept one', () => {
+    const push = (state: 'running' | 'idle' | 'dead' | 'starting') =>
+      act(() => useTerminalStateStore.getState().applyStateChange('t1:tab-1', state))
+    const status = (open: boolean, revision: number) => ({
+      kind: 'turn-status',
+      authoritative: true,
+      epoch: 'a',
+      revision,
+      state: open ? 'running' : 'idle',
+      reportedState: open ? 'running' : 'idle',
+      turnOpen: open,
+      mainTurnOpen: open,
+      pendingRequestIds: [],
+      outboxInFlight: 0
+    })
+    const opened = (open: boolean, revision = 3): Replay => ({
+      events: [{ seq: 0, event: userMsg('one') }],
+      live: { afterSeq: 0, liveSeq: revision, events: [status(open, revision)] }
+    })
+    const remounted = async (open: boolean, between: () => void) => {
+      const first = setup()
+      await finishLoad(0, opened(open))
+      expect(first.result.current.inFlight).toBe(open)
+      first.unmount()
+      between()
+      return setup().result
+    }
+    afterEach(() => act(() => useTerminalStateStore.getState().clearSession('t1:tab-1')))
+
+    it('a turn that ended meanwhile is over at once: a message is sent, not queued', async () => {
+      const chat = await remounted(true, () => push('idle'))
+      expect(chat.current.loading).toBe(true)
+      expect(chat.current.inFlight).toBe(false)
+      // The refresh says so itself from here on.
+      await finishLoad(1, opened(false, 5))
+      expect(chat.current.inFlight).toBe(false)
+    })
+
+    it('a turn that ends, or starts, during the refresh', async () => {
+      const chat = await remounted(true, () => push('running'))
+      expect(chat.current.inFlight).toBe(true)
+      push('idle')
+      expect(chat.current.inFlight).toBe(false)
+      push('running')
+      expect(chat.current.inFlight).toBe(true)
+    })
+
+    it('a turn that started meanwhile is open at once', async () => {
+      const chat = await remounted(false, () => push('running'))
+      expect(chat.current.inFlight).toBe(true)
+    })
+
+    it('the kept state stands while the session is unknown, or its turn waits on the user', async () => {
+      const chat = await remounted(true, () => undefined)
+      expect(chat.current.inFlight).toBe(true)
+      act(() => useTerminalStateStore.getState().applyWaiting('t1:tab-1', { awaitingUser: true }))
+      push('idle')
+      expect(chat.current.inFlight).toBe(true)
+    })
+
+    it('once refreshed, the chat goes by its own status', async () => {
+      const chat = await remounted(true, () => push('running'))
+      await finishLoad(1, opened(true, 5))
+      push('idle')
+      expect(chat.current.inFlight).toBe(true)
+    })
   })
 
   it('a remount for another agent mode of the tab loads from scratch', async () => {

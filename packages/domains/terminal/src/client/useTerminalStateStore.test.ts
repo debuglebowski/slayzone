@@ -8,7 +8,7 @@
  */
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { ASSUMED_TURN_MS } from './terminal-state-reducer'
-import { useTerminalStateStore } from './useTerminalStateStore'
+import { endedSessionState, useTerminalStateStore } from './useTerminalStateStore'
 
 // Reset state between tests for isolation (actions are preserved by merge).
 beforeEach(() => {
@@ -298,4 +298,16 @@ test('a failed send goes back to the real state at once', () => {
   s().assumeTurnStarted('o:o')
   s().dropAssumedTurn('o:o')
   expect(s().getSessionState('o:o')).toBe('idle')
+})
+
+test('an ended session reads dead, or hibernated when it was paused, before and after its exit', () => {
+  s().applyStateChange('p:p', 'running')
+  expect(endedSessionState('p:p')).toBe('dead')
+  s().applyExit('p:p')
+  expect(endedSessionState('p:p')).toBe('dead')
+
+  s().applyHibernated('q:q')
+  expect(endedSessionState('q:q')).toBe('hibernated')
+  s().applyExit('q:q')
+  expect(endedSessionState('q:q')).toBe('hibernated')
 })

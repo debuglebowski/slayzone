@@ -19,6 +19,7 @@ import {
   sessionFilePath
 } from '@slayzone/test-utils/fake-claude'
 import { expect, newRuntimeDir, test as base } from './electron'
+import { readChatEvents } from './chat-seed'
 import { closeAllTaskTabs } from './terminal'
 import {
   chatDb,
@@ -83,7 +84,12 @@ export interface ChatHarness {
    * `null` restores the defaults; the harness also restores them after every test.
    */
   setWatchdogTimings(
-    timings: { startingBoundMs: number; runningStallMs: number; killGraceMs: number } | null
+    timings: {
+      startingBoundMs: number
+      runningStallMs: number
+      killGraceMs: number
+      probeTimeoutMs?: number
+    } | null
   ): Promise<void>
 }
 
@@ -209,8 +215,9 @@ export const test = base.extend<ChatFixtures, ChatWorkerFixtures>({
     { scope: 'worker' }
   ],
 
-  chat: async ({ mainWindow: page, electronApp, fakeClaude, claudeConfigDir }, use) => {
+  chat: async ({ mainWindow: page, electronApp, fakeClaude, claudeConfigDir }, use, testInfo) => {
     let watchdogChanged = false
+    const openedTabs: string[] = []
     const orphansBefore = fakeClaude.orphans().length
     const db = chatDb(electronApp)
 
@@ -239,6 +246,7 @@ export const test = base.extend<ChatFixtures, ChatWorkerFixtures>({
           worktreePath: opts.worktreePath,
           waitForFirstRun: () => epoch.waitForRun(0)
         })
+        openedTabs.push(core.tabId)
         return {
           ...core,
           epoch,
@@ -269,6 +277,30 @@ export const test = base.extend<ChatFixtures, ChatWorkerFixtures>({
         return null
       }
     })()
+    // What each spawn got and wrote, kept with a failure: the runtime dir that holds
+    // it is pruned by the next shard's setup.
+    if (testInfo.status !== testInfo.expectedStatus && epoch) {
+      const log = epoch
+        .runs()
+        .map((r) =>
+          [
+            `# spawn ${r.index}, started ${new Date(r.startedAt).toISOString()}`,
+            ...r.entries.map((e) => JSON.stringify(e).slice(0, 500))
+          ].join('\n')
+        )
+        .join('\n\n')
+      fs.writeFileSync(
+        testInfo.outputPath('fake-claude.txt'),
+        `test ended ${new Date().toISOString()}\n${log}\n`
+      )
+      const events = await Promise.all(
+        openedTabs.map(async (tabId) => {
+          const rows = await readChatEvents(page, tabId).catch(() => [])
+          return [`# tab ${tabId}`, ...rows.map((r) => JSON.stringify(r).slice(0, 500))].join('\n')
+        })
+      )
+      fs.writeFileSync(testInfo.outputPath('chat-events.txt'), `${events.join('\n\n')}\n`)
+    }
     const problems = [
       ...(epoch?.unscripted() ?? []).map(
         (r) => `unscripted spawn #${r.index} (argv ${r.argv.join(' ')})`
