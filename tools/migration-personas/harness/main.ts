@@ -466,6 +466,21 @@ function maskStoreSessionBoot(s: string): string {
   return s.replace(/(\\?"bootedAt\\?":)\d+(\.\d+)?/g, '$1<machine-boot-ms>')
 }
 
+/**
+ * Each hub's first pull-request sweep runs 60 s ± 20 % after boot
+ * (worktrees `pr-merge-done-watcher.ts` initialDelayMs, jitter) and starts watching every
+ * project (`project_pr_merge_watch`). A run that settles sooner stops before or after it by
+ * chance, so every run stays up past the latest it can start, then settles again.
+ */
+const FIRST_PR_SWEEP_MS = 75_000
+
+async function waitFirstPrSweep(hubsStartedMs: number): Promise<void> {
+  const left = hubsStartedMs + FIRST_PR_SWEEP_MS - Date.now()
+  if (left <= 0) return
+  log(`waiting ${Math.ceil(left / 1000)}s for the hubs' first pull-request sweep`)
+  await sleep(left)
+}
+
 /** Created by this run: from just before it started, up to a year ahead (expiries). */
 function inWindow(ms: number): boolean {
   return ms >= runStartMs - 120_000 && ms <= runStartMs + 400 * 86_400_000
@@ -1918,6 +1933,7 @@ async function main(): Promise<void> {
     })
     expect.push({ port: portOf(h.env.SLAYZONE_HUB_LISTEN_ADDRESS), names: h.computers })
   }
+  const hubsStartedMs = Date.now()
   for (const c of topo.computers) {
     const root = join(HOME, c.root)
     start(
@@ -1932,6 +1948,7 @@ async function main(): Promise<void> {
   const settle = await waitSettled(expect).catch((e: Error) => `TIMEOUT: ${e.message}`)
   log(`settle: ${settle}`)
   const used = settle.startsWith('TIMEOUT') ? [] : await exerciseTheApp(hubs)
+  if (used.length) await waitFirstPrSweep(hubsStartedMs)
   const settle2 = used.length
     ? await waitSettled(expect).catch((e: Error) => `TIMEOUT: ${e.message}`)
     : 'settled'
