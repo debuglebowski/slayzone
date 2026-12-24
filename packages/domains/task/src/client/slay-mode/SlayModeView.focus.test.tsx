@@ -1168,6 +1168,31 @@ describe('Refine mode', () => {
     expect(state().refining).toBeNull()
   })
 
+  it('a task shown, though none waits: never opens over it', () => {
+    const { queue } = mount({}, 'a', { refine: todo })
+    act(() => setSlayModeState({ touchedId: 'a' }))
+    queue('')
+    tick()
+    expect(state().currentId).toBeNull()
+    // Picked: one Slay Mode doesn't take (hidden from it, say).
+    act(() => setSlayModeState({ showRequest: 'b' }))
+    tick(10_000)
+    expect(state().currentId).toBe('b')
+    expect(state().refining).toBeNull()
+  })
+
+  it.each(['key', 'auto'] as const)('a task asked to show closes it (opened by %s)', (by) => {
+    const { queue } = mount({}, 'a', { refine: todo })
+    act(() => setSlayModeState({ touchedId: 'a' }))
+    queue('')
+    tick()
+    act(() => setSlayModeState({ refining: by }))
+    act(() => setSlayModeState({ showRequest: 'b' }))
+    tick()
+    expect(state().currentId).toBe('b')
+    expect(state().refining).toBeNull()
+  })
+
   it('nothing to refine: never opens by itself', () => {
     const { queue } = mount({}, 'a')
     act(() => setSlayModeState({ touchedId: 'a' }))

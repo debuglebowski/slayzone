@@ -560,21 +560,25 @@ export function SlayModeView({
   useEffect(() => start(), [start])
 
   // A task asked to show (`showInSlayMode`: just made, ⌘⇧N), once it is on the board —
-  // shown before that, Slay Mode would take it for gone and move on. Out of Triage mode.
+  // shown before that, Slay Mode would take it for gone and move on. Out of Triage and
+  // Refine mode, which would cover it.
   const showRequest = useSlayMode((s) => s.showRequest)
   const requestOnBoard = !!showRequest && board.tasks.some((t) => t.id === showRequest)
   useEffect(() => {
     if (!showRequest || !requestOnBoard) return
     setSlayModeState({ showRequest: null })
     if (getSlayModeState().triaging) setTriaging(false)
+    if (getSlayModeState().refining) setRefining(null)
     goTo(showRequest, false, 'pick')
   }, [showRequest, requestOnBoard, goTo])
 
   // Every task running or slain (none waits on you): Refine opens by itself, once the
-  // celebration played — not again on the same empty queue once you left it. It closes
-  // by itself as a task waits on you again; opened by F, it stays until you leave it.
+  // celebration played — not again on the same empty queue once you left it, nor over a
+  // task you picked to look at though it doesn't wait. It closes by itself as a task waits
+  // on you again; opened by F, it stays until you leave it.
   const refineOnItsOwn =
     queueIds.length === 0 &&
+    currentId === null &&
     data.refine.length > 0 &&
     !refining &&
     !triaging &&
