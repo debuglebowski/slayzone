@@ -723,10 +723,10 @@ Copies assign new project/task/tab/artifact IDs, carry subtasks and files, remap
 
 ## Default agent
 
-The agent a new task starts with when none is chosen (task create, CLI, automations, imports, subtasks, Slack). One agent, or \`random\`: each new task gets one agent of a pool, picked with equal odds when it is created and stored on the task (it never changes later). A project may set its own; else the hub's applies.
+The agent a new task starts with when none is chosen (task create, CLI, automations, imports, subtasks, Slack). One agent, or \`random\`: each new task gets one agent of a pool, picked when it is created and stored on the task (it never changes later). The pick reads the agents' usage limits (Claude, Codex, custom agents with usage set up): more often an agent with more of its limit left, never one at 95% of a limit; both can be changed. An agent with no known usage counts as average; all at their limit → the one with most left. A project may set its own; else the hub's applies.
 
 - \`slay settings default-agent get [--project <name|id>] [--json]\` — show it (with \`--project\`: the value that applies there, and whether it is the project's own).
-- \`slay settings default-agent set <agent|random> [--pool <id,id,…>] [--project <name|id>] [--json]\` — set it. Agent ids: \`claude-code\`, \`claude-chat\`, \`codex\`, \`codex-chat\`, \`gemini\`, … (unknown ids are refused). \`random\` needs \`--pool\` with at least one agent. Without \`--project\`: the hub's (needs a hub admin).
+- \`slay settings default-agent set <agent|random> [--pool <id,id,…>] [--odds <limits|equal>] [--skip-at <percent|off>] [--project <name|id>] [--json]\` — set it. Agent ids: \`claude-code\`, \`claude-chat\`, \`codex\`, \`codex-chat\`, \`gemini\`, … (unknown ids are refused). \`random\` needs \`--pool\` with at least one agent; \`--odds equal\` picks with the same odds for all, \`--skip-at\` sets the percent of a limit from which an agent is not picked (\`off\`: never skipped). Without \`--project\`: the hub's (needs a hub admin).
 - \`slay settings default-agent reset --project <name|id>\` — drop the project's own value; it takes the hub's again.
 `
   },

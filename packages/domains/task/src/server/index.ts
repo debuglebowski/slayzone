@@ -231,7 +231,9 @@ export {
   InvalidTaskUpdateError,
   TaskFoldersUnavailableError,
   ProjectNotFoundError,
-  resolveDefaultAgentId
+  resolveDefaultAgentId,
+  setAgentLimitsReader,
+  type AgentLimitsReader
 } from './ops/shared'
 // The in-process implementations (`defaultWorktreeExecAdapters`,
 // `defaultWorktreePolicyAdapters`) live in `worktrees/server`.

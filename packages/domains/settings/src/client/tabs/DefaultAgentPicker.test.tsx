@@ -102,6 +102,35 @@ describe('DefaultAgentPicker', () => {
     expect(writes.length).toBe(n)
   })
 
+  it('random rules: each control writes its rule, and pool edits and mode switches keep them', () => {
+    const writes: string[] = []
+    render(<Harness initial="random:codex,claude-chat" onWrite={(v) => writes.push(v)} />)
+    fireEvent.click(screen.getByTestId('random-odds-limits'))
+    expect(writes.at(-1)).toBe('random:codex,claude-chat;odds=equal')
+    const typePercent = (value: string) => {
+      const input = screen.getByTestId('random-skip-percent')
+      fireEvent.change(input, { target: { value } })
+      fireEvent.blur(input)
+    }
+    typePercent('80')
+    expect(writes.at(-1)).toBe('random:codex,claude-chat;odds=equal;skip=80')
+    fireEvent.click(screen.getByTestId('default-agent-pool-codex-chat'))
+    expect(writes.at(-1)).toBe('random:claude-chat,codex,codex-chat;odds=equal;skip=80')
+    fireEvent.click(screen.getByTestId('default-agent-one'))
+    fireEvent.click(screen.getByTestId('default-agent-random'))
+    expect(writes.at(-1)).toBe('random:claude-chat,codex,codex-chat;odds=equal;skip=80')
+    // Off and on again: the percent comes back.
+    fireEvent.click(screen.getByTestId('random-skip'))
+    expect(writes.at(-1)).toContain(';skip=off')
+    fireEvent.click(screen.getByTestId('random-skip'))
+    expect(writes.at(-1)).toContain(';skip=80')
+    // A percent out of range is not saved.
+    const n = writes.length
+    typePercent('0')
+    expect(writes.length).toBe(n)
+    expect((screen.getByTestId('random-skip-percent') as HTMLInputElement).value).toBe('80')
+  })
+
   it('One agent from a stored Random pool: its first agent', () => {
     const writes: string[] = []
     render(<Harness initial="random:codex-chat,claude-chat" onWrite={(v) => writes.push(v)} />)

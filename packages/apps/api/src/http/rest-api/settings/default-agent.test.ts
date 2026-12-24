@@ -29,6 +29,8 @@ interface Body {
     kind: 'agent' | 'random'
     agentId?: string
     pool?: string[]
+    odds?: string
+    skipAt?: number | null
   }
 }
 const get = (project?: string) =>
@@ -67,6 +69,19 @@ describe('default agent REST', () => {
       pool: ['codex', 'claude-chat']
     })
     expect((await get()).body.data.pool).toEqual(['codex', 'claude-chat'])
+  })
+
+  test('the random rules are read back, and a bad one is refused', async () => {
+    const res = await putHub('random:codex,claude-chat;skip=80;odds=equal')
+    expect(res.body.data).toMatchObject({
+      value: 'random:codex,claude-chat;odds=equal;skip=80',
+      pool: ['codex', 'claude-chat'],
+      odds: 'equal',
+      skipAt: 80
+    })
+    expect((await putHub('random:codex;skip=120')).status).toBe(400)
+    const back = await putHub('random:codex,claude-chat')
+    expect(back.body.data).toMatchObject({ odds: 'limits', skipAt: 95 })
   })
 
   test('refused: an empty pool, an unknown agent, no value', async () => {

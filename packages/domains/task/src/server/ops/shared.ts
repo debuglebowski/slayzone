@@ -3,7 +3,9 @@ import { readEffectiveSettingValue } from '@slayzone/settings-core/server'
 import {
   DEFAULT_AGENT_KEY,
   parseDefaultAgent,
-  pickDefaultAgent
+  pickDefaultAgent,
+  readsAgentLimits,
+  type AgentLimits
 } from '@slayzone/settings-core/default-agent'
 import { currentSecurityContext, runWithSecurityContext } from '@slayzone/platform/security-log'
 import { personalWorkspaceUser } from '@slayzone/computers/server'
@@ -471,12 +473,26 @@ export async function getEnabledModeDefaults(db: SlayzoneDb): Promise<AgentFlags
   }))
 }
 
+/** The usage limits of `agentIds` as last known; must answer quickly and never throw. */
+export type AgentLimitsReader = (
+  db: SlayzoneDb,
+  agentIds: readonly string[]
+) => Promise<AgentLimits>
+
+let agentLimitsReader: AgentLimitsReader | null = null
+
+/** The hub wires this when it can read provider usage; without it no usage is known. */
+export function setAgentLimitsReader(reader: AgentLimitsReader | null): void {
+  agentLimitsReader = reader
+}
+
 /**
  * The agent a new task gets when nothing names one: the project's default agent,
  * else the hub's, else claude-code. A random pool (`random:<ids>`) picks one of its
- * enabled agents with equal odds — once, here, at create; the caller stores it on
- * the task like a chosen agent. Every create path that falls back to the default
- * goes through this (task create, imports, REST/MCP subtasks, Slack runs).
+ * enabled agents, by its odds and the usage limits they have left — once, here, at
+ * create; the caller stores it on the task like a chosen agent. Every create path that
+ * falls back to the default goes through this (task create, imports, REST/MCP
+ * subtasks, Slack runs).
  */
 export async function resolveDefaultAgentId(
   db: SlayzoneDb,
@@ -487,7 +503,9 @@ export async function resolveDefaultAgentId(
   )
   if (setting.kind === 'agent') return setting.agentId
   const enabled = (await getEnabledModeDefaults(db)).map((row) => row.id)
-  return pickDefaultAgent(setting, enabled)
+  const limits =
+    agentLimitsReader && readsAgentLimits(setting) ? await agentLimitsReader(db, setting.pool) : {}
+  return pickDefaultAgent(setting, enabled, limits)
 }
 
 export async function getModeDefaultFlags(

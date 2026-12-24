@@ -8,14 +8,20 @@ interface DefaultAgentView {
   kind: 'agent' | 'random'
   agentId?: string
   pool?: string[]
+  odds?: 'limits' | 'equal'
+  skipAt?: number | null
 }
 
 /**
- * The stored value for `slay settings default-agent set <agent|random> [--pool]`:
- * an agent id, or `random:<ids>` (the format `default_agent_id` holds; the hub
- * validates it). Throws on a combination that means nothing.
+ * The stored value for `slay settings default-agent set <agent|random>`: an
+ * agent id, or `random:<ids>[;odds=…][;skip=…]` (the format `default_agent_id` holds;
+ * the hub validates it). Throws on a combination that means nothing.
  */
-export function defaultAgentValueFromArgs(agent: string, pool?: string): string {
+export function defaultAgentValueFromArgs(
+  agent: string,
+  pool?: string,
+  rules: { odds?: string; skipAt?: string } = {}
+): string {
   const ids = (pool ?? '')
     .split(',')
     .map((id) => id.trim())
@@ -24,17 +30,33 @@ export function defaultAgentValueFromArgs(agent: string, pool?: string): string 
     if (ids.length === 0) {
       throw new Error('random needs --pool with at least one agent, e.g. --pool claude-code,codex')
     }
-    return `random:${ids.join(',')}`
+    return [
+      `random:${ids.join(',')}`,
+      ...(rules.odds === undefined ? [] : [`odds=${rules.odds}`]),
+      ...(rules.skipAt === undefined ? [] : [`skip=${rules.skipAt.replace(/%$/, '')}`])
+    ].join(';')
   }
-  if (pool !== undefined) throw new Error('--pool only goes with random')
+  const extra = [
+    ...(pool === undefined ? [] : ['--pool']),
+    ...(rules.odds === undefined ? [] : ['--odds']),
+    ...(rules.skipAt === undefined ? [] : ['--skip-at'])
+  ]
+  if (extra.length > 0) throw new Error(`${extra[0]} only goes with random`)
   return agent
+}
+
+/** How a random pool picks, or nothing for a hub too old to say. */
+function describeRules({ odds, skipAt }: DefaultAgentView): string {
+  if (odds === undefined) return ''
+  const skip = skipAt == null ? '' : `, skipping agents at ${skipAt}% of a limit`
+  return `; ${odds === 'equal' ? 'equal odds' : 'more often the ones with more limit left'}${skip}`
 }
 
 /** One line: what new tasks get, and where the value comes from. */
 export function describeDefaultAgent(view: DefaultAgentView): string {
   const what =
     view.kind === 'random'
-      ? `random, one of: ${(view.pool ?? []).join(', ')}`
+      ? `random, one of: ${(view.pool ?? []).join(', ')}${describeRules(view)}`
       : (view.agentId ?? 'claude-code')
   const from =
     view.source === 'project'
@@ -74,19 +96,27 @@ export function settingsCommand(): Command {
       print(data, opts.json)
     })
 
-  // slay settings default-agent set <agent|random> [--pool a,b] [--project p]
+  // slay settings default-agent set <agent|random> [--pool a,b] [--odds o] [--skip-at n] [--project p]
   agent
     .command('set <agent>')
     .description(
       "Set it: an agent id (claude-code, codex, claude-chat, …) or 'random' with --pool. Without --project: the hub's (needs a hub admin)"
     )
-    .option('--pool <ids>', "With 'random': comma-separated agent ids, picked with equal odds")
+    .option('--pool <ids>', "With 'random': comma-separated agent ids to pick from")
+    .option(
+      '--odds <limits|equal>',
+      "With 'random': limits = more often an agent with more of its usage limit left (default), equal = same odds"
+    )
+    .option(
+      '--skip-at <percent|off>',
+      "With 'random': do not pick an agent that has used this much of a limit (default 95)"
+    )
     .option('--project <name|id>', "Set this project's own value instead of the hub's")
     .option('--json', 'Output as JSON')
     .action(async (agentArg: string, opts) => {
       let value: string
       try {
-        value = defaultAgentValueFromArgs(agentArg, opts.pool)
+        value = defaultAgentValueFromArgs(agentArg, opts.pool, opts)
       } catch (err) {
         console.error(err instanceof Error ? err.message : String(err))
         process.exit(1)

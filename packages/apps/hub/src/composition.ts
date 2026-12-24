@@ -91,6 +91,7 @@ import {
   setTaskMoveSessionsDelegate,
   setTaskPathsDelegate,
   setTaskSessionPromptReader,
+  setAgentLimitsReader,
   agentSessionsEvents
 } from '@slayzone/task/server'
 import {
@@ -296,6 +297,7 @@ import {
   setUnattachedLaunchResolver,
   getPtyDeps,
   fetchConfiguredProviderUsage,
+  createAgentLimitsReader,
   type AgentLifecycleEventMap,
   type PtySessionWindow
 } from '@slayzone/terminal/hub'
@@ -2453,9 +2455,15 @@ export function composeServer(opts: {
     onProgress: () => notifyRenderer()
   })
   const erasureRetries = startErasureRetries(db, dataRoot)
+  // Provider usage is read by the desktop app from its own machine's sign-ins, so only
+  // the hub that app runs for its one user has it.
+  const readsProviderUsage = bridge !== null && !opts.requireLogin
+  // A random default agent picks by the limits its agents have left.
+  setAgentLimitsReader(
+    readsProviderUsage ? createAgentLimitsReader(fetchConfiguredProviderUsage) : null
+  )
   const restDeps: RestApiDeps = {
-    fetchProviderUsage:
-      bridge && !opts.requireLogin ? () => fetchConfiguredProviderUsage(db) : undefined,
+    fetchProviderUsage: readsProviderUsage ? () => fetchConfiguredProviderUsage(db) : undefined,
     captureAgentPrompt: computerChat.captureHook,
     // The agent-session ledger is on the computer running the reporting agent (§9).
     agentSessionLedger: {

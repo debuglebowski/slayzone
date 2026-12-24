@@ -635,6 +635,7 @@ export interface UsageWindow {
   label: string // display label, e.g. "5h", "7d", "Opus"
   utilization: number // 0-100
   resetsAt: string // ISO timestamp
+  modelOnly?: boolean // limits one model (e.g. Opus), not the whole account
 }
 
 export interface ProviderUsage {

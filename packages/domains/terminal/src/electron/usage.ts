@@ -72,6 +72,7 @@ function httpError(status: number, p: ProviderMeta): string {
 function friendlyError(e: unknown): string {
   if (!(e instanceof Error)) return 'Unknown error'
   const msg = e.message
+  if (e.name === 'TimeoutError') return 'Request timed out'
   if (msg.includes('ENOTFOUND') || msg.includes('ECONNREFUSED') || msg.includes('ERR_NETWORK'))
     return 'Network error — check your connection'
   if (msg.includes('ETIMEDOUT') || msg.includes('UND_ERR_CONNECT_TIMEOUT'))
@@ -173,15 +174,17 @@ function getClaudeToken(): Promise<string | null> {
 function mapWindow(
   key: string,
   label: string,
-  w: { utilization: number; resets_at: string } | null
+  w: { utilization: number; resets_at: string } | null,
+  modelOnly?: true
 ): UsageWindow | null {
   if (!w) return null
-  return { key, label, utilization: w.utilization, resetsAt: w.resets_at }
+  return { key, label, utilization: w.utilization, resetsAt: w.resets_at, modelOnly }
 }
 
 async function fetchClaudeUsageWithToken(token: string): Promise<ProviderUsage> {
   const version = await getClaudeVersion()
   const res = await fetch('https://api.anthropic.com/api/oauth/usage', {
+    signal: AbortSignal.timeout(TIMEOUT_MS),
     headers: {
       Authorization: `Bearer ${token}`,
       'anthropic-beta': 'oauth-2025-04-20',
@@ -197,8 +200,8 @@ async function fetchClaudeUsageWithToken(token: string): Promise<ProviderUsage> 
   const windows: UsageWindow[] = [
     mapWindow('fiveHour', '5h', data.five_hour),
     mapWindow('sevenDay', '7d', data.seven_day),
-    mapWindow('sevenDayOpus', 'Opus', data.seven_day_opus),
-    mapWindow('sevenDaySonnet', 'Son.', data.seven_day_sonnet)
+    mapWindow('sevenDayOpus', 'Opus', data.seven_day_opus, true),
+    mapWindow('sevenDaySonnet', 'Son.', data.seven_day_sonnet, true)
   ].filter((w): w is UsageWindow => w !== null)
 
   return { provider: CLAUDE.id, label: CLAUDE.label, windows, error: null, fetchedAt: Date.now() }
@@ -242,6 +245,7 @@ async function fetchCodexUsageWithToken(auth: CodexAuth): Promise<ProviderUsage>
   // credentials: 'omit' isolates from the app's shared cookie jar — prevents stale `__cf_bm` (Cloudflare
   // bot-manager) cookies from other chatgpt.com traffic (webviews) triggering challenge RST_STREAM on our fetch.
   const res = await net.fetch('https://chatgpt.com/backend-api/wham/usage', {
+    signal: AbortSignal.timeout(TIMEOUT_MS),
     credentials: 'omit',
     headers: {
       Authorization: `Bearer ${auth.accessToken}`,
@@ -393,6 +397,7 @@ async function fetchCustomUsage(
 
   const authHeaders = await resolveAuth(config)
   const res = await net.fetch(config.url, {
+    signal: AbortSignal.timeout(TIMEOUT_MS),
     method: config.method || 'GET',
     credentials: 'omit',
     headers: {

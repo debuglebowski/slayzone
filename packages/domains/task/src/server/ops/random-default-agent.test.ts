@@ -12,7 +12,7 @@ import { createTestHarness } from '../../../../../shared/test-utils/ipc-harness.
 import { createTaskOp } from './create.js'
 import { createImportedTaskOp } from './create-imported.js'
 import { getTaskOp as getTask } from './get.js'
-import { resolveDefaultAgentId } from './shared.js'
+import { resolveDefaultAgentId, setAgentLimitsReader } from './shared.js'
 
 async function setup(defaultAgent: string) {
   const h = await createTestHarness()
@@ -104,6 +104,34 @@ test('random: disabled pool agents are skipped while one of the pool is enabled'
     expect(await resolveDefaultAgentId(h.slayDb, projectId)).toBe('gemini')
   }
   h.cleanup()
+})
+
+test('random: a new task never gets the agent at its limit, unless skipping is off', async () => {
+  const { h, projectId } = await setup('random:codex,claude-chat')
+  const asked: (readonly string[])[] = []
+  setAgentLimitsReader(async (_db, ids) => {
+    asked.push(ids)
+    return { codex: { used: 100, resetsAt: null }, 'claude-chat': { used: 50, resetsAt: null } }
+  })
+  try {
+    for (let i = 0; i < 15; i++) {
+      const task = await createTaskOp(h.slayDb, { projectId, title: `L${i}` }, {})
+      expect(task?.agent_id).toBe('claude-chat')
+    }
+    expect(asked[0]).toEqual(['codex', 'claude-chat'])
+    // Rules that ignore limits do not read them.
+    const reads = asked.length
+    h.db
+      .prepare("UPDATE settings SET value = ? WHERE key = 'default_agent_id'")
+      .run('random:codex,claude-chat;odds=equal;skip=off')
+    const seen = new Set<string>()
+    for (let i = 0; i < 40; i++) seen.add(await resolveDefaultAgentId(h.slayDb, projectId))
+    expect([...seen].sort()).toEqual(['claude-chat', 'codex'])
+    expect(asked.length).toBe(reads)
+  } finally {
+    setAgentLimitsReader(null)
+    h.cleanup()
+  }
 })
 
 test('a plain default and no default behave as before', async () => {

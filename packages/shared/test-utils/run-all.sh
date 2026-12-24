@@ -1779,6 +1779,8 @@ run_harness packages/domains/terminal/src/shared/turn-file-changes.test.ts
 run_harness packages/domains/terminal/src/shared/codex-file-changes.test.ts
 run_harness packages/domains/terminal/src/shared/chat-timeline.codex-usage.test.ts
 run_harness packages/domains/terminal/src/electron/usage.test.ts
+run_harness packages/domains/terminal/src/server/usage-router.test.ts
+run_harness packages/domains/terminal/src/server/agent-limits-reader.test.ts
 run_harness packages/domains/terminal/src/shared/chat-timeline.steer.test.ts
 run_harness packages/domains/terminal/src/shared/persistent-index.test.ts
 # Reducer: token streaming (live state, finalize in place) + command tasks (chat plan 3.2 / 3.9).
@@ -1816,6 +1818,7 @@ run_harness packages/domains/terminal-contracts/src/chat-blobs.test.ts
 # Archived conversation export resolves stored images back inline (v13 export = v12 export).
 run_harness packages/domains/settings/src/client/tabs/archive-export.test.ts
 run_harness packages/domains/terminal-contracts/src/api-retry.test.ts
+run_harness packages/domains/terminal-contracts/src/agent-limits.test.ts
 # The conversation ids a fresh agent spawn passes (desktop terminal + hub startMainAgent).
 run_harness packages/domains/terminal-contracts/src/spawn-conversation-ids.test.ts
 run_harness packages/domains/terminal-contracts/src/bg-shell-helpers.test.ts
@@ -1988,6 +1991,7 @@ run_vitest_files "vitest (jsdom client suites)" \
   packages/domains/settings/src/client/view/SettingsView.test.tsx \
   packages/domains/settings/src/client/tabs/use-default-agent.test.tsx \
   packages/domains/settings/src/client/tabs/DefaultAgentPicker.test.tsx \
+  packages/domains/settings/src/client/tabs/NewTaskAgentCard.test.tsx \
   packages/domains/settings/src/client/AppearanceContext.test.tsx \
   packages/domains/agent-turns/src/client/useAgentTurns.test.tsx \
   packages/domains/task/src/client/useSharedCardHeights.test.tsx \

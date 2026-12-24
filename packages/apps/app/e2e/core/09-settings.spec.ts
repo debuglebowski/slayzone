@@ -112,6 +112,20 @@ test.describe('Settings', () => {
     await dialog.getByTestId('default-agent-pool-claude-chat').click()
     await expect.poll(async () => s.getSetting('default_agent_id')).toBe('random:claude-chat,codex')
     await expect(dialog.getByTestId('default-agent-pool-codex')).toBeEnabled()
+
+    // How it picks: with both limit rules off, the usage of this machine's own sign-ins
+    // plays no part and the odds are equal.
+    await expect(dialog.getByTestId('random-skip-percent')).toHaveValue('95')
+    await dialog.getByTestId('random-skip-percent').fill('80')
+    await dialog.getByTestId('random-skip-percent').press('Enter')
+    await expect
+      .poll(async () => s.getSetting('default_agent_id'))
+      .toBe('random:claude-chat,codex;skip=80')
+    await dialog.getByTestId('random-skip').click()
+    await dialog.getByTestId('random-odds-limits').click()
+    await expect
+      .poll(async () => s.getSetting('default_agent_id'))
+      .toBe('random:claude-chat,codex;odds=equal;skip=off')
     await expect(dialog.getByTestId('default-agent-odds-codex')).toHaveText('50%')
 
     const project = await s.createProject({ name: 'Random agent', color: '#3b82f6' })
