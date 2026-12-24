@@ -292,9 +292,15 @@ export function SnoozeDialog({
                   )}
                 >
                   <span className="min-w-0 flex-1 truncate">
-                    {option.label}
-                    {option.kind === 'at' && option.isLast && (
-                      <span className="ml-3 text-xs text-muted-foreground/60">last used</span>
+                    {option.kind === 'at' && option.isLast ? (
+                      <>
+                        last used
+                        <span className="ml-3 text-xs text-muted-foreground/60">
+                          {option.label}
+                        </span>
+                      </>
+                    ) : (
+                      option.label
                     )}
                   </span>
                   {option.kind === 'at' && (

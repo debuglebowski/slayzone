@@ -182,7 +182,9 @@ describe('SnoozeDialog', () => {
         'month',
         'calendar'
       ])
-      expect(screen.getByTestId('snooze-option-next-week').textContent).toContain('last used')
+      expect(screen.getByTestId('snooze-option-next-week').textContent).toMatch(
+        /^last used\s*next week/
+      )
       fireEvent.keyDown(h.input, { key: 'Enter' })
       expect(snoozedTo(h)).toEqual(new Date(2026, 11, 14, 8, 0))
     })
@@ -193,7 +195,7 @@ describe('SnoozeDialog', () => {
       vi.setSystemTime(new Date(2026, 11, 10, 9, 0))
       const h = setup()
       expect(options()[0]).toBe('last')
-      expect(screen.getByTestId('snooze-option-last').textContent).toContain('in 3 days')
+      expect(screen.getByTestId('snooze-option-last').textContent).toMatch(/^last used\s*in 3 days/)
       fireEvent.keyDown(h.input, { key: 'Enter' })
       expect(snoozedTo(h)).toEqual(new Date(2026, 11, 13, 8, 0))
     })
