@@ -69,6 +69,8 @@ export const WORDS: Record<string, string> = {
   midnite: 'midnight',
   teh: 'the',
   nxt: 'next',
+  snart: 'soon',
+  senare: 'later',
   nex: 'next',
   yr: 'year',
   yrs: 'years',
@@ -221,7 +223,7 @@ export const SHORT_NAMES = list(`mon tue wed thu fri sat sun jan feb mar apr jun
 /** Words that say how a time and a day fit together. */
 const JOINING = list(`next this last after before start end beginning early late later middle mid
   half quarter couple few and the at on in of eve boxing new sept close business until till
-  remind snooze work around about approximately`)
+  soon asap remind snooze work around about approximately`)
 const JOINING_SV = list(`halv halvtimme halvar kvart over och i slutet borjan mitten av pa dagens
   veckans manadens annandag annandagen morse par ett en nagra runt ungefar omkring`)
 
@@ -229,7 +231,7 @@ const JOINING_SV = list(`halv halvtimme halvar kvart over och i slutet borjan mi
  * Ordinary words close to a known one, or that chrono reads itself: left as they are, so
  * "house" never turns into "hour" nor "soon" into "noon".
  */
-const LEAVE = list(`an for from now to by ago past like some time never maybe soon sec secs
+const LEAVE = list(`an for from now to by ago past like some time never maybe sec secs
   second seconds house yes form free note match marks right throw`)
 
 /** Every known word: typos are mended toward these, never away from them. */

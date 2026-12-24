@@ -27,9 +27,6 @@ const table = (name: string, rows: Row[], now = WED, opts?: SnoozeParseOptions) 
 
 table('nothing a time: null', [
   ['', null],
-  ['soon', null],
-  ['later', null],
-  ['asap', null],
   ['in a sec', null],
   ['in 10 seconds', null],
   ['   ', null],
@@ -42,6 +39,21 @@ table('nothing a time: null', [
   ['24', null],
   ['99', null],
   ['the 32nd', null]
+])
+
+table('vague, but still a time: from now', [
+  ['asap', '2026-12-09 11:50'],
+  ['ASAP!', '2026-12-09 11:50'],
+  ['as soon as possible', '2026-12-09 11:50'],
+  ['soon', '2026-12-09 12:20'],
+  ['sooon', '2026-12-09 12:20'],
+  ['snart', '2026-12-09 12:20'],
+  ['later', '2026-12-09 14:20'],
+  ['lter', '2026-12-09 14:20'],
+  ['until later', '2026-12-09 14:20'],
+  ['senare', '2026-12-09 14:20'],
+  ['later today', '2026-12-09 16:00'],
+  ['senare idag', '2026-12-09 16:00']
 ])
 
 table('relative, English: from now, to the minute', [

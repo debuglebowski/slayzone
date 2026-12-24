@@ -130,12 +130,15 @@ function mendInPlace(word: string, before?: string, after?: string): string | nu
 
 /** `word` as a slip of any known word, or null. */
 function mendAnywhere(word: string): string | null {
-  // "frii", "eodd": a key held too long.
+  if (word.length > 3) {
+    const known = closest(word, ANYWHERE, allowed(word.length))
+    if (known) return known
+  }
+  // "frii", "eodd": a key held too long on a word too short for that.
   const single = word.replace(/(.)\1+/g, '$1')
   if (single !== word && single.length >= 3 && VOCABULARY.has(single) && !(single in NUMBERS))
     return single
-  if (word.length === 3) return closest(word, SHORT_NAMES, COST.swapped)
-  return word.length > 3 ? closest(word, ANYWHERE, allowed(word.length)) : null
+  return word.length === 3 ? closest(word, SHORT_NAMES, COST.swapped) : null
 }
 
 /** The one day, month or part of a day `word` can still become as it is typed ("tomo"). */

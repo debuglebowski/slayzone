@@ -142,6 +142,14 @@ const replaceAll = (text: string, phrases: Phrase[]): string =>
 const mapWords = (text: string, map: (word: string) => string): string =>
   text.replace(/[a-z0-9]+/g, (word) => map(word))
 
+/** Vague words that are the whole text, and how long they are. */
+const VAGUE: Record<string, string> = {
+  asap: 'in 30 minutes',
+  'as soon as possible': 'in 30 minutes',
+  soon: 'in 1 hour',
+  later: 'in 3 hours'
+}
+
 /** Half-typed or two-letter weekdays, alone or before a time: "mo", "th 9". */
 const TWO_LETTER_DAYS: Record<string, string> = {
   mo: 'monday',
@@ -228,7 +236,7 @@ export function snoozeTextSteps(text: string): SnoozeTextSteps {
   s = s.replace(/\s+/g, ' ').trim()
   // "in 30": minutes, from 5 up (fewer is on the way to "in 2 days").
   s = s.replace(/^(?:in |\+ ?)([5-9]|\d{2,3})$/, 'in $1 minutes')
-  return { plain, mended, english: s }
+  return { plain, mended, english: VAGUE[s] ?? s }
 }
 
 /** `text` as the parser reads it; '' when nothing is left. */

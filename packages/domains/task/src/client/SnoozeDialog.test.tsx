@@ -4,9 +4,10 @@
  * and — while snoozed — unsnooze. Clock pinned to Wed 2026-12-09 11:30.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { AppearanceContext, appearanceDefaults } from '@slayzone/ui'
 import { SnoozeDialog } from './SnoozeDialog'
+import { forgetLastSnooze, rememberSnooze } from './snooze-last-used'
 
 const NOW = new Date(2026, 11, 9, 11, 30)
 
@@ -24,6 +25,7 @@ const snoozedTo = (h: { onSnooze: ReturnType<typeof vi.fn> }) =>
   new Date(h.onSnooze.mock.calls[0][0] as string)
 
 beforeEach(() => {
+  forgetLastSnooze()
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(NOW)
 })
@@ -152,6 +154,98 @@ describe('SnoozeDialog', () => {
     fireEvent.click(screen.getByTestId('snooze-option-calendar'))
     expect(screen.queryByTestId('snooze-input')).toBeNull()
     expect(screen.getByRole('button', { name: 'Snooze' })).toBeTruthy()
+  })
+
+  describe('the last used snooze', () => {
+    /** Snooze once with `typed`, then open the dialog again (another place's dialog). */
+    const reopenAfter = (typed: string) => {
+      const first = setup()
+      fireEvent.change(first.input, { target: { value: typed } })
+      fireEvent.keyDown(first.input, { key: 'Enter' })
+      cleanup()
+      return setup()
+    }
+
+    it('a preset used last comes first, once; Enter uses it again', () => {
+      const first = setup()
+      fireEvent.click(screen.getByTestId('snooze-option-next-week'))
+      expect(first.onSnooze).toHaveBeenCalledTimes(1)
+      cleanup()
+      const h = setup()
+      expect(options()).toEqual([
+        'next-week',
+        '1h',
+        '3h',
+        'later-today',
+        'next-morning',
+        'weekend',
+        'month',
+        'calendar'
+      ])
+      expect(screen.getByTestId('snooze-option-next-week').textContent).toContain('last used')
+      fireEvent.keyDown(h.input, { key: 'Enter' })
+      expect(snoozedTo(h)).toEqual(new Date(2026, 11, 14, 8, 0))
+    })
+
+    it('a typed time comes first, read again from now', () => {
+      reopenAfter('in 3 days')
+      cleanup()
+      vi.setSystemTime(new Date(2026, 11, 10, 9, 0))
+      const h = setup()
+      expect(options()[0]).toBe('last')
+      expect(screen.getByTestId('snooze-option-last').textContent).toContain('in 3 days')
+      fireEvent.keyDown(h.input, { key: 'Enter' })
+      expect(snoozedTo(h)).toEqual(new Date(2026, 11, 13, 8, 0))
+    })
+
+    it('a date picked on the calendar comes first too', () => {
+      const first = setup()
+      fireEvent.click(screen.getByTestId('snooze-option-calendar'))
+      fireEvent.click(screen.getByRole('button', { name: /December 18/ }))
+      fireEvent.change(screen.getByLabelText('Time'), { target: { value: '14:30' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Snooze' }))
+      expect(snoozedTo(first)).toEqual(new Date(2026, 11, 18, 14, 30))
+      cleanup()
+      const h = setup()
+      expect(options()[0]).toBe('last')
+      fireEvent.keyDown(h.input, { key: 'Enter' })
+      expect(snoozedTo(h)).toEqual(new Date(2026, 11, 18, 14, 30))
+    })
+
+    it('a typed time a preset lands on is that preset', () => {
+      reopenAfter('monday 8:00')
+      expect(options()[0]).toBe('next-week')
+      expect(options()).not.toContain('last')
+    })
+
+    it('one that has passed is left out', () => {
+      reopenAfter('2026-12-10 14:00')
+      expect(options()[0]).toBe('last')
+      cleanup()
+      vi.setSystemTime(new Date(2026, 11, 11, 9, 0))
+      setup()
+      expect(options()[0]).toBe('1h')
+    })
+
+    it('typing lists as usual, without it', () => {
+      const h = reopenAfter('in 2 days')
+      fireEvent.change(h.input, { target: { value: 'week' } })
+      expect(options()).toEqual(['weekend', 'next-week'])
+    })
+
+    it('a dialog already mounted has it too', () => {
+      render(<SnoozeDialog open onSnooze={vi.fn()} onOpenChange={vi.fn()} />)
+      act(() => rememberSnooze({ preset: 'month' }))
+      expect(options()[0]).toBe('month')
+    })
+
+    it('unsnooze is not one', () => {
+      setup({ snoozedUntil: new Date(2026, 11, 10, 8).toISOString() })
+      fireEvent.click(screen.getByTestId('snooze-option-unsnooze'))
+      cleanup()
+      setup()
+      expect(options()[0]).toBe('1h')
+    })
   })
 
   it('names what is snoozed', () => {
