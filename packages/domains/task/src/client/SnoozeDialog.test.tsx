@@ -63,6 +63,25 @@ describe('SnoozeDialog', () => {
     expect(options()).toEqual(['weekend', 'next-week'])
   })
 
+  it('a misspelt row is still found', () => {
+    const h = setup({ snoozedUntil: new Date(2026, 11, 10, 8).toISOString() })
+    for (const [typed, row] of [
+      ['calender', 'calendar'],
+      ['unsnoze', 'unsnooze']
+    ]) {
+      fireEvent.change(h.input, { target: { value: typed } })
+      expect(options(), typed).toEqual([row])
+    }
+  })
+
+  it('a misspelt time snoozes to the one meant', () => {
+    const h = setup()
+    fireEvent.change(h.input, { target: { value: 'in 2 dasy' } })
+    expect(options()).toEqual(['typed'])
+    fireEvent.keyDown(h.input, { key: 'Enter' })
+    expect(snoozedTo(h)).toEqual(new Date(2026, 11, 11, 8, 0))
+  })
+
   it('↓ then Enter picks the second row', () => {
     const h = setup()
     fireEvent.keyDown(h.input, { key: 'ArrowDown' })

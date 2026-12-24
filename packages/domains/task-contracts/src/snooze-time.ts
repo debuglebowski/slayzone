@@ -80,6 +80,9 @@ export const SNOOZE_WORKDAY: SnoozeWorkday = {
   night: 22
 }
 
+/** The hour "later today" wakes at, preset and typed. */
+export const LATER_TODAY_HOUR = 16
+
 /** `day` at the wake hour, on the minute (no stray seconds). */
 export function snoozeWakeOn(day: Date): Date {
   return setHours(startOfDay(day), SNOOZE_WAKE_HOUR)
@@ -98,7 +101,7 @@ export function nextSnoozeMorning(now: Date): Date {
 export function getSnoozePresets(now: Date = new Date()): SnoozePreset[] {
   const minute = startOfMinute(now)
   const nextMorning = nextSnoozeMorning(now)
-  const fourPm = setHours(startOfDay(now), 16)
+  const fourPm = setHours(startOfDay(now), LATER_TODAY_HOUR)
   return [
     { id: '1h', label: 'in 1 hour', getDate: () => addHours(minute, 1) },
     { id: '3h', label: 'in 3 hours', getDate: () => addHours(minute, 3) },

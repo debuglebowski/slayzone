@@ -14,7 +14,7 @@ import {
   useNow
 } from '@slayzone/ui'
 import { isTaskSnoozed } from '@slayzone/task-contracts'
-import { parseSnoozeText } from '@slayzone/task-contracts/snooze-text'
+import { looselyIncludes, parseSnoozeText } from '@slayzone/task-contracts/snooze-text'
 import {
   formatSnoozeAt,
   formatSnoozeWhen,
@@ -51,6 +51,10 @@ const TYPED_EXAMPLES = [
   'imorgon kl 9'
 ]
 
+/** What typing finds the rows that are no time by. */
+const UNSNOOZE_WORDS = 'unsnooze wake'
+const CALENDAR_WORDS = 'pick date time calendar'
+
 /** One row: lowercase label left, the wake moment right in small caps; full-bleed highlight. */
 const ROW = 'flex w-full items-center gap-4 px-9 py-3.5 text-left font-mono text-[15px]'
 const ROW_HINT = 'shrink-0 text-xs uppercase tracking-wide'
@@ -84,15 +88,29 @@ export function SnoozeDialog({
   const query = text.trim().toLowerCase()
   const typed = parseSnoozeText(text, now, { locale: dateLocale })
   const typedIsPast = !!typed && typed.getTime() <= nowMs
-  const matches = (label: string): boolean => !query || label.toLowerCase().includes(query)
-  const presets = getSnoozePresets(now).filter((p) => matches(`${p.label} ${p.keywords ?? ''}`))
+  const allPresets = getSnoozePresets(now).map((p) => ({
+    ...p,
+    words: `${p.label} ${p.keywords ?? ''}`
+  }))
+  const canUnsnooze = isSnoozed && !!onUnsnooze
+  const rowWords = [
+    ...allPresets.map((p) => p.words),
+    ...(canUnsnooze ? [UNSNOOZE_WORDS] : []),
+    CALENDAR_WORDS
+  ]
+  const includesQuery = (words: string): boolean => words.toLowerCase().includes(query)
+  // Misspelt ("calender") only when nothing has the text as typed.
+  const matches = rowWords.some(includesQuery)
+    ? includesQuery
+    : (words: string): boolean => looselyIncludes(words, query)
+  const presets = allPresets.filter((p) => matches(p.words))
   const options: SnoozeOption[] = [
     // The typed time first, unless a listed preset already lands on it.
     ...(typed && !typedIsPast && !presets.some((p) => p.getDate().getTime() === typed.getTime())
       ? [{ id: 'typed', label: query, kind: 'at' as const, at: typed }]
       : []),
     ...presets.map((p) => ({ id: p.id, label: p.label, kind: 'at' as const, at: p.getDate() })),
-    ...(isSnoozed && onUnsnooze && matches('unsnooze wake')
+    ...(canUnsnooze && matches(UNSNOOZE_WORDS)
       ? [
           {
             id: 'unsnooze' as const,
@@ -102,7 +120,7 @@ export function SnoozeDialog({
           }
         ]
       : []),
-    ...(matches('pick date time calendar')
+    ...(matches(CALENDAR_WORDS)
       ? [{ id: 'calendar' as const, label: 'pick date & time…', kind: 'calendar' as const }]
       : [])
   ]
