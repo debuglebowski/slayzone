@@ -65,46 +65,35 @@ test.describe('Slay Mode Triage mode', () => {
     projectId = project.id
   })
 
-  test('a Triage task waits in the queue as New; 1 accepts it to In progress: Needs you', async ({
+  test('a task in triage waits in Triage, not in the queue; In progress it needs you', async ({
     mainWindow,
     electronApp
   }) => {
     const s = seed(mainWindow)
     const fresh = await s.createNewTask({ projectId, title: 'From triage', status: 'inbox' })
     await s.refreshData()
-    // New (untouched), in triage: out of Needs you, but in Slay Mode's queue (the ⚡ count).
     expect(await row(electronApp, fresh.id)).toMatchObject({ status: 'inbox', untouched: 1 })
-    await expect(slayModeCount(mainWindow)).toHaveText('1')
 
+    // Nothing needs you: Slay Mode shows no task and offers Triage.
     await mainWindow.keyboard.press('ControlOrMeta+Shift+S')
     await expect(slayMode(mainWindow)).toBeVisible()
-    await expect(mainWindow.getByTestId('slay-mode-task')).toHaveAttribute('data-task-id', fresh.id)
-    // Its header sorts it: accept to each column it can go to, named as its project does.
-    const triageActions = mainWindow.getByTestId('slay-mode-triage-task-actions')
-    for (const [status, label] of [
-      ['in_progress', 'In Progress'],
-      ['todo', 'Todo'],
-      ['backlog', 'Backlog']
-    ])
-      await expect(
-        triageActions.getByTestId(`slay-mode-triage-task-accept-${status}`)
-      ).toHaveAccessibleName(label)
-    for (const act of ['decline', 'snooze'])
-      await expect(triageActions.getByTestId(`slay-mode-triage-task-${act}`)).toBeVisible()
-    await expect(mainWindow.getByTestId('slay-mode-action-back-to-todo')).toHaveCount(0)
+    await expect(mainWindow.getByTestId('slay-mode-waiting-value')).toHaveText('0')
+    await expect(slayModeCount(mainWindow)).toHaveText('')
+    await press(mainWindow, 'i')
+    await expect(shownTitle(mainWindow)).toHaveText('From triage')
+    await mainWindow.keyboard.press('i')
+    await expect(triage(mainWindow)).toBeHidden()
 
-    // 1: accepted to In progress, new again — no agent at all: it needs you, still New.
-    await press(mainWindow, '1')
-    await expect
-      .poll(() => row(electronApp, fresh.id))
-      .toMatchObject({ status: 'in_progress', untouched: 1 })
-    expect((await row(electronApp, fresh.id)).accepted_at).not.toBeNull()
-    await expect(slayModeCount(mainWindow)).toHaveText('1')
+    // Accepted to In progress, no agent at all: it needs you, in the queue.
+    await s.updateTask({ id: fresh.id, status: 'in_progress' })
+    await s.refreshData()
+    await expect(mainWindow.getByTestId('slay-mode-waiting-value')).toHaveText('1')
+    await expect(mainWindow.getByTestId('slay-mode-task')).toHaveAttribute('data-task-id', fresh.id)
     await expect(mainWindow.getByTestId('slay-mode-action-back-to-todo')).toBeVisible()
-    await mainWindow.keyboard.press('Escape')
+    await press(mainWindow, 'Escape')
     await expect(slayMode(mainWindow)).toBeHidden()
     // Out of the way of the tests below.
-    await s.updateTask({ id: fresh.id, status: 'todo' })
+    await s.updateTask({ id: fresh.id, status: 'done' })
     await expect(slayModeCount(mainWindow)).toHaveText('')
   })
 
@@ -122,7 +111,7 @@ test.describe('Slay Mode Triage mode', () => {
       agentId: 'terminal'
     })
     await s.refreshData()
-    await expect(slayModeCount(mainWindow)).toHaveText('1')
+    await expect(slayModeCount(mainWindow)).toHaveText('')
 
     await mainWindow.keyboard.press('ControlOrMeta+Shift+S')
     await expect(slayMode(mainWindow)).toBeVisible()
@@ -172,8 +161,8 @@ test.describe('Slay Mode Triage mode', () => {
     await mainWindow.keyboard.press('z')
     await expect.poll(async () => (await row(electronApp, t.id)).status).toBe('inbox')
     await expect(shownTitle(mainWindow)).toHaveText('Not for us')
-    // Back in triage: waiting in the queue as New again.
-    await expect(slayModeCount(mainWindow)).toHaveText('1')
+    // Back in triage, not in the queue.
+    await expect(slayModeCount(mainWindow)).toHaveText('')
 
     await mainWindow.keyboard.press('Escape')
     await expect(triage(mainWindow)).toBeHidden()

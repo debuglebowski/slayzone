@@ -1454,7 +1454,14 @@ function App(): React.JSX.Element {
     </BoardDataContext>
   )
   // Slay Mode's queue and Settings › Slay Mode's counts: the board, across hubs.
-  const slayModeBoard = { tasks, projects, tags, taskTags, blockedTaskIds }
+  const slayModeBoard = {
+    tasks,
+    projects,
+    tags,
+    taskTags,
+    blockedTaskIds,
+    sessionTaskIds: activeAgentTaskIds
+  }
   // Slay Mode's Triage mode: an action goes to the task's own hub, its answer onto the board.
   const triageHubs = { hubIdOf: (taskId: string) => hubIdByTask.get(taskId) ?? null, updateTask }
   const slayModeTriage = {

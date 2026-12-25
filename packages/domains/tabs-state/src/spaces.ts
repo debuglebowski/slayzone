@@ -1188,3 +1188,13 @@ export function shownSpace(state: {
   if (!state.spacesEnabled) return state.classicSpace
   return state.spaces.find((x) => x.id === state.activeSpaceId) ?? state.spaces[0]
 }
+
+/**
+ * The space Slay Mode takes its tasks from: the one the sidebar shows. Null while none
+ * shows (spaces off, or the Tabs layout): Slay Mode's own conditions pick then.
+ */
+export function slayModeSpace(
+  state: Parameters<typeof shownSpace>[0] & { sidebarView: string }
+): Space | null {
+  return state.spacesEnabled && state.sidebarView === 'tree' ? shownSpace(state) : null
+}

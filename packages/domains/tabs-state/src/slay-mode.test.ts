@@ -227,13 +227,10 @@ describe('waitingTasks', () => {
     now: 0
   })
 
-  it('takes every task in triage as new (since it was created); an agent asking says more', () => {
+  it('a task in triage waits in Triage, not here, unless its agent asks', () => {
     const fresh = { untouched: true, status: 'inbox', created_at: '2026-01-02T00:00:00Z' }
     const out = waitingTasks(input([task('a', fresh), task('c', fresh)], { c: 'question' }))
-    expect(out.map((w) => [w.task.id, w.reason, w.since])).toEqual([
-      ['a', 'new', Date.parse('2026-01-02T00:00:00Z')],
-      ['c', 'asks', Date.parse('2026-01-02T00:00:00Z')]
-    ])
+    expect(out.map((w) => [w.task.id, w.reason])).toEqual([['c', 'asks']])
   })
 
   it('every task waiting on you, with why and since when', () => {
@@ -420,6 +417,26 @@ describe('snoozedAndBlockedTasks', () => {
         }
       )
     ).toEqual({ snoozed: ['f'], blocked: [] })
+  })
+})
+
+describe('slayModeTakes in a space', () => {
+  const waiting = (id: string, over: Partial<SlayModeTask> = {}): WaitingTask<SlayModeTask> => ({
+    task: task(id, over),
+    reason: 'finished',
+    since: null
+  })
+  const inSpace = facts({ spaceTaskIds: new Set(['a', 'hidden']) })
+
+  it('the space decides: its tasks, whatever the conditions', () => {
+    const narrow = rules([{ field: 'project', op: 'is', values: ['p2'] }])
+    expect(slayModeTakes(narrow, waiting('a'), inSpace)).toBe(true)
+    expect(slayModeTakes(narrow, waiting('b', { project_id: 'p2' }), inSpace)).toBe(false)
+    expect(slayModeTakes(narrow, waiting('b', { project_id: 'p2' }), facts())).toBe(true)
+  })
+
+  it('a task hidden from Slay Mode stays out', () => {
+    expect(slayModeTakes(rules([], [], 'and', ['hidden']), waiting('hidden'), inSpace)).toBe(false)
   })
 })
 

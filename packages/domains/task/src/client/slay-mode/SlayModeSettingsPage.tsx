@@ -285,11 +285,27 @@ export function SlayModeSettingsPage(): React.JSX.Element {
             <Section
               id="take"
               title="Take tasks where"
-              tip="Which waiting tasks Slay Mode takes. None: every one."
-              summary={n === 0 ? 'Every waiting task' : `${n} condition${n === 1 ? '' : 's'}`}
-              action={settings.conditions.items.length > 0 && <AddCondition editor={editor} />}
+              tip="Which waiting tasks Slay Mode takes. With spaces on, the space the sidebar shows decides; else these conditions (none: every one)."
+              summary={
+                data.space
+                  ? `In ${data.space.name}`
+                  : n === 0
+                    ? 'Every waiting task'
+                    : `${n} condition${n === 1 ? '' : 's'}`
+              }
+              action={
+                !data.space &&
+                settings.conditions.items.length > 0 && <AddCondition editor={editor} />
+              }
             >
-              <ConditionBuilder editor={editor} />
+              {data.space ? (
+                <p className="text-xs text-muted-foreground" data-testid="slay-mode-settings-space">
+                  The tasks in your current space,{' '}
+                  <b className="font-medium text-foreground">{data.space.name}</b>
+                </p>
+              ) : (
+                <ConditionBuilder editor={editor} />
+              )}
             </Section>
 
             <Section

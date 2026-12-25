@@ -106,6 +106,22 @@ export {
   type TasksSubtasks
 } from './task-conditions'
 export {
+  agentBucket,
+  scopeOfTasks,
+  selectTasks,
+  stageOfTasks,
+  taskMatches,
+  visibleTreeTaskIds,
+  type AgentBucket,
+  type BlockedOf,
+  type ColumnsByProjectId,
+  type ConditionInput,
+  type ScopeOf,
+  type StageOf,
+  type TreeVisibilityInput
+} from './task-selection'
+export { activeProjectIds, spaceTaskIds, type SpaceTasksInput } from './space-tasks'
+export {
   BLOCK_NAMES,
   PROJECTS_LOOKS,
   SPACE_BLOCK_TYPES,
@@ -119,6 +135,7 @@ export {
   CLASSIC_SPACE_ID,
   classicSpace,
   shownSpace,
+  slayModeSpace,
   VIEWS_STYLES,
   REVIEWS_STYLES,
   TRIAGE_STYLES,

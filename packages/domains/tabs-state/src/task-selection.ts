@@ -10,7 +10,6 @@ import {
   type Task,
   type TaskStage
 } from '@slayzone/task-contracts'
-import type { TerminalState } from '@slayzone/terminal-contracts'
 import type { ColumnConfig } from '@slayzone/projects-contracts'
 import {
   ACTIVE_PROJECTS,
@@ -21,7 +20,10 @@ import {
   type ConditionNode,
   type TaskCondition,
   type TasksSubtasks
-} from '@slayzone/tabs-state'
+} from './task-conditions'
+
+/** A main agent's state, as the shared agent group reads it. */
+type TerminalState = NonNullable<Parameters<typeof taskAgentGroup>[1]>
 
 /**
  * Where a task's agent stands, from the user's point of view: the shared agent group
@@ -94,6 +96,8 @@ export function stageOfTasks(
 /** What a Tasks block's conditions (`@slayzone/tabs-state` `task-conditions.ts`) read besides the task. */
 export interface ConditionInput {
   stateOf: (taskId: string, tabId?: string) => TerminalState | undefined
+  /** Every task's agent group, given instead of worked out (`spaceTaskIds`' `needsYou`). */
+  agentGroup?: AgentGroup
   /** Blockers per task (see {@link BlockedOf}); absent: none known. */
   blockedOf?: BlockedOf
   pinnedIds: ReadonlySet<string>
@@ -128,6 +132,7 @@ function valuesOf(c: TaskCondition, task: Task, input: ConditionInput): readonly
     case 'tags':
       return input.taskTags?.get(task.id) ?? []
     case 'agent':
+      if (input.agentGroup) return [input.agentGroup]
       return [
         agentBucket(
           task,
@@ -224,4 +229,32 @@ export function selectTasks(
     }
   }
   return listed
+}
+
+export interface TreeVisibilityInput extends ConditionInput {
+  tasks: readonly Task[]
+  /** Which tasks the tree shows (a Projects block's conditions). */
+  conditions: ConditionGroup
+  subtasks: TasksSubtasks
+}
+
+/**
+ * The ids of every task the tree shows: those its conditions and sub-tasks select
+ * (`selectTasks`), and — unless it shows top-level tasks only — every parent of one,
+ * so the hierarchy stays connected when only sub-tasks match.
+ */
+export function visibleTreeTaskIds(input: TreeVisibilityInput): Set<string> {
+  const set = selectTasks(input.tasks, input.conditions, input.subtasks, input)
+  if (input.subtasks === 'none') return set
+  const byId = new Map(input.tasks.map((t) => [t.id, t]))
+  for (const id of [...set]) {
+    let parent = byId.get(id)?.parent_id
+    while (parent && !set.has(parent)) {
+      const t = byId.get(parent)
+      if (!t || t.archived_at) break
+      set.add(t.id)
+      parent = t.parent_id
+    }
+  }
+  return set
 }

@@ -5,9 +5,7 @@ import {
   needsYouSince,
   pickedValues,
   type TasksArrivals,
-  type TasksBlockConfig
-} from '@slayzone/tabs-state'
-import {
+  type TasksBlockConfig,
   agentBucket,
   scopeOfTasks,
   selectTasks,
@@ -18,7 +16,7 @@ import {
   type ConditionInput,
   type ScopeOf,
   type StageOf
-} from './taskConditions'
+} from '@slayzone/tabs-state'
 
 export {
   agentBucket,

@@ -4,11 +4,11 @@ import {
   DEFAULT_TREE_DISPLAY,
   condition,
   legacyTreeFilter,
+  visibleTreeTaskIds,
   type TasksSubtasks,
   type TreeFilterDisplay
 } from '@slayzone/tabs-state'
 import { computeVisibleTaskIds } from './__fixtures__/legacyTreeVisibility'
-import { visibleTreeTaskIds } from './treeVisibility'
 
 const task = (id: string, extra: Partial<Task> = {}): Task =>
   ({

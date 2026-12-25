@@ -46,7 +46,6 @@ import {
   slayModeSessionMinutes,
   slayModeInstanceId,
   slayModePanelsOnScreen,
-  slayModeProjectIds,
   tallySession,
   toggleSlayModePanel,
   useTabStore,
@@ -886,7 +885,7 @@ export function SlayModeView({
   useEffect(() => {
     noteSlayModeSettings({
       lengthMinutes: slayModeSessionMinutes(settings),
-      projectIds: slayModeProjectIds(settings.conditions),
+      projectIds: data.projectIds,
       keepDays: settings.historyKeepDays
     })
   })
@@ -1337,7 +1336,7 @@ export function SlayModeView({
               : null
           }
           onLeaveSpotlight={() => update({ spotlight: false })}
-          projectIds={slayModeProjectIds(settings.conditions)}
+          projectIds={data.projectIds}
           content={{
             queue: () => (
               <SlayModeQueuePanel

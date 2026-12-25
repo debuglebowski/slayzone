@@ -1,6 +1,7 @@
 import { createContext, useEffect, useState } from 'react'
 import { isCompletedStatus, isTerminalStatus, type Project } from '@slayzone/projects-contracts'
 import {
+  activeProjectIds,
   isAgentRunning,
   isConditionGroup,
   slayModeProjectIds,
@@ -8,11 +9,14 @@ import {
   smartContextFromRest,
   snoozedAndBlockedTasks,
   slayModeQueue,
+  slayModeSpace,
+  spaceTaskIds,
   useTabStore,
   waitingTasks,
   type SlayModeConditions,
   type SlayModeFacts,
   type SlayModeSettings,
+  type SpaceTasksInput,
   type TallySnapshot,
   type WaitingTask
 } from '@slayzone/tabs-state'
@@ -39,10 +43,11 @@ const MAX_TIMEOUT_MS = 2 ** 31 - 1
 /** The board Slay Mode walks: every hub's tasks and projects, from the composing app. */
 export interface SlayModeBoard {
   tasks: readonly Task[]
-  projects: readonly Pick<
+  projects: readonly (Pick<
     Project,
     'id' | 'name' | 'color' | 'columns_config' | 'sort_order' | 'estimate_scale'
-  >[]
+  > &
+    Partial<Pick<Project, 'starred'>>)[]
   /** Every tag (the Tags condition and sort offer them); absent: none. */
   tags?: readonly Pick<Tag, 'id' | 'name' | 'color' | 'project_id'>[]
   /** Each task's tag ids; absent: no task has tags. */
@@ -50,9 +55,12 @@ export interface SlayModeBoard {
   /** Tasks blocked now — by hand, by a task not yet there, by a task on another hub;
    *  absent: only the flag set by hand is known. */
   blockedTaskIds?: ReadonlySet<string>
+  /** Tasks with a live agent session, as the sidebar's blocks read them; absent: none. */
+  sessionTaskIds?: ReadonlySet<string>
 }
 
 const NO_TAGS: readonly string[] = []
+const NO_IDS: ReadonlySet<string> = new Set()
 
 /** Whether the rules read who orchestrates whom (the Orchestrated condition or sort). */
 function usesControlled(settings: Pick<SlayModeSettings, 'conditions' | 'sorts'>): boolean {
@@ -68,6 +76,11 @@ function usesControlled(settings: Pick<SlayModeSettings, 'conditions' | 'sorts'>
 export const SlayModeBoardContext = createContext<SlayModeBoard | null>(null)
 
 export interface SlayModeData {
+  /** The space Slay Mode takes its tasks from (`slayModeSpace`), when it lists any; null:
+   *  the settings' conditions pick. */
+  space: { name: string } | null
+  /** The projects Slay Mode's tasks are of; empty: every project. */
+  projectIds: string[]
   /** Every task waiting on you (whatever the settings), in board order. */
   waiting: WaitingTask<Task>[]
   /** The ones Slay Mode takes you through, in its order. */
@@ -86,12 +99,13 @@ export interface SlayModeData {
   /** Tasks whose agent is working now (every project). */
   workingCount: number
   /**
-   * Triage: tasks in triage (not yet accepted, not snoozed) of Slay Mode's projects,
+   * Triage: tasks in triage (not yet accepted, not snoozed) of the space or, without one,
+   * Slay Mode's projects,
    * newest first (`triageTasks`) — what Triage mode walks.
    */
   inbox: Task[]
   /**
-   * Refine: tasks of Slay Mode's projects in Todo, then Backlog, by priority
+   * Refine: tasks of the space or, without one, Slay Mode's projects in Todo, then Backlog, by priority
    * (`refineTasks`) — what Refine mode walks (its Not now ones last: `notNowLast`).
    */
   refine: Task[]
@@ -129,6 +143,7 @@ export function useSlayModeData(
     controls: (want.controls ?? true) && usesControlled(settings)
   })
   const tabs = useTabStore((s) => s.tabs)
+  const shown = useTabStore(slayModeSpace)
   // Not now (N): put back for this session.
   const notNow = useSlayMode((s) => s.notNow)
   // "Waiting at least 30 min" and Overdue move with the clock; a minute is fine enough.
@@ -165,10 +180,36 @@ export function useSlayModeData(
   }
   const waiting = waitingTasks(waitingInput)
   const byId = new Map(board.tasks.map((t) => [t.id, t]))
+  const openTabIds = new Set(tabs.flatMap((t) => (t.type === 'task' ? [t.taskId] : [])))
+  const sessionTaskIds = board.sessionTaskIds ?? NO_IDS
+  // The space's tasks, by its blocks' own rules: `held` as they stand now, `coming` as they
+  // would once they need you (working, snoozed, blocked and not yet started ones).
+  const spaceInput: SpaceTasksInput = {
+    tasks: board.tasks,
+    stateOf: (taskId, tabId = taskId) => states[`${taskId}:${tabId}`],
+    blockedOf: (taskId) => blockers.has(taskId),
+    pinnedIds: new Set(board.tasks.flatMap((t) => (t.pinned ? [t.id] : []))),
+    openTabSet: openTabIds,
+    // Done as the sidebar has it: completed (a canceled task is not).
+    doneTaskIds: new Set(
+      board.tasks.flatMap((t) =>
+        isCompletedStatus(t.status, columnsOf.get(t.project_id)) ? [t.id] : []
+      )
+    ),
+    columnsByProjectId: columnsOf,
+    needsYou,
+    sessionTaskIds,
+    taskTags: board.taskTags,
+    activeProjectIds: activeProjectIds(board.tasks, board.projects, openTabIds, sessionTaskIds),
+    now: new Date(now)
+  }
+  const held = shown && spaceTaskIds(shown, spaceInput)
+  const coming = shown && spaceTaskIds(shown, spaceInput, { needsYou: true })
   const facts: SlayModeFacts = {
     now,
+    spaceTaskIds: held,
     controlledIds: new Set(reports.controls.map((c) => c.taskId)),
-    openTabIds: new Set(tabs.flatMap((t) => (t.type === 'task' ? [t.taskId] : []))),
+    openTabIds,
     tagsOf: (id) => board.taskTags?.get(id) ?? NO_TAGS,
     // The Smart rule: the next meeting and the rest meter, as the hub pushes them, and
     // each wait's next turn time estimate, as its agent said.
@@ -178,25 +219,35 @@ export function useSlayModeData(
     }
   }
   const queue = slayModeQueue(waiting, settings, facts, notNow)
-  const { snoozed, blocked } = snoozedAndBlockedTasks(waitingInput, settings, facts)
+  const { snoozed, blocked } = snoozedAndBlockedTasks(waitingInput, settings, {
+    ...facts,
+    spaceTaskIds: coming
+  })
   const away = new Set([...snoozed, ...blocked].map((t) => t.id))
   let workingCount = 0
   const working: Task[] = []
   const leftOut: Task[] = []
   const leftOutIds = new Set(settings.leftOutTaskIds)
-  const projectIds = slayModeProjectIds(settings.conditions)
+  const conditionProjectIds = held ? [] : slayModeProjectIds(settings.conditions)
+  const projectIds = coming
+    ? [...new Set(board.tasks.flatMap((t) => (coming.has(t.id) ? [t.project_id] : [])))].sort()
+    : conditionProjectIds
+  const inSpace = (t: Task): boolean => !held || held.has(t.id) || !!coming?.has(t.id)
+  const takes = (t: Task): boolean =>
+    inSpace(t) && (conditionProjectIds.length === 0 || conditionProjectIds.includes(t.project_id))
   for (const t of board.tasks) {
     if (t.archived_at) continue
     const out = leftOutIds.has(t.id)
     if (out && !isClosed(t)) leftOut.push(t)
     if (!isAgentRunning(stateOf(t.id))) continue
     workingCount++
-    if (!out && !away.has(t.id) && (projectIds.length === 0 || projectIds.includes(t.project_id)))
-      working.push(t)
+    if (!out && !away.has(t.id) && takes(t)) working.push(t)
   }
 
-  const inbox = triageTasks(board.tasks, columnsOf, new Date(now), projectIds)
-  const refine = refineTasks(board.tasks, columnsOf, new Date(now), { projectIds })
+  // What Triage and Refine walk while nothing needs you: the space's tasks too.
+  const pool = held ? board.tasks.filter(inSpace) : board.tasks
+  const inbox = triageTasks(pool, columnsOf, new Date(now), conditionProjectIds)
+  const refine = refineTasks(pool, columnsOf, new Date(now), { projectIds: conditionProjectIds })
 
   const closed = (id: string): boolean => {
     const t = byId.get(id)
@@ -228,6 +279,8 @@ export function useSlayModeData(
     }
   }
   return {
+    space: held && shown ? { name: shown.name } : null,
+    projectIds,
     waiting,
     queue,
     facts,

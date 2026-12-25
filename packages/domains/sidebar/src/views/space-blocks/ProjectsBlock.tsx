@@ -42,7 +42,8 @@ import {
 } from '@slayzone/ui'
 import { type Task } from '@slayzone/task-contracts'
 import type { TerminalState } from '@slayzone/terminal-contracts'
-import { useTerminalStateStore } from '@slayzone/terminal'
+import { useBlockedTaskIds, useTerminalStateStore } from '@slayzone/terminal'
+import { useNeedsYouRules } from '@slayzone/task/client'
 import {
   dashboardProjectOf,
   pickedValues,
@@ -61,8 +62,7 @@ import {
 } from '../treeGrouping'
 import { useStaleSkillCounts } from '@slayzone/ai-config/client/hooks'
 import { buildTopLevelEntries, entriesToRefs } from '../projectGrouping'
-import { visibleTreeTaskIds } from '../treeVisibility'
-import { usesAgentState } from '@slayzone/tabs-state'
+import { usesAgentState, visibleTreeTaskIds } from '@slayzone/tabs-state'
 import { resolveProjectDrop, applyProjectDrop } from '../projectDrop'
 import { folderActions } from '../blockFolders'
 import type { SidebarViewContext } from '../types'
@@ -259,6 +259,9 @@ export function ProjectsBlock({
   // Agent states only when the conditions ask about agents; otherwise a stable empty
   // map, so terminal changes don't re-render the tree.
   const liveStates = useTerminalStateStore((s) => (usesAgentState(conditions) ? s.byId : NO_STATES))
+  // Who needs you, as every other list judges it: the Needs you rules, and agents asking.
+  const needsYou = useNeedsYouRules()
+  const blockedSessions = useBlockedTaskIds()
   const { activeProjectIds } = data
   // What the conditions select, with the parents of every shown task (see `visibleTreeTaskIds`).
   const visibleTaskIds = useMemo(
@@ -268,6 +271,8 @@ export function ProjectsBlock({
         conditions,
         subtasks,
         stateOf: mainStateOf(liveStates),
+        blockedOf: (taskId) => blockedSessions.has(taskId),
+        needsYou,
         pinnedIds: pinnedSet,
         sessionTaskIds,
         openTabSet: openTabTaskIds,
@@ -281,6 +286,8 @@ export function ProjectsBlock({
       conditions,
       subtasks,
       liveStates,
+      blockedSessions,
+      needsYou,
       pinnedSet,
       sessionTaskIds,
       openTabTaskIds,

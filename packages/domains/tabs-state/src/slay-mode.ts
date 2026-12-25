@@ -44,12 +44,10 @@ import {
 } from './slay-mode-smart'
 
 /**
- * Why a task waits on you (it is in the Needs-you agent group, `agentGroup`, or new in
- * triage): `asks` — an agent blocked on a question, a plan to approve or an MCP server's
+ * Why a task waits on you (it is in the Needs-you agent group, `agentGroup`): `asks` — an agent blocked on a question, a plan to approve or an MCP server's
  * request for input (the key predates the removal of report asks and stays: settings
  * store it); `permission` — an agent waits for you to allow a tool; `error` — its main
- * agent stopped with an error; `new` — a task in triage, waiting to be sorted, or a new
- * task nobody touched yet (`untouched`: no real turn of its agent), its agent at its
+ * agent stopped with an error; `new` — a new task nobody touched yet (`untouched`: no real turn of its agent), its agent at its
  * prompt or not started; `finished` — its main agent finished its turn (or is gone);
  * `background` — it finished its turn but subagents or background jobs still run. (A
  * retired `idle` — an agent idle at its prompt — is dropped from stored settings.)
@@ -624,7 +622,7 @@ export type SlayModeTask = Pick<
  * then any other stop: with subagents or jobs still running (`background`) or not.
  * Unread alone never makes a task wait on you, and a snoozed one waits on no one,
  * asking or not (`snooze.ts` in @slayzone/task-contracts). `stage`: a done task waits on
- * no one. (A task in triage waits as `new` besides: {@link waitingTasks}.)
+ * no one.
  */
 export function waitReason(
   task: Pick<Task, 'needs_attention' | 'snoozed_until' | 'is_blocked'> &
@@ -698,9 +696,9 @@ export interface WaitingInput<T extends SlayModeTask> {
 
 /**
  * Every task waiting on you, in board order, whatever Slay Mode's settings: the count a
- * session's "slain" is judged on. The ones in Needs you (`waitReason`), and every task in
- * triage, waiting to be sorted (`new`, since it was created; an agent of it asking says
- * more). Archived and done tasks left out, snoozed ones until their snooze lapses
+ * session's "slain" is judged on. The ones in Needs you (`waitReason`); a task in triage
+ * waits in Triage mode instead (`triageTasks`), unless the Needs you rules let it in (its
+ * agent asking). Archived and done tasks left out, snoozed ones until their snooze lapses
  * (`snoozed_until` after `now`): snoozing is "not now" — and blocked ones (by hand or by
  * a task not yet there) until unblocked, unless their agent asks something (a question,
  * a permission): blocked is "not until that clears".
@@ -714,20 +712,10 @@ export function waitingTasks<T extends SlayModeTask>(input: WaitingInput<T>): Wa
     const blocker = input.blockers?.get(task.id) ?? null
     if (!blocker && (task.is_blocked || task.blocked_now || input.blockedIds?.has(task.id)))
       continue
-    const reason =
-      waitReason(task, input.stateOf(task.id), blocker, input.scopeOf(task), stage) ??
-      (stage === 'triage' ? 'new' : null)
-    if (!reason) continue
-    const since = stage === 'triage' ? createdAt(task) : needsYouSince(task)
-    out.push({ task, reason, since })
+    const reason = waitReason(task, input.stateOf(task.id), blocker, input.scopeOf(task), stage)
+    if (reason) out.push({ task, reason, since: needsYouSince(task) })
   }
   return out
-}
-
-/** Epoch ms a task was created; null: unreadable. */
-function createdAt(task: Pick<Task, 'created_at'>): number | null {
-  const at = Date.parse(task.created_at)
-  return Number.isFinite(at) ? at : null
 }
 
 /** Epoch ms of an ISO time; none or unreadable: never (sorts last). */
@@ -796,6 +784,11 @@ export interface SlayModeFacts {
   openTabIds: ReadonlySet<string>
   /** A task's tag ids. */
   tagsOf: (taskId: string) => readonly string[]
+  /**
+   * The tasks of the space the sidebar shows (`spaceTaskIds`): they are the ones taken,
+   * and the conditions don't apply. Absent or null: no space, the conditions pick.
+   */
+  spaceTaskIds?: ReadonlySet<string> | null
   /** What the Smart rule reads besides the clock; absent: no meeting, no meter, no next turn time estimate. */
   smart?: Omit<SmartContext, 'now'>
 }
@@ -884,13 +877,17 @@ function conditionHolds<T extends SlayModeTask>(
 /** What decides which waiting tasks Slay Mode takes and in what order. */
 export type SlayModeRules = Pick<SlayModeSettings, 'conditions' | 'sorts' | 'leftOutTaskIds'>
 
-/** Whether Slay Mode takes the waiting task: not left out, and its conditions hold. */
+/**
+ * Whether Slay Mode takes the waiting task: not left out, and in the space
+ * (`facts.spaceTaskIds`) or, without one, its conditions hold.
+ */
 export function slayModeTakes<T extends SlayModeTask>(
   rules: Pick<SlayModeRules, 'conditions' | 'leftOutTaskIds'>,
   w: WaitingTask<T>,
   facts: SlayModeFacts
 ): boolean {
   if (rules.leftOutTaskIds.includes(w.task.id)) return false
+  if (facts.spaceTaskIds) return facts.spaceTaskIds.has(w.task.id)
   return treeMatches(rules.conditions, (c) => conditionHolds(c, w, facts))
 }
 

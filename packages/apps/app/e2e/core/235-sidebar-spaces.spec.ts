@@ -98,22 +98,28 @@ test.describe('Sidebar spaces', () => {
     const switcher = mainWindow.locator('[data-testid="space-switcher"][data-position="top"]')
     await expect(switcher.getByTestId('space-switcher-item')).toHaveCount(5)
     await expect(segment(mainWindow, 'today')).toHaveAttribute('aria-selected', 'true')
-    // Today: the views and the project tree (nothing needs you yet, so that block hides).
+    // Today: the views, what needs you (In progress with no agent on it) and the project tree.
     await expect(block(mainWindow, 'views')).toBeVisible()
-    await expect(block(mainWindow, 'projects')).toBeVisible()
-    await expect(block(mainWindow, 'tasks')).toHaveCount(0)
-    await expect(shownSpace(mainWindow).locator(`[data-task-id="${alphaRunning}"]`)).toBeVisible()
+    for (const type of ['tasks', 'projects'])
+      await expect(
+        block(mainWindow, type).locator(`[data-task-id="${alphaRunning}"]`)
+      ).toBeVisible()
 
     // Agents: every task by agent state, each row with its project's dot.
     await segment(mainWindow, 'agents').click()
     await expect(shownSpace(mainWindow)).toHaveAttribute('data-space-id', 'agents')
     const byAgent = mainWindow.locator('[data-testid="space-task-list"][data-group-by="agent"]')
     await expect(byAgent).toBeVisible()
-    const noAgent = byAgent.locator('[data-testid="space-task-group"][data-group-key="none"]')
-    for (const id of [alphaRunning, alphaTodo, betaReview])
-      await expect(noAgent.locator(`[data-task-id="${id}"]`)).toBeVisible()
+    // Started work with no agent on it needs you; Todo has no agent.
+    const group = (key: string) =>
+      byAgent.locator(`[data-testid="space-task-group"][data-group-key="${key}"]`)
+    for (const id of [alphaRunning, betaReview])
+      await expect(group('needs-you').locator(`[data-task-id="${id}"]`)).toBeVisible()
+    await expect(group('none').locator(`[data-task-id="${alphaTodo}"]`)).toBeVisible()
     await expect(
-      noAgent.locator(`[data-task-id="${betaReview}"] [data-testid="task-row-project-dot"]`)
+      group('needs-you').locator(
+        `[data-task-id="${betaReview}"] [data-testid="task-row-project-dot"]`
+      )
     ).toHaveAttribute('aria-label', 'Space Beta')
 
     // Planning: in flight by project, up next by priority.

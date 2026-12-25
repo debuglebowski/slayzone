@@ -3,7 +3,7 @@ import type { Task } from '@slayzone/task-contracts'
 import type { Project } from '@slayzone/projects-contracts'
 import type { TerminalState } from '@slayzone/terminal-contracts'
 import type { Tag } from '@slayzone/tags/shared'
-import { useTabStore } from '@slayzone/tabs-state'
+import { activeProjectIds as activeProjectIdsOf, useTabStore } from '@slayzone/tabs-state'
 import type { SidebarViewContext } from '../types'
 
 /**
@@ -52,19 +52,10 @@ export function useSpaceData(ctx: SidebarViewContext): SpaceData {
     () => new Set(tasks.filter((t) => t.tree_collapsed).map((t) => t.id)),
     [tasks]
   )
-  const activeProjectIds = useMemo(() => {
-    const set = new Set<string>()
-    for (const id of openTabTaskIds) {
-      const pid = tasksById.get(id)?.project_id
-      if (pid) set.add(pid)
-    }
-    for (const id of sessionTaskIds) {
-      const pid = tasksById.get(id)?.project_id
-      if (pid) set.add(pid)
-    }
-    for (const p of projects) if (p.starred) set.add(p.id)
-    return set
-  }, [tasksById, openTabTaskIds, sessionTaskIds, projects])
+  const activeProjectIds = useMemo(
+    () => activeProjectIdsOf(tasks, projects, openTabTaskIds, sessionTaskIds),
+    [tasks, projects, openTabTaskIds, sessionTaskIds]
+  )
   const projectsById = useMemo(
     () => new Map(projects.map((p) => [p.id, { name: p.name, color: p.color }])),
     [projects]
