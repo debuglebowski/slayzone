@@ -2,7 +2,9 @@ import { agentModeLabel, cn } from '@slayzone/ui'
 import { useAgents } from '@slayzone/terminal'
 import {
   AGENT_STARTUP_SETTING,
+  CHAT_SUPPORTED_MODES,
   chatModesForMode,
+  chatProviderForMode,
   defaultChatModeForMode,
   defaultChatModeSettingKey
 } from '@slayzone/terminal-contracts'
@@ -59,12 +61,12 @@ export function ProjectAgentSettings({ projectId }: { projectId: string }) {
           options={STARTUP_OPTIONS}
           fallback="auto"
         />
-        {(['claude-chat', 'codex-chat'] as const).map((mode) => (
+        {CHAT_SUPPORTED_MODES.map((mode) => (
           <ProjectOverrideRow
             key={mode}
             projectId={projectId}
             settingKey={defaultChatModeSettingKey(mode)}
-            label={`Chat permission · ${mode === 'claude-chat' ? 'Claude' : 'Codex'}`}
+            label={`Chat permission · ${chatProviderForMode(mode).agent}`}
             help="For chat tasks that have not picked a mode."
             options={chatModesForMode(mode).map((m) => ({ value: m, label: agentModeLabel(m) }))}
             fallback={defaultChatModeForMode(mode)}

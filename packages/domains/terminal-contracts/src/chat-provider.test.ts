@@ -27,9 +27,23 @@ test('Codex chat names Codex and its own files and pages', () => {
   })
 })
 
+test('Antigravity chat names Antigravity and its own files and pages', () => {
+  expect(chatProviderForMode('antigravity-chat')).toEqual({
+    type: 'antigravity',
+    product: 'Antigravity',
+    agent: 'Antigravity',
+    binary: 'agy',
+    memoryFile: 'AGENTS.md',
+    installUrl: 'https://antigravity.google/download',
+    issuesUrl: 'https://antigravity.google/support',
+    releasesUrl: 'https://antigravity.google/docs/changelog/'
+  })
+})
+
 test('the terminal modes of the same CLI name the same provider', () => {
   expect(chatProviderForMode('claude-code').product).toBe('Claude Code')
   expect(chatProviderForMode('codex').agent).toBe('Codex')
+  expect(chatProviderForMode('antigravity').agent).toBe('Antigravity')
 })
 
 test('an unknown mode falls back to Claude Code (the chat default)', () => {
@@ -39,5 +53,6 @@ test('an unknown mode falls back to Claude Code (the chat default)', () => {
 test('by binary: the agent-problem card names what is not installed', () => {
   expect(chatProviderForBinary('codex')?.product).toBe('Codex')
   expect(chatProviderForBinary('claude')?.installUrl).toBe('https://claude.com/claude-code')
+  expect(chatProviderForBinary('agy')?.product).toBe('Antigravity')
   expect(chatProviderForBinary('gemini')).toBeNull()
 })

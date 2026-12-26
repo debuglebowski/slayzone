@@ -93,13 +93,31 @@ const MODE_META: Record<string, ModeMeta> = {
   auto: {
     label: 'Auto mode',
     short: 'Auto',
-    description: 'Continuous autonomous execution. Requires Max/Team/Enterprise + opt-in.',
+    description: 'Approve edits and safe commands; ask before irreversible actions.',
     details:
-      'A separate classifier model reviews each action before it runs and blocks anything that goes beyond your request, such as force pushes, production deploys or downloading and running code. Needs an eligible account and model.',
+      'Safe edits and commands run automatically while risky or irreversible actions still ask for your approval. In Claude Code, requires an eligible Max/Team/Enterprise account with opt-in.',
     icon: Zap,
     chip: 'bg-violet-500/15 text-violet-600 dark:text-violet-300 ring-violet-500/30',
     chipHover: 'hover:bg-violet-500/25',
     text: 'text-violet-600 dark:text-violet-300'
+  },
+  default: {
+    label: 'Ask before edits',
+    short: 'Ask',
+    description: 'Ask before edits and commands, per your permission settings.',
+    details:
+      'Reads run without asking. Edits and shell commands wait for your approval, shown as a card in the chat.',
+    icon: ShieldQuestion,
+    ...INDIGO
+  },
+  'accept-edits': {
+    label: 'Accept edits',
+    short: 'Accept edits',
+    description: 'Approve file edits in the workspace without asking.',
+    details:
+      'File edits inside the workspace run without asking. Commands and actions outside the workspace still ask in the chat.',
+    icon: ShieldCheck,
+    ...EMERALD
   },
   bypass: {
     label: 'Bypass permissions',
@@ -217,7 +235,8 @@ export function AgentModePill({
   // Mode whose info pane is open (the popup grows a second column), or null.
   const [infoMode, setInfoMode] = useState<AgentMode | null>(null)
   const infoMeta = infoMode ? (MODE_META[infoMode] ?? FALLBACK_META) : null
-  const infoDisabled = infoMode === 'auto' && autoCapability?.optedIn !== true
+  const infoDisabled =
+    infoMode === 'auto' && autoCapability !== undefined && autoCapability.optedIn !== true
   const visibleModes =
     modes ?? CLAUDE_MODE_ORDER.filter((m) => m !== 'auto' || autoCapability?.eligible === true)
   return (
@@ -249,9 +268,9 @@ export function AgentModePill({
             const itemMeta = MODE_META[m] ?? FALLBACK_META
             const ItemIcon = itemMeta.icon
             const selected = m === mode
-            // `auto` is selectable only when eligible AND opted in. Eligible-but-not-opted-in
-            // surfaces the option disabled with an opt-in hint instead of hiding it.
-            const itemDisabled = m === 'auto' && autoCapability?.optedIn !== true
+            // `auto` is gated by `autoCapability` only when the caller passes it (Claude).
+            const itemDisabled =
+              m === 'auto' && autoCapability !== undefined && autoCapability.optedIn !== true
             // The row is disabled (no info pane), so the opt-in hint shows inline.
             const optInHint =
               m === 'auto' && autoCapability && !autoCapability.optedIn

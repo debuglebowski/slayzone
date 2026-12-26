@@ -1,6 +1,7 @@
 import type { AgentBackend } from './types'
 import { claudeChatBackend } from './claude-session-driver'
 import { codexChatBackend } from './codex/codex-chat-session'
+import { antigravityChatBackend } from './antigravity/antigravity-chat-session'
 import {
   CHAT_SUPPORTED_MODES,
   ccsProfileOfChatMode,
@@ -10,13 +11,15 @@ import {
 /**
  * Base chat mode → AgentBackend. Keys must match `CHAT_SUPPORTED_MODES`
  * exactly — TS enforces it, and the boot-time loop below fails fast on drift.
- * `'claude-code'`/`'codex'` are intentionally absent: those are PTY-only
- * modes; chat lives in `'claude-chat'` / `'codex-chat'`. A CCS profile's chat
- * (`ccschat-<profile>`) gets {@link ccsChatBackend}.
+ * `'claude-code'`/`'codex'`/`'antigravity'` are intentionally absent: those are
+ * PTY-only modes; chat lives in `'claude-chat'` / `'codex-chat'` /
+ * `'antigravity-chat'`. A CCS profile's chat (`ccschat-<profile>`) gets
+ * {@link ccsChatBackend}.
  */
 const REGISTRY: Record<BaseChatMode, AgentBackend> = {
   'claude-chat': claudeChatBackend,
-  'codex-chat': codexChatBackend
+  'codex-chat': codexChatBackend,
+  'antigravity-chat': antigravityChatBackend
 }
 
 // Defense-in-depth: catch drift between CHAT_SUPPORTED_MODES and REGISTRY at boot.

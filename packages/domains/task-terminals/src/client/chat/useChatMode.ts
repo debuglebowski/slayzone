@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { useTRPCClient } from '../trpc'
 import { readChatInfo } from './chat-info-read'
 import { toast, useStableCallback, type AgentMode, type AutoModeCapability } from '@slayzone/ui'
-import { rawPermissionModeToChatMode } from '@slayzone/terminal-contracts'
+import { chatBaseMode, rawPermissionModeForMode } from '@slayzone/terminal-contracts'
 
 /**
  * Minimal ChatSessionInfo shape — kept inline (instead of importing the full
@@ -242,13 +242,13 @@ export function useChatMode({
     if (livePermissionMode === lastAppliedLiveRef.current) return
     lastAppliedLiveRef.current = livePermissionMode
     if (pendingModeRef.current !== null) return
-    const mapped = rawPermissionModeToChatMode(livePermissionMode) as AgentMode | null
+    const mapped = rawPermissionModeForMode(mode, livePermissionMode) as AgentMode | null
     if (mapped && mapped !== chatMode) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- accepted, see comment above the effect
       setChatModeState(mapped)
       confirmedModeRef.current = mapped
     }
-  }, [livePermissionMode, chatMode])
+  }, [livePermissionMode, chatMode, mode])
 
   // Mount-only; reads the latest trpcClient.
   const loadAutoEligibility = useStableCallback((isCancelled: () => boolean) => {
@@ -273,7 +273,7 @@ export function useChatMode({
   const handleModeChange = useCallback(
     async (next: AgentMode, options?: { stopAndResume?: boolean }) => {
       if (next === chatMode) return
-      if (next === 'auto' && !autoCapability.optedIn) {
+      if (next === 'auto' && chatBaseMode(mode) === 'claude-chat' && !autoCapability.optedIn) {
         toast('Auto mode requires Max/Team/Enterprise + opt-in via `claude` CLI')
         return
       }

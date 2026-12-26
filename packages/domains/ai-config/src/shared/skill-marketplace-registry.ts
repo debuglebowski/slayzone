@@ -726,7 +726,7 @@ Copies assign new project/task/tab/artifact IDs, carry subtasks and files, remap
 The agent a new task starts with when none is chosen (task create, CLI, automations, imports, subtasks, Slack). One agent, or \`random\`: each new task gets one agent of a pool, picked when it is created and stored on the task (it never changes later). The pick reads the agents' usage limits (Claude, Codex, custom agents with usage set up): more often an agent with more of its limit left, never one at 95% of a limit; both can be changed. An agent with no known usage counts as average; all at their limit → the one with most left. A project may set its own; else the hub's applies.
 
 - \`slay settings default-agent get [--project <name|id>] [--json]\` — show it (with \`--project\`: the value that applies there, and whether it is the project's own).
-- \`slay settings default-agent set <agent|random> [--pool <id,id,…>] [--odds <limits|equal>] [--skip-at <percent|off>] [--project <name|id>] [--json]\` — set it. Agent ids: \`claude-code\`, \`claude-chat\`, \`codex\`, \`codex-chat\`, \`gemini\`, … (unknown ids are refused). \`random\` needs \`--pool\` with at least one agent; \`--odds equal\` picks with the same odds for all, \`--skip-at\` sets the percent of a limit from which an agent is not picked (\`off\`: never skipped). Without \`--project\`: the hub's (needs a hub admin).
+- \`slay settings default-agent set <agent|random> [--pool <id,id,…>] [--odds <limits|equal>] [--skip-at <percent|off>] [--project <name|id>] [--json]\` — set it. Agent ids: \`claude-code\`, \`claude-chat\`, \`codex\`, \`codex-chat\`, \`gemini\`, \`antigravity\`, \`antigravity-chat\`, … (unknown ids are refused). \`random\` needs \`--pool\` with at least one agent; \`--odds equal\` picks with the same odds for all, \`--skip-at\` sets the percent of a limit from which an agent is not picked (\`off\`: never skipped). Without \`--project\`: the hub's (needs a hub admin).
 - \`slay settings default-agent reset --project <name|id>\` — drop the project's own value; it takes the hub's again.
 `
   },
@@ -840,7 +840,7 @@ All commands support ID prefix matching.
 
 ## Orchestration patterns
 
-Tasks in **chat mode** (\`claude-chat\`, \`codex-chat\`) have no PTY: drive them with \`slay chat\`. To drive a task's main agent without caring which mode it runs in, use \`slay agent\` (see the \`slay-chat\` skill).
+Tasks in **chat mode** (\`claude-chat\`, \`codex-chat\`, \`antigravity-chat\`) have no PTY: drive them with \`slay chat\`. To drive a task's main agent without caring which mode it runs in, use \`slay agent\` (see the \`slay-chat\` skill).
 
 Submit a prompt to a Claude Code session and wait for completion:
 \`\`\`bash
@@ -868,7 +868,7 @@ name: slay-chat
 description: "Drive chat-mode agents (and any task main agent) via the slay CLI"
 ---
 
-A task in **chat mode** (\`claude-chat\`, \`codex-chat\`) runs its agent as a chat, not a terminal — it has no PTY, so \`slay pty\` cannot see it. \`slay chat\` drives it the way the chat panel does. \`slay agent\` drives a task's main agent whatever it runs in (chat or terminal) — the one to use when orchestrating subtasks.
+A task in **chat mode** (\`claude-chat\`, \`codex-chat\`, \`antigravity-chat\`) runs its agent as a chat, not a terminal — it has no PTY, so \`slay pty\` cannot see it. \`slay chat\` drives it the way the chat panel does. \`slay agent\` drives a task's main agent whatever it runs in (chat or terminal) — the one to use when orchestrating subtasks.
 
 Every command targets \`--task <id>\` (id or prefix; default \`$SLAYZONE_TASK_ID\`). \`slay chat\` also takes \`--tab <id>\` for another chat tab of the task (default: its main tab).
 

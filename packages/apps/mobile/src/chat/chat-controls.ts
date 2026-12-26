@@ -11,6 +11,7 @@ import {
   type ChatEffort,
   type ChatModelEffort,
   type ChatModelsView,
+  chatBaseMode,
   chatModesForMode,
   chatProviderForMode
 } from '@slayzone/terminal-contracts'
@@ -50,6 +51,14 @@ const MODE_COPY: Record<string, { label: string; description: string }> = {
   'full-access': {
     label: 'Full access',
     description: 'All actions auto-approved, no sandbox. Use with caution.'
+  },
+  default: {
+    label: 'Ask before edits',
+    description: 'Ask before edits and commands, per your permission settings.'
+  },
+  'accept-edits': {
+    label: 'Accept edits',
+    description: 'Approve file edits in the workspace without asking.'
   }
 }
 
@@ -67,7 +76,7 @@ const EFFORT_COPY: Record<ChatEffort, { label: string; description: string }> = 
  */
 export function modeOptions(mode: string, autoEligible: boolean): ControlOption[] {
   return chatModesForMode(mode)
-    .filter((id) => id !== 'auto' || mode === 'codex-chat' || autoEligible)
+    .filter((id) => id !== 'auto' || chatBaseMode(mode) !== 'claude-chat' || autoEligible)
     .map((id) => ({ id, ...(MODE_COPY[id] ?? { label: id, description: '' }) }))
 }
 

@@ -133,6 +133,7 @@ function Scene({ mode }: { mode: string }) {
         </>
       )
     case 'ask':
+    case 'default':
       // Each action stops at the gate until you approve it.
       return (
         <>
@@ -172,6 +173,7 @@ function Scene({ mode }: { mode: string }) {
       )
     case 'auto-accept':
     case 'auto-accept-edits':
+    case 'accept-edits':
       // Edits land on their own; for Codex, inside the project folder only.
       return (
         <>

@@ -4,7 +4,14 @@ import { apiGet, apiGetFromDesktop } from '../api'
 
 function filterProviders(rows: ProviderUsage[], filter: string): ProviderUsage[] {
   const name = filter.trim().toLowerCase()
-  const id = name === 'claude-code' ? 'claude' : name
+  const aliases: Record<string, string> = {
+    'claude-code': 'claude',
+    'claude-chat': 'claude',
+    'codex-chat': 'codex',
+    'antigravity-chat': 'antigravity',
+    agy: 'antigravity'
+  }
+  const id = aliases[name] ?? name
   const byId = rows.filter((row) => row.provider.toLowerCase() === id)
   return byId.length > 0 ? byId : rows.filter((row) => row.label.toLowerCase() === name)
 }

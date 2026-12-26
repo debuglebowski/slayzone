@@ -57,7 +57,7 @@ All commands support ID prefix matching.
 
 ## Orchestration patterns
 
-Tasks in **chat mode** (`claude-chat`, `codex-chat`) have no PTY: drive them with `slay chat`. To drive a task's main agent without caring which mode it runs in, use `slay agent` (see the `slay-chat` skill).
+Tasks in **chat mode** (`claude-chat`, `codex-chat`, `antigravity-chat`) have no PTY: drive them with `slay chat`. To drive a task's main agent without caring which mode it runs in, use `slay agent` (see the `slay-chat` skill).
 
 Submit a prompt to a Claude Code session and wait for completion:
 ```bash

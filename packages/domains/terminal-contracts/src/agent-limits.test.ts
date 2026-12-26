@@ -17,11 +17,17 @@ const usage = (provider: string, ...windows: UsageWindow[]): ProviderUsage => ({
 
 describe('agentLimit', () => {
   it('is the fullest window, shared by the terminal and chat agent of a provider', () => {
-    const data = [usage('claude', win('5h', 20), win('7d', 70)), usage('codex', win('5h', 5))]
+    const data = [
+      usage('claude', win('5h', 20), win('7d', 70)),
+      usage('codex', win('5h', 5)),
+      usage('antigravity', win('5h', 12))
+    ]
     const claude = { used: 70, label: '7d', resetsAt: Date.parse(LATER) }
     expect(agentLimit('claude-code', data, NOW)).toEqual(claude)
     expect(agentLimit('claude-chat', data, NOW)).toEqual(claude)
     expect(agentLimit('codex-chat', data, NOW)?.used).toBe(5)
+    expect(agentLimit('antigravity', data, NOW)?.used).toBe(12)
+    expect(agentLimit('antigravity-chat', data, NOW)?.used).toBe(12)
   })
 
   it('counts a window past its reset as empty, and ignores limits of one model', () => {

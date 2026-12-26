@@ -1,0 +1,33 @@
+{
+  "cliVersion": "1.6.4",
+  "protocolVersion": 1,
+  "clientRequests": [
+    "initialize",
+    "session/new",
+    "session/resume",
+    "session/load",
+    "session/list",
+    "session/fork",
+    "session/close",
+    "session/prompt",
+    "session/set_config_option"
+  ],
+  "clientNotifications": ["session/cancel"],
+  "serverRequests": ["session/request_permission"],
+  "sessionUpdates": [
+    "available_commands_update",
+    "config_option_update",
+    "current_mode_update",
+    "agent_thought_chunk",
+    "agent_message_chunk",
+    "user_message_chunk",
+    "tool_call",
+    "tool_call_update",
+    "plan",
+    "usage_update",
+    "session_info_update"
+  ],
+  "permissionOptionKinds": ["allow_once", "allow_always", "reject_once", "reject_always"],
+  "configOptionIds": ["model", "thought_level", "mode"],
+  "modeIds": ["plan", "default", "accept-edits", "auto", "bypass"]
+}

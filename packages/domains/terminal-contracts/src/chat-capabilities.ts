@@ -195,6 +195,32 @@ const CAPABILITIES: Record<string, ChatCapabilities> = {
     steerQueued: true,
     // `turn/interrupt` on the sub-agent's own thread.
     stopSubAgent: true
+  },
+  'antigravity-chat': {
+    ...NONE,
+    nativeSlashCommands: true,
+    promptHistory: true,
+    promptCards: true,
+    liveInterrupt: true,
+    liveEffort: true,
+    liveSettingsMidTurn: false,
+    rewind: false,
+    fork: false,
+    sessions: true,
+    handoff: true,
+    attachments: 'blocks',
+    attachmentKinds: ['image', 'text', 'file'],
+    restoreComposerState: true,
+    editableQueue: true,
+    filesChanged: true,
+    diffComments: true,
+    commandPalette: true,
+    compact: true,
+    sideQuestions: true,
+    steerQueued: false,
+    withdrawSteered: false,
+    agentStartedTurns: false,
+    stopSubAgent: false
   }
 }
 
@@ -211,7 +237,10 @@ export function chatCapabilitiesForMode(mode: string): ChatCapabilities {
  * from — the same CLI and the same session files (Claude: verified on 2.1.312,
  * chat-a check R1). Null: no hand-off.
  */
-const HANDOFF_PARTNER: Record<string, string> = { 'claude-chat': 'claude-code' }
+const HANDOFF_PARTNER: Record<string, string> = {
+  'claude-chat': 'claude-code',
+  'antigravity-chat': 'antigravity'
+}
 
 export function terminalAgentIdForChat(chatMode: string): string | null {
   if (!chatCapabilitiesForMode(chatMode).handoff) return null

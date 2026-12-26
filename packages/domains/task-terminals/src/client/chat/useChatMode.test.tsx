@@ -542,3 +542,40 @@ describe('useChatMode handleModeChange', () => {
     expect(joinedRejected).toBe(true)
   })
 })
+
+describe('antigravity-chat mode handling', () => {
+  it('allows switching to auto without Claude opt-in and keeps live default verbatim', async () => {
+    m.getInfo.mockResolvedValue({ chatMode: 'accept-edits' })
+    m.getAutoEligibility.mockResolvedValue({ eligible: false, optedIn: false })
+    m.setMode.mockResolvedValue({ chatMode: 'auto' })
+    const { result, rerender } = renderHook(
+      ({ livePermissionMode }: { livePermissionMode?: string | null }) =>
+        useChatMode({
+          taskId: 't-agy',
+          mode: 'antigravity-chat',
+          tabId: 'tab-agy',
+          cwd: '/tmp',
+          settingsGeneration: 0,
+          livePermissionMode
+        }),
+      { initialProps: { livePermissionMode: undefined as string | null | undefined } }
+    )
+    await act(async () => {
+      await flush()
+    })
+    await act(async () => {
+      await result.current.handleModeChange('auto')
+    })
+    expect(m.setMode).toHaveBeenCalledWith(
+      expect.objectContaining({ mode: 'antigravity-chat', chatMode: 'auto' })
+    )
+    expect(result.current.chatMode).toBe('auto')
+    expect(m.toast).not.toHaveBeenCalled()
+
+    rerender({ livePermissionMode: 'default' })
+    await act(async () => {
+      await flush()
+    })
+    expect(result.current.chatMode).toBe('default')
+  })
+})

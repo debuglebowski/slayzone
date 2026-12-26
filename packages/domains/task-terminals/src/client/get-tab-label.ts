@@ -14,6 +14,8 @@ export function getModeLabel(mode: AgentId): string {
       return 'Gemini'
     case 'antigravity':
       return 'Antigravity'
+    case 'antigravity-chat':
+      return 'Antigravity Chat'
     case 'opencode':
       return 'OpenCode'
     case 'qwen-code':

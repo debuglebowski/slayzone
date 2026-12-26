@@ -20,6 +20,7 @@
  */
 import type { PermissionDecision, PermissionRequestEvent } from '@slayzone/terminal-contracts'
 import { buildCodexApprovalView, isCodexApproval } from './codex-approval-options'
+import { buildAcpApprovalView, isAcpApproval } from './acp-approval-options'
 
 /** The CLI's own text for a rejected tool call (and what a bare TUI reject sends). */
 export const REJECT_MESSAGE =
@@ -217,6 +218,7 @@ export function buildPermissionView(
   ctx: PermissionViewCtx
 ): PermissionView {
   if (isCodexApproval(req.toolName)) return buildCodexApprovalView(req, ctx)
+  if (isAcpApproval(req)) return buildAcpApprovalView(req, ctx)
   const input = asRecord(req.input)
   const filePath = str(input.file_path) ?? str(input.notebook_path)
   const fileName = req.description ?? (filePath ? basename(filePath) : undefined)

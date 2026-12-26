@@ -140,6 +140,8 @@ run_harness packages/domains/terminal/src/server/runtime/chat-data-ops.test.ts
 run_harness packages/domains/terminal/src/server/runtime/chat-handlers.test.ts
 # Codex chat models through the chat ops: getModels / getModel / setModel against the CLI's model/list (X1).
 run_harness packages/domains/terminal/src/server/runtime/chat-handlers-codex.test.ts
+# Antigravity chat through the chat ops: models, effort, permission modes, cli-command-details.
+run_harness packages/domains/terminal/src/server/runtime/chat-handlers-antigravity.test.ts
 # A local chat start probes the login-shell PATH without blocking the event loop.
 run_harness packages/domains/terminal/src/server/runtime/chat-handlers-login-path.test.ts
 run_harness packages/domains/terminal/src/server/runtime/chat-queue-data.test.ts
@@ -1079,6 +1081,7 @@ run_harness packages/domains/usage-analytics/src/server/usage-routing.test.ts
 run_harness packages/domains/usage-analytics/src/server/collector.test.ts
 run_harness packages/domains/usage-analytics/src/server/parser-ids.test.ts
 run_harness packages/domains/usage-analytics/src/server/codex-usage-attribution.test.ts
+run_harness packages/domains/usage-analytics/src/server/parsers/antigravity.test.ts
 run_harness packages/apps/api/src/http/rest-api/pty/follow.test.ts
 # Sessions a previous hub run left running: listed with the reason, attached again or stopped.
 run_harness packages/apps/api/src/http/rest-api/pty/unattached.test.ts
@@ -1210,6 +1213,12 @@ run_harness packages/domains/terminal/src/server/agents/codex/codex-sub-agents.t
 run_harness packages/domains/terminal/src/server/agents/codex/codex-chat-session.fake.test.ts
 # Codex protocol drift check: driver vs the pinned CLI's protocol surface + recorded runs.
 run_harness packages/domains/terminal/src/server/agents/codex/codex-protocol-drift.test.ts
+# Terminal — Antigravity Chat (antigravity-chat mode) ACP driver + drift guard
+run_harness packages/domains/terminal/src/server/agents/antigravity/acp-client.test.ts
+run_harness packages/domains/terminal/src/server/agents/antigravity/acp-protocol.test.ts
+run_harness packages/domains/terminal/src/server/agents/antigravity/acp-content.test.ts
+run_harness packages/domains/terminal/src/server/agents/antigravity/antigravity-chat-session.test.ts
+run_harness packages/domains/terminal/src/server/agents/antigravity/antigravity-protocol-drift.test.ts
 run_harness packages/domains/terminal/src/server/agents/registry-ccs.test.ts
 run_harness packages/domains/terminal/src/server/adapters/codex-adapter.test.ts
 
@@ -1395,6 +1404,8 @@ run_harness packages/apps/computer/src/handlers/chat-runtime.test.ts
 run_harness packages/apps/computer/src/handlers/chat-durable-ack.test.ts
 # Codex chat through the transport: minted thread ids, resume failures, Stop, approvals (X1).
 run_harness packages/domains/terminal/src/server/runtime/chat-transport-codex.test.ts
+# Antigravity chat through the transport: minted session ids, streaming, tools, approvals, /btw.
+run_harness packages/domains/terminal/src/server/runtime/chat-transport-antigravity.test.ts
 # Which of a task's agents are mid-reply: the CLI completion guard.
 run_harness packages/domains/terminal/src/server/task-agent-activity.test.ts
 run_harness packages/domains/terminal/src/server/runtime/chat-transport-robustness.test.ts
@@ -1681,6 +1692,7 @@ run_harness packages/domains/task-terminals/src/client/chat/autocomplete/ranking
 run_harness packages/domains/task-terminals/src/client/chat/attachments/prepare-attachment.test.ts
 run_harness packages/domains/task-terminals/src/client/chat/prompt-history.test.ts
 run_harness packages/domains/task-terminals/src/client/chat/prompts/prompt-options.test.ts
+run_harness packages/domains/task-terminals/src/client/chat/prompts/acp-approval-options.test.ts
 run_harness packages/domains/task-terminals/src/client/chat/prompts/prompt-answers.test.ts
 run_harness packages/domains/task-terminals/src/client/chat/skill-filter.test.ts
 run_harness packages/domains/task-terminals/src/client/chat/turn-outline.test.ts

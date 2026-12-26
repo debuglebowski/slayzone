@@ -7,6 +7,7 @@ import CopilotColor from '@lobehub/icons/es/Copilot/components/Color'
 import CursorMono from '@lobehub/icons/es/Cursor/components/Mono'
 import OpenCodeMono from '@lobehub/icons/es/OpenCode/components/Mono'
 import type { AgentId } from '@slayzone/terminal-contracts'
+import { AntigravityIcon } from './AntigravityIcon'
 
 export type ModeIconComponent = ComponentType<{ className?: string }>
 
@@ -18,6 +19,8 @@ export const MODE_ICONS: Partial<Record<AgentId, ModeIconComponent>> = {
   'codex-chat': CodexColor as ModeIconComponent,
   'cursor-agent': CursorMono as ModeIconComponent,
   gemini: GeminiColor as ModeIconComponent,
+  antigravity: AntigravityIcon,
+  'antigravity-chat': AntigravityIcon,
   opencode: OpenCodeMono as ModeIconComponent,
   copilot: CopilotColor as ModeIconComponent,
   terminal: TerminalIcon

@@ -11,7 +11,7 @@ import type { ElectronApplication, Locator, Page } from '@playwright/test'
 import { createIsolatedGitRepo, expect, openTaskById, seed } from './electron'
 import { seedChatEvents, readChatEvents } from './chat-seed'
 
-export type ChatMode = 'claude-chat' | 'codex-chat'
+export type ChatMode = 'claude-chat' | 'codex-chat' | 'antigravity-chat'
 
 /** A `chat_events` row, parsed. */
 export interface ChatEventRow {

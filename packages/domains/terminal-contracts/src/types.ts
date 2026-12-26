@@ -37,6 +37,7 @@ export const BuiltinAgentId = {
   CodexChat: 'codex-chat',
   Gemini: 'gemini',
   Antigravity: 'antigravity',
+  AntigravityChat: 'antigravity-chat',
   CursorAgent: 'cursor-agent',
   OpenCode: 'opencode',
   QwenCode: 'qwen-code',
@@ -48,7 +49,7 @@ export const BuiltinAgentId = {
  * (`terminal/main/agents/registry.ts`) is typed against this list — adding a
  * mode here forces a corresponding adapter entry at compile time.
  */
-export const CHAT_SUPPORTED_MODES = ['claude-chat', 'codex-chat'] as const
+export const CHAT_SUPPORTED_MODES = ['claude-chat', 'codex-chat', 'antigravity-chat'] as const
 /** A chat provider SlayZone implements: what every chat mode runs as. */
 export type BaseChatMode = (typeof CHAT_SUPPORTED_MODES)[number]
 /** Every chat mode: a base one, or a CCS profile's Claude chat ({@link ccsChatAgentId}). */
@@ -124,7 +125,12 @@ export function chatModeSqlPredicate(column: string): string {
  *
  * Every other mode starts fresh, for the reason given.
  */
-export const SESSION_FOLLOWS_FOLDER_MODES = ['claude-code', 'claude-chat', 'codex-chat'] as const
+export const SESSION_FOLLOWS_FOLDER_MODES = [
+  'claude-code',
+  'claude-chat',
+  'codex-chat',
+  'antigravity-chat'
+] as const
 const SESSION_STAYS_REASONS: Readonly<Record<string, string>> = {
   codex: 'Codex in a terminal asks which folder to use when it resumes elsewhere',
   gemini: 'Gemini resumes its latest session per folder',
@@ -355,6 +361,21 @@ export const DEFAULT_AGENTS: AgentDefinition[] = [
     enabled: true,
     isBuiltin: true,
     order: 2.5
+  },
+  {
+    // Antigravity Chat — structured (non-PTY) chat backed by `agy acp`'s
+    // Agent Client Protocol (JSON-RPC 2.0 over stdio). Coexists with the PTY
+    // `antigravity` mode above.
+    id: BuiltinAgentId.AntigravityChat,
+    label: 'Antigravity Chat',
+    type: 'antigravity',
+    initialCommand: null,
+    resumeCommand: null,
+    headlessCommand: 'agy -p {prompt} {flags}',
+    defaultFlags: '',
+    enabled: true,
+    isBuiltin: true,
+    order: 2.75
   },
   {
     id: BuiltinAgentId.CursorAgent,

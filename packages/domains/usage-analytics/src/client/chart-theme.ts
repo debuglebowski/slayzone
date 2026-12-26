@@ -12,7 +12,8 @@ export function formatTokens(n: number): string {
 export const PROVIDER_COLORS: Record<string, string> = {
   'claude-code': '#d97706',
   codex: '#2563eb',
-  opencode: '#16a34a'
+  opencode: '#16a34a',
+  antigravity: '#8b5cf6'
 }
 
 export const PROVIDER_FALLBACK_COLOR = '#6b7280'

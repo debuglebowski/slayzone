@@ -14,7 +14,11 @@ import {
   type AgentMode,
   type AutoModeCapability
 } from '@slayzone/ui'
-import { chatCapabilitiesForMode, chatModesForMode } from '@slayzone/terminal-contracts'
+import {
+  chatBaseMode,
+  chatCapabilitiesForMode,
+  chatModesForMode
+} from '@slayzone/terminal-contracts'
 import type { ChatPrompt } from '@slayzone/terminal/client'
 import { ToolPreview } from './prompts/PermissionPrompt'
 import { usePendingPrompt } from './prompts/usePendingPrompt'
@@ -103,7 +107,7 @@ export function ChatPermissionMode({
         }
         compact
         variant="text"
-        autoCapability={autoCapability}
+        autoCapability={chatBaseMode(mode) === 'claude-chat' ? autoCapability : undefined}
         defaultMode={defaultMode}
         onSetDefault={onSetDefault}
       />

@@ -6,6 +6,7 @@
  *
  * Lean: fs + readline only — no DB.
  */
+import { parseAntigravityFiles } from './parsers/antigravity'
 import { parseClaudeFiles, type ParseResult } from './parsers/claude'
 import { parseCodexFiles } from './parsers/codex'
 import { parseOpenCodeFiles } from './parsers/opencode'
@@ -32,7 +33,8 @@ export async function collectUsage(cursors: UsageCursors): Promise<ParseResult[]
     parseClaudeFiles(getOffset),
     parseCodexFiles(getOffset),
     parseOpenCodeFiles(getOffset),
-    parseQwenFiles(getOffset)
+    parseQwenFiles(getOffset),
+    parseAntigravityFiles(getOffset)
   ])
   return all.flat()
 }

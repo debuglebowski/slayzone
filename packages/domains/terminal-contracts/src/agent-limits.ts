@@ -5,7 +5,9 @@ const USAGE_PROVIDER: Readonly<Record<string, string>> = {
   'claude-code': 'claude',
   'claude-chat': 'claude',
   codex: 'codex',
-  'codex-chat': 'codex'
+  'codex-chat': 'codex',
+  antigravity: 'antigravity',
+  'antigravity-chat': 'antigravity'
 }
 
 /** Built-in agents share their provider's limits; any other agent reports under its own id. */

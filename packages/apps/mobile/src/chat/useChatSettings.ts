@@ -17,7 +17,8 @@ import {
   type ChatEffort,
   DEFAULT_CHAT_EFFORT,
   DEFAULT_CHAT_COLLABORATION,
-  rawPermissionModeToChatMode
+  chatBaseMode,
+  rawPermissionModeForMode
 } from '@slayzone/terminal-contracts'
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -231,7 +232,7 @@ export function useChatSettings(
   const [seenLive, setSeenLive] = useState<string | null | undefined>(undefined)
   if (livePermissionMode !== seenLive) {
     setSeenLive(livePermissionMode)
-    const mapped = rawPermissionModeToChatMode(livePermissionMode)
+    const mapped = rawPermissionModeForMode(agentId, livePermissionMode)
     if (mapped && !changing.mode && own.mode !== mapped) setOwn({ ...own, mode: mapped })
   }
 
@@ -245,7 +246,11 @@ export function useChatSettings(
     changing,
     setMode: (next) => {
       if (next === value('mode')) return Promise.resolve()
-      if (next === 'auto' && !(auto.data?.optedIn ?? false)) {
+      if (
+        next === 'auto' &&
+        chatBaseMode(agentId) === 'claude-chat' &&
+        !(auto.data?.optedIn ?? false)
+      ) {
         onError('Auto mode requires Max/Team/Enterprise + opt-in via `claude` CLI')
         return Promise.resolve()
       }

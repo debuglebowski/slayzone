@@ -111,9 +111,15 @@ describe('chat models', () => {
     })
   })
 
-  test('the app keeps no Codex list: Codex models are only what its CLI lists', () => {
+  test('the app keeps no Codex or Antigravity list: models are only what the CLI lists', () => {
     expect(modelsForMode('codex-chat')).toEqual([])
     expect(isValidModelForMode('codex-chat', 'gpt-5.5')).toBe(false)
+    expect(modelsForMode('antigravity-chat')).toEqual([])
+    expect(chatModelsView('antigravity-chat', []).unlisted).toBe(true)
+    expect(chatModelsView('antigravity-chat', []).effortCommand('', 'low')).toEqual({
+      ok: false,
+      message: 'No effort levels yet: Antigravity lists its models once it has started.'
+    })
     expect(modelsForMode('claude-chat').map((m) => m.id)).toEqual(['opus', 'sonnet', 'haiku'])
   })
 })

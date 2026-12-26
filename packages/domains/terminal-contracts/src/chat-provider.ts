@@ -44,6 +44,14 @@ const PROVIDERS: Record<string, ProviderExtras> = {
     installUrl: 'https://github.com/openai/codex',
     issuesUrl: 'https://github.com/openai/codex/issues/new',
     releasesUrl: 'https://github.com/openai/codex/releases'
+  },
+  antigravity: {
+    agent: 'Antigravity',
+    binary: 'agy',
+    memoryFile: 'AGENTS.md',
+    installUrl: 'https://antigravity.google/download',
+    issuesUrl: 'https://antigravity.google/support',
+    releasesUrl: 'https://antigravity.google/docs/changelog/'
   }
 }
 

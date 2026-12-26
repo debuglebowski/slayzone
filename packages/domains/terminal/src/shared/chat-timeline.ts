@@ -2678,8 +2678,22 @@ function applyEvent(state: ChatTimelineState, event: AgentEvent, ts: number): Ch
         }
       })
     }
-    case 'cli-command-details':
-      return { ...state, cliCommandDetails: cliCommandDetailsFromList(event.commands) }
+    case 'cli-command-details': {
+      const cliCommandDetails = cliCommandDetailsFromList(event.commands)
+      if (!state.cliCommands?.slashCommands.length && event.commands.length > 0) {
+        return {
+          ...state,
+          cliCommandDetails,
+          cliCommands: {
+            slashCommands: event.commands.map((c) => c.name),
+            terminalSlashCommands: [],
+            skills: [],
+            cliVersion: null
+          }
+        }
+      }
+      return { ...state, cliCommandDetails }
+    }
     case 'cli-models':
       // Read through `chat.getModels` (stored per project), not the timeline.
       return state

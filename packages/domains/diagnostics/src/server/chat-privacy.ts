@@ -41,8 +41,10 @@ const containers = new Set([
 const vocabulary = new Set([
   'claude-chat',
   'codex-chat',
+  'antigravity-chat',
   'claude-code',
   'codex',
+  'antigravity',
   'idle',
   'starting',
   'running',
@@ -66,6 +68,7 @@ const vocabulary = new Set([
   'plan',
   'default',
   'auto-accept',
+  'accept-edits',
   'bypass',
   'dont-ask',
   'user-message',

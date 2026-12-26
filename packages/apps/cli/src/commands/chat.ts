@@ -4,7 +4,7 @@ import { apiDelete, apiFetch, apiGet, apiPost } from '../api'
 import { resolveId } from './tasks/_shared'
 
 /**
- * `slay chat` — drive a task's chat-mode agent (claude-chat, codex-chat) over
+ * `slay chat` — drive a task's chat-mode agent (claude-chat, codex-chat, antigravity-chat) over
  * `/api/chat/:id/*`. Every command targets `--task` (id or prefix; default
  * `$SLAYZONE_TASK_ID`) and its main chat tab, or `--tab` for another chat tab.
  *
@@ -499,7 +499,7 @@ export function chatCommand(): Command {
   )
   simple(
     'handoff',
-    'Continue this chat in the terminal (claude-chat → claude-code), resuming the conversation',
+    'Continue this chat in the terminal (claude-chat → claude-code, codex-chat → codex, antigravity-chat → antigravity), resuming the conversation',
     (d) => `handed off to ${String(d.mode)}`
   )
 

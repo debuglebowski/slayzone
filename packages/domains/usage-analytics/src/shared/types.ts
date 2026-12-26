@@ -13,6 +13,7 @@ export const PROVIDER_USAGE_SUPPORT: Record<string, { label: string; supported: 
   codex: { label: 'Codex', supported: true },
   opencode: { label: 'OpenCode', supported: true },
   'qwen-code': { label: 'Qwen', supported: true },
+  antigravity: { label: 'Antigravity', supported: true },
   gemini: { label: 'Gemini', supported: false },
   'cursor-agent': { label: 'Cursor', supported: false },
   copilot: { label: 'Copilot', supported: false }

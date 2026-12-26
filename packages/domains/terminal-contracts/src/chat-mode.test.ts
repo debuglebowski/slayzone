@@ -12,6 +12,7 @@ import {
   defaultChatModeForMode,
   defaultChatModeSettingKey,
   isValidChatModeForMode,
+  rawPermissionModeForMode,
   resolveDefaultChatMode
 } from './chat-mode-catalog'
 
@@ -102,8 +103,38 @@ test("stripChatOwnedFlags keeps a user's extra flags and drops the ones the chat
 test('resolveDefaultChatMode: valid stored default wins, else the built-in one', () => {
   expect(resolveDefaultChatMode('claude-chat', 'bypass')).toBe('bypass')
   expect(resolveDefaultChatMode('codex-chat', 'full-access')).toBe('full-access')
+  expect(resolveDefaultChatMode('antigravity-chat', 'auto')).toBe('auto')
   expect(resolveDefaultChatMode('claude-chat', null)).toBe(defaultChatModeForMode('claude-chat'))
   expect(resolveDefaultChatMode('claude-chat', 'full-access')).toBe('auto-accept')
   expect(resolveDefaultChatMode('codex-chat', 'bypass')).toBe('auto-accept-edits')
+  expect(resolveDefaultChatMode('antigravity-chat', 'full-access')).toBe('accept-edits')
   expect(defaultChatModeSettingKey('claude-chat')).toBe('chat_default_mode:claude-chat')
+})
+
+test('Antigravity mode catalog offers plan, default, accept-edits, auto, bypass', () => {
+  expect(chatModesForMode('antigravity-chat')).toEqual([
+    'plan',
+    'default',
+    'accept-edits',
+    'auto',
+    'bypass'
+  ])
+  expect(defaultChatModeForMode('antigravity-chat')).toBe('accept-edits')
+  expect(isValidChatModeForMode('antigravity-chat', 'default')).toBe(true)
+  expect(isValidChatModeForMode('antigravity-chat', 'accept-edits')).toBe(true)
+  expect(isValidChatModeForMode('antigravity-chat', 'auto')).toBe(true)
+  expect(isValidChatModeForMode('antigravity-chat', 'bypass')).toBe(true)
+  expect(isValidChatModeForMode('antigravity-chat', 'ask')).toBe(false)
+})
+
+test('rawPermissionModeForMode keeps Antigravity default verbatim while mapping Claude default to ask', () => {
+  expect(rawPermissionModeForMode('claude-chat', 'default')).toBe('ask')
+  expect(rawPermissionModeForMode('claude-chat', 'acceptEdits')).toBe('auto-accept')
+  expect(rawPermissionModeForMode('antigravity-chat', 'default')).toBe('default')
+  expect(rawPermissionModeForMode('antigravity-chat', 'accept-edits')).toBe('accept-edits')
+  expect(rawPermissionModeForMode('antigravity-chat', 'auto')).toBe('auto')
+  expect(rawPermissionModeForMode('antigravity-chat', 'bypass')).toBe('bypass')
+  expect(rawPermissionModeForMode('antigravity-chat', 'ask')).toBeNull()
+  expect(rawPermissionModeForMode('codex-chat', 'full-access')).toBe('full-access')
+  expect(rawPermissionModeForMode('codex-chat', 'default')).toBeNull()
 })

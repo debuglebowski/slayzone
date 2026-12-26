@@ -89,7 +89,12 @@ const CLAUDE_MODELS: ChatModelOption[] = [
 ]
 
 /** Modes whose model list comes from the CLI itself (`chat.getModels`), not from the app. */
-const CLI_LISTED_MODES = new Set(['codex-chat'])
+const CLI_LISTED_MODES = new Set(['codex-chat', 'antigravity-chat'])
+
+/** True when `mode` gets its model/effort catalog from the CLI rather than a static list. */
+export function isCliListedMode(mode: string): boolean {
+  return CLI_LISTED_MODES.has(mode)
+}
 
 /**
  * The app's own models for a terminal mode: Claude's fixed list; none for a

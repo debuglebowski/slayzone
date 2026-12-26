@@ -57,18 +57,19 @@ import type {
   SideQuestionExchange
 } from '@slayzone/terminal-contracts'
 import {
-  rawPermissionModeToChatMode,
   chatModeToFlags as chatModeToFlagsShared,
   chatModeToCliPermissionMode,
   claudeRefusesBypass,
   type ChatMode as ChatModeShared
 } from '@slayzone/terminal-contracts'
 import {
+  chatBaseMode,
   chatModelToFlags,
   chatOwnsSpawnFlags,
   stripChatOwnedFlags
 } from '@slayzone/terminal-contracts'
 import {
+  isCliListedMode,
   isValidModelForMode,
   modelsForMode,
   type ChatModelInfo
@@ -76,7 +77,8 @@ import {
 import {
   defaultChatEffortSettingKey,
   defaultChatModelSettingKey,
-  isValidChatModeForMode
+  isValidChatModeForMode,
+  rawPermissionModeForMode
 } from '@slayzone/terminal-contracts'
 import {
   CODEX_EFFORT_ORDER,
@@ -187,8 +189,8 @@ export function chatModeToFlags(mode: string): string[] {
  * child crashes immediately on every chat spawn for that task. All other modes
  * pass through untouched.
  */
-async function resolveSafeChatMode(stored: string): Promise<string> {
-  if (stored !== 'auto') return stored
+async function resolveSafeChatMode(mode: string, stored: string): Promise<string> {
+  if (chatBaseMode(mode) !== 'claude-chat' || stored !== 'auto') return stored
   const cap = await getAutoModeEligibility()
   return cap.optedIn ? 'auto' : 'auto-accept'
 }
@@ -294,18 +296,30 @@ async function buildHydrateOpts(
   // `--allow-dangerously-skip-permissions` then started every new task in the
   // CLI's `default` mode while the pill said Auto-accept.)
   const pillsOwnFlags = chatOwnsSpawnFlags(opts.mode)
+  const isAntigravity = opts.mode === 'antigravity-chat'
   if (pillsOwnFlags) {
     resolvedChatMode = await resolveSafeChatMode(
+      opts.mode,
       chatModeOverride ??
         providerCfg.chatMode ??
         (await data.getDefaultChatMode(opts.mode, opts.taskId))
     )
     providerFlags = chatModeToFlags(resolvedChatMode)
+  } else if (isAntigravity) {
+    resolvedChatMode =
+      chatModeOverride ??
+      providerCfg.chatMode ??
+      (await data.getDefaultChatMode(opts.mode, opts.taskId))
+    const extraFlags = opts.providerFlagsOverride ?? providerCfg.flags ?? ''
+    providerFlags = [
+      ...(resolvedChatMode === 'bypass' ? ['--dangerously-skip-permissions'] : []),
+      ...parseShellArgs(extraFlags).filter((f) => f !== '--dangerously-skip-permissions')
+    ]
   } else if (chatModeOverride) {
     // Explicit chatMode change (chat:setMode): override wins over both per-call
     // flag overrides and providerCfg.flags — the user explicitly asked for a
     // mode, and chatMode-derived flags must take effect for the spawn.
-    resolvedChatMode = await resolveSafeChatMode(chatModeOverride)
+    resolvedChatMode = await resolveSafeChatMode(opts.mode, chatModeOverride)
     providerFlags = chatModeToFlags(resolvedChatMode)
   } else if (opts.providerFlagsOverride) {
     providerFlags = parseShellArgs(opts.providerFlagsOverride)
@@ -313,27 +327,27 @@ async function buildHydrateOpts(
     providerFlags = parseShellArgs(providerCfg.flags)
   } else {
     const stored = providerCfg.chatMode ?? (await data.getDefaultChatMode(opts.mode, opts.taskId))
-    resolvedChatMode = await resolveSafeChatMode(stored)
+    resolvedChatMode = await resolveSafeChatMode(opts.mode, stored)
     providerFlags = chatModeToFlags(resolvedChatMode)
   }
 
   // Resolve the model: override > stored (validated against the mode's
-  // catalog) > provider default. codex-chat: the models its CLI reported for
-  // the account, and no model at all by default (the CLI runs the account's
-  // own); claude-chat falls back to the account default from ~/.claude/settings.json.
-  const storedChatModel =
-    opts.mode === 'codex-chat'
-      ? (await codexModelOffered(data, opts.taskId, providerCfg.chatModel))
-        ? (providerCfg.chatModel as string)
-        : null
-      : isValidModelForMode(opts.mode, providerCfg.chatModel)
-        ? providerCfg.chatModel
-        : null
+  // catalog) > provider default. CLI-listed modes (codex-chat, antigravity-chat):
+  // the models the CLI reported for the account, and no model at all by default;
+  // claude-chat falls back to the account default from ~/.claude/settings.json.
+  const cliListed = isCliListedMode(opts.mode)
+  const storedChatModel = cliListed
+    ? (await cliModelOffered(data, opts.taskId, opts.mode, providerCfg.chatModel))
+      ? (providerCfg.chatModel as string)
+      : null
+    : isValidModelForMode(opts.mode, providerCfg.chatModel)
+      ? providerCfg.chatModel
+      : null
   const resolvedChatModel: string | null =
     chatModelOverride ??
     storedChatModel ??
     (await userDefaultModel(data, opts.taskId, opts.mode)) ??
-    (opts.mode === 'codex-chat' ? null : await resolveAccountDefaultModel())
+    (cliListed ? null : await resolveAccountDefaultModel())
   const resolvedChatEffort: string | null =
     chatEffortOverride !== undefined
       ? chatEffortOverride
@@ -354,8 +368,7 @@ async function buildHydrateOpts(
       : (providerCfg.chatFastMode ?? false)
     : false
   // Append --model/--effort flags only for flag-driven providers (claude-chat).
-  // codex-chat carries model/effort over the JSON-RPC `turn/start` params, not
-  // CLI flags — its backend ignores `providerFlags` entirely.
+  // CLI-listed modes carry model/effort over their JSON-RPC protocol, not flags.
   if (pillsOwnFlags) {
     const extraFlags = opts.providerFlagsOverride ?? providerCfg.flags ?? ''
     providerFlags = [
@@ -366,7 +379,7 @@ async function buildHydrateOpts(
     ]
   } else {
     const usedExplicitFlags = !chatModeOverride && (opts.providerFlagsOverride || providerCfg.flags)
-    if (!usedExplicitFlags && opts.mode !== 'codex-chat' && resolvedChatModel) {
+    if (!usedExplicitFlags && !cliListed && resolvedChatModel) {
       providerFlags = [...providerFlags, ...chatModelToFlags(resolvedChatModel)]
       providerFlags = [
         ...providerFlags,
@@ -509,62 +522,63 @@ let claudeSessionReader: ClaudeSessionReader | null = null
  * `model/list`). Before any Codex process reported, any non-empty id passes:
  * the driver checks it against the list at the next handshake.
  */
-async function codexModelOffered(
+async function cliModelOffered(
   data: ChatDataOps,
   taskId: string,
+  mode: string,
   model: unknown
 ): Promise<boolean> {
   if (typeof model !== 'string' || !model) return false
-  const models = await data.getCliModels(taskId, 'codex-chat').catch(() => null)
+  const models = await data.getCliModels(taskId, mode).catch(() => null)
   return !models?.length || models.some((m) => m.id === model)
 }
 
 /**
  * The user's default model for a mode (pickers' "Set default"), when the mode
- * still offers it: Codex checks the models its CLI listed for the task's
- * project, Claude its fixed catalog. null = unset or no longer offered.
+ * still offers it: CLI-listed modes check the models their CLI listed for the
+ * task's project, Claude its fixed catalog. null = unset or no longer offered.
  */
 async function userDefaultModel(data: ChatDataOps, taskId: string, mode: string) {
   const raw = await data.readSetting(defaultChatModelSettingKey(mode), taskId)
-  if (mode === 'codex-chat') return (await codexModelOffered(data, taskId, raw)) ? raw : null
+  if (isCliListedMode(mode)) return (await cliModelOffered(data, taskId, mode, raw)) ? raw : null
   return isValidModelForMode(mode, raw) ? raw : null
 }
 
 /** The user's default reasoning effort for a mode, when still valid; else null. */
 async function userDefaultEffort(data: ChatDataOps, taskId: string, mode: string) {
   const raw = await data.readSetting(defaultChatEffortSettingKey(mode), taskId)
-  if (mode === 'codex-chat') return (await codexEffortOffered(data, taskId, raw)) ? raw : null
+  if (isCliListedMode(mode)) return (await cliEffortOffered(data, taskId, mode, raw)) ? raw : null
   return isChatEffort(raw) ? raw : null
 }
 
-/** Whether `effort` is one a model of the project's Codex CLI offers (its last `model/list`). */
-async function codexEffortOffered(
+/** Whether `effort` is one a model of the project's CLI offers (its last listed catalog). */
+async function cliEffortOffered(
   data: ChatDataOps,
   taskId: string,
+  mode: string,
   effort: unknown
 ): Promise<boolean> {
   if (typeof effort !== 'string' || !effort) return false
-  const models = await data.getCliModels(taskId, 'codex-chat').catch(() => null)
+  const models = await data.getCliModels(taskId, mode).catch(() => null)
   if (!models?.length) return CODEX_EFFORT_ORDER.includes(effort)
   return models.some((m) => m.efforts?.some((e) => e.id === effort))
 }
 
 /**
- * The effort a Codex chat runs after a switch to `model`, when the saved one is
- * not among that model's levels: the nearest lower level it offers (`ultra` →
- * `max`). Null: nothing to change (no effort saved, the model offers it, or its
- * levels are not known yet).
+ * The effort a CLI-listed chat runs after a switch to `model`, when the saved
+ * one is not among that model's levels: the nearest lower level it offers
+ * (`ultra` → `max`). Null: nothing to change.
  */
-async function codexEffortForModel(
+async function cliEffortForModel(
   data: ChatDataOps,
   taskId: string,
+  mode: string,
   model: string,
   sessionEffort: string | null | undefined
 ): Promise<string | null> {
-  const effort =
-    sessionEffort ?? (await data.readProviderConfig(taskId, 'codex-chat')).chatEffort ?? null
+  const effort = sessionEffort ?? (await data.readProviderConfig(taskId, mode)).chatEffort ?? null
   if (!effort) return null
-  const models = await data.getCliModels(taskId, 'codex-chat').catch(() => null)
+  const models = await data.getCliModels(taskId, mode).catch(() => null)
   const offered = models?.find((m) => m.id === model)?.efforts
   if (!offered?.length) return null
   const next = nearestOfferedEffort(
@@ -838,12 +852,26 @@ export function createChatOps(opts: ChatHandlerOpts) {
     if (!info) return
     const key = `${info.taskId}\u0000${info.mode}`
     const details = cliCommandDetailsFromList(event.commands)
-    if (sameCliCommandDetails(storedCliDetails.get(key), details)) return
-    storedCliDetails.set(key, details)
-    data.saveCliCommandDetails(info.taskId, info.mode, details).catch((err: unknown) => {
-      storedCliDetails.delete(key)
-      console.error('[chat-handlers] saveCliCommandDetails failed:', err)
-    })
+    if (!sameCliCommandDetails(storedCliDetails.get(key), details)) {
+      storedCliDetails.set(key, details)
+      data.saveCliCommandDetails(info.taskId, info.mode, details).catch((err: unknown) => {
+        storedCliDetails.delete(key)
+        console.error('[chat-handlers] saveCliCommandDetails failed:', err)
+      })
+    }
+    if (event.commands.length > 0 && !storedCliLists.has(key)) {
+      const list: CliCommandList = {
+        slashCommands: event.commands.map((c) => c.name),
+        terminalSlashCommands: [],
+        skills: [],
+        cliVersion: null
+      }
+      storedCliLists.set(key, list)
+      data.saveCliSnapshot(info.taskId, info.mode, list).catch((err: unknown) => {
+        storedCliLists.delete(key)
+        console.error('[chat-handlers] saveCliSnapshot failed:', err)
+      })
+    }
   }
   cliDetailsListeners.set(transport, cliDetailsListener)
   chatEvents.on('event', cliDetailsListener)
@@ -934,18 +962,19 @@ export function createChatOps(opts: ChatHandlerOpts) {
         // also refreshes the live session so `getInfo` (the pill's hydration
         // source) doesn't lag until the next turn-init.
         if (event.kind === 'turn-init' || event.kind === 'permission-mode-changed') {
-          const mapped = rawPermissionModeToChatMode(
-            event.kind === 'turn-init' ? event.permissionMode : event.mode
-          )
-          if (mapped) {
+          const info = getSessionInfo(tabId)
+          const mapped = info
+            ? rawPermissionModeForMode(
+                info.mode,
+                event.kind === 'turn-init' ? event.permissionMode : event.mode
+              )
+            : null
+          if (mapped && info) {
             if (event.kind === 'permission-mode-changed') updateSessionChatMode(tabId, mapped)
-            const info = getSessionInfo(tabId)
-            if (info) {
-              try {
-                await data.writeChatMode(info.taskId, info.mode, mapped)
-              } catch (err) {
-                console.error('[chat-handlers] writeChatMode (live sync) failed:', err)
-              }
+            try {
+              await data.writeChatMode(info.taskId, info.mode, mapped)
+            } catch (err) {
+              console.error('[chat-handlers] writeChatMode (live sync) failed:', err)
             }
           }
         }
@@ -1394,7 +1423,7 @@ export function createChatOps(opts: ChatHandlerOpts) {
         (await data.getCurrentConversationId(o.taskId, o.mode, o.tabId))
       if (previous && previous !== o.conversationId)
         await data.saveConversationPreview?.(o.tabId, o.mode, previous)
-      const fromAgent = o.mode === 'codex-chat'
+      const fromAgent = o.mode === 'codex-chat' || o.mode === 'antigravity-chat'
       const loaded: Awaited<ReturnType<typeof loadConversationHistory>> = fromAgent
         ? { history: [], notices: [] }
         : await loadConversationHistory(data, o, o.conversationId, opts.sessionReader)
@@ -1613,9 +1642,9 @@ export function createChatOps(opts: ChatHandlerOpts) {
       taskId: string,
       mode: string
     ): Promise<ReturnType<typeof inspectPermissionFlags>> => {
-      // codex-chat governs permissions through the JSON-RPC approval protocol,
-      // not CLI flags — the flag-based safety check doesn't apply.
-      if (mode === 'codex-chat') {
+      // JSON-RPC chat modes (codex-chat, antigravity-chat) govern permissions
+      // through their protocol, not CLI flags — skip the flag-based check.
+      if (mode === 'codex-chat' || mode === 'antigravity-chat') {
         return {
           ok: true,
           hasSkipPerms: false,
@@ -1633,7 +1662,7 @@ export function createChatOps(opts: ChatHandlerOpts) {
       const stored = cfg.chatMode ?? (await data.getDefaultChatMode(mode, taskId))
       // Hide stale `auto` from UI when capability is gone — pill would otherwise
       // show violet, and the next mode change would attempt a forbidden flag.
-      return resolveSafeChatMode(stored)
+      return resolveSafeChatMode(mode, stored)
     },
 
     getAutoEligibility: (): Promise<AutoModeEligibility> => getAutoModeEligibility(),
@@ -1648,7 +1677,7 @@ export function createChatOps(opts: ChatHandlerOpts) {
       // Server-side guard: ignore `auto` when capability is missing. Renderer
       // already filters in the pill, but a stale renderer or a direct call
       // shouldn't be able to persist a forbidden mode.
-      const safe = await resolveSafeChatMode(o.chatMode)
+      const safe = await resolveSafeChatMode(o.mode, o.chatMode)
 
       if (o.stopAndResume) {
         if (o.mode !== 'codex-chat')
@@ -1675,7 +1704,8 @@ export function createChatOps(opts: ChatHandlerOpts) {
       // CLI permission_mode value (bypass included). For codex-chat
       // the runtime mode itself rides the control request — the driver applies
       // it to the next `turn/start`, no respawn.
-      const cliMode = o.mode === 'codex-chat' ? safe : chatModeToCliPermissionMode(safe)
+      const cliMode =
+        chatBaseMode(o.mode) === 'claude-chat' ? chatModeToCliPermissionMode(safe) : safe
       const liveInfo = getSessionInfo(o.tabId)
       if (cliMode && liveState && liveState !== 'not-spawned' && liveInfo && !liveInfo.ended) {
         try {
@@ -1720,8 +1750,8 @@ export function createChatOps(opts: ChatHandlerOpts) {
       // codex-chat: a stored model the account offers, else the account's
       // default from the CLI's list; '' = not known yet (no Codex process ran
       // for the project), the CLI then runs the account's own default.
-      if (mode === 'codex-chat') {
-        if (await codexModelOffered(data, taskId, stored)) return stored as string
+      if (isCliListedMode(mode)) {
+        if (await cliModelOffered(data, taskId, mode, stored)) return stored as string
         const userDefault = await userDefaultModel(data, taskId, mode)
         if (userDefault) return userDefault
         const models = await data.getCliModels(taskId, mode).catch(() => null)
@@ -1736,24 +1766,23 @@ export function createChatOps(opts: ChatHandlerOpts) {
     },
 
     setModel: async (o: ChatCreateOpts & { chatModel: string }): Promise<ChatSessionInfo> => {
-      const valid =
-        o.mode === 'codex-chat'
-          ? await codexModelOffered(data, o.taskId, o.chatModel)
-          : isValidModelForMode(o.mode, o.chatModel)
+      const valid = isCliListedMode(o.mode)
+        ? await cliModelOffered(data, o.taskId, o.mode, o.chatModel)
+        : isValidModelForMode(o.mode, o.chatModel)
       if (!valid) {
         throw new Error(`Invalid chat model for mode ${o.mode}: ${String(o.chatModel)}`)
       }
-      // Codex: a saved effort the new model lacks steps down with the switch,
+      // CLI-listed modes: a saved effort the new model lacks steps down with the switch,
       // so the effort pill shows the level that runs.
-      const stepEffort =
-        o.mode === 'codex-chat'
-          ? await codexEffortForModel(
-              data,
-              o.taskId,
-              o.chatModel,
-              getSessionInfo(o.tabId)?.chatEffort
-            )
-          : null
+      const stepEffort = isCliListedMode(o.mode)
+        ? await cliEffortForModel(
+            data,
+            o.taskId,
+            o.mode,
+            o.chatModel,
+            getSessionInfo(o.tabId)?.chatEffort
+          )
+        : null
       const saveStepEffort = async (): Promise<void> => {
         if (!stepEffort) return
         await data.writeChatEffort(o.taskId, o.mode, stepEffort)
@@ -1817,8 +1846,8 @@ export function createChatOps(opts: ChatHandlerOpts) {
     getEffort: async (taskId: string, mode: string): Promise<string | null> => {
       const cfg = await data.readProviderConfig(taskId, mode)
       const stored: unknown = cfg.chatEffort ?? null
-      if (mode === 'codex-chat') {
-        if (await codexEffortOffered(data, taskId, stored)) return stored as string
+      if (isCliListedMode(mode)) {
+        if (await cliEffortOffered(data, taskId, mode, stored)) return stored as string
       } else if (isChatEffort(stored)) return stored
       return userDefaultEffort(data, taskId, mode)
     },
@@ -1827,10 +1856,9 @@ export function createChatOps(opts: ChatHandlerOpts) {
     // pass a structurally-validated string without an `as never` cast; the
     // value guard below narrows it + owns the vocabulary (single source).
     setEffort: async (o: ChatCreateOpts & { chatEffort: string }): Promise<ChatSessionInfo> => {
-      const valid =
-        o.mode === 'codex-chat'
-          ? await codexEffortOffered(data, o.taskId, o.chatEffort)
-          : isChatEffort(o.chatEffort)
+      const valid = isCliListedMode(o.mode)
+        ? await cliEffortOffered(data, o.taskId, o.mode, o.chatEffort)
+        : isChatEffort(o.chatEffort)
       if (!valid) {
         throw new Error(`Invalid chat effort: ${String(o.chatEffort)}`)
       }
@@ -2130,7 +2158,7 @@ export function createChatOps(opts: ChatHandlerOpts) {
      * process ran there once (the CLI's own default model applies).
      */
     getModels: async (taskId: string, mode: string): Promise<ChatModelInfo[]> => {
-      if (mode !== 'codex-chat') return modelsForMode(mode)
+      if (!isCliListedMode(mode)) return modelsForMode(mode)
       try {
         return (await data.getCliModels(taskId, mode)) ?? []
       } catch (err) {

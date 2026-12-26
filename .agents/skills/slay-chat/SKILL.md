@@ -3,7 +3,7 @@ name: slay-chat
 description: "Drive chat-mode agents (and any task main agent) via the slay CLI"
 ---
 
-A task in **chat mode** (`claude-chat`, `codex-chat`) runs its agent as a chat, not a terminal — it has no PTY, so `slay pty` cannot see it. `slay chat` drives it the way the chat panel does. `slay agent` drives a task's main agent whatever it runs in (chat or terminal) — the one to use when orchestrating subtasks.
+A task in **chat mode** (`claude-chat`, `codex-chat`, `antigravity-chat`) runs its agent as a chat, not a terminal — it has no PTY, so `slay pty` cannot see it. `slay chat` drives it the way the chat panel does. `slay agent` drives a task's main agent whatever it runs in (chat or terminal) — the one to use when orchestrating subtasks.
 
 Every command targets `--task <id>` (id or prefix; default `$SLAYZONE_TASK_ID`). `slay chat` also takes `--tab <id>` for another chat tab of the task (default: its main tab).
 

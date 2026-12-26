@@ -26,3 +26,6 @@ packages/domains/terminal/src/shared/chat-timeline-checkpoint.test.ts
 packages/domains/terminal/src/server/runtime/chat-lifecycle-strict.test.ts
 packages/domains/terminal/src/server/runtime/chat-lifecycle-fuzz.test.ts
 packages/domains/terminal/src/shared/chat-stream-position.test.ts
+packages/domains/terminal/src/server/agents/antigravity/antigravity-chat-session.test.ts
+packages/domains/terminal/src/server/agents/antigravity/antigravity-protocol-drift.test.ts
+packages/domains/terminal/src/server/runtime/chat-transport-antigravity.test.ts

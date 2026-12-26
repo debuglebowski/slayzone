@@ -36,6 +36,12 @@ interface ProviderMeta {
 }
 const CLAUDE: ProviderMeta = { id: 'claude', label: 'Claude', cli: 'claude', vendor: 'Anthropic' }
 const CODEX: ProviderMeta = { id: 'codex', label: 'Codex', cli: 'codex', vendor: 'OpenAI' }
+const ANTIGRAVITY: ProviderMeta = {
+  id: 'antigravity',
+  label: 'Antigravity',
+  cli: 'agy',
+  vendor: 'Google'
+}
 
 // ── Error helpers ────────────────────────────────────────────────────
 
@@ -268,6 +274,82 @@ async function fetchCodexUsageWithToken(auth: CodexAuth): Promise<ProviderUsage>
   return { provider: CODEX.id, label: CODEX.label, windows, error: null, fetchedAt: Date.now() }
 }
 
+// ── Antigravity (`agy usage --json`) ─────────────────────────────────
+
+interface AgyUsageBucket {
+  id?: string
+  name?: string
+  window?: string
+  remaining_fraction?: number
+  reset_time?: string
+}
+
+interface AgyUsageGroup {
+  name?: string
+  buckets?: AgyUsageBucket[]
+}
+
+interface AgyUsageJson {
+  command?: { data?: { groups?: AgyUsageGroup[] } }
+}
+
+function runAgyUsageJson(): Promise<
+  { ok: true; stdout: string } | { ok: false; missing: boolean; error: string }
+> {
+  return new Promise((resolve) => {
+    execFile('agy', ['usage', '--json'], { timeout: TIMEOUT_MS }, (err, stdout) => {
+      if (err) {
+        const code = (err as NodeJS.ErrnoException).code
+        if (code === 'ENOENT') {
+          resolve({ ok: false, missing: true, error: 'agy not installed' })
+          return
+        }
+        resolve({ ok: false, missing: false, error: err.message || 'agy usage failed' })
+        return
+      }
+      resolve({ ok: true, stdout })
+    })
+  })
+}
+
+async function fetchAntigravityUsage(stdout: string): Promise<ProviderUsage> {
+  const parsed = JSON.parse(stdout) as AgyUsageJson
+  const groups = parsed.command?.data?.groups ?? []
+  const windows: UsageWindow[] = []
+  for (const group of groups) {
+    const isThirdParty = /claude|gpt/i.test(group.name ?? '')
+    for (const bucket of group.buckets ?? []) {
+      if (
+        typeof bucket.remaining_fraction !== 'number' ||
+        !Number.isFinite(bucket.remaining_fraction)
+      )
+        continue
+      const utilization = Math.round(Math.min(1, Math.max(0, 1 - bucket.remaining_fraction)) * 100)
+      const shortWindow =
+        bucket.window === '5h'
+          ? '5h'
+          : bucket.window === 'weekly'
+            ? '7d'
+            : (bucket.window ?? bucket.name ?? 'limit')
+      const label = isThirdParty ? `3P ${shortWindow}` : shortWindow
+      windows.push({
+        key: bucket.id ?? `${isThirdParty ? '3p' : 'gemini'}-${shortWindow}`,
+        label,
+        utilization,
+        resetsAt: bucket.reset_time ?? '',
+        ...(isThirdParty ? { modelOnly: true } : {})
+      })
+    }
+  }
+  return {
+    provider: ANTIGRAVITY.id,
+    label: ANTIGRAVITY.label,
+    windows,
+    error: null,
+    fetchedAt: Date.now()
+  }
+}
+
 // ── Custom provider fetcher ─────────────────────────────────────────
 
 async function resolveAuth(config: UsageProviderConfig): Promise<Record<string, string>> {
@@ -457,7 +539,7 @@ let inflight: Promise<ProviderUsage[]> | null = null
 let lastFetch: { at: number; results: ProviderUsage[] } | null = null
 
 // Built-in provider IDs that have hardcoded fetchers
-const BUILTIN_USAGE_IDS = new Set(['claude', 'codex'])
+const BUILTIN_USAGE_IDS = new Set(['claude', 'codex', 'antigravity'])
 
 function fetchProvider(
   p: ProviderMeta,
@@ -609,6 +691,15 @@ async function loadUsageProviders(providers: UsageProviders): Promise<ProviderUs
       fetchers.push(
         Promise.resolve(usageError(CODEX, `Not logged in — run \`${CODEX.cli}\` to authenticate`))
       )
+    }
+  }
+
+  if (builtinEnabled.get('antigravity') !== false) {
+    const agyRes = await runAgyUsageJson()
+    if (agyRes.ok) {
+      fetchers.push(fetchProvider(ANTIGRAVITY, () => fetchAntigravityUsage(agyRes.stdout)))
+    } else if (!agyRes.missing) {
+      fetchers.push(Promise.resolve(usageError(ANTIGRAVITY, agyRes.error)))
     }
   }
 

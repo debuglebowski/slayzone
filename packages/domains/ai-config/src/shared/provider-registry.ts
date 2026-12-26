@@ -9,6 +9,7 @@ export const AGENT_ID_TO_PROVIDER: Partial<Record<string, CliProvider>> = {
   'codex-chat': 'codex',
   gemini: 'gemini',
   antigravity: 'antigravity',
+  'antigravity-chat': 'antigravity',
   'cursor-agent': 'cursor',
   opencode: 'opencode',
   'qwen-code': 'qwen',
@@ -112,7 +113,7 @@ export const COMPUTER_PROVIDER_PATHS: Record<string, ComputerProviderPaths> = {
   },
   antigravity: {
     label: 'Antigravity',
-    baseDir: '.antigravity',
+    baseDir: '.gemini/antigravity-cli',
     instructions: 'AGENTS.md',
     hint: 'Used by Antigravity CLI'
   },
@@ -163,7 +164,7 @@ export const PROVIDER_CAPABILITIES: Record<CliProvider, ProviderCapabilities> = 
   codex: { configurable: true, mcpReadable: false, mcpWritable: false },
   cursor: { configurable: true, mcpReadable: true, mcpWritable: true },
   gemini: { configurable: true, mcpReadable: true, mcpWritable: false },
-  antigravity: { configurable: true, mcpReadable: false, mcpWritable: false },
+  antigravity: { configurable: true, mcpReadable: true, mcpWritable: true },
   opencode: { configurable: true, mcpReadable: true, mcpWritable: false },
   qwen: { configurable: true, mcpReadable: true, mcpWritable: true },
   copilot: { configurable: true, mcpReadable: true, mcpWritable: false }
@@ -328,6 +329,7 @@ export const PROJECT_MCP_SPECS: Partial<Record<McpTarget, McpConfigSpec>> = {
   claude: jsonMcpSpec('.mcp.json', 'mcpServers'),
   cursor: jsonMcpSpec('.cursor/mcp.json', 'mcpServers'),
   gemini: jsonMcpSpec('.agents/settings.json', 'mcpServers', { writable: false }),
+  antigravity: jsonMcpSpec('.agents/mcp_config.json', 'mcpServers'),
   opencode: opencodeMcpSpec,
   copilot: jsonMcpSpec('.copilot/mcp-config.json', 'mcpServers', { writable: false })
 }
@@ -337,6 +339,7 @@ export const COMPUTER_MCP_SPECS: Partial<Record<McpTarget, McpConfigSpec>> = {
   claude: jsonMcpSpec('.claude/.mcp.json', 'mcpServers'),
   cursor: jsonMcpSpec('.cursor/mcp.json', 'mcpServers'),
   gemini: jsonMcpSpec('.agents/settings.json', 'mcpServers', { writable: false }),
+  antigravity: jsonMcpSpec('.gemini/config/mcp_config.json', 'mcpServers'),
   opencode: { ...opencodeMcpSpec, relativePath: '.config/opencode/opencode.json' },
   copilot: jsonMcpSpec('.copilot/mcp-config.json', 'mcpServers', { writable: false })
 }

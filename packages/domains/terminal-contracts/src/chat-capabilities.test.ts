@@ -62,6 +62,34 @@ test('Codex chat: prompt cards, live Stop + effort, rewind, fork, sessions, comp
   })
 })
 
+test('Antigravity chat: ACP capabilities including native slash commands, prompt cards, live stop + effort, sessions, handoff, attachments, compact, side questions', () => {
+  expect(chatCapabilitiesForMode('antigravity-chat')).toEqual({
+    nativeSlashCommands: true,
+    promptHistory: true,
+    promptCards: true,
+    liveInterrupt: true,
+    liveEffort: true,
+    liveSettingsMidTurn: false,
+    rewind: false,
+    fork: false,
+    sessions: true,
+    handoff: true,
+    attachments: 'blocks',
+    attachmentKinds: ['image', 'text', 'file'],
+    restoreComposerState: true,
+    editableQueue: true,
+    filesChanged: true,
+    diffComments: true,
+    commandPalette: true,
+    compact: true,
+    sideQuestions: true,
+    steerQueued: false,
+    withdrawSteered: false,
+    agentStartedTurns: false,
+    stopSubAgent: false
+  })
+})
+
 test('unknown / non-chat modes get nothing', () => {
   expect(chatCapabilitiesForMode('terminal')).toEqual({
     nativeSlashCommands: false,
@@ -102,9 +130,11 @@ test('every chat-capable mode supports task prompt history', () => {
   }
 })
 
-test('hand-off partners: Claude chat <-> the Claude Code terminal; nothing for others', () => {
+test('hand-off partners: Claude and Antigravity chats <-> their terminals; nothing for Codex', () => {
   expect(terminalAgentIdForChat('claude-chat')).toBe('claude-code')
   expect(chatAgentIdForTerminal('claude-code')).toBe('claude-chat')
+  expect(terminalAgentIdForChat('antigravity-chat')).toBe('antigravity')
+  expect(chatAgentIdForTerminal('antigravity')).toBe('antigravity-chat')
   expect(terminalAgentIdForChat('codex-chat')).toBeNull()
   expect(chatAgentIdForTerminal('codex')).toBeNull()
 })

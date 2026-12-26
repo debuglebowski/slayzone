@@ -954,7 +954,9 @@ const DEMO_AGENTS: ProcOut<'pty.agentsList'> = [
   { id: 'claude-chat', label: 'Claude Code (chat)', type: 'claude-chat', order: 0 },
   { id: 'claude-code', label: 'Claude Code', type: 'claude-code', order: 1 },
   { id: 'codex-chat', label: 'Codex (chat)', type: 'codex-chat', order: 2 },
-  { id: 'codex', label: 'Codex', type: 'codex', order: 3 }
+  { id: 'codex', label: 'Codex', type: 'codex', order: 3 },
+  { id: 'antigravity-chat', label: 'Antigravity (chat)', type: 'antigravity-chat', order: 4 },
+  { id: 'antigravity', label: 'Antigravity', type: 'antigravity', order: 5 }
 ].map((m) => ({ ...m, enabled: true, isBuiltin: true }))
 
 function parseUrl(url: string): { path: string; query: Record<string, string> } {

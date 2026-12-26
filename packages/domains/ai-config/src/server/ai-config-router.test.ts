@@ -1592,7 +1592,14 @@ describe('discoverMcpConfigs', () => {
       projectPath: root
     })) as { provider: string }[]
     const providers = found.map((entry) => entry.provider)
-    expect([...providers].sort()).toEqual(['claude', 'copilot', 'cursor', 'gemini', 'opencode'])
+    expect([...providers].sort()).toEqual([
+      'antigravity',
+      'claude',
+      'copilot',
+      'cursor',
+      'gemini',
+      'opencode'
+    ])
     expect(providers).not.toContain('codex')
   })
 
