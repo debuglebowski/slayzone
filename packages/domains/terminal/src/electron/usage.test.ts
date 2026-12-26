@@ -9,7 +9,7 @@ test('cached usage retains providers that are logged out', async () => {
   try {
     const usage = buildUsageOps()
     const providers = {
-      builtinEnabled: { 'claude-code': false },
+      builtinEnabled: { 'claude-code': false, antigravity: false },
       customRows: [
         {
           id: 'custom',

@@ -6,6 +6,7 @@ import { join } from 'path'
 import { homedir } from 'os'
 import { recordDiagnosticEvent } from '@slayzone/diagnostics/server'
 import type { ProviderUsage, UsageWindow, UsageProviderConfig } from '@slayzone/terminal-contracts'
+import { whichBinary } from '../server/shell-env'
 
 const TIMEOUT_MS = 10_000
 const MIN_BACKOFF_MS = 30_000 // minimum backoff on 429 (even if retry-after says 0)
@@ -293,15 +294,28 @@ interface AgyUsageJson {
   command?: { data?: { groups?: AgyUsageGroup[] } }
 }
 
-function runAgyUsageJson(): Promise<
+const AGY_AUTH_ERROR_RE =
+  /please sign in|unauthenticated|not (?:logged in|signed in|authenticated)|login required/i
+
+async function runAgyUsageJson(): Promise<
   { ok: true; stdout: string } | { ok: false; missing: boolean; error: string }
 > {
+  const bin = (await whichBinary('agy').catch(() => null)) ?? 'agy'
   return new Promise((resolve) => {
-    execFile('agy', ['usage', '--json'], { timeout: TIMEOUT_MS }, (err, stdout) => {
+    execFile(bin, ['usage', '--json'], { timeout: TIMEOUT_MS }, (err, stdout, stderr) => {
       if (err) {
         const code = (err as NodeJS.ErrnoException).code
         if (code === 'ENOENT') {
           resolve({ ok: false, missing: true, error: 'agy not installed' })
+          return
+        }
+        const raw = `${stderr ?? ''}\n${err.message ?? ''}`
+        if (AGY_AUTH_ERROR_RE.test(raw)) {
+          resolve({
+            ok: false,
+            missing: false,
+            error: `Not logged in — run \`${ANTIGRAVITY.cli} login\` to authenticate`
+          })
           return
         }
         resolve({ ok: false, missing: false, error: err.message || 'agy usage failed' })
