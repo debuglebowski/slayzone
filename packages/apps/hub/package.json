@@ -51,12 +51,12 @@
     "@slayzone/types": "workspace:*",
     "@slayzone/usage-analytics": "workspace:*",
     "@slayzone/worktrees": "workspace:*",
-    "@trpc/client": "^11.29.0",
-    "@trpc/server": "^11.29.0",
+    "@trpc/client": "^11.31.3",
+    "@trpc/server": "^11.31.3",
     "better-sqlite3": "^13.2.0",
     "bufferutil": "^4.2.0",
     "node-pty": "^1.1.0",
-    "superjson": "^2.2.6",
+    "superjson": "^2.2.7",
     "ws": "^8.23.0"
   },
   "devDependencies": {
@@ -64,9 +64,9 @@
     "@slayzone/computer": "workspace:*",
     "@slayzone/test-utils": "workspace:*",
     "@types/better-sqlite3": "^9.6.0",
-    "@types/node": "^24.19.2",
+    "@types/node": "^24.19.4",
     "@types/ws": "^8.18.2",
     "esbuild": "^0.28.2",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.2"
   }
 }

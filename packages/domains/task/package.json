@@ -53,7 +53,7 @@
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
-    "@hookform/resolvers": "^7.0.7",
+    "@hookform/resolvers": "^7.0.9",
     "@milkdown/core": "^7.23.0",
     "@slayzone/agent-turns": "workspace:*",
     "@slayzone/computers": "workspace:*",
@@ -86,10 +86,10 @@
     "@slayzone/trpc-server": "workspace:*",
     "@slayzone/ui": "workspace:*",
     "@slayzone/workflow": "workspace:*",
-    "@tanstack/react-query": "^5.108.0",
-    "@trpc/server": "^11.29.0",
+    "@tanstack/react-query": "^5.108.4",
+    "@trpc/server": "^11.31.3",
     "date-fns": "^4.4.0",
-    "lucide-react": "^1.74.0",
+    "lucide-react": "^1.81.0",
     "react-hook-form": "^7.92.0",
     "zod": "^4.6.7"
   },
@@ -100,6 +100,6 @@
   "devDependencies": {
     "@slayzone/db-migrations": "workspace:*",
     "@types/better-sqlite3": "^9.6.0",
-    "@types/react": "^19.3.0"
+    "@types/react": "^19.3.3"
   }
 }

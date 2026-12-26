@@ -30,8 +30,8 @@
     "@slayzone/trpc-server": "workspace:*",
     "@slayzone/ui": "workspace:*",
     "@slayzone/workflow": "workspace:*",
-    "@tanstack/react-query": "^5.108.0",
-    "lucide-react": "^1.74.0",
+    "@tanstack/react-query": "^5.108.4",
+    "lucide-react": "^1.81.0",
     "zod": "^4.6.7"
   },
   "peerDependencies": {
@@ -40,6 +40,6 @@
   },
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",
-    "@types/react": "^19.3.0"
+    "@types/react": "^19.3.3"
   }
 }

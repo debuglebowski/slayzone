@@ -22,7 +22,7 @@
   "devDependencies": {
     "@slayzone/build-guards": "workspace:*",
     "@types/archiver": "^8.0.0",
-    "@types/node": "^24.19.2",
+    "@types/node": "^24.19.4",
     "esbuild": "^0.28.2",
     "mermaid": "^12.3.0"
   }

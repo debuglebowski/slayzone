@@ -23,8 +23,8 @@
     "@slayzone/terminal-contracts": "workspace:*",
     "@slayzone/transport": "workspace:*",
     "@slayzone/trpc-server": "workspace:*",
-    "@tanstack/react-query": "^5.108.0",
-    "@trpc/server": "^11.29.0",
+    "@tanstack/react-query": "^5.108.4",
+    "@trpc/server": "^11.31.3",
     "zod": "^4.6.7"
   },
   "peerDependencies": {
@@ -35,6 +35,6 @@
     "@slayzone/db-migrations": "workspace:*",
     "@slayzone/test-utils": "workspace:*",
     "@types/better-sqlite3": "^9.6.0",
-    "@types/react": "^19.3.0"
+    "@types/react": "^19.3.3"
   }
 }

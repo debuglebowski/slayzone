@@ -67,26 +67,26 @@
   "devDependencies": {
     "@auth/core": "^0.41.3",
     "@babel/core": "^7.29.13",
-    "@biomejs/biome": "2.6.8",
+    "@biomejs/biome": "2.6.9",
     "@convex-dev/auth": "^2.1.0",
     "@slayzone/eslint-ts-parser": "workspace:*",
     "@slayzone/tsgo": "workspace:*",
-    "@types/node": "^24.19.2",
+    "@types/node": "^24.19.4",
     "changelogen": "^0.6.2",
-    "convex": "^1.50.0",
+    "convex": "^1.51.0",
     "eslint": "^10.15.0",
     "eslint-plugin-react-hooks": "^7.1.1",
-    "knip": "6.45.1",
+    "knip": "6.48.0",
     "png-to-ico": "^3.0.2",
     "sharp": "^0.35.5",
     "tsx": "^4.23.15",
-    "turbo": "^2.11.11",
-    "typescript": "7.1.0-dev.20261202.1"
+    "turbo": "^2.11.13",
+    "typescript": "7.1.2"
   },
   "engines": {
     "node": ">=24.22.3",
-    "pnpm": ">=12.23.0"
+    "pnpm": ">=12.24.0"
   },
   "version": "0.49.0",
-  "packageManager": "pnpm@12.23.0+sha512.02da94ffaf133f46074322afe552f90d40b5f71ae259aefbccdacc5085b1d617e98d65e0131f5748b9b67445978ee5055d7d59a473f1eef0d504854fefcd5975"
+  "packageManager": "pnpm@12.24.0+sha512.5f90f50a48aa40f01dc43bd3acb528922fd899d3b909015fdb23af73bb31c578f29ceb29be9a4d6f0146adb34206aac332796043cc5024b815ef76288cbac767"
 }
