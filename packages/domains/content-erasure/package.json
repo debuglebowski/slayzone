@@ -20,14 +20,14 @@
     "@slayzone/db-migrations": "workspace:*",
     "@slayzone/platform": "workspace:*",
     "@slayzone/trpc-server": "workspace:*",
-    "@trpc/server": "^11.29.0",
+    "@trpc/server": "^11.31.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@slayzone/test-utils": "workspace:*",
     "@types/better-sqlite3": "^9.6.0",
-    "@types/node": "^24.19.2",
+    "@types/node": "^24.19.4",
     "better-sqlite3": "^13.2.0",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.2"
   }
 }

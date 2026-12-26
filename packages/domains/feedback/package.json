@@ -19,7 +19,7 @@
     "react": "^19.3.1"
   },
   "devDependencies": {
-    "@types/react": "^19.3.0"
+    "@types/react": "^19.3.3"
   },
   "dependencies": {
     "@slayzone/date-format": "workspace:*",
@@ -28,8 +28,8 @@
     "@slayzone/transport": "workspace:*",
     "@slayzone/trpc-server": "workspace:*",
     "@slayzone/ui": "workspace:*",
-    "convex": "^1.50.0",
-    "lucide-react": "^1.74.0",
+    "convex": "^1.51.0",
+    "lucide-react": "^1.81.0",
     "zod": "^4.6.7"
   }
 }

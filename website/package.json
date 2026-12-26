@@ -14,10 +14,10 @@
     "test:redirects": "node scripts/test-redirects.mjs"
   },
   "devDependencies": {
-    "astro": "^7.4.12"
+    "astro": "^7.4.13"
   },
   "dependencies": {
-    "@astrojs/sitemap": "^3.7.5",
+    "@astrojs/sitemap": "^3.7.6",
     "js-yaml": "^5.5.0"
   }
 }

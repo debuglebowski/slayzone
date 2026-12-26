@@ -26,7 +26,7 @@
     "@codemirror/lang-javascript": "^6.2.5",
     "@codemirror/language": "^6.13.1",
     "@codemirror/state": "^6.7.6",
-    "@codemirror/view": "^6.43.15",
+    "@codemirror/view": "^6.44.1",
     "@lezer/highlight": "^1.2.5",
     "@slayzone/agent-turns": "workspace:*",
     "@slayzone/date-format": "workspace:*",
@@ -49,17 +49,17 @@
     "@slayzone/transport": "workspace:*",
     "@slayzone/trpc-server": "workspace:*",
     "@slayzone/ui": "workspace:*",
-    "@tanstack/react-query": "^5.108.0",
-    "@tanstack/react-virtual": "^3.14.26",
-    "@trpc/server": "^11.29.0",
+    "@tanstack/react-query": "^5.108.4",
+    "@tanstack/react-virtual": "^3.14.28",
+    "@trpc/server": "^11.31.3",
     "codemirror": "^6.0.2",
-    "lucide-react": "^1.74.0",
+    "lucide-react": "^1.81.0",
     "zod": "^4.6.7"
   },
   "peerDependencies": {
     "react": "^19.3.1"
   },
   "devDependencies": {
-    "@types/react": "^19.3.0"
+    "@types/react": "^19.3.3"
   }
 }

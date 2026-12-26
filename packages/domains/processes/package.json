@@ -15,14 +15,14 @@
     "typecheck": "tsgo --noEmit"
   },
   "devDependencies": {
-    "@types/node": "^24.19.2"
+    "@types/node": "^24.19.4"
   },
   "dependencies": {
     "@slayzone/platform": "workspace:*",
     "@slayzone/terminal": "workspace:*",
     "@slayzone/terminal-contracts": "workspace:*",
     "@slayzone/trpc-server": "workspace:*",
-    "@trpc/server": "^11.29.0",
+    "@trpc/server": "^11.31.3",
     "zod": "^4.6.7"
   }
 }
