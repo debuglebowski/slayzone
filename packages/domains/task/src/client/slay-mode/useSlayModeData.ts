@@ -10,13 +10,16 @@ import {
   snoozedAndBlockedTasks,
   slayModeQueue,
   slayModeSpace,
+  slayModeTakes,
   spaceTaskIds,
+  spaceTaskOrder,
   useTabStore,
   waitingTasks,
   type SlayModeConditions,
   type SlayModeFacts,
   type SlayModeSettings,
-  type SpaceTasksInput,
+  type Space,
+  type SpaceOrderInput,
   type TallySnapshot,
   type WaitingTask
 } from '@slayzone/tabs-state'
@@ -79,6 +82,10 @@ export interface SlayModeData {
   /** The space Slay Mode takes its tasks from (`slayModeSpace`), when it lists any; null:
    *  the settings' conditions pick. */
   space: { name: string } | null
+  /** The space the sidebar shows, whether it lists tasks or not; null: none (spaces off). */
+  spaceId: string | null
+  /** How many tasks wait on you in a space, as Slay Mode would take them there. */
+  waitingIn: (space: Space) => number
   /** The projects Slay Mode's tasks are of; empty: every project. */
   projectIds: string[]
   /** Every task waiting on you (whatever the settings), in board order. */
@@ -144,6 +151,7 @@ export function useSlayModeData(
   })
   const tabs = useTabStore((s) => s.tabs)
   const shown = useTabStore(slayModeSpace)
+  const arrivals = useTabStore((s) => s.taskSectionArrivals)
   // Not now (N): put back for this session.
   const notNow = useSlayMode((s) => s.notNow)
   // "Waiting at least 30 min" and Overdue move with the clock; a minute is fine enough.
@@ -180,12 +188,18 @@ export function useSlayModeData(
   }
   const waiting = waitingTasks(waitingInput)
   const byId = new Map(board.tasks.map((t) => [t.id, t]))
-  const openTabIds = new Set(tabs.flatMap((t) => (t.type === 'task' ? [t.taskId] : [])))
+  const openTabTaskIds = tabs.flatMap((t) => (t.type === 'task' ? [t.taskId] : []))
+  const openTabIds = new Set(openTabTaskIds)
   const sessionTaskIds = board.sessionTaskIds ?? NO_IDS
-  // The space's tasks, by its blocks' own rules: `held` as they stand now, `coming` as they
-  // would once they need you (working, snoozed, blocked and not yet started ones).
-  const spaceInput: SpaceTasksInput = {
+  // The space's tasks, by its blocks' own rules: `held` as they stand now, in the order the
+  // sidebar shows them; `coming` as they would stand once they need you (working, snoozed,
+  // blocked and not yet started ones).
+  const spaceInput: SpaceOrderInput = {
     tasks: board.tasks,
+    projects: [...board.projects].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)),
+    openTabTaskIds,
+    blockedIds: board.blockedTaskIds,
+    arrivals,
     stateOf: (taskId, tabId = taskId) => states[`${taskId}:${tabId}`],
     blockedOf: (taskId) => blockers.has(taskId),
     pinnedIds: new Set(board.tasks.flatMap((t) => (t.pinned ? [t.id] : []))),
@@ -203,7 +217,8 @@ export function useSlayModeData(
     activeProjectIds: activeProjectIds(board.tasks, board.projects, openTabIds, sessionTaskIds),
     now: new Date(now)
   }
-  const held = shown && spaceTaskIds(shown, spaceInput)
+  const order = shown && spaceTaskOrder(shown, spaceInput)
+  const held = order && new Set(order)
   const coming = shown && spaceTaskIds(shown, spaceInput, { needsYou: true })
   const facts: SlayModeFacts = {
     now,
@@ -219,6 +234,10 @@ export function useSlayModeData(
     }
   }
   const queue = slayModeQueue(waiting, settings, facts, notNow)
+  const waitingIn = (space: Space): number => {
+    const inIt = { ...facts, spaceTaskIds: spaceTaskIds(space, spaceInput) }
+    return waiting.filter((w) => slayModeTakes(settings, w, inIt)).length
+  }
   const { snoozed, blocked } = snoozedAndBlockedTasks(waitingInput, settings, {
     ...facts,
     spaceTaskIds: coming
@@ -280,6 +299,8 @@ export function useSlayModeData(
   }
   return {
     space: held && shown ? { name: shown.name } : null,
+    spaceId: shown?.id ?? null,
+    waitingIn,
     projectIds,
     waiting,
     queue,

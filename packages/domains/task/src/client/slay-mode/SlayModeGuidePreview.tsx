@@ -455,8 +455,6 @@ function Screen({
             onLeaveOut={() => undefined}
             projects={PROJECTS}
             currentId={page}
-            order="oldest"
-            onOrder={() => undefined}
             onPick={() => undefined}
           />
         </div>

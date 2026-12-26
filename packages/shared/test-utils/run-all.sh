@@ -447,13 +447,14 @@ run_harness packages/domains/terminal/src/client/focus-loss-diag.test.ts
 run_harness packages/domains/terminal/src/client/catch-up-merge.test.ts
 run_harness packages/domains/terminal/src/client/catch-up-controller.test.ts
 run_harness packages/domains/sidebar/src/views/projectGrouping.test.ts
-run_harness packages/domains/sidebar/src/views/treeGrouping.test.ts
+run_harness packages/domains/tabs-state/src/tree-grouping.test.ts
 run_harness packages/domains/sidebar/src/views/projectDrop.test.ts
-run_harness packages/domains/sidebar/src/views/taskLists.test.ts
-run_harness packages/domains/sidebar/src/views/treeVisibility.test.ts
+run_harness packages/domains/tabs-state/src/task-lists.test.ts
+run_harness packages/domains/tabs-state/src/tree-visibility.test.ts
+run_harness packages/domains/tabs-state/src/space-tasks.test.ts
 run_harness packages/domains/sidebar/src/views/tree-view/task-lists.test.ts
 # Tasks blocks: where tasks arriving in a section go (manual order), and their glow.
-run_harness packages/domains/sidebar/src/views/arrivals.test.ts
+run_harness packages/domains/tabs-state/src/section-arrivals.test.ts
 run_vitest_files 'spaces: Needs-you list holds still; arrivals placed + glow' \
   packages/domains/sidebar/src/views/space-blocks/useHeldOrder.test.tsx \
   packages/domains/sidebar/src/views/space-blocks/useSectionArrivals.test.tsx
@@ -464,6 +465,7 @@ run_vitest_files 'spaces: builder undo / redo; a block hidden when empty, folded
   packages/domains/sidebar/src/spaces/GroupOrderField.test.tsx
 run_vitest_files 'spaces: switcher, studio focus, Views block' \
   packages/domains/sidebar/src/spaces/SpaceSwitcher.test.tsx \
+  packages/domains/sidebar/src/spaces/SlayModeSpaceMenu.test.tsx \
   packages/domains/sidebar/src/spaces/useStudioFocus.test.tsx \
   packages/domains/sidebar/src/views/space-blocks/ViewsBlock.test.tsx
 run_harness packages/domains/sidebar/src/views/space-blocks/reviews-block.test.ts

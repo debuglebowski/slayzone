@@ -64,8 +64,6 @@ function renderPanel(props: Partial<Parameters<typeof SlayModeQueuePanel>[0]>): 
           onLeaveOut={() => undefined}
           projects={[]}
           currentId={null}
-          order="oldest"
-          onOrder={() => undefined}
           onPick={() => undefined}
           {...props}
         />
@@ -75,6 +73,16 @@ function renderPanel(props: Partial<Parameters<typeof SlayModeQueuePanel>[0]>): 
 }
 
 describe('SlayModeQueuePanel', () => {
+  it('its header is the space menu in a space, else "Queue"; no order button', () => {
+    renderPanel({})
+    expect(screen.getByText('Queue')).toBeTruthy()
+    expect(screen.queryByTestId('slay-mode-queue-order')).toBeNull()
+    cleanup()
+    renderPanel({ spaceMenu: <button type="button">Today</button> })
+    expect(screen.getByRole('button', { name: 'Today' })).toBeTruthy()
+    expect(screen.queryByText('Queue')).toBeNull()
+  })
+
   it('only waiting rows select, and right-click uses the selected group or just its own row', async () => {
     const onPick = vi.fn()
     const selection = {

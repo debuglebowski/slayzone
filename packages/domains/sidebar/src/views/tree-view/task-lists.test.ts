@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { Task } from '@slayzone/task-contracts'
-import type { TaskSection } from '../taskLists'
+import type { TaskSection } from '@slayzone/tabs-state'
 import { sectionRows } from './task-lists'
 
 const task = (id: string): Task => ({ id }) as Task

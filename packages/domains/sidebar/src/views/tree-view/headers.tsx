@@ -24,8 +24,7 @@ import {
 import { PRIORITY_LABELS } from '@slayzone/tasks'
 import { useDialogStore } from '@slayzone/dialogs'
 import { type Task } from '@slayzone/task-contracts'
-import type { TreeGroup } from '../treeGrouping'
-import type { ProjectFolder } from '@slayzone/tabs-state'
+import type { TreeGroup, ProjectFolder } from '@slayzone/tabs-state'
 import type { GroupDropData, ProjectGroupDragData, ProjDropMode } from './tree-view.types'
 
 /**

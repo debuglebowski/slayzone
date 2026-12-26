@@ -49,20 +49,20 @@ import {
   pickedValues,
   useTabStore,
   viewProjectOf,
-  type ProjectsBlock as ProjectsBlockDef
-} from '@slayzone/tabs-state'
-import {
-  groupTreeRows,
+  type ProjectsBlock as ProjectsBlockDef,
   isSnoozedAt,
-  orderTreeRows,
+  treeChildrenByParent,
+  treeRootGroups,
+  treeTasksByProject,
   BLOCKED_GROUP_KEY,
   PINNED_GROUP_KEY,
   SNOOZED_GROUP_KEY,
-  type TreeGroup
-} from '../treeGrouping'
+  type TreeGroup,
+  usesAgentState,
+  visibleTreeTaskIds
+} from '@slayzone/tabs-state'
 import { useStaleSkillCounts } from '@slayzone/ai-config/client/hooks'
 import { buildTopLevelEntries, entriesToRefs } from '../projectGrouping'
-import { usesAgentState, visibleTreeTaskIds } from '@slayzone/tabs-state'
 import { resolveProjectDrop, applyProjectDrop } from '../projectDrop'
 import { folderActions } from '../blockFolders'
 import type { SidebarViewContext } from '../types'
@@ -250,11 +250,9 @@ export function ProjectsBlock({
   const treeGroupBy = display.treeGroupBy
   const treeOrderBy = display.treeOrderBy
   const treeOrderDir = display.treeOrderDir
-  const treeGroupTemporary = display.treeGroupTemporary
   const treeGroupBlocked = display.treeGroupBlocked
   const treeGroupSnoozed = display.treeGroupSnoozed
   const treeGroupPinned = display.treeGroupPinned
-  const treeShowEmptyGroups = display.treeShowEmptyGroups
 
   // Agent states only when the conditions ask about agents; otherwise a stable empty
   // map, so terminal changes don't re-render the tree.
@@ -298,23 +296,12 @@ export function ProjectsBlock({
     ]
   )
 
-  // Visible tasks bucketed and sorted per project using the tree-local order
-  // (no coupling to kanban filter). orderTreeRows always tiebreaks by `order`
-  // col so manual drag-reorder persists under any orderBy.
-  const tasksByProject = useMemo(() => {
-    const grouped = new Map<string, Task[]>()
-    for (const t of tasks) {
-      if (!visibleTaskIds.has(t.id)) continue
-      const arr = grouped.get(t.project_id) ?? []
-      arr.push(t)
-      grouped.set(t.project_id, arr)
-    }
-    const sorted = new Map<string, Task[]>()
-    for (const [pid, arr] of grouped) {
-      sorted.set(pid, orderTreeRows(arr, treeOrderBy, treeOrderDir))
-    }
-    return sorted
-  }, [tasks, visibleTaskIds, treeOrderBy, treeOrderDir])
+  // Each project's shown tasks in the block's order (tree-local, no coupling to the
+  // kanban's); always tiebroken by `order`, so a manual drag persists under any order.
+  const tasksByProject = useMemo(
+    () => treeTasksByProject(tasks, visibleTaskIds, { treeOrderBy, treeOrderDir }),
+    [tasks, visibleTaskIds, treeOrderBy, treeOrderDir]
+  )
 
   // For each in-progress task id → its in-progress children, in the
   // per-project sort order. Subtasks whose parent is not in-progress are
@@ -324,21 +311,13 @@ export function ProjectsBlock({
   // visibility — collapsed parent still has a chevron). `childrenByParent`
   // drops entries for collapsed parents so render + drag-flat skip those
   // subtrees in one sweep.
-  const allChildrenByParent = useMemo(() => {
-    if (!showSubtasks) return new Map<string, Task[]>()
-    const m = new Map<string, Task[]>()
-    for (const arr of tasksByProject.values()) {
-      for (const t of arr) {
-        const pid = t.parent_id
-        if (pid && visibleTaskIds.has(pid)) {
-          const list = m.get(pid) ?? []
-          list.push(t)
-          m.set(pid, list)
-        }
-      }
-    }
-    return m
-  }, [tasksByProject, visibleTaskIds, showSubtasks])
+  const allChildrenByParent = useMemo(
+    () =>
+      showSubtasks
+        ? treeChildrenByParent(tasksByProject, visibleTaskIds)
+        : new Map<string, Task[]>(),
+    [tasksByProject, visibleTaskIds, showSubtasks]
+  )
 
   const tasksWithChildren = useMemo(() => {
     const s = new Set<string>()
@@ -369,60 +348,28 @@ export function ProjectsBlock({
     return m
   }, [allChildrenByParent, collapsedSet, dragCollapseSet])
 
-  const rootTasksByProject = useMemo(() => {
-    const m = new Map<string, Task[]>()
-    for (const [pid, arr] of tasksByProject) {
-      const roots: Task[] = []
-      for (const t of arr) {
-        // When subtasks hidden, render every matched task at the root level.
-        const isOrphan = !showSubtasks || !t.parent_id || !visibleTaskIds.has(t.parent_id)
-        if (isOrphan) roots.push(t)
-      }
-      m.set(pid, roots)
-    }
-    return m
-  }, [tasksByProject, visibleTaskIds, showSubtasks])
-
-  // Root tasks grouped by treeGroupBy per project. groupTreeRows handles
-  // temp segregation + empty-group rendering.
-  const rootGroupsByProject = useMemo(() => {
-    const result = new Map<string, TreeGroup[]>()
-    for (const [pid, roots] of rootTasksByProject) {
-      const cols = columnsByProjectId?.get(pid) ?? null
-      const groups = groupTreeRows(roots, treeGroupBy, cols, {
-        showEmpty: treeShowEmptyGroups,
+  // Each project's top-level tasks in the block's groups.
+  const rootGroupsByProject = useMemo(
+    () =>
+      treeRootGroups(tasksByProject, visibleTaskIds, {
+        display,
+        nested: showSubtasks,
         statusFilter,
-        groupTemporary: treeGroupTemporary,
-        groupPinned: treeGroupPinned,
-        groupBlocked: treeGroupBlocked,
+        pinnedIds: pinnedSet,
         blockedIds: blockedTaskIds,
-        groupSnoozed: treeGroupSnoozed,
-        pinnedIds: pinnedSet
-      })
-      // The pinned group's manual order is task-intrinsic (`pin_order`), not the
-      // shared `order` col — re-sort it on that key.
-      const pinnedGroup = groups.find((g) => g.isPinned)
-      if (pinnedGroup) {
-        pinnedGroup.tasks = orderTreeRows(pinnedGroup.tasks, treeOrderBy, treeOrderDir, 'pin_order')
-      }
-      result.set(pid, groups)
-    }
-    return result
-  }, [
-    rootTasksByProject,
-    columnsByProjectId,
-    treeGroupBy,
-    treeShowEmptyGroups,
-    statusFilter,
-    treeGroupTemporary,
-    treeGroupPinned,
-    treeGroupBlocked,
-    treeGroupSnoozed,
-    blockedTaskIds,
-    pinnedSet,
-    treeOrderBy,
-    treeOrderDir
-  ])
+        columnsByProjectId
+      }),
+    [
+      tasksByProject,
+      visibleTaskIds,
+      display,
+      showSubtasks,
+      statusFilter,
+      pinnedSet,
+      blockedTaskIds,
+      columnsByProjectId
+    ]
+  )
 
   const activeTabType = useTabStore((s) => s.tabs[s.activeTabIndex]?.type)
   const activeView = useTabStore((s) => s.activeView)

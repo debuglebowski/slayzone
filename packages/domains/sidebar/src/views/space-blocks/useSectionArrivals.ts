@@ -1,8 +1,13 @@
 import { type RefObject, useEffect, useRef } from 'react'
 import { flashElement } from '@slayzone/ui'
-import { useTabStore, type TasksArrivals } from '@slayzone/tabs-state'
-import type { TaskSection } from '../taskLists'
-import { type Arrival, placeSectionArrivals, trackArrivals } from '../arrivals'
+import {
+  useTabStore,
+  type TasksArrivals,
+  type TaskSection,
+  type Arrival,
+  placeSectionArrivals,
+  trackArrivals
+} from '@slayzone/tabs-state'
 
 const NO_ARRIVALS = undefined
 

@@ -84,14 +84,7 @@ const REASON_KEYS: readonly string[] = SLAY_MODE_REASONS.map((r) => r.key)
 /** What blocks a task's agent on you: a question (or plan, or input), or a permission. */
 export type SlayModeBlocker = 'question' | 'permission'
 
-/** "Longest waiting first" / "Newest first": the Time waiting rule's direction. */
-export type SlayModeOrder = 'oldest' | 'newest'
 export type SlayModeAdvance = 'instant' | 'countdown' | 'manual'
-
-export const SLAY_MODE_ORDERS: ReadonlyArray<{ key: SlayModeOrder; label: string }> = [
-  { key: 'oldest', label: 'Longest waiting first' },
-  { key: 'newest', label: 'Newest first' }
-]
 
 /** How one task gives way to the next: sliding up / down, sideways, or not at all. */
 export type SlayModeSlideStyle = 'vertical' | 'horizontal' | 'off'
@@ -557,22 +550,6 @@ function parseConfirm(raw: unknown): SlayModeSettings['confirm'] {
 export const slayModeSessionMinutes = (settings: Pick<SlayModeSettings, 'rest'>): number =>
   settings.rest.rhythm === 'pomodoro' ? settings.rest.pomodoro.workMinutes : 0
 
-/** The Time waiting rule's direction as an order; null without one. */
-export function waitedOrder(sorts: readonly SlayModeSort[]): SlayModeOrder | null {
-  const rule = sorts.find((r) => r.field === 'waited')
-  return rule ? (rule.dir === 'asc' ? 'oldest' : 'newest') : null
-}
-
-/** The rules with the Time waiting rule set to `order` (added last when missing). */
-export function withWaitedOrder(
-  sorts: readonly SlayModeSort[],
-  order: SlayModeOrder
-): SlayModeSort[] {
-  const dir = order === 'oldest' ? 'asc' : 'desc'
-  if (!sorts.some((r) => r.field === 'waited')) return [...sorts, { ...sortRule('waited'), dir }]
-  return sorts.map((r) => (r.field === 'waited' ? { ...r, dir } : r))
-}
-
 /**
  * The projects the conditions take every task from (a top-level "Project is any of …"
  * every taken task meets); empty when they don't narrow by project.
@@ -785,8 +762,9 @@ export interface SlayModeFacts {
   /** A task's tag ids. */
   tagsOf: (taskId: string) => readonly string[]
   /**
-   * The tasks of the space the sidebar shows (`spaceTaskIds`): they are the ones taken,
-   * and the conditions don't apply. Absent or null: no space, the conditions pick.
+   * The tasks of the space the sidebar shows, in its order (`spaceTaskOrder`): they are the
+   * ones taken, in that order, and the conditions and sorts don't apply. Absent or null: no
+   * space, the conditions pick and the sorts order.
    */
   spaceTaskIds?: ReadonlySet<string> | null
   /** What the Smart rule reads besides the clock; absent: no meeting, no meter, no next turn time estimate. */
@@ -1001,6 +979,8 @@ export function notNowAt(sorts: readonly SlayModeSort[]): number {
  * then by id. `notNow`: tasks put back for this session (N), oldest first — each goes
  * behind the other tasks of its group (the leading grouping rules, `notNowAt`), in the
  * order they were put back.
+ *
+ * In a space (`facts.spaceTaskIds`): its tasks, in its order; Not now ones last.
  */
 export function slayModeQueue<T extends SlayModeTask>(
   waiting: readonly WaitingTask<T>[],
@@ -1009,11 +989,16 @@ export function slayModeQueue<T extends SlayModeTask>(
   notNow: readonly string[] = []
 ): WaitingTask<T>[] {
   const taken = waiting.filter((w) => slayModeTakes(settings, w, facts))
-  const tie = sortRule('waited')
-  const at = notNowAt(settings.sorts)
   // Not put back: first (-1); put back: by when.
   const deferred = new Map(notNow.map((id, i) => [id, i]))
   const back = (w: WaitingTask<T>): number => deferred.get(w.task.id) ?? -1
+  if (facts.spaceTaskIds) {
+    const place = new Map([...facts.spaceTaskIds].map((id, i) => [id, i]))
+    const placeOf = (w: WaitingTask<T>): number => place.get(w.task.id) ?? 0
+    return taken.sort((a, b) => back(a) - back(b) || placeOf(a) - placeOf(b))
+  }
+  const tie = sortRule('waited')
+  const at = notNowAt(settings.sorts)
   return taken.sort((a, b) => {
     for (let i = 0; i <= settings.sorts.length; i++) {
       if (i === at && notNow.length) {

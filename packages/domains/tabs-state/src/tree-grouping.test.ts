@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import type { Task } from '@slayzone/task-contracts'
 import { DEFAULT_COLUMNS } from '@slayzone/projects-contracts'
-import { groupTreeRows, type GroupOpts } from './treeGrouping'
+import { groupTreeRows, type GroupOpts } from './tree-grouping'
 
 const task = (id: string, status = 'todo', extra: Partial<Task> = {}): Task =>
   ({ id, status, priority: 3, ...extra }) as Task

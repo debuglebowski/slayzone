@@ -24,7 +24,7 @@ import {
   PopoverTrigger,
   selectTriggerClasses
 } from '@slayzone/ui'
-import type { TaskSection } from '../views/taskLists'
+import type { TaskSection } from '@slayzone/tabs-state'
 import { sectionHeader } from '../views/tree-view'
 import { Line } from './fields'
 

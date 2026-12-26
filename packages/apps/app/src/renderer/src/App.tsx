@@ -119,7 +119,7 @@ import {
   useStableCallback,
   KeyRecorder
 } from '@slayzone/ui'
-import { AppSidebar } from '@slayzone/sidebar'
+import { AppSidebar, SlayModeSpaceMenu } from '@slayzone/sidebar'
 import { useChangelogAutoOpen, useOnboardingChecklist } from '@slayzone/onboarding'
 import { useStaleSkillCount } from '@slayzone/ai-config/client/hooks'
 import {
@@ -2066,6 +2066,12 @@ function App(): React.JSX.Element {
                 board={slayModeBoard}
                 triage={slayModeTriage}
                 usage={<UsagePopover data={usageData} onRefresh={refreshUsage} align="start" />}
+                spaceMenu={(waitingIn) => (
+                  <SlayModeSpaceMenu
+                    waitingIn={waitingIn}
+                    onManageSpaces={() => openSettings({ kind: 'prefs', page: 'spaces' })}
+                  />
+                )}
               />
             )}
 

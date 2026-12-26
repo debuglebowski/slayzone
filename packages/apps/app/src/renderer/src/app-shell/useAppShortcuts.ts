@@ -14,6 +14,7 @@ import type { boardTaskUndo } from '@slayzone/task/client/taskUndo'
 import {
   navigateBack,
   navigateForward,
+  slayModeSpace,
   useTabStore,
   viewProjectOf,
   type Tab
@@ -227,8 +228,10 @@ export function useAppShortcuts(deps: AppShortcutsDeps): void {
     { active: shown }
   )
 
-  // Sidebar spaces by switcher position (only while spaces are on).
+  // Sidebar spaces by switcher position (only while spaces are on); in Slay Mode too, while
+  // it takes its tasks from the space (`slayModeSpace`).
   const spacesEnabled = useTabStore((s) => s.spacesEnabled)
+  const slayModeTakesSpace = useTabStore((s) => slayModeSpace(s) !== null)
   const spaceKeys = useBoundKeys('switch-space-1-9')
   const spacePrefix = spaceKeys?.endsWith('1-9') ? spaceKeys.slice(0, -3) : null
   useKeyBinding(
@@ -237,7 +240,7 @@ export function useAppShortcuts(deps: AppShortcutsDeps): void {
       const n = pressedDigit(e)
       if (n !== null) useTabStore.getState().applySpaceAt(n - 1)
     },
-    { active: spacesEnabled && shown }
+    { active: spacesEnabled && (shown || slayModeTakesSpace) }
   )
 
   // Ctrl+Tab family. The tree sidebar cycles its own task rows; otherwise the tabs.

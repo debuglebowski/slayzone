@@ -120,7 +120,40 @@ export {
   type StageOf,
   type TreeVisibilityInput
 } from './task-selection'
-export { activeProjectIds, spaceTaskIds, type SpaceTasksInput } from './space-tasks'
+export {
+  activeProjectIds,
+  spaceTaskIds,
+  spaceTaskOrder,
+  type SpaceOrderInput,
+  type SpaceTasksInput
+} from './space-tasks'
+export { treeChildrenByParent, treeRootGroups, treeTasksByProject } from './project-tree'
+export {
+  BLOCKED_GROUP_KEY,
+  NONE_GROUP_KEY,
+  PINNED_GROUP_KEY,
+  SNOOZED_GROUP_KEY,
+  isSnoozedAt,
+  type TreeGroup
+} from './tree-grouping'
+export {
+  AGENT_BUCKETS,
+  groupOrderSections,
+  holdOrder,
+  nestSections,
+  rowTimeSince,
+  rowTimeTitle,
+  sectionsForBlock,
+  shortAgeLabel,
+  tasksForBlock,
+  type TaskSection
+} from './task-lists'
+export {
+  placeSectionArrivals,
+  trackArrivals,
+  type Arrival,
+  type SectionArrivals
+} from './section-arrivals'
 export {
   BLOCK_NAMES,
   PROJECTS_LOOKS,
@@ -270,7 +303,6 @@ export {
   type SlayModeConfirmAction,
   SLAY_MODE_CONDITION_FIELDS,
   SLAY_MODE_COUNTDOWN_MS,
-  SLAY_MODE_ORDERS,
   SLAY_MODE_REASONS,
   SLAY_MODE_HISTORY_KEEP_DAYS,
   slayModeKeepLabel,
@@ -302,10 +334,8 @@ export {
   untally,
   toggleLeftOut,
   waitReason,
-  waitedOrder,
   waitingTasks,
   snoozedAndBlockedTasks,
-  withWaitedOrder,
   type SessionTally,
   type SlayModeAdvance,
   type SlayModeSlideStyle,
@@ -318,7 +348,6 @@ export {
   type SlayModeFacts,
   type ShownFate,
   type SlayModeCountdown,
-  type SlayModeOrder,
   type SlayModeReason,
   type SlayModeRules,
   type SlayModeSettings,

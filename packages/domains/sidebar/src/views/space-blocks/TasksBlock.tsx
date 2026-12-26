@@ -10,10 +10,7 @@ import {
   listsWhatWaitsOnYou,
   tasksBlockReadsAgentGroup,
   useTabStore,
-  type TasksBlock as TasksBlockDef
-} from '@slayzone/tabs-state'
-import type { SidebarViewContext } from '../types'
-import {
+  type TasksBlock as TasksBlockDef,
   agentBucket,
   scopeOfTasks,
   stageOfTasks,
@@ -23,7 +20,8 @@ import {
   sectionsForBlock,
   shortAgeLabel,
   tasksForBlock
-} from '../taskLists'
+} from '@slayzone/tabs-state'
+import type { SidebarViewContext } from '../types'
 import { sectionRows, TaskSections, TG_ROW_HEIGHT, type TaskBranchCtx } from '../tree-view'
 import { BlockFrame, type BlockHost } from './BlockFrame'
 import { mainStateOf, useTagsByTaskId, type SpaceData } from './space-data'

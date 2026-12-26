@@ -1,32 +1,20 @@
 import { AGENT_GROUPS, type NeedsYouRulesInput, type Task } from '@slayzone/task-contracts'
-import type { TerminalState } from '@slayzone/terminal-contracts'
+import { needsYouSince } from './slay-mode'
+import type { TasksArrivals, TasksBlockConfig } from './spaces'
+import { ACTIVE_PROJECTS, pickedValues } from './task-conditions'
 import {
-  ACTIVE_PROJECTS,
-  needsYouSince,
-  pickedValues,
-  type TasksArrivals,
-  type TasksBlockConfig,
   agentBucket,
   scopeOfTasks,
   selectTasks,
   stageOfTasks,
   type AgentBucket,
+  type TerminalState,
   type BlockedOf,
   type ColumnsByProjectId,
   type ConditionInput,
   type ScopeOf,
   type StageOf
-} from '@slayzone/tabs-state'
-
-export {
-  agentBucket,
-  scopeOfTasks,
-  stageOfTasks,
-  type AgentBucket,
-  type BlockedOf,
-  type ScopeOf,
-  type StageOf
-}
+} from './task-selection'
 import {
   BLOCKED_GROUP_KEY,
   groupTreeRows,
@@ -36,7 +24,7 @@ import {
   splitSeparateGroups,
   TEMP_GROUP_KEY,
   type TreeGroup
-} from './treeGrouping'
+} from './tree-grouping'
 
 /**
  * A space's Tasks block (docs/plans/spaces-and-views.md, phase 3): which tasks it lists
@@ -129,9 +117,6 @@ export function groupByRecent(tasks: readonly Task[], now: Date): ListGroup<Rece
   }
   return groups
 }
-
-/** Since when (epoch ms) `task` needs you: `@slayzone/tabs-state` `slay-mode.ts`. */
-export { needsYouSince }
 
 /**
  * Since when a row's time counts (`shortAgeLabel`), by its agent's state: waiting on you

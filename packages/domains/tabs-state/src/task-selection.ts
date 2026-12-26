@@ -23,7 +23,7 @@ import {
 } from './task-conditions'
 
 /** A main agent's state, as the shared agent group reads it. */
-type TerminalState = NonNullable<Parameters<typeof taskAgentGroup>[1]>
+export type TerminalState = NonNullable<Parameters<typeof taskAgentGroup>[1]>
 
 /**
  * Where a task's agent stands, from the user's point of view: the shared agent group

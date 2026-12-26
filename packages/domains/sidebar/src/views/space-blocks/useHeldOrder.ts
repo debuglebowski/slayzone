@@ -1,7 +1,6 @@
 import { useState, type FocusEvent } from 'react'
 import type { Task } from '@slayzone/task-contracts'
-import type { TaskSection } from '../taskLists'
-import { holdOrder } from '../taskLists'
+import { type TaskSection, holdOrder } from '@slayzone/tabs-state'
 
 /** Pointer / keyboard-focus handlers for the list's wrapper element. */
 export interface HoldHandlers {

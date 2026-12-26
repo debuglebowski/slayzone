@@ -6,7 +6,13 @@ import { describe, expect, it } from 'vitest'
 import type { Task } from '@slayzone/task-contracts'
 import { newBlock, type Space, type SpaceBlock } from './spaces'
 import { condition } from './task-conditions'
-import { activeProjectIds, spaceTaskIds, type SpaceTasksInput } from './space-tasks'
+import {
+  activeProjectIds,
+  spaceTaskIds,
+  spaceTaskOrder,
+  type SpaceOrderInput,
+  type SpaceTasksInput
+} from './space-tasks'
 
 const task = (id: string, over: Partial<Task> = {}): Task =>
   ({
@@ -153,5 +159,133 @@ describe('activeProjectIds', () => {
       'p2',
       'p4'
     ])
+  })
+})
+
+describe('spaceTaskOrder', () => {
+  const projects = [
+    { id: 'p1', name: 'One', color: '#111' },
+    { id: 'p2', name: 'Two', color: '#222' },
+    { id: 'p3', name: 'Three', color: '#333' }
+  ]
+  const order = (s: Space, tasks: Task[], over: Partial<SpaceOrderInput> = {}): string[] | null =>
+    spaceTaskOrder(s, { ...input(tasks), projects, openTabTaskIds: [], ...over })
+  const all = { op: 'and' as const, items: [] }
+
+  it('no block that lists tasks: none', () => {
+    expect(order(space(newBlock('views')), both)).toBeNull()
+  })
+
+  it('block after block, each in its own order; a task listed twice keeps its first place', () => {
+    const tasks = [
+      task('low', { priority: 4 }),
+      task('high', { priority: 1, order: 1 }),
+      task('new', { status: 'inbox', order: 2 }),
+      task('two', { project_id: 'p2', order: 3 })
+    ]
+    const first = newBlock('tasks', {
+      config: {
+        conditions: { op: 'and', items: [condition('project', 'is', ['p1'])] },
+        sort: 'priority',
+        limit: 1
+      }
+    })
+    const rest = newBlock('tasks', { config: { conditions: all } })
+    expect(order(space(newBlock('triage'), first, rest), tasks)).toEqual([
+      'new',
+      'high',
+      'low',
+      'two'
+    ])
+  })
+
+  it('a Tasks block: its groups, in its group order', () => {
+    const tasks = [task('a'), task('b', { project_id: 'p2' }), task('c', { order: 1 })]
+    const grouped = (groupOrder = {}) =>
+      space(newBlock('tasks', { config: { conditions: all, groupBy: 'project', groupOrder } }))
+    expect(order(grouped(), tasks)).toEqual(['a', 'c', 'b'])
+    expect(order(grouped({ project: ['p2', 'p1'] }), tasks)).toEqual(['b', 'a', 'c'])
+  })
+
+  it('a Tasks block in the waiting order: by when each started waiting on you', () => {
+    const tasks = [
+      task('early', { agent_state_at: 100 }),
+      task('late', { agent_state_at: 200 }),
+      task('mid', { agent_state_at: 150 })
+    ]
+    const by = (sortDir: 'asc' | 'desc') =>
+      order(
+        space(newBlock('tasks', { config: { conditions: all, sort: 'waiting', sortDir } })),
+        tasks
+      )
+    expect(by('asc')).toEqual(['early', 'mid', 'late'])
+    expect(by('desc')).toEqual(['late', 'mid', 'early'])
+  })
+
+  it('a Tasks block: arrivals and nested sub-tasks where the sidebar puts them', () => {
+    const tasks = [
+      task('a'),
+      task('b', { order: 1 }),
+      task('kid', { order: 2, parent_id: 'a' }),
+      task('c', { order: 3 })
+    ]
+    const block = newBlock('tasks', {
+      config: { conditions: all, arrivals: 'top', nestSubtasks: true }
+    })
+    expect(order(space(block), tasks)).toEqual(['a', 'kid', 'b', 'c'])
+    const arrivals = { [block.id]: { all: { a: 0, b: 0, kid: 0, c: 500 } } }
+    expect(order(space(block), tasks, { arrivals })).toEqual(['c', 'a', 'kid', 'b'])
+  })
+
+  it("a Projects block: its projects and folders, each project's groups, sub-tasks under parents", () => {
+    const tasks = [
+      task('one-low', { priority: 4 }),
+      task('one-kid', { order: 1, parent_id: 'one-high' }),
+      task('one-high', { order: 2, priority: 1 }),
+      task('one-pin', { order: 3, priority: 5 }),
+      task('two', { project_id: 'p2' }),
+      task('three', { project_id: 'p3' })
+    ]
+    const block = newBlock('projects', {
+      config: {
+        projects: 'all',
+        conditions: all,
+        subtasks: 'matching',
+        folders: [
+          { id: 'f', name: 'F', color: null, collapsed: true, projectIds: ['p3'] }
+        ] as never,
+        order: ['f', 'p2', 'p1']
+      }
+    })
+    const display = {
+      ...(block.type === 'projects' ? block.config.display : null)!,
+      treeGroupBy: 'none' as const,
+      treeOrderBy: 'priority' as const,
+      treeGroupPinned: true
+    }
+    const styled = { ...block, config: { ...block.config, display } } as SpaceBlock
+    expect(order(space(styled), tasks, { pinnedIds: new Set(['one-pin']) })).toEqual([
+      'three',
+      'two',
+      'one-pin',
+      'one-high',
+      'one-kid',
+      'one-low'
+    ])
+  })
+
+  it('holds the tasks `spaceTaskIds` holds, a parent cycle and an unknown project included', () => {
+    const tasks = [
+      task('x', { parent_id: 'y' }),
+      task('y', { parent_id: 'x' }),
+      task('gone', { project_id: 'nope' })
+    ]
+    for (const block of [
+      newBlock('projects', {
+        config: { projects: 'all', conditions: all, subtasks: 'matching' }
+      }),
+      newBlock('tasks', { config: { conditions: all, groupBy: 'project', nestSubtasks: true } })
+    ])
+      expect([...(order(space(block), tasks) ?? [])].sort()).toEqual(['gone', 'x', 'y'])
   })
 })

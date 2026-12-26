@@ -1,6 +1,6 @@
 import { isTaskSnoozed, type Task } from '@slayzone/task-contracts'
 import { DEFAULT_COLUMNS, type ColumnConfig } from '@slayzone/projects-contracts'
-import type { TreeGroupBy, TreeOrderBy, TreeOrderDir } from '@slayzone/tabs-state'
+import type { TreeGroupBy, TreeOrderBy, TreeOrderDir } from './tree-display'
 
 export const TEMP_GROUP_KEY = '__temporary__'
 export const PINNED_GROUP_KEY = '__pinned__'

@@ -1,7 +1,7 @@
 import type { Task } from '@slayzone/task-contracts'
-import type { TasksArrivals } from '@slayzone/tabs-state'
-import { PINNED_GROUP_KEY } from './treeGrouping'
-import { type TaskSection, WAITING_BUCKETS } from './taskLists'
+import type { TasksArrivals } from './spaces'
+import { PINNED_GROUP_KEY } from './tree-grouping'
+import { type TaskSection, WAITING_BUCKETS } from './task-lists'
 
 /**
  * When each task arrived in each section of a Tasks block: section key → task id →

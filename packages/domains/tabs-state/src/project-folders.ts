@@ -131,6 +131,16 @@ export function folderMembers(folder: ProjectFolder, projectIds: readonly string
   return folder.projectIds.filter((id) => known.has(id))
 }
 
+/** `projectIds` as the block lists them: its top level, each folder's members in place. */
+export function projectsInOrder(f: ProjectFolders, projectIds: readonly string[]): string[] {
+  const folderById = new Map(f.folders.map((x) => [x.id, x]))
+  return topLevelRefs(f, projectIds).flatMap((ref) => {
+    if (ref.kind === 'project') return [ref.id]
+    const folder = folderById.get(ref.id)
+    return folder ? folderMembers(folder, projectIds) : []
+  })
+}
+
 // ── Writing ─────────────────────────────────────────────────────────────────────
 
 /**

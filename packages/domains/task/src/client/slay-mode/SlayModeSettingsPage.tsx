@@ -325,21 +325,37 @@ export function SlayModeSettingsPage(): React.JSX.Element {
             <Section
               id="order"
               title="Order"
-              tip="Which task comes first. Each rule breaks the ties of the one above; then the longest waiting goes first."
-              summary={settings.sorts.map((r) => SORT_LABELS[r.field].label).join(', then ')}
+              tip="Which task comes first. With spaces on, the space the sidebar shows decides; else these rules: each breaks the ties of the one above, then the longest waiting goes first."
+              summary={
+                data.space
+                  ? `As in ${data.space.name}`
+                  : settings.sorts.map((r) => SORT_LABELS[r.field].label).join(', then ')
+              }
               action={
-                <AddSort
+                !data.space && (
+                  <AddSort
+                    value={settings.sorts}
+                    onChange={(edit) => update((s) => ({ sorts: edit(s.sorts) }))}
+                    fields={sortFields}
+                  />
+                )
+              }
+            >
+              {data.space ? (
+                <p
+                  className="text-xs text-muted-foreground"
+                  data-testid="slay-mode-settings-space-order"
+                >
+                  The order of your current space,{' '}
+                  <b className="font-medium text-foreground">{data.space.name}</b>
+                </p>
+              ) : (
+                <SortRules
                   value={settings.sorts}
                   onChange={(edit) => update((s) => ({ sorts: edit(s.sorts) }))}
                   fields={sortFields}
                 />
-              }
-            >
-              <SortRules
-                value={settings.sorts}
-                onChange={(edit) => update((s) => ({ sorts: edit(s.sorts) }))}
-                fields={sortFields}
-              />
+              )}
             </Section>
 
             <Section
@@ -481,7 +497,7 @@ export function SlayModeSettingsPage(): React.JSX.Element {
               onBringBack={bringBack}
               projects={b.projects}
               counts={SLAY_MODE_REASONS.map((r) => ({ ...r, count: waitingFor(r.key) }))}
-              chipsOf={smartChipsOf(settings.sorts, data.facts)}
+              chipsOf={data.space ? null : smartChipsOf(settings.sorts, data.facts)}
             />
           )}
         </div>

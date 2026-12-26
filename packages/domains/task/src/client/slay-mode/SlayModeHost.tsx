@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { useClientSettings } from '@slayzone/transport/client'
 import { useShortcutAction } from '@slayzone/ui'
-import { SlayModeView } from './SlayModeView'
+import { SlayModeView, type SlayModeViewProps } from './SlayModeView'
 import { closeSlayMode, setSlayModeState, toggleSlayMode, useSlayMode } from './slayModeStore'
 import { useSlayModeData, type SlayModeBoard } from './useSlayModeData'
 import type { SlayModeTriageActions } from './SlayModeTriage'
@@ -20,6 +20,8 @@ interface SlayModeHostProps {
   usage?: React.ReactNode
   /** What Triage mode (I) does on a task's hub; absent: no Triage mode. */
   triage?: SlayModeTriageActions
+  /** The menu to switch space, in the Queue panel's header (`SlayModeViewProps`). */
+  spaceMenu?: SlayModeViewProps['spaceMenu']
 }
 
 /**
@@ -37,7 +39,12 @@ export function SlayModeHost(props: SlayModeHostProps): React.JSX.Element | null
   return <SlayModeHostOn {...props} />
 }
 
-function SlayModeHostOn({ board, usage, triage }: SlayModeHostProps): React.JSX.Element | null {
+function SlayModeHostOn({
+  board,
+  usage,
+  triage,
+  spaceMenu
+}: SlayModeHostProps): React.JSX.Element | null {
   const open = useSlayMode((s) => s.open)
   const buttonShown = useSlayMode((s) => s.buttons > 0)
   const { settings, loaded, update } = useSlayModeSettings()
@@ -68,6 +75,7 @@ function SlayModeHostOn({ board, usage, triage }: SlayModeHostProps): React.JSX.
       usage={usage}
       rest={rest}
       triage={triage}
+      spaceMenu={spaceMenu}
     />
   )
 }

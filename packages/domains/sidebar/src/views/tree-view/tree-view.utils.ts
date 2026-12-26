@@ -12,7 +12,7 @@ import {
   NONE_GROUP_KEY,
   PINNED_GROUP_KEY,
   SNOOZED_GROUP_KEY
-} from '../treeGrouping'
+} from '@slayzone/tabs-state'
 import { pointerYFromEvent, resolveDropMode, type DropInput } from '../projectDrop'
 import type { ProjectDragData, ProjectGroupDragData, ProjDropMode } from './tree-view.types'
 

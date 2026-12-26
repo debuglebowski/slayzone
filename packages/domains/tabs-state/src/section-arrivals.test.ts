@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import type { Task } from '@slayzone/task-contracts'
-import { placeArrivals, placeSectionArrivals, trackArrivals } from './arrivals'
-import type { TaskSection } from './taskLists'
+import { placeArrivals, placeSectionArrivals, trackArrivals } from './section-arrivals'
+import type { TaskSection } from './task-lists'
 
 const task = (id: string): Task => ({ id }) as Task
 const section = (key: string, ...ids: string[]): TaskSection => ({

@@ -175,7 +175,7 @@ function mount(
     refine = []
   }: { board?: Task[]; triage?: SlayModeViewProps['triage']; refine?: Task[] } = {}
 ) {
-  const view = (waiting: string) => {
+  const view = (waiting: string, spaceId = 'one') => {
     const queue = board
       .filter((t) => waiting.includes(t.id))
       .map((task) => ({
@@ -190,6 +190,8 @@ function mount(
         data={
           {
             queue,
+            spaceId,
+            waitingIn: () => queue.length,
             waiting: queue,
             working: [],
             leftOut: [],
@@ -235,7 +237,7 @@ function mount(
     press,
     unmount,
     unfocus: () => press('Escape', { shiftKey: true }),
-    queue: (waiting: string) => rerender(view(waiting))
+    queue: (waiting: string, spaceId?: string) => rerender(view(waiting, spaceId))
   }
 }
 
@@ -248,6 +250,30 @@ function expectControl(id: string | null): void {
   expect(state().mode).toBe('control')
   expect(document.activeElement?.closest('[data-slay-mode-page]')).toBeNull()
 }
+
+describe('another space', () => {
+  it('its queue takes over at once, whatever Move on says', () => {
+    const { queue } = mount({ advance: 'manual' }, 'ab')
+    expectControl('a')
+    queue('c', 'two')
+    expectControl('c')
+  })
+
+  it('the task shown stays while it waits there too', () => {
+    const { queue } = mount({ advance: 'manual' }, 'abc')
+    act(() => setSlayModeState({ currentId: 'b' }))
+    queue('ab', 'two')
+    expect(state().currentId).toBe('b')
+  })
+
+  it('nothing waits there: empty, not a victory', () => {
+    const { queue } = mount({ advance: 'manual' }, 'ab')
+    queue('', 'two')
+    expect(state().currentId).toBeNull()
+    expect(state().victory).toBeNull()
+    expect(state().emptySince).toBeGreaterThan(0)
+  })
+})
 
 describe('queue selection', () => {
   const toggleRow = (id: string) => fireEvent.click(byId(`slay-mode-queue-row-${id}`), mod)

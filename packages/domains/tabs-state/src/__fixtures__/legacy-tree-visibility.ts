@@ -1,5 +1,5 @@
 import type { Task } from '@slayzone/task-contracts'
-import type { TreeDisplay } from '@slayzone/tabs-state'
+import type { TreeDisplay } from '../index'
 
 /** What decides whether a task shows in the tree, besides the display settings. */
 export interface TreeVisibilityInput {

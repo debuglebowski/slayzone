@@ -1,11 +1,28 @@
 import { getColumnById, getStatusByCategory } from '@slayzone/projects-contracts'
 import { triageTasks, type Task } from '@slayzone/task-contracts'
-import type { Space } from './spaces'
+import { projectsInOrder } from './project-folders'
+import { treeChildrenByParent, treeRootGroups, treeTasksByProject } from './project-tree'
+import { placeSectionArrivals, type SectionArrivals } from './section-arrivals'
+import type { ProjectsBlock, Space, SpaceBlock, TasksBlock } from './spaces'
+import { pickedValues } from './task-conditions'
+import { nestSections, sectionsForBlock, tasksForBlock, type SectionInput } from './task-lists'
 import { selectTasks, visibleTreeTaskIds, type ConditionInput } from './task-selection'
 
 /** What a space's blocks read to list their tasks. */
 export interface SpaceTasksInput extends ConditionInput {
   tasks: readonly Task[]
+}
+
+/** What puts a space's tasks in the order its blocks show them, besides {@link SpaceTasksInput}. */
+export interface SpaceOrderInput extends SpaceTasksInput {
+  /** In sidebar order. */
+  projects: SectionInput['projects']
+  /** Open task tabs, in tab-bar order. */
+  openTabTaskIds: readonly string[]
+  /** Blocked tasks (the blocks' Blocked groups); absent: only the flag set by hand. */
+  blockedIds?: ReadonlySet<string>
+  /** When tasks arrived in each Tasks block's sections, by block id (`taskSectionArrivals`). */
+  arrivals?: Readonly<Record<string, SectionArrivals>>
 }
 
 /**
@@ -36,45 +53,133 @@ export function spaceTaskIds(
         })
       }
     : input
+  const lists = space.blocks.flatMap((block) => blockTasks(block, judged) ?? [])
+  return space.blocks.some(listsTasks) ? new Set(lists.map((t) => t.id)) : null
+}
+
+/**
+ * The tasks a space holds ({@link spaceTaskIds}), as the sidebar shows them from top to
+ * bottom: block after block, each in its own order, groups and nesting. A task in two
+ * blocks has its first place. What a block folds away or its limit cuts keeps its place too.
+ */
+export function spaceTaskOrder(
+  space: Pick<Space, 'blocks'>,
+  input: SpaceOrderInput
+): string[] | null {
+  if (!space.blocks.some(listsTasks)) return null
   const out = new Set<string>()
-  let lists = false
   for (const block of space.blocks) {
-    switch (block.type) {
-      case 'tasks': {
-        lists = true
-        const { conditions, subtasks } = block.config
-        for (const id of selectTasks(judged.tasks, conditions, subtasks, judged)) out.add(id)
-        break
-      }
-      case 'projects': {
-        lists = true
-        const { projects, conditions, subtasks } = block.config
-        const shown = visibleTreeTaskIds({ ...judged, conditions, subtasks })
-        const picked =
-          projects === 'all'
-            ? null
-            : projects === 'active'
-              ? input.activeProjectIds
-              : new Set(projects)
-        for (const t of judged.tasks)
-          if (shown.has(t.id) && (!picked || picked.has(t.project_id))) out.add(t.id)
-        break
-      }
-      case 'triage': {
-        lists = true
-        const { projectIds } = block.config
-        for (const t of triageTasks(
-          judged.tasks,
-          input.columnsByProjectId ?? new Map(),
-          input.now ?? new Date(),
-          projectIds ?? []
-        ))
-          out.add(t.id)
-        break
-      }
-    }
+    const held = blockTasks(block, input)
+    if (!held) continue
+    const heldIds = new Set(held.map((t) => t.id))
+    for (const t of blockOrder(block, held, heldIds, input)) if (heldIds.has(t.id)) out.add(t.id)
+    // Rows the block has no place for (a parent cycle, a project gone from the list).
+    for (const t of held) out.add(t.id)
   }
-  return lists ? out : null
+  return [...out]
+}
+
+type TaskBlock = Extract<SpaceBlock, { type: 'tasks' | 'projects' | 'triage' }>
+
+function listsTasks(block: SpaceBlock): block is TaskBlock {
+  return block.type === 'tasks' || block.type === 'projects' || block.type === 'triage'
+}
+
+/** The tasks a block lists, its limit aside (a Triage block's in its order); null: it lists none. */
+function blockTasks(block: SpaceBlock, input: SpaceTasksInput): Task[] | null {
+  switch (block.type) {
+    case 'tasks': {
+      const { conditions, subtasks } = block.config
+      const ids = selectTasks(input.tasks, conditions, subtasks, input)
+      return input.tasks.filter((t) => ids.has(t.id))
+    }
+    case 'projects': {
+      const { projects, conditions, subtasks } = block.config
+      const ids = visibleTreeTaskIds({ ...input, conditions, subtasks })
+      const picked =
+        projects === 'all'
+          ? null
+          : projects === 'active'
+            ? input.activeProjectIds
+            : new Set(projects)
+      return input.tasks.filter((t) => ids.has(t.id) && (!picked || picked.has(t.project_id)))
+    }
+    case 'triage':
+      return triageTasks(
+        input.tasks,
+        input.columnsByProjectId ?? new Map(),
+        input.now ?? new Date(),
+        block.config.projectIds ?? []
+      )
+    default:
+      return null
+  }
+}
+
+/** `held` (what the block lists) as it draws them, top to bottom. */
+function blockOrder(
+  block: SpaceBlock,
+  held: Task[],
+  heldIds: ReadonlySet<string>,
+  input: SpaceOrderInput
+): Task[] {
+  switch (block.type) {
+    case 'tasks':
+      return tasksBlockOrder(block, input)
+    case 'projects':
+      return projectsBlockOrder(block, held, heldIds, input)
+    default:
+      return held
+  }
+}
+
+function tasksBlockOrder({ id, config }: TasksBlock, input: SpaceOrderInput): Task[] {
+  const listed = tasksForBlock({ ...config, limit: 0 }, input)
+  const sections = sectionsForBlock(listed, config, { ...input, now: input.now ?? new Date() })
+  const placed =
+    config.sort === 'manual' && config.groupBy !== 'recent'
+      ? placeSectionArrivals(sections, input.arrivals?.[id], config.arrivals)
+      : sections
+  if (!config.nestSubtasks) return placed.flatMap((s) => s.tasks)
+  const nested = nestSections(placed, new Map(input.tasks.map((t) => [t.id, t])))
+  return nested.sections.flatMap((s) => withChildren(s.roots ?? s.tasks, nested.childrenByParent))
+}
+
+function projectsBlockOrder(
+  { config }: ProjectsBlock,
+  held: readonly Task[],
+  heldIds: ReadonlySet<string>,
+  input: SpaceOrderInput
+): Task[] {
+  const nested = config.subtasks !== 'none'
+  const byProject = treeTasksByProject(held, heldIds, config.display)
+  const children = nested ? treeChildrenByParent(byProject, heldIds) : new Map<string, Task[]>()
+  const groups = treeRootGroups(byProject, heldIds, {
+    display: config.display,
+    nested,
+    statusFilter: new Set(pickedValues(config.conditions, 'status') ?? []),
+    pinnedIds: input.pinnedIds,
+    blockedIds: input.blockedIds,
+    columnsByProjectId: input.columnsByProjectId,
+    now: input.now
+  })
+  return projectsInOrder(
+    config,
+    input.projects.map((p) => p.id)
+  ).flatMap((projectId) =>
+    (groups.get(projectId) ?? []).flatMap((g) => withChildren(g.tasks, children))
+  )
+}
+
+/** Each root, then what nests under it, depth first. */
+function withChildren(
+  roots: readonly Task[],
+  childrenByParent: ReadonlyMap<string, readonly Task[]>
+): Task[] {
+  return roots.flatMap((t) => [
+    t,
+    ...withChildren(childrenByParent.get(t.id) ?? [], childrenByParent)
+  ])
 }
 
 /** The task's status once started: its project's first started column for one not there yet. */

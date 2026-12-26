@@ -19,7 +19,6 @@ import {
   FastForward,
   Flag,
   Hash,
-  Hourglass,
   Keyboard,
   ListChecks,
   ListEnd,
@@ -42,23 +41,20 @@ import {
   startTally,
   SLAY_MODE_ADVANCES,
   SLAY_MODE_COUNTDOWN_MS,
-  SLAY_MODE_ORDERS,
   slayModeSessionMinutes,
   slayModeInstanceId,
   slayModePanelsOnScreen,
   tallySession,
   toggleSlayModePanel,
   useTabStore,
-  waitedOrder,
   toggleLeftOut,
-  withWaitedOrder,
   isSlayModeConfirmAction,
   type SlayModeAdvance,
   type SlayModeCountdown,
-  type SlayModeOrder,
   type SlayModePanel,
   type SlayModeSettings,
-  type SlayModeSlideStyle
+  type SlayModeSlideStyle,
+  type Space
 } from '@slayzone/tabs-state'
 import { backToTodoTarget, type Task } from '@slayzone/task-contracts'
 import { parseEstimateScale } from '@slayzone/projects-contracts'
@@ -216,6 +212,9 @@ export interface SlayModeViewProps {
   rest: RestControls
   /** What Triage mode does on a task's hub (the app's); absent: no Triage mode. */
   triage?: SlayModeTriageActions
+  /** The menu to switch space, in the Queue panel's header (`waitingIn`: how many tasks
+   *  wait on you in a space); absent: none. */
+  spaceMenu?: (waitingIn: (space: Space) => number) => ReactNode
 }
 
 /** Enter or leave Triage mode (I): tasks in triage instead of the queue. */
@@ -294,7 +293,8 @@ export function SlayModeView({
   update,
   usage,
   rest,
-  triage
+  triage,
+  spaceMenu
 }: SlayModeViewProps): React.JSX.Element {
   const spotlight = settings.spotlight
   // In the spotlight only the task shows: the toggles say so.
@@ -595,6 +595,17 @@ export function SlayModeView({
   useEffect(() => {
     if (refining === 'auto' && queueIds.length > 0) setSlayModeState({ refining: null })
   }, [refining, queueIds.length])
+
+  // Another space (its menu, ⌃1–9): its queue takes over at once — the task shown stays
+  // while it waits there too, else the first in line shows. Not a victory when none does.
+  const shownSpaceId = useRef(data.spaceId)
+  const showSpace = useStableCallback((): void => {
+    if (shownSpaceId.current === data.spaceId) return
+    shownSpaceId.current = data.spaceId
+    const { currentId: id } = getSlayModeState()
+    if (!id || !queueIds.includes(id)) goTo(queueIds[0] ?? null, true)
+  })
+  useEffect(() => showSpace(), [showSpace, data.spaceId])
 
   // Moving on, after every change (`slayModeStep`): the task shown is dealt with
   // (`shownFate`: you answered it, here or elsewhere, it is done, or it no longer fits
@@ -1301,7 +1312,6 @@ export function SlayModeView({
               update({ advance })
               setSlayModeState({ following: true })
             }}
-            onOrder={(order) => update((s) => ({ sorts: withWaitedOrder(s.sorts, order) }))}
             fieldValues={selecting ? {} : fieldValues}
             available={selecting ? new Set(selection.busy ? [] : TASK_EDIT_FIELDS) : available}
             onRun={selecting ? selection.run : runAction}
@@ -1351,10 +1361,9 @@ export function SlayModeView({
                 onWake={wake}
                 projects={board.projects}
                 currentId={currentId}
-                order={waitedOrder(settings.sorts)}
-                onOrder={(order) => update((s) => ({ sorts: withWaitedOrder(s.sorts, order) }))}
                 onPick={(taskId) => goTo(taskId, false, 'pick')}
-                chipsOf={smartChipsOf(settings.sorts, data.facts)}
+                spaceMenu={data.spaceId ? spaceMenu?.(data.waitingIn) : undefined}
+                chipsOf={data.space ? null : smartChipsOf(settings.sorts, data.facts)}
               />
             ),
             history: () => (
@@ -1594,7 +1603,6 @@ function SlayModeMenu({
   onPrev,
   onNext,
   onAdvance,
-  onOrder,
   fieldValues,
   available,
   onRun,
@@ -1619,7 +1627,6 @@ function SlayModeMenu({
   onPrev: () => void
   onNext: () => void
   onAdvance: (advance: SlayModeAdvance) => void
-  onOrder: (order: SlayModeOrder) => void
   /** The task's fields as shown beside their items; empty: unset. */
   fieldValues: Partial<Record<TaskEditField, string>>
   /** The actions the shown page offers (its fields' dialogs among them). */
@@ -1743,25 +1750,6 @@ function SlayModeMenu({
           </span>
           <DropdownMenuShortcut className={key}>R</DropdownMenuShortcut>
         </DropdownMenuItem>
-        {/* The Time waiting rule's direction; picking one adds the rule when it's missing. */}
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger className={sub} data-testid="slay-mode-order-menu">
-            <Hourglass />
-            <span>Time waiting</span>
-          </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent>
-            <DropdownMenuRadioGroup
-              value={waitedOrder(settings.sorts) ?? ''}
-              onValueChange={(v) => onOrder(v as SlayModeOrder)}
-            >
-              {SLAY_MODE_ORDERS.map((o) => (
-                <DropdownMenuRadioItem key={o.key} value={o.key}>
-                  {o.label}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
         <DropdownMenuSub>
           <DropdownMenuSubTrigger className={sub} data-testid="slay-mode-advance-menu">
             <FastForward />

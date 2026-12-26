@@ -4,7 +4,6 @@ import { useQuery } from '@slayzone/transport/client/pane-queries'
 import {
   AlarmClock,
   AlarmClockOff,
-  ArrowUpDown,
   Ban,
   CornerUpLeft,
   ChevronDown,
@@ -18,7 +17,7 @@ import {
   ZapOff,
   type LucideIcon
 } from 'lucide-react'
-import { SLAY_MODE_ORDERS, type SlayModeOrder, type WaitingTask } from '@slayzone/tabs-state'
+import type { WaitingTask } from '@slayzone/tabs-state'
 import type { Task } from '@slayzone/task-contracts'
 import { useTerminalStateStore } from '@slayzone/terminal'
 import { HubScope, useHubId, useHubOwnershipStore } from '@slayzone/transport/client'
@@ -28,11 +27,6 @@ import {
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuTrigger,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
   getTerminalStateStyle,
   TerminalProgressDot,
   useNow
@@ -79,7 +73,7 @@ interface QueueWait {
  * (out of the queue until they wake or what blocks them clears; each with what it waits
  * for), then — folded — the tasks you left out (Hidden). A click shows the task; the one shown is marked, and ringed while the
  * keys are Slay Mode's (J / K move through them). A right-click leaves a task out, or
- * brings it back.
+ * brings it back. In a space its header is the space's menu (`spaceMenu`).
  */
 export function SlayModeQueuePanel({
   queue,
@@ -93,9 +87,8 @@ export function SlayModeQueuePanel({
   onWake,
   projects,
   currentId,
-  order,
-  onOrder,
   onPick,
+  spaceMenu,
   chipsOf = null
 }: {
   queue: readonly WaitingTask<Task>[]
@@ -115,10 +108,9 @@ export function SlayModeQueuePanel({
   onWake?: (taskId: string, kind: 'unsnooze' | 'unblock') => void
   projects: SlayModeBoard['projects']
   currentId: string | null
-  /** The Time waiting rule's direction; null when no rule sorts by it. */
-  order: SlayModeOrder | null
-  onOrder: (order: SlayModeOrder) => void
   onPick: (taskId: string) => void
+  /** The space whose tasks these are, and the menu to switch it; absent: "Queue". */
+  spaceMenu?: ReactNode
   /** A waiting task's Smart chips, while the order has a Smart rule; null: none. */
   chipsOf?: ((w: WaitingTask<Task>) => SmartChips) | null
 }): React.JSX.Element {
@@ -144,9 +136,6 @@ export function SlayModeQueuePanel({
     const d = describeSnooze(task, new Date(now))
     return d && { Icon: AlarmClockOff, short: d.short, long: d.long }
   }
-  const orderLabel = chipsOf
-    ? 'Smart'
-    : (SLAY_MODE_ORDERS.find((o) => o.key === order)?.label ?? 'Custom')
   const sections = [
     {
       key: 'needs-you',
@@ -188,8 +177,12 @@ export function SlayModeQueuePanel({
         data-panel-header
         className="flex h-9 shrink-0 items-center gap-1.5 border-b border-border px-2"
       >
-        <LayoutList className="size-3.5 shrink-0 text-chart-2" />
-        <span className="text-xs font-medium text-foreground">Queue</span>
+        {spaceMenu ?? (
+          <>
+            <LayoutList className="size-3.5 shrink-0 text-chart-2" />
+            <span className="text-xs font-medium text-foreground">Queue</span>
+          </>
+        )}
         <span className="flex-1" />
         {selection && (
           <SlayModeTip tip="Select queue tasks" keys="V">
@@ -204,33 +197,6 @@ export function SlayModeQueuePanel({
             </button>
           </SlayModeTip>
         )}
-        <DropdownMenu>
-          <SlayModeTip tip="Queue order: by time waiting">
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                data-testid="slay-mode-queue-order"
-                className="flex items-center gap-1 rounded-md px-1.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground aria-expanded:bg-accent"
-              >
-                <ArrowUpDown className="size-3" />
-                {orderLabel}
-                <ChevronDown className="size-3 opacity-60" />
-              </button>
-            </DropdownMenuTrigger>
-          </SlayModeTip>
-          <DropdownMenuContent align="end" className="w-44">
-            <DropdownMenuRadioGroup
-              value={order ?? ''}
-              onValueChange={(v) => onOrder(v as SlayModeOrder)}
-            >
-              {SLAY_MODE_ORDERS.map((o) => (
-                <DropdownMenuRadioItem key={o.key} value={o.key}>
-                  {o.label}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-1.5 py-1.5">
         {sections.map((section) =>

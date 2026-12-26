@@ -36,11 +36,11 @@ import {
   type TreeOrderBy,
   type TreeOrderDir,
   type ViewsBlock,
-  type ViewsStyle
+  type ViewsStyle,
+  groupOrderSections
 } from '@slayzone/tabs-state'
 import { resolveColumns, type ColumnConfig, type Project } from '@slayzone/projects-contracts'
 import type { SidebarViewContext } from '../views/types'
-import { groupOrderSections } from '../views/taskLists'
 import {
   AddCondition,
   ConditionBuilder,

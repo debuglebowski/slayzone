@@ -8,8 +8,7 @@ import { useRef } from 'react'
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Task } from '@slayzone/task-contracts'
-import { useTabStore } from '@slayzone/tabs-state'
-import type { TaskSection } from '../taskLists'
+import { useTabStore, type TaskSection } from '@slayzone/tabs-state'
 
 const flashed: string[] = []
 vi.mock('@slayzone/ui', async (importOriginal) => {

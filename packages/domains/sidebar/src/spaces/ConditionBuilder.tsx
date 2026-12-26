@@ -20,7 +20,8 @@ import {
   CONDITION_FIELDS,
   isListField,
   type ConditionField,
-  type ConditionGroup
+  type ConditionGroup,
+  AGENT_BUCKETS
 } from '@slayzone/tabs-state'
 import type { Project } from '@slayzone/projects-contracts'
 import {
@@ -30,7 +31,6 @@ import {
   type RuleFields,
   type ValueOption
 } from '@slayzone/task/client/rules'
-import { AGENT_BUCKETS } from '../views/taskLists'
 
 const STATUS_OPTIONS = buildStatusOptions(null)
 const PRIORITIES = [1, 2, 3, 4, 5] as const

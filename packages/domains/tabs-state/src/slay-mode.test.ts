@@ -24,10 +24,8 @@ import {
   untally,
   toggleLeftOut,
   waitReason,
-  waitedOrder,
   waitingTasks,
   snoozedAndBlockedTasks,
-  withWaitedOrder,
   type SlayModeBlocker,
   type SlayModeCondition,
   type SlayModeFacts,
@@ -437,6 +435,27 @@ describe('slayModeTakes in a space', () => {
 
   it('a task hidden from Slay Mode stays out', () => {
     expect(slayModeTakes(rules([], [], 'and', ['hidden']), waiting('hidden'), inSpace)).toBe(false)
+  })
+})
+
+describe('slayModeQueue in a space', () => {
+  const w = (id: string, since: number): WaitingTask => ({
+    task: task(id),
+    reason: 'finished',
+    since
+  })
+  const waiting = [w('a', 1), w('b', 2), w('c', 3), w('out', 0)]
+  const inSpace = facts({ spaceTaskIds: new Set(['c', 'a', 'idle', 'b']) })
+  const newest = rules([], [{ ...sortRule('waited'), dir: 'desc' }])
+  const ids = (notNow: string[] = []): string[] =>
+    slayModeQueue(waiting, newest, inSpace, notNow).map((x) => x.task.id)
+
+  it("the space's order, whatever the sorts", () => {
+    expect(ids()).toEqual(['c', 'a', 'b'])
+  })
+
+  it('Not now goes last, in the order they were put back', () => {
+    expect(ids(['a', 'c'])).toEqual(['b', 'a', 'c'])
   })
 })
 
@@ -946,17 +965,6 @@ describe('settings', () => {
     expect(slayModeSessionMinutes({ rest: { ...d, rhythm: 'pomodoro' } })).toBe(
       d.pomodoro.workMinutes
     )
-  })
-
-  it("the Time waiting rule's direction reads and sets as an order", () => {
-    const sorts = [sortRule('reason'), sortRule('waited')]
-    expect(waitedOrder(sorts)).toBe('oldest')
-    expect(waitedOrder(withWaitedOrder(sorts, 'newest'))).toBe('newest')
-    expect(waitedOrder([sortRule('reason')])).toBeNull()
-    expect(withWaitedOrder([sortRule('reason')], 'newest').map((r) => [r.field, r.dir])).toEqual([
-      ['reason', 'asc'],
-      ['waited', 'desc']
-    ])
   })
 
   it('the projects every taken task comes from', () => {

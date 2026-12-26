@@ -98,10 +98,10 @@ test.describe('Slay Mode: edit the task, not now', () => {
 
   test('the ⋯ menu shows the value and opens the same dialog', async ({ mainWindow }) => {
     await mainWindow.getByTestId('slay-mode-menu').click()
-    const timeWaiting = mainWindow.getByTestId('slay-mode-order-menu')
-    await timeWaiting.click()
-    await expect(timeWaiting).toBeVisible()
-    await mainWindow.getByRole('menuitemradio', { name: 'Longest waiting first' }).click()
+    const moveOn = mainWindow.getByTestId('slay-mode-advance-menu')
+    await moveOn.click()
+    await expect(moveOn).toBeVisible()
+    await mainWindow.getByTestId('slay-mode-advance-countdown').click()
     await expect(mainWindow.locator('[role="menu"]')).toHaveCount(0)
 
     await mainWindow.getByTestId('slay-mode-menu').click()

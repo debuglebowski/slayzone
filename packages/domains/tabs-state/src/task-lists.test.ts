@@ -1,26 +1,26 @@
 import { describe, expect, test } from 'vitest'
 import type { NeedsYouRulesInput, NeedsYouScope, Task } from '@slayzone/task-contracts'
-import type { TerminalState } from '@slayzone/terminal-contracts'
+import type { TerminalState } from './task-selection'
 import { _setTrpcClientSingleton } from '@slayzone/transport/client'
 import {
+  agentBucket,
   builtinSpace,
   DEFAULT_TREE_DISPLAY,
+  needsYouSince,
   newBlock,
   parseBlock,
+  scopeOfTasks,
+  stageOfTasks,
   useTabStore,
   type TasksBlockConfig,
   type TreeDisplay
-} from '@slayzone/tabs-state'
+} from './index'
 import {
-  agentBucket,
-  scopeOfTasks,
-  stageOfTasks,
   byNeedsYouSince,
   groupByAgent,
   groupByRecent,
   groupOrderSections,
   holdOrder,
-  needsYouSince,
   needsYouTasks,
   nestSections,
   orderSections,
@@ -32,9 +32,9 @@ import {
   type TaskListInput,
   type TaskSection,
   WAITING_BUCKETS
-} from './taskLists'
-import { computeVisibleTaskIds } from './__fixtures__/legacyTreeVisibility'
-import { groupTreeRows, orderTreeRows } from './treeGrouping'
+} from './task-lists'
+import { computeVisibleTaskIds } from './__fixtures__/legacy-tree-visibility'
+import { groupTreeRows, orderTreeRows } from './tree-grouping'
 
 /** A lens as the lens release saved it (`viewState.lenses[].spec`). */
 interface LensSpec {
