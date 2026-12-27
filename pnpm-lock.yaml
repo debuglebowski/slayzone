@@ -3579,20 +3579,20 @@ importers:
         specifier: ^11.29.0
         version: 11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261202.1)
       '@xterm/addon-fit':
-        specifier: 0.12.0-beta.335
-        version: 0.12.0-beta.335(@xterm/xterm@6.1.0-beta.339)
+        specifier: 0.12.0-beta.336
+        version: 0.12.0-beta.336(@xterm/xterm@6.1.0-beta.339)
       '@xterm/addon-search':
-        specifier: 0.17.0-beta.333
-        version: 0.17.0-beta.333(@xterm/xterm@6.1.0-beta.339)
+        specifier: 0.17.0-beta.334
+        version: 0.17.0-beta.334(@xterm/xterm@6.1.0-beta.339)
       '@xterm/addon-serialize':
-        specifier: 0.15.0-beta.333
-        version: 0.15.0-beta.333(@xterm/xterm@6.1.0-beta.339)
+        specifier: 0.15.0-beta.334
+        version: 0.15.0-beta.334(@xterm/xterm@6.1.0-beta.339)
       '@xterm/addon-unicode-graphemes':
-        specifier: 0.5.0-beta.333
-        version: 0.5.0-beta.333(@xterm/xterm@6.1.0-beta.339)
+        specifier: 0.5.0-beta.334
+        version: 0.5.0-beta.334(@xterm/xterm@6.1.0-beta.339)
       '@xterm/addon-webgl':
-        specifier: 0.20.0-beta.332
-        version: 0.20.0-beta.332(@xterm/xterm@6.1.0-beta.339)
+        specifier: 0.20.0-beta.333
+        version: 0.20.0-beta.333(@xterm/xterm@6.1.0-beta.339)
       '@xterm/headless':
         specifier: 6.1.0-beta.337
         version: 6.1.0-beta.337
@@ -9622,30 +9622,30 @@ packages:
     resolution: {integrity: sha512-5AXjrcMClTryPe9LgZrygpB1lj7s0S9E0+W+AHaVKAVyHanafK86iPSvG5xHVSp/jC+VH1UXu0TAEmY279xH7A==}
     engines: {node: '>=14.6'}
 
-  '@xterm/addon-fit@0.12.0-beta.335':
-    resolution: {integrity: sha512-9Vq68k+fqqybegkIx9CTojoEbf7DmsflWGd58wt5Po1gWEt6KgxCR64LsNK+b3rDJTYzfMb5qspa2cGJd455VQ==}
+  '@xterm/addon-fit@0.12.0-beta.336':
+    resolution: {integrity: sha512-GaP1onQgAR6DD7vSqg6Yv+RgPpWNweu0nAgjV2/iNCfxSK77K7McV4Z6K1g9NBl2WO5Y8LcHm4Ei9WAni44qXg==}
     peerDependencies:
-      '@xterm/xterm': ^6.1.0-beta.339
+      '@xterm/xterm': ^6.1.0-beta.340
 
-  '@xterm/addon-search@0.17.0-beta.333':
-    resolution: {integrity: sha512-EW+S89LLjnHHl0K22F1GwHjTfGgmdwn3Q7nxsq6zJKIPgQPo7h2JUGMjUYV6w1jx7W0bPlb94/msy98mqJwwAg==}
+  '@xterm/addon-search@0.17.0-beta.334':
+    resolution: {integrity: sha512-EWfEkYY5Dx7/NxPkjsd/11s81TXgdnPa2fSpDmI9dEzqrk3OTdNqFArmDlunmKs6WSsawwjGpacxfkihDfRvTA==}
     peerDependencies:
-      '@xterm/xterm': ^6.1.0-beta.339
+      '@xterm/xterm': ^6.1.0-beta.340
 
-  '@xterm/addon-serialize@0.15.0-beta.333':
-    resolution: {integrity: sha512-3k+4F86+D2wheKWoIreltkxA4HF9+zG/ZERyMnOcleQdNb8Sftr13CepXwtM5+W0K9hCtEY0AWG8VUazIFqi0g==}
+  '@xterm/addon-serialize@0.15.0-beta.334':
+    resolution: {integrity: sha512-3h9JG/MS4WljK8dDK7C/sQPDCq4SpYL2qVTYxm20Bd1NwFDFrRrgRVe7NGORrvA2miJh4nDI2gNzN1qXrAj3tw==}
     peerDependencies:
-      '@xterm/xterm': ^6.1.0-beta.339
+      '@xterm/xterm': ^6.1.0-beta.340
 
-  '@xterm/addon-unicode-graphemes@0.5.0-beta.333':
-    resolution: {integrity: sha512-OJVhVlhG1YbZO/zliUMp3sR9imxmG17AwPTmwbFEMiOMuRJiNggZPI4ppnMFERSX8hcN1fhdzCDcKNusoVfcKA==}
+  '@xterm/addon-unicode-graphemes@0.5.0-beta.334':
+    resolution: {integrity: sha512-7rNQaaA4v5ttAlWf6tbksCyhtwvUKmKXGo9nswLnu7dtflhGVXxyG06nMzLp1X7vCSXQ/Mr1ywRN6TDzdQsu2Q==}
     peerDependencies:
-      '@xterm/xterm': ^6.1.0-beta.339
+      '@xterm/xterm': ^6.1.0-beta.340
 
-  '@xterm/addon-webgl@0.20.0-beta.332':
-    resolution: {integrity: sha512-RAXxe8y9LDiSRyuwl0r8ifWnBdXwEyDhPXRnTzBkFvzEGLTviw7YqbNJEbETXkHssknGHajtLL29kagPP8ndLg==}
+  '@xterm/addon-webgl@0.20.0-beta.333':
+    resolution: {integrity: sha512-XtI5fOB4rpnaTGMZKjpapCY9a1p/lJzRnPQK6J85WPTySEZbeVax04G3Nkd35HFtXrGC26xRMQlFQEmsE8DbeQ==}
     peerDependencies:
-      '@xterm/xterm': ^6.1.0-beta.339
+      '@xterm/xterm': ^6.1.0-beta.340
 
   '@xterm/headless@6.1.0-beta.337':
     resolution: {integrity: sha512-Z0SxXeuGa6dc3g2ilX6pHclL4X2ramBj27DsPjgHJ6JcWKR5mA+HRTcKMJUN0KVh6mc0KSyYygMdf/ks4AImqQ==}
@@ -21126,23 +21126,23 @@ snapshots:
 
   '@xmldom/xmldom@0.9.12': {}
 
-  '@xterm/addon-fit@0.12.0-beta.335(@xterm/xterm@6.1.0-beta.339)':
+  '@xterm/addon-fit@0.12.0-beta.336(@xterm/xterm@6.1.0-beta.339)':
     dependencies:
       '@xterm/xterm': 6.1.0-beta.339
 
-  '@xterm/addon-search@0.17.0-beta.333(@xterm/xterm@6.1.0-beta.339)':
+  '@xterm/addon-search@0.17.0-beta.334(@xterm/xterm@6.1.0-beta.339)':
     dependencies:
       '@xterm/xterm': 6.1.0-beta.339
 
-  '@xterm/addon-serialize@0.15.0-beta.333(@xterm/xterm@6.1.0-beta.339)':
+  '@xterm/addon-serialize@0.15.0-beta.334(@xterm/xterm@6.1.0-beta.339)':
     dependencies:
       '@xterm/xterm': 6.1.0-beta.339
 
-  '@xterm/addon-unicode-graphemes@0.5.0-beta.333(@xterm/xterm@6.1.0-beta.339)':
+  '@xterm/addon-unicode-graphemes@0.5.0-beta.334(@xterm/xterm@6.1.0-beta.339)':
     dependencies:
       '@xterm/xterm': 6.1.0-beta.339
 
-  '@xterm/addon-webgl@0.20.0-beta.332(@xterm/xterm@6.1.0-beta.339)':
+  '@xterm/addon-webgl@0.20.0-beta.333(@xterm/xterm@6.1.0-beta.339)':
     dependencies:
       '@xterm/xterm': 6.1.0-beta.339
 
