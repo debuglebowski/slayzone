@@ -40,7 +40,7 @@
     "@slayzone/worktrees": "workspace:*",
     "@trpc/server": "^11.29.0",
     "better-sqlite3": "^13.2.0",
-    "node-datachannel": "^0.33.6",
+    "node-datachannel": "^0.33.7",
     "node-pty": "^1.1.0",
     "ws": "^8.23.0",
     "zod": "^4.6.7"

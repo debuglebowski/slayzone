@@ -39,7 +39,7 @@
     "electron-chrome-web-store": "^0.13.0",
     "electron-updater": "^6.8.11",
     "express": "^5.3.0",
-    "node-datachannel": "^0.33.6",
+    "node-datachannel": "^0.33.7",
     "node-pty": "^1.1.0",
     "pbf": "4.0.2",
     "sherpa-onnx-node": "2.0.1",
