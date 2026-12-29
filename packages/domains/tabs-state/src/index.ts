@@ -127,6 +127,7 @@ export {
   type SpaceOrderInput,
   type SpaceTasksInput
 } from './space-tasks'
+export { customizeSlayMode, followSidebar, ownSlayModeRules } from './slay-mode-space'
 export { treeChildrenByParent, treeRootGroups, treeTasksByProject } from './project-tree'
 export {
   BLOCKED_GROUP_KEY,
@@ -199,6 +200,7 @@ export {
   type SpaceBlock,
   type SpaceBlockType,
   type SpaceIcon,
+  type SpaceSlayMode,
   type SpaceSwitcher,
   type TaskListDisplay,
   type TasksBlock,
@@ -329,6 +331,7 @@ export {
   slayModeFieldKind,
   slayModeProjectIds,
   slayModeQueue,
+  slayModeMayTake,
   slayModeTakes,
   tallySession,
   untally,

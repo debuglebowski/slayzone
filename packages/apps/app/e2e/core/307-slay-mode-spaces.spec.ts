@@ -2,7 +2,8 @@
  * Slay Mode takes the tasks of the space the sidebar shows: the ones that need you, then
  * (nothing needs you) the space's Triage and its Todo / Backlog to refine. Spaces off:
  * every project's, by Slay Mode's own conditions. The Queue panel's header switches space
- * (as ⌃1–9 does), and the queue is in the space's order.
+ * (as ⌃1–9 does), and the queue is in the space's order. A space may have Slay Mode rules of
+ * its own instead: its sidebar then lists what Slay Mode leaves out.
  */
 import type { Page } from '@playwright/test'
 import {
@@ -222,5 +223,130 @@ test.describe('Slay Mode in a space', () => {
     await expect(mainWindow.getByTestId('spaces-studio')).toBeVisible()
     await closeSettingsView(mainWindow)
     await expect(slayMode(mainWindow)).toBeVisible()
+  })
+
+  test('a customized space: the sidebar lists every open task by status, Slay Mode only In progress', async ({
+    mainWindow
+  }) => {
+    if (await slayMode(mainWindow).isVisible()) {
+      await mainWindow.getByTestId('slay-mode-exit').click()
+      await expect(slayMode(mainWindow)).toBeHidden()
+    }
+    const s = seed(mainWindow)
+    const review = (
+      await s.createNewTask({ projectId: alpha, title: 'Alpha review', status: 'review' })
+    ).id
+    await s.refreshData()
+    await mainWindow.evaluate(() => {
+      const store = (
+        window as unknown as {
+          __slayzone_tabStore: {
+            getState: () => TabState
+            setState: (s: Record<string, unknown>) => void
+          }
+        }
+      ).__slayzone_tabStore
+      const { spaces } = store.getState()
+      const today = spaces.find((x) => x.id === 'today')
+      const template = spaces.flatMap((x) => x.blocks).find((b) => 'sort' in b.config)
+      if (!today || !template) throw new Error('no Tasks block to copy')
+      const open = {
+        ...today,
+        id: 'open',
+        name: 'Open',
+        builtin: null,
+        blocks: [
+          {
+            ...template,
+            id: 'open:tasks',
+            config: {
+              ...template.config,
+              conditions: { op: 'and', items: [{ field: 'done', op: 'not', values: [] }] },
+              groupBy: 'status',
+              limit: 0
+            }
+          }
+        ]
+      }
+      store.setState({
+        sidebarView: 'tree',
+        spacesEnabled: true,
+        spaces: [...spaces.filter((x) => x.id !== 'open'), open],
+        activeSpaceId: 'open'
+      })
+    })
+
+    // Same as the sidebar: the Review task waits in Slay Mode too.
+    await toggle(mainWindow, true)
+    await expect(waiting(mainWindow)).toHaveText('3')
+
+    // Customize, in Settings: only In progress.
+    await mainWindow.getByTestId('slay-mode-menu').click()
+    await mainWindow.getByTestId('slay-mode-settings').click()
+    const page = mainWindow.getByTestId('slay-mode-settings-page')
+    const choice = page.getByTestId('slay-mode-settings-space-choice')
+    await expect(choice).toHaveText('Same as sidebar')
+    await choice.click()
+    await mainWindow.getByRole('option', { name: 'Customize' }).click()
+    await expect(page.getByTestId('slay-mode-settings-space')).toHaveCount(0)
+    await page
+      .getByTestId('conditions-empty')
+      .getByRole('button', { name: 'Add condition' })
+      .click()
+    await mainWindow.getByTestId('add-condition-menu').getByText('Task status').click()
+    await mainWindow.getByTestId('condition-values').getByText('In Progress').click()
+    await mainWindow.keyboard.press('Escape')
+    await expect(page.getByTestId('slay-mode-settings-count')).toHaveText('2 of 3 waiting tasks')
+    await expect(page.getByTestId('slay-mode-preview-left')).toContainText('Alpha review')
+    await closeSettingsView(mainWindow)
+
+    // Slay Mode: no Review task; the space's menu counts the same.
+    await expect(waiting(mainWindow)).toHaveText('2')
+    const queue = mainWindow.getByTestId('slay-mode-queue-needs-you')
+    await expect(queue.locator('[data-testid^="slay-mode-queue-row-"]')).toHaveCount(2)
+    await expect(queue.getByTestId(`slay-mode-queue-row-${review}`)).toHaveCount(0)
+    await mainWindow.getByTestId('slay-mode-space').click()
+    await expect(
+      mainWindow
+        .locator('[data-testid="space-menu-item"][data-space-id="open"]')
+        .getByTestId('space-menu-waiting')
+    ).toHaveText('2')
+    await mainWindow.keyboard.press('Escape')
+
+    // Refine still follows the space: its two Todo tasks.
+    await press(mainWindow, 'f')
+    await expect(mainWindow.getByTestId('slay-mode-refine-count')).toContainText('2')
+    await mainWindow.getByTestId('slay-mode-refine-exit').click()
+    await mainWindow.getByTestId('slay-mode-exit').click()
+    await expect(slayMode(mainWindow)).toBeHidden()
+
+    // The sidebar: every open task, by status.
+    const block = mainWindow.locator('[data-testid="space-block"][data-block-id="open:tasks"]')
+    for (const [status, id] of [
+      ['in_progress', ids['Alpha in_progress']],
+      ['review', review],
+      ['todo', ids['Beta todo']]
+    ])
+      await expect(
+        block.locator(
+          `[data-testid="space-task-group"][data-group-key="${status}"] [data-task-id="${id}"]`
+        )
+      ).toBeVisible()
+
+    // The space's own settings hold the same choice; back to the sidebar, and the rules are kept.
+    await mainWindow.evaluate(() => {
+      window.dispatchEvent(new CustomEvent('open-settings', { detail: 'lenses' }))
+    })
+    const artboard = mainWindow.locator('[data-testid="space-artboard"][data-space-id="open"]')
+    await artboard.getByTestId('space-artboard-label').click()
+    const own = mainWindow.getByTestId('space-settings').getByTestId('space-slay-mode')
+    await expect(own.getByTestId('space-slay-mode-take')).toContainText('In Progress')
+    await own.getByTestId('space-slay-mode-choice').click()
+    await mainWindow.getByRole('option', { name: 'Same as sidebar' }).click()
+    await expect(own.getByTestId('space-slay-mode-take')).toHaveCount(0)
+    await own.getByTestId('space-slay-mode-choice').click()
+    await mainWindow.getByRole('option', { name: 'Customize' }).click()
+    await expect(own.getByTestId('space-slay-mode-take')).toContainText('In Progress')
+    await mainWindow.keyboard.press('Escape')
   })
 })

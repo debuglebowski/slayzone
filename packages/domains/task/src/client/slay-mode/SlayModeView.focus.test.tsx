@@ -190,6 +190,7 @@ function mount(
         data={
           {
             queue,
+            rules: DEFAULT_SLAY_MODE_SETTINGS,
             spaceId,
             waitingIn: () => queue.length,
             waiting: queue,

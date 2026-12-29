@@ -398,7 +398,7 @@ const strings = (v: unknown): string[] | null =>
 
 const PRIORITY_VALUES = ['1', '2', '3', '4', '5']
 
-function parseConditions(raw: unknown): SlayModeConditions {
+export function parseSlayModeConditions(raw: unknown): SlayModeConditions {
   return parseConditionsOf(raw, {
     fields: SLAY_MODE_CONDITION_FIELDS,
     kind: slayModeFieldKind,
@@ -411,7 +411,7 @@ function parseConditions(raw: unknown): SlayModeConditions {
   })
 }
 
-function parseSorts(raw: readonly unknown[]): SlayModeSort[] {
+export function parseSlayModeSorts(raw: readonly unknown[]): SlayModeSort[] {
   const seen = new Set<string>()
   const out: SlayModeSort[] = []
   for (const r of raw) {
@@ -475,8 +475,8 @@ export function parseSlayModeSettings(raw: string | null | undefined): SlayModeS
   const rules =
     'conditions' in value || 'sorts' in value
       ? {
-          conditions: parseConditions(value.conditions),
-          sorts: Array.isArray(value.sorts) ? parseSorts(value.sorts) : d.sorts
+          conditions: parseSlayModeConditions(value.conditions),
+          sorts: Array.isArray(value.sorts) ? parseSlayModeSorts(value.sorts) : d.sorts
         }
       : legacyRules(value)
   return {
@@ -764,9 +764,16 @@ export interface SlayModeFacts {
   /**
    * The tasks of the space the sidebar shows, in its order (`spaceTaskOrder`): they are the
    * ones taken, in that order, and the conditions and sorts don't apply. Absent or null: no
-   * space, the conditions pick and the sorts order.
+   * space or one with its own Slay Mode rules (`ownSlayModeRules`), the conditions pick and
+   * the sorts order.
    */
   spaceTaskIds?: ReadonlySet<string> | null
+  /**
+   * A "Project is any of" condition with no project takes nothing, as in a sidebar block: a
+   * space's own rules, whose projects an erasure may remove (it never widens them to every
+   * project). Absent: it constrains nothing.
+   */
+  emptyProjectTakesNone?: boolean
   /** What the Smart rule reads besides the clock; absent: no meeting, no meter, no next turn time estimate. */
   smart?: Omit<SmartContext, 'now'>
 }
@@ -846,7 +853,8 @@ function conditionHolds<T extends SlayModeTask>(
     return c.op === 'lt' ? minutes < limit : minutes >= limit
   }
   if (kind === 'flag') return flagOf(c.field, w, facts) === (c.op === 'is')
-  if (c.values.length === 0) return true
+  if (c.values.length === 0)
+    return !(facts.emptyProjectTakesNone && c.field === 'project' && c.op === 'is')
   const mine = listValues(c.field, w, facts)
   const any = c.values.some((v) => mine.includes(v))
   return c.op === 'not' ? !any : any
@@ -867,6 +875,22 @@ export function slayModeTakes<T extends SlayModeTask>(
   if (rules.leftOutTaskIds.includes(w.task.id)) return false
   if (facts.spaceTaskIds) return facts.spaceTaskIds.has(w.task.id)
   return treeMatches(rules.conditions, (c) => conditionHolds(c, w, facts))
+}
+
+/**
+ * Whether Slay Mode could take the task once it waits on you, whatever for and however
+ * long: what its "Working" list shows of a space with its own rules.
+ */
+export function slayModeMayTake<T extends SlayModeTask>(
+  rules: Pick<SlayModeRules, 'conditions' | 'leftOutTaskIds'>,
+  task: T,
+  facts: SlayModeFacts
+): boolean {
+  return SLAY_MODE_REASONS.some(({ key: reason }) =>
+    [facts.now, Number.NEGATIVE_INFINITY].some((since) =>
+      slayModeTakes(rules, { task, reason, since }, facts)
+    )
+  )
 }
 
 /**

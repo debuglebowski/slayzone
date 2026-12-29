@@ -454,6 +454,7 @@ run_harness packages/domains/sidebar/src/views/projectDrop.test.ts
 run_harness packages/domains/tabs-state/src/task-lists.test.ts
 run_harness packages/domains/tabs-state/src/tree-visibility.test.ts
 run_harness packages/domains/tabs-state/src/space-tasks.test.ts
+run_harness packages/domains/tabs-state/src/slay-mode-space.test.ts
 run_harness packages/domains/sidebar/src/views/tree-view/task-lists.test.ts
 # Tasks blocks: where tasks arriving in a section go (manual order), and their glow.
 run_harness packages/domains/tabs-state/src/section-arrivals.test.ts

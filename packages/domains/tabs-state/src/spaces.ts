@@ -43,6 +43,12 @@ import {
 } from './legacy-lenses'
 import { parseProjectFolders, type ProjectFolder } from './project-folders'
 import {
+  DEFAULT_SLAY_MODE_SETTINGS,
+  parseSlayModeConditions,
+  parseSlayModeSorts,
+  type SlayModeSettings
+} from './slay-mode'
+import {
   condition,
   isConditionGroup,
   legacyTasksFilter,
@@ -290,6 +296,15 @@ export type BlockPatch = Partial<Omit<BlockCommon, 'id'>> & {
 
 export type BuiltinSpaceId = 'today' | 'projects' | 'views' | 'agents' | 'planning'
 
+/**
+ * What Slay Mode takes in a space, and in what order. `custom` off: the tasks its sidebar
+ * blocks list, in their order; the conditions and sorts are then only kept, for when it is
+ * turned on again.
+ */
+export interface SpaceSlayMode extends Pick<SlayModeSettings, 'conditions' | 'sorts'> {
+  custom: boolean
+}
+
 export interface Space {
   id: string
   name: string
@@ -303,6 +318,8 @@ export interface Space {
    * none). Kept while hidden: it then shows in the gap the space falls in.
    */
   separatorAfter?: boolean
+  /** Its own Slay Mode rules (`slay-mode-space.ts`); absent: same as the sidebar. */
+  slayMode?: SpaceSlayMode
   blocks: SpaceBlock[]
 }
 
@@ -647,13 +664,14 @@ export function blocksEqual(a: readonly SpaceBlock[], b: readonly SpaceBlock[]):
   return JSON.stringify(a.map(comparable)) === JSON.stringify(b.map(comparable))
 }
 
-/** A built-in whose name, icon or blocks differ from how it ships. Never true for others. */
+/** A built-in whose name, icon, blocks or Slay Mode rules differ from how it ships. Never true for others. */
 export function isSpaceEdited(space: Space): boolean {
   if (!space.builtin) return false
   const shipped = builtinSpace(space.builtin)
   return (
     space.name !== shipped.name ||
     space.icon !== shipped.icon ||
+    space.slayMode?.custom === true ||
     !blocksEqual(space.blocks, shipped.blocks)
   )
 }
@@ -982,6 +1000,18 @@ export function parseBlock(raw: unknown): SpaceBlock | null {
   }
 }
 
+/** A space's saved Slay Mode rules, checked; none saved: null. */
+function parseSpaceSlayMode(raw: unknown): SpaceSlayMode | null {
+  if (!isRecord(raw)) return null
+  return {
+    custom: raw.custom === true,
+    conditions: parseSlayModeConditions(raw.conditions),
+    sorts: Array.isArray(raw.sorts)
+      ? parseSlayModeSorts(raw.sorts)
+      : DEFAULT_SLAY_MODE_SETTINGS.sorts
+  }
+}
+
 /** One saved space, or null when it cannot be read. */
 export function parseSpace(raw: unknown): Space | null {
   if (!isRecord(raw) || typeof raw.id !== 'string' || !raw.id) return null
@@ -990,6 +1020,7 @@ export function parseSpace(raw: unknown): Space | null {
       ? (raw.builtin as BuiltinSpaceId)
       : null
   const fallback = builtin ? builtinSpace(builtin) : null
+  const slayMode = parseSpaceSlayMode(raw.slayMode)
   return {
     id: raw.id,
     name:
@@ -1000,6 +1031,7 @@ export function parseSpace(raw: unknown): Space | null {
     builtin,
     hidden: raw.hidden === true,
     ...(raw.separatorAfter === true && { separatorAfter: true }),
+    ...(slayMode && { slayMode }),
     blocks: Array.isArray(raw.blocks)
       ? raw.blocks.map(parseBlock).filter((b): b is SpaceBlock => b !== null)
       : []
@@ -1190,8 +1222,9 @@ export function shownSpace(state: {
 }
 
 /**
- * The space Slay Mode takes its tasks from: the one the sidebar shows. Null while none
- * shows (spaces off, or the Tabs layout): Slay Mode's own conditions pick then.
+ * The space Slay Mode takes its tasks from: the one the sidebar shows (its blocks', or by
+ * its own Slay Mode rules, `ownSlayModeRules`). Null while none shows (spaces off, or the
+ * Tabs layout): Slay Mode's own conditions pick then.
  */
 export function slayModeSpace(
   state: Parameters<typeof shownSpace>[0] & { sidebarView: string }

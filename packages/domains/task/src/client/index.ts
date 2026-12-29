@@ -175,6 +175,7 @@ export { SlayModeHost } from './slay-mode/SlayModeHost'
 export type { SlayModeTriageActions } from './slay-mode/SlayModeTriage'
 export { UnfocusHost } from './unfocus/UnfocusHost'
 export { SlayModeSettingsPage } from './slay-mode/SlayModeSettingsPage'
+export { SpaceSlayModeSettings } from './slay-mode/SpaceSlayModeSettings'
 export { RestSettingsPage } from './slay-mode/RestSettingsPage'
 export { SlayModeBoardContext, type SlayModeBoard } from './slay-mode/useSlayModeData'
 export {

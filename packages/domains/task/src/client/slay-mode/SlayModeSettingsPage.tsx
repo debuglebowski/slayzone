@@ -1,170 +1,50 @@
-import { use, type ReactNode } from 'react'
-import {
-  AppWindow,
-  Ban,
-  Bot,
-  Box,
-  CalendarClock,
-  ChevronRight,
-  Clock,
-  Contrast,
-  GitFork,
-  Hourglass,
-  Lock,
-  MessageCircle,
-  MessageCircleQuestion,
-  Network,
-  Pin,
-  SignalHigh,
-  Sparkles,
-  Tag,
-  TriangleAlert,
-  Type,
-  Weight,
-  X
-} from 'lucide-react'
+import { use } from 'react'
+import { ChevronRight, X } from 'lucide-react'
 import {
   SLAY_MODE_ADVANCES,
   SLAY_MODE_SLIDES,
   SLAY_MODE_TASK_FOCUSES,
   SLAY_MODE_CONFIRM_ACTIONS,
-  SLAY_MODE_CONDITION_FIELDS,
   SLAY_MODE_REASONS,
   SLAY_MODE_HISTORY_KEEP_DAYS,
   slayModeKeepLabel,
-  SLAY_MODE_SORTS,
-  SLAY_MODE_SORT_FIELDS,
   countConditions,
-  sortRule,
-  slayModeFieldKind,
+  slayModeSpace,
   slayModeTakes,
   slayModePanelsOnScreen,
   toggleLeftOut,
   toggleSlayModePanel,
-  type SlayModeConditionField,
+  useTabStore,
   type SlayModeConfirmAction,
   type SlayModeReason,
-  type SlayModeSortField,
+  type SlayModeSettings,
   type WaitingTask
 } from '@slayzone/tabs-state'
-import { priorityOptions, type Task } from '@slayzone/task-contracts'
-import { useAgents } from '@slayzone/terminal'
+import type { Task } from '@slayzone/task-contracts'
 import {
-  buildStatusOptions,
   cn,
   PriorityIcon,
   Switch,
-  TerminalProgressDot,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
   useNow
 } from '@slayzone/ui'
-import { SmartRuleHow } from './SmartRuleHow'
 import { SmartChipRow, smartChipsOf, type SmartChips } from './smartChips'
-import {
-  AddCondition,
-  AddSort,
-  ConditionBuilder,
-  SortRules,
-  useConditionEditor,
-  type RuleField,
-  type RuleFields,
-  type SortField,
-  type SortFields,
-  type ValueOption
-} from '../rules'
+import { AddCondition, AddSort, ConditionBuilder, SortRules, useConditionEditor } from '../rules'
 import { Choice, Line, Section } from './SlayModeSettingsParts'
 import { openRestSettings, RHYTHM_LABELS } from './restLabels'
 import { SlayModeBoardContext, useSlayModeData, type SlayModeBoard } from './useSlayModeData'
 import { useSlayModeSettings } from './useSlayModeSettings'
+import { dot, ReasonMark, SORT_LABELS, useSlayModeRuleFields } from './slayModeRuleFields'
+import { SPACE_SLAY_MODE_CHOICES, useSpaceSlayMode } from './useSpaceSlayMode'
 import { getTrpcClient } from '../trpc'
 import { hubKeepsSlayModeHistory } from './slayModeHistoryHub'
 import { HEADER_BUTTON_LOOK, SlayModeHeaderButtonsEditor } from './SlayModeHeaderButtonsEditor'
 
 const NO_BOARD: SlayModeBoard = { tasks: [], projects: [] }
 
-const STATUS_OPTIONS = buildStatusOptions(null)
-
-/** "Waiting at least …": the values offered, in minutes. */
-const WAITED_OPTIONS: ValueOption[] = [
-  ['5', '5 min'],
-  ['15', '15 min'],
-  ['30', '30 min'],
-  ['60', '1 hour'],
-  ['240', '4 hours'],
-  ['1440', '1 day']
-].map(([value, label]) => ({ value, label }))
-
-const CONDITION_FIELDS: Record<SlayModeConditionField, RuleField> = {
-  reason: { label: 'Waiting reason', icon: MessageCircle, kind: 'list', plural: 'reasons' },
-  project: { label: 'Project', icon: Box, kind: 'list', plural: 'projects' },
-  status: { label: 'Task status', icon: Contrast, kind: 'list', plural: 'statuses' },
-  priority: { label: 'Priority', icon: SignalHigh, kind: 'list', plural: 'priorities' },
-  tags: { label: 'Tags', icon: Tag, kind: 'list', plural: 'tags' },
-  waited: { label: 'Waiting', icon: Hourglass, kind: 'number', numberOps: ['at least', 'under'] },
-  controlled: {
-    label: 'Orchestrated',
-    icon: Network,
-    kind: 'flag',
-    flag: ['Is orchestrated', 'Is not orchestrated']
-  },
-  blocked: { label: 'Blocked', icon: Ban, kind: 'flag', flag: ['Is blocked', 'Is not blocked'] },
-  subtask: {
-    label: 'Sub-task',
-    icon: GitFork,
-    kind: 'flag',
-    flag: ['Is a sub-task', 'Is not a sub-task']
-  },
-  pinned: { label: 'Pinned', icon: Pin, kind: 'flag', flag: ['Is pinned', 'Is not pinned'] },
-  open: {
-    label: 'Open in a tab',
-    icon: AppWindow,
-    kind: 'flag',
-    flag: ['Is open in a tab', 'Is not open in a tab']
-  }
-}
-
-const SORT_LABELS: Record<SlayModeSortField, { label: string; icon: SortField['icon'] }> = {
-  reason: { label: 'Waiting reason', icon: MessageCircle },
-  project: { label: 'Project', icon: Box },
-  status: { label: 'Task status', icon: Contrast },
-  tags: { label: 'Tags', icon: Tag },
-  agent: { label: 'Agent', icon: Bot },
-  priority: { label: 'Priority', icon: SignalHigh },
-  waited: { label: 'Time waiting', icon: Hourglass },
-  due: { label: 'Due date', icon: CalendarClock },
-  estimate: { label: 'Task size estimate', icon: Weight },
-  activity: { label: 'Last activity', icon: Clock },
-  created: { label: 'Created', icon: Sparkles },
-  title: { label: 'Title', icon: Type },
-  pinned: { label: 'Pinned', icon: Pin },
-  open: { label: 'Open in a tab', icon: AppWindow },
-  overdue: { label: 'Overdue', icon: TriangleAlert },
-  controlled: { label: 'Orchestrated', icon: Network },
-  subtask: { label: 'Sub-task', icon: GitFork },
-  smart: { label: 'Smart', icon: Sparkles }
-}
-
-const SORT_FIELDS = Object.fromEntries(
-  SLAY_MODE_SORT_FIELDS.map((f) => {
-    const { kind, ...rest } = SLAY_MODE_SORTS[f]
-    // Smart edits itself (`SmartRuleHow`).
-    return [f, { ...SORT_LABELS[f], ...rest, kind: kind === 'smart' ? 'custom' : kind }]
-  })
-) as Record<SlayModeSortField, SortField>
-
-const dot = (color: string): ReactNode => (
-  <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />
-)
-
-/** The mark a task carries elsewhere in the app (tab, sidebar) when it waits for `reason`. */
-export function ReasonMark({ reason }: { reason: SlayModeReason }): React.JSX.Element {
-  if (reason === 'asks') return <MessageCircleQuestion className="size-3.5 text-warning" />
-  if (reason === 'permission') return <Lock className="size-3.5 text-warning" />
-  // Finished: a stopped main agent (the idle dot); error, background: their own dot.
-  return <TerminalProgressDot state={reason === 'finished' ? 'idle' : reason} noTooltip size={10} />
-}
+type SlayModeRulesPart = Pick<SlayModeSettings, 'conditions' | 'sorts'>
 
 /**
  * Settings › Slay Mode (Workflow): which waiting tasks Slay Mode takes you through
@@ -173,82 +53,27 @@ export function ReasonMark({ reason }: { reason: SlayModeReason }): React.JSX.El
  */
 export function SlayModeSettingsPage(): React.JSX.Element {
   const board = use(SlayModeBoardContext)
-  const { settings, update } = useSlayModeSettings()
+  const { settings, loaded, update } = useSlayModeSettings()
   const data = useSlayModeData(board ?? NO_BOARD, settings)
-  const { modes } = useAgents()
   const b = board ?? NO_BOARD
+  const { conditionFields, sortFields } = useSlayModeRuleFields(b)
+  // With spaces on, the rules shown and edited are the current space's: its sidebar's, or its own.
+  const space = useTabStore(slayModeSpace)
+  const { own, choose, edit: editOwn } = useSpaceSlayMode(space, settings)
+  const rules = data.rules
+  const editRules = (change: (current: SlayModeRulesPart) => Partial<SlayModeRulesPart>): void =>
+    own ? editOwn(change) : update(change)
 
-  const projects = [...b.projects].sort((x, y) =>
-    x.name.localeCompare(y.name, undefined, { sensitivity: 'base', numeric: true })
-  )
-  const tags = b.tags ?? []
   const waitingFor = (reason: string): number =>
     data.waiting.filter((w) => w.reason === reason).length
 
-  const listOptions = (field: SlayModeConditionField | SlayModeSortField): ValueOption[] => {
-    switch (field) {
-      case 'reason':
-        return SLAY_MODE_REASONS.map((r) => ({
-          value: r.key,
-          label: r.label,
-          icon: <ReasonMark reason={r.key} />
-        }))
-      case 'project':
-        return projects.map((p) => ({ value: p.id, label: p.name, icon: dot(p.color) }))
-      case 'status':
-        return STATUS_OPTIONS.map((o) => {
-          const Icon = o.icon
-          return {
-            value: o.value,
-            label: o.label,
-            icon: <Icon className={cn('size-3.5', o.iconClass)} />
-          }
-        })
-      case 'priority':
-        return priorityOptions.map((p) => ({
-          value: String(p.value),
-          label: p.label,
-          icon: <PriorityIcon priority={p.value} className="size-3.5" />
-        }))
-      case 'tags':
-        return tags.map((t) => ({ value: t.id, label: t.name, icon: dot(t.color) }))
-      case 'agent': {
-        const ids = new Set([...modes.map((m) => m.id), ...b.tasks.map((t) => t.agent_id)])
-        return [...ids].map((id) => ({
-          value: id,
-          label: modes.find((m) => m.id === id)?.label ?? id
-        }))
-      }
-      case 'waited':
-        return WAITED_OPTIONS
-      default:
-        return []
-    }
-  }
-
-  const conditionFields: RuleFields<SlayModeConditionField> = {
-    fields: CONDITION_FIELDS,
-    order: SLAY_MODE_CONDITION_FIELDS,
-    options: (f) => (slayModeFieldKind(f) === 'flag' ? [] : listOptions(f)),
-    defaultNumber: () => '30',
-    empty: { title: 'Every waiting task', hint: 'Add one to take only the tasks that match' },
-    noOptions: (f) => (f === 'tags' ? 'No tags yet' : null)
-  }
-  const sortFields: SortFields<SlayModeSortField> = {
-    fields: SORT_FIELDS,
-    order: SLAY_MODE_SORT_FIELDS,
-    options: listOptions,
-    // A new rank rule ranks every value in its natural order; uncheck to narrow.
-    newRule: (f) => sortRule(f, f === 'reason' ? [] : listOptions(f).map((o) => o.value)),
-    customHow: (rule, onEdit) => <SmartRuleHow rule={rule} onEdit={onEdit} />
-  }
   const editor = useConditionEditor(
-    settings.conditions,
-    (edit) => update((s) => ({ conditions: edit(s.conditions) })),
+    rules.conditions,
+    (edit) => editRules((s) => ({ conditions: edit(s.conditions) })),
     conditionFields
   )
-  const n = countConditions(settings.conditions)
-  const left = data.waiting.filter((w) => !slayModeTakes(settings, w, data.facts))
+  const n = countConditions(rules.conditions)
+  const left = data.waiting.filter((w) => !slayModeTakes(rules, w, data.facts))
   const bringBack = (taskId: string): void =>
     update((s) => ({ leftOutTaskIds: toggleLeftOut(s.leftOutTaskIds, taskId, false) }))
 
@@ -282,10 +107,22 @@ export function SlayModeSettingsPage(): React.JSX.Element {
               )}
             </div>
 
+            {space && (
+              <Line label={`In ${space.name}`}>
+                <Choice
+                  value={own ? 'custom' : 'sidebar'}
+                  options={SPACE_SLAY_MODE_CHOICES}
+                  // Customizing starts from the settings: not before they are read.
+                  onChange={(choice) => loaded && choose(choice)}
+                  testId="slay-mode-settings-space-choice"
+                />
+              </Line>
+            )}
+
             <Section
               id="take"
               title="Take tasks where"
-              tip="Which waiting tasks Slay Mode takes. With spaces on, the space the sidebar shows decides; else these conditions (none: every one)."
+              tip="Which waiting tasks Slay Mode takes. A space set to Same as sidebar takes the tasks its sidebar shows; else these conditions pick (none: every one)."
               summary={
                 data.space
                   ? `In ${data.space.name}`
@@ -294,8 +131,7 @@ export function SlayModeSettingsPage(): React.JSX.Element {
                     : `${n} condition${n === 1 ? '' : 's'}`
               }
               action={
-                !data.space &&
-                settings.conditions.items.length > 0 && <AddCondition editor={editor} />
+                !data.space && rules.conditions.items.length > 0 && <AddCondition editor={editor} />
               }
             >
               {data.space ? (
@@ -325,17 +161,17 @@ export function SlayModeSettingsPage(): React.JSX.Element {
             <Section
               id="order"
               title="Order"
-              tip="Which task comes first. With spaces on, the space the sidebar shows decides; else these rules: each breaks the ties of the one above, then the longest waiting goes first."
+              tip="Which task comes first. A space set to Same as sidebar keeps its sidebar's order; else these rules: each breaks the ties of the one above, then the longest waiting goes first."
               summary={
                 data.space
                   ? `As in ${data.space.name}`
-                  : settings.sorts.map((r) => SORT_LABELS[r.field].label).join(', then ')
+                  : rules.sorts.map((r) => SORT_LABELS[r.field].label).join(', then ')
               }
               action={
                 !data.space && (
                   <AddSort
-                    value={settings.sorts}
-                    onChange={(edit) => update((s) => ({ sorts: edit(s.sorts) }))}
+                    value={rules.sorts}
+                    onChange={(edit) => editRules((s) => ({ sorts: edit(s.sorts) }))}
                     fields={sortFields}
                   />
                 )
@@ -351,8 +187,8 @@ export function SlayModeSettingsPage(): React.JSX.Element {
                 </p>
               ) : (
                 <SortRules
-                  value={settings.sorts}
-                  onChange={(edit) => update((s) => ({ sorts: edit(s.sorts) }))}
+                  value={rules.sorts}
+                  onChange={(edit) => editRules((s) => ({ sorts: edit(s.sorts) }))}
                   fields={sortFields}
                 />
               )}
@@ -497,7 +333,7 @@ export function SlayModeSettingsPage(): React.JSX.Element {
               onBringBack={bringBack}
               projects={b.projects}
               counts={SLAY_MODE_REASONS.map((r) => ({ ...r, count: waitingFor(r.key) }))}
-              chipsOf={data.space ? null : smartChipsOf(settings.sorts, data.facts)}
+              chipsOf={data.space ? null : smartChipsOf(rules.sorts, data.facts)}
             />
           )}
         </div>

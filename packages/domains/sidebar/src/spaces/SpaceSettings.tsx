@@ -8,12 +8,13 @@ import {
   visibleSpaces,
   type Space
 } from '@slayzone/tabs-state'
+import { SpaceSlayModeSettings } from '@slayzone/task/client'
 import { Line } from './fields'
 import { SPACE_ICON } from './space-icons'
 
 /**
  * A space's own settings (the builder's popover on its name): name, icon, whether the
- * switcher shows it, Duplicate, Delete, and Reset for an edited built-in. (Its separator
+ * switcher shows it, what Slay Mode takes in it, Duplicate, Delete, and Reset for an edited built-in. (Its separator
  * in the switcher: the studio's gap after its artboard, `SpaceGap`.)
  */
 export function SpaceSettings({ space }: { space: Space }): React.JSX.Element {
@@ -72,6 +73,7 @@ export function SpaceSettings({ space }: { space: Space }): React.JSX.Element {
           })}
         </div>
       </div>
+      <SpaceSlayModeSettings space={space} />
       <div className="flex flex-wrap items-center gap-1 border-t border-border pt-3">
         <Button
           size="sm"

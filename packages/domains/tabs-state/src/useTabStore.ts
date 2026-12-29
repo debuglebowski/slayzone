@@ -44,6 +44,7 @@ import {
   type SpaceBlock,
   type SpaceBlockType,
   type SpaceIcon,
+  type SpaceSlayMode,
   type SpaceSwitcher
 } from './spaces'
 import { DEFAULT_SPACES_STUDIO, parseSpacesStudio, type SpacesStudioState } from './spaces-studio'
@@ -408,6 +409,8 @@ export interface TabState {
   deleteSpace: (id: string) => void
   renameSpace: (id: string, name: string) => void
   setSpaceIcon: (id: string, icon: SpaceIcon) => void
+  /** Change a space's own Slay Mode rules, from the newest space. */
+  setSpaceSlayMode: (id: string, edit: (space: Space) => SpaceSlayMode | undefined) => void
   /** Hide or show a space in the switcher; the last visible one stays. */
   setSpaceHidden: (id: string, hidden: boolean) => void
   /** Add or remove the switcher's separator after a space (`setSeparatorAfter`). */
@@ -765,6 +768,10 @@ export const useTabStore = create<TabState>()(
     },
     setSpaceIcon: (id, icon) =>
       set({ spaces: get().spaces.map((s) => (s.id === id ? { ...s, icon } : s)) }),
+    setSpaceSlayMode: (id, edit) =>
+      set({
+        spaces: get().spaces.map((s) => (s.id === id ? { ...s, slayMode: edit(s) } : s))
+      }),
     setSpaceHidden: (id, hidden) => {
       const { spaces } = get()
       if (hidden && visibleSpaces(spaces).every((s) => s.id === id)) return

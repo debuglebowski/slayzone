@@ -1363,7 +1363,7 @@ export function SlayModeView({
                 currentId={currentId}
                 onPick={(taskId) => goTo(taskId, false, 'pick')}
                 spaceMenu={data.spaceId ? spaceMenu?.(data.waitingIn) : undefined}
-                chipsOf={data.space ? null : smartChipsOf(settings.sorts, data.facts)}
+                chipsOf={data.space ? null : smartChipsOf(data.rules.sorts, data.facts)}
               />
             ),
             history: () => (

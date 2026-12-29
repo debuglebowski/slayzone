@@ -6,8 +6,10 @@ import {
   isConditionGroup,
   slayModeProjectIds,
   nextSnoozeWake,
+  ownSlayModeRules,
   smartContextFromRest,
   snoozedAndBlockedTasks,
+  slayModeMayTake,
   slayModeQueue,
   slayModeSpace,
   slayModeTakes,
@@ -17,6 +19,7 @@ import {
   waitingTasks,
   type SlayModeConditions,
   type SlayModeFacts,
+  type SlayModeRules,
   type SlayModeSettings,
   type Space,
   type SpaceOrderInput,
@@ -64,6 +67,7 @@ export interface SlayModeBoard {
 
 const NO_TAGS: readonly string[] = []
 const NO_IDS: ReadonlySet<string> = new Set()
+const NO_SPACES: readonly Space[] = []
 
 /** Whether the rules read who orchestrates whom (the Orchestrated condition or sort). */
 function usesControlled(settings: Pick<SlayModeSettings, 'conditions' | 'sorts'>): boolean {
@@ -79,9 +83,12 @@ function usesControlled(settings: Pick<SlayModeSettings, 'conditions' | 'sorts'>
 export const SlayModeBoardContext = createContext<SlayModeBoard | null>(null)
 
 export interface SlayModeData {
-  /** The space Slay Mode takes its tasks from (`slayModeSpace`), when it lists any; null:
-   *  the settings' conditions pick. */
+  /** The space whose sidebar blocks Slay Mode follows (`slayModeSpace`), when they list any
+   *  task; null: conditions pick (`rules`). */
   space: { name: string } | null
+  /** The conditions and order that pick without `space`: the space's own Slay Mode rules
+   *  (`ownSlayModeRules`), else the settings'. */
+  rules: SlayModeRules
   /** The space the sidebar shows, whether it lists tasks or not; null: none (spaces off). */
   spaceId: string | null
   /** How many tasks wait on you in a space, as Slay Mode would take them there. */
@@ -94,8 +101,8 @@ export interface SlayModeData {
   queue: WaitingTask<Task>[]
   /** What Slay Mode's rules read besides the tasks (a settings preview judges by them too). */
   facts: SlayModeFacts
-  /** Tasks whose agent is working now, of Slay Mode's projects, in board order; none left
-   *  out, snoozed or blocked (they join Needs you when they stop). */
+  /** Tasks whose agent is working now, of Slay Mode's projects (a space's own rules: the ones
+   *  they could take), in board order; none left out, snoozed or blocked (they join Needs you when they stop). */
   working: Task[]
   /** Snoozed tasks Slay Mode takes once they wake, soonest first (`snoozedAndBlockedTasks`). */
   snoozed: Task[]
@@ -145,12 +152,16 @@ export function useSlayModeData(
   const blockers = useTaskBlockers()
   // Which tasks can need you at all (Settings › Needs you).
   const needsYou = useNeedsYouRules()
+  const shown = useTabStore(slayModeSpace)
+  // The spaces with Slay Mode rules of their own (the space menu counts each one's tasks).
+  const ownRules = useTabStore((s) => (s.spacesEnabled ? s.spaces : NO_SPACES)).flatMap(
+    (space) => ownSlayModeRules(space) ?? []
+  )
   const reports = useBoardReports({
     digest: false,
-    controls: (want.controls ?? true) && usesControlled(settings)
+    controls: (want.controls ?? true) && [settings, ...ownRules].some(usesControlled)
   })
   const tabs = useTabStore((s) => s.tabs)
-  const shown = useTabStore(slayModeSpace)
   const arrivals = useTabStore((s) => s.taskSectionArrivals)
   // Not now (N): put back for this session.
   const notNow = useSlayMode((s) => s.notNow)
@@ -220,9 +231,15 @@ export function useSlayModeData(
   const order = shown && spaceTaskOrder(shown, spaceInput)
   const held = order && new Set(order)
   const coming = shown && spaceTaskIds(shown, spaceInput, { needsYou: true })
+  // Rules of its own: they pick from every task and order them; the blocks still say what
+  // Triage and Refine walk.
+  const own = ownSlayModeRules(shown)
+  const { leftOutTaskIds } = settings
+  const rules: SlayModeRules = { ...(own ?? settings), leftOutTaskIds }
   const facts: SlayModeFacts = {
     now,
-    spaceTaskIds: held,
+    spaceTaskIds: own ? null : held,
+    emptyProjectTakesNone: !!own,
     controlledIds: new Set(reports.controls.map((c) => c.taskId)),
     openTabIds,
     tagsOf: (id) => board.taskTags?.get(id) ?? NO_TAGS,
@@ -233,27 +250,38 @@ export function useSlayModeData(
       nextTurnTimeEstimateOf: (id) => byId.get(id)?.next_turn_time_estimate_minutes ?? null
     }
   }
-  const queue = slayModeQueue(waiting, settings, facts, notNow)
+  const queue = slayModeQueue(waiting, rules, facts, notNow)
   const waitingIn = (space: Space): number => {
-    const inIt = { ...facts, spaceTaskIds: spaceTaskIds(space, spaceInput) }
-    return waiting.filter((w) => slayModeTakes(settings, w, inIt)).length
+    const itsOwn = ownSlayModeRules(space)
+    const itsRules = { ...(itsOwn ?? settings), leftOutTaskIds }
+    const inIt: SlayModeFacts = {
+      ...facts,
+      spaceTaskIds: itsOwn ? null : spaceTaskIds(space, spaceInput),
+      emptyProjectTakesNone: !!itsOwn
+    }
+    return waiting.filter((w) => slayModeTakes(itsRules, w, inIt)).length
   }
-  const { snoozed, blocked } = snoozedAndBlockedTasks(waitingInput, settings, {
+  const { snoozed, blocked } = snoozedAndBlockedTasks(waitingInput, rules, {
     ...facts,
-    spaceTaskIds: coming
+    spaceTaskIds: own ? null : coming
   })
   const away = new Set([...snoozed, ...blocked].map((t) => t.id))
   let workingCount = 0
   const working: Task[] = []
   const leftOut: Task[] = []
-  const leftOutIds = new Set(settings.leftOutTaskIds)
+  const leftOutIds = new Set(leftOutTaskIds)
   const conditionProjectIds = held ? [] : slayModeProjectIds(settings.conditions)
-  const projectIds = coming
-    ? [...new Set(board.tasks.flatMap((t) => (coming.has(t.id) ? [t.project_id] : [])))].sort()
-    : conditionProjectIds
+  const projectIds = own
+    ? slayModeProjectIds(own.conditions).sort()
+    : coming
+      ? [...new Set(board.tasks.flatMap((t) => (coming.has(t.id) ? [t.project_id] : [])))].sort()
+      : conditionProjectIds
   const inSpace = (t: Task): boolean => !held || held.has(t.id) || !!coming?.has(t.id)
   const takes = (t: Task): boolean =>
-    inSpace(t) && (conditionProjectIds.length === 0 || conditionProjectIds.includes(t.project_id))
+    own
+      ? slayModeMayTake(rules, t, facts)
+      : inSpace(t) &&
+        (conditionProjectIds.length === 0 || conditionProjectIds.includes(t.project_id))
   for (const t of board.tasks) {
     if (t.archived_at) continue
     const out = leftOutIds.has(t.id)
@@ -298,7 +326,8 @@ export function useSlayModeData(
     }
   }
   return {
-    space: held && shown ? { name: shown.name } : null,
+    space: held && shown && !own ? { name: shown.name } : null,
+    rules,
     spaceId: shown?.id ?? null,
     waitingIn,
     projectIds,
