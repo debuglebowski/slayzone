@@ -191,7 +191,7 @@ overrides:
   prosemirror-view: ^1.43.0
   prosemirror-model: ^1.25.12
   ws@7: ^7.5.14
-  ws@8: ^8.23.0
+  ws@8: ^8.23.1
   terser@5: ^5.51.3
   cross-spawn@7: ^7.1.2
   semver@5: ^5.7.3
@@ -407,8 +407,8 @@ importers:
         specifier: ^2.2.6
         version: 2.2.6
       ws:
-        specifier: ^8.23.0
-        version: 8.23.0(bufferutil@4.2.0)
+        specifier: ^8.23.1
+        version: 8.23.3(bufferutil@4.2.0)
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -471,8 +471,8 @@ importers:
         specifier: 2.0.1
         version: 2.0.1
       ws:
-        specifier: ^8.23.0
-        version: 8.23.0(bufferutil@4.2.0)
+        specifier: ^8.23.1
+        version: 8.23.3(bufferutil@4.2.0)
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -928,8 +928,8 @@ importers:
         specifier: ^1.1.0
         version: 1.1.0(patch_hash=ebcebb34d72b871cafe3c1cd596b64453dc68fcd368e7e0e2adabac7221dcee3)
       ws:
-        specifier: ^8.23.0
-        version: 8.23.0(bufferutil@4.2.0)
+        specifier: ^8.23.1
+        version: 8.23.3(bufferutil@4.2.0)
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -1085,8 +1085,8 @@ importers:
         specifier: ^2.2.6
         version: 2.2.6
       ws:
-        specifier: ^8.23.0
-        version: 8.23.0(bufferutil@4.2.0)
+        specifier: ^8.23.1
+        version: 8.23.3(bufferutil@4.2.0)
     devDependencies:
       '@slayzone/build-guards':
         specifier: workspace:*
@@ -1888,8 +1888,8 @@ importers:
         specifier: workspace:*
         version: link:../terminal-contracts
       ws:
-        specifier: ^8.23.0
-        version: 8.23.0(bufferutil@4.2.0)
+        specifier: ^8.23.1
+        version: 8.23.3(bufferutil@4.2.0)
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -2846,8 +2846,8 @@ importers:
         specifier: ^11.29.0
         version: 11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261202.1)
       ws:
-        specifier: ^8.23.0
-        version: 8.23.0(bufferutil@4.2.0)
+        specifier: ^8.23.1
+        version: 8.23.3(bufferutil@4.2.0)
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -4371,8 +4371,8 @@ importers:
         specifier: ^8.18.2
         version: 8.18.2
       ws:
-        specifier: ^8.23.0
-        version: 8.23.0(bufferutil@4.2.0)
+        specifier: ^8.23.1
+        version: 8.23.3(bufferutil@4.2.0)
 
   packages/shared/trpc-server:
     dependencies:
@@ -6465,7 +6465,7 @@ packages:
   '@expo/ws-tunnel@2.0.1':
     resolution: {integrity: sha512-mljsRffbOHzmSimYQbQu9h9NR3alwCCwEEouRGFL4QRTt8dNvsNtKEPa/5jHmtDLDtsh4xXsWKwzjN9BTpeXHQ==}
     peerDependencies:
-      ws: ^8.23.0
+      ws: ^8.23.1
 
   '@expo/xcpretty@4.4.7':
     resolution: {integrity: sha512-EbxYllZ7/ozONVZd425cm4XnolfW+AmSFT5aP7Jdno6oc3WrYQcHz2CO20z/2rwWwYgztmV2PXvYH+BQ8YFjqg==}
@@ -15592,8 +15592,8 @@ packages:
       utf-8-validate:
         optional: true
 
-  ws@8.23.0:
-    resolution: {integrity: sha512-wCkmX8QMOrKjgO8HW2WyDbTSGeqkocxgDzS9iR79rEAexty6/2qzilx3Ag8Tqf9ykop3irLKle0MtVn5qjVnoQ==}
+  ws@8.23.3:
+    resolution: {integrity: sha512-ezVYJPCegmCKBHT601xMRCmEkPIfkpOPwDjbAtrqG2JTYl5BlJgC5EUDoHRCq81oSMoqA0Tr0S4pns1xtL+PSg==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -17564,7 +17564,7 @@ snapshots:
       '@expo/router-server': 58.0.23(@expo/metro-runtime@58.0.17)(expo-constants@58.0.16)(expo-font@58.0.12(expo@58.0.26)(react-native@0.88.1(@babel/core@7.29.13(supports-color@7.2.0))(@types/react@19.3.0)(bufferutil@4.2.0)(react@19.3.1)(supports-color@7.2.0))(react@19.3.1))(expo-router@58.0.32)(expo-server@58.1.0)(expo@58.0.26)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@7.2.0)
       '@expo/schema-utils': 58.0.3
       '@expo/spawn-async': 1.8.0
-      '@expo/ws-tunnel': 2.0.1(ws@8.23.0(bufferutil@4.2.0))
+      '@expo/ws-tunnel': 2.0.1(ws@8.23.3(bufferutil@4.2.0))
       '@expo/xcpretty': 4.4.7
       '@react-native/asset-utils': 0.88.1
       '@react-native/dev-middleware': 0.88.1(bufferutil@4.2.0)(supports-color@7.2.0)
@@ -17602,7 +17602,7 @@ snapshots:
       tinyglobby: 0.2.17
       toqr: 0.1.1
       wrap-ansi: 7.0.0
-      ws: 8.23.0(bufferutil@4.2.0)
+      ws: 8.23.3(bufferutil@4.2.0)
     optionalDependencies:
       expo-router: 58.0.32(f872fd51bd94b15c3705b8cbadf599f8)
       react-native: 0.88.1(@babel/core@7.29.13(supports-color@7.2.0))(@types/react@19.3.0)(bufferutil@4.2.0)(react@19.3.1)(supports-color@7.2.0)
@@ -18008,9 +18008,9 @@ snapshots:
 
   '@expo/sudo-prompt@9.3.2': {}
 
-  '@expo/ws-tunnel@2.0.1(ws@8.23.0(bufferutil@4.2.0))':
+  '@expo/ws-tunnel@2.0.1(ws@8.23.3(bufferutil@4.2.0))':
     dependencies:
-      ws: 8.23.0(bufferutil@4.2.0)
+      ws: 8.23.3(bufferutil@4.2.0)
 
   '@expo/xcpretty@4.4.7':
     dependencies:
@@ -22206,7 +22206,7 @@ snapshots:
     dependencies:
       esbuild: 0.27.0
       prettier: 3.9.10
-      ws: 8.23.0(bufferutil@4.2.0)
+      ws: 8.23.3(bufferutil@4.2.0)
     optionalDependencies:
       react: 19.3.1
     transitivePeerDependencies:
@@ -24781,7 +24781,7 @@ snapshots:
       whatwg-encoding: 3.1.1
       whatwg-mimetype: 4.0.0
       whatwg-url: 14.2.0
-      ws: 8.23.0(bufferutil@4.2.0)
+      ws: 8.23.3(bufferutil@4.2.0)
       xml-name-validator: 5.0.0
     transitivePeerDependencies:
       - bufferutil
@@ -28418,7 +28418,7 @@ snapshots:
     optionalDependencies:
       bufferutil: 4.2.0
 
-  ws@8.23.0(bufferutil@4.2.0):
+  ws@8.23.3(bufferutil@4.2.0):
     optionalDependencies:
       bufferutil: 4.2.0
 
