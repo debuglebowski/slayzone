@@ -49,13 +49,13 @@ overrides:
   'node-forge': '^1.4.4'
   'posix>nan': '^2.30.0'
   'electron-chrome-web-store>adm-zip': '^0.6.1'
-  'prosemirror-view': '^1.43.0'
-  'prosemirror-model': '^1.25.12'
+  'prosemirror-view': '^1.44.0'
+  'prosemirror-model': '^1.25.13'
   # GHSA-37g9-w4hg-h9qr (ws pong DoS): convex pins 8.21, Expo dev-middleware 7.5.13.
   'ws@7': '^7.5.14'
   'ws@8': '^8.23.0'
   # GHSA-6jpm-p5cq-9q44 (terser sourcemap leak): vite resolves 5.51.2.
-  'terser@5': '^5.51.3'
+  'terser@5': '^5.51.4'
   # Windows command handling (cross-spawn) and GHSA-rfgr-cjwv-66j6 (semver).
   'cross-spawn@7': '^7.1.2'
   'semver@5': '^5.7.3'

@@ -16,8 +16,8 @@
   "dependencies": {
     "@slayzone/refs": "workspace:*",
     "@slayzone/ui": "workspace:*",
-    "lucide-react": "^1.74.0",
-    "mermaid": "^12.3.0",
+    "lucide-react": "^1.87.0",
+    "mermaid": "^12.4.1",
     "react-markdown": "^10.1.0",
     "rehype-raw": "^7.0.0",
     "remark-gfm": "^4.0.1"
@@ -29,12 +29,12 @@
   "devDependencies": {
     "@slayzone/react-compiler-config": "workspace:*",
     "@testing-library/react": "^16.3.3",
-    "@types/react": "^19.3.0",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
     "jsdom": "^31.0.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.2"
   }
 }

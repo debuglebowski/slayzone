@@ -6,7 +6,7 @@
 #
 # Base pinned by digest, the same in both stages. Node 24: the hub's `engines`.
 
-FROM node:24-bookworm-slim@sha256:01d566e8d94d8c619591d78652babfccd3c6992a3dffa9ed5ab39e11cf6c70e9 AS build
+FROM node:24.23.0-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS build
 # Toolchain only for native modules (better-sqlite3), in case no prebuilt binary
 # matches; it stays in this stage.
 RUN apt-get update \
@@ -19,7 +19,7 @@ COPY app/package.json app/package-lock.json ./
 RUN npm ci --omit=optional --omit=dev --no-audit --no-fund \
  && npm cache clean --force
 
-FROM node:24-bookworm-slim@sha256:01d566e8d94d8c619591d78652babfccd3c6992a3dffa9ed5ab39e11cf6c70e9 AS rootfs
+FROM node:24.23.0-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS rootfs
 # The hub's own user, fixed UID/GID for bind mounts. /data is the
 # only writable place at runtime: the root filesystem is read-only under Podman.
 # npm, npx and corepack come with the base image and are not needed to run the
